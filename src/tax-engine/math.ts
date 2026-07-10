@@ -1,5 +1,4 @@
 import type {
-  FinancialYearRules,
   RebateConfig,
   SlabTaxBreakdown,
   SurchargeBracket,
@@ -54,16 +53,16 @@ export function taxFromSlabs(
 }
 
 /**
- * Section 87A rebate for resident individuals.
+ * Section 87A rebate for resident individuals (including RNOR).
  * Full rebate (capped) only when taxable income ≤ maxIncome.
  */
 export function computeRebate87A(
   taxBeforeRebate: number,
   taxableIncome: number,
   config: RebateConfig,
-  isResident: boolean,
+  isResidentForRebate: boolean,
 ): number {
-  if (!isResident) return 0
+  if (!isResidentForRebate) return 0
   if (taxableIncome > config.maxIncome) return 0
   return Math.min(taxBeforeRebate, config.maxAmount)
 }
@@ -71,7 +70,6 @@ export function computeRebate87A(
 /**
  * Marginal relief when income just exceeds the 87A threshold under the new regime.
  * Tax (before cess) cannot exceed (taxableIncome − rebateMaxIncome).
- * See ClearTax / standard practice for incomes slightly above ₹12 lakh.
  */
 export function apply87AMarginalRelief(
   taxAfterRebate: number,
@@ -99,14 +97,16 @@ export function surchargeRateForIncome(
 
 /**
  * Surcharge with threshold marginal relief:
- * tax+surcharge on income I must not exceed tax(threshold) + (I − threshold).
+ * tax+surcharge on income I must not exceed
+ * (tax+surcharge at threshold) + (I − threshold).
+ *
+ * At exact threshold T, surcharge uses the rate for income ≤ T
+ * (i.e. the highest bracket with above < T, or 0 if none).
  */
 export function computeSurcharge(
   taxAfterRebate: number,
   totalIncome: number,
   brackets: SurchargeBracket[],
-  rules: FinancialYearRules,
-  regime: 'old' | 'new',
   computeTaxAtIncome: (income: number) => number,
 ): number {
   const rate = surchargeRateForIncome(totalIncome, brackets)
@@ -114,26 +114,37 @@ export function computeSurcharge(
 
   let surcharge = roundRupee(taxAfterRebate * rate)
 
-  // Apply marginal relief at the highest threshold that income exceeds.
   const applicable = [...brackets].filter((b) => totalIncome > b.above).pop()
   if (!applicable) return 0
 
   const threshold = applicable.above
   const taxAtThreshold = computeTaxAtIncome(threshold)
-  // Tax at threshold has no surcharge (threshold itself is not "above").
-  const maxPayable = taxAtThreshold + (totalIncome - threshold)
+  const rateAtThreshold = surchargeRateForIncome(threshold, brackets)
+  const surchargeAtThreshold = roundRupee(taxAtThreshold * rateAtThreshold)
+  const maxPayable = taxAtThreshold + surchargeAtThreshold + (totalIncome - threshold)
   const withoutRelief = taxAfterRebate + surcharge
   if (withoutRelief > maxPayable) {
     surcharge = Math.max(0, roundRupee(maxPayable - taxAfterRebate))
   }
-
-  // Silence unused — reserved if we need regime-specific tweaks later.
-  void rules
-  void regime
 
   return surcharge
 }
 
 export function computeCess(taxPlusSurcharge: number, cessRate: number): number {
   return roundRupee(taxPlusSurcharge * cessRate)
+}
+
+/** LTCG u/s 112A: rate on gains above annual exemption. */
+export function taxLtcg112A(
+  gains: number,
+  rate: number,
+  exemption: number,
+): number {
+  const taxable = Math.max(0, clampNonNegative(gains) - exemption)
+  return roundRupee(taxable * rate)
+}
+
+/** Other capital gains at a flat special rate (simplified). */
+export function taxOtherCapitalGains(gains: number, rate: number): number {
+  return roundRupee(clampNonNegative(gains) * rate)
 }

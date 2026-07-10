@@ -41,7 +41,19 @@ export const SECTION_80_INFO = {
     ],
     notes: [
       'Together with 80C, total savings investments can reach up to ₹2 lakh (₹1.5L + ₹50k).',
-      'Employer NPS under Section 80CCD(2) is separate and has different rules.',
+      'Employer NPS under Section 80CCD(2) is separate — see that field (allowed under both regimes).',
+    ],
+  },
+  section80Ccd2: {
+    title: 'Section 80CCD(2)',
+    summary:
+      'Deduction for the employer’s contribution to your NPS account. Available under both old and new tax regimes.',
+    limit:
+      'Generally up to 10% of salary (basic + DA) for most employers, or up to 14% for Central/State government employers. This tool uses a simplified 10% of gross salary cap.',
+    eligible: ['Employer contribution credited to NPS Tier-I'],
+    notes: [
+      'Does not reduce the employee’s 80C / 80CCD(1B) limits.',
+      'One of the few Chapter VI-A deductions that remains useful under the new regime.',
     ],
   },
   section80DSelf: {

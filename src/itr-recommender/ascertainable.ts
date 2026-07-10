@@ -1,11 +1,14 @@
 import { TOTAL_INCOME_LIMIT } from './recommend'
 import type { ItrResidency } from './types'
 
-/** Minimum inputs used to decide whether we need more ITR profile questions. */
 export interface BasicItrSignals {
   residency?: ItrResidency
   salaryIncome?: number
   otherIncome?: number
+  businessIncome?: number
+  housePropertyIncome?: number
+  ltcg112A?: number
+  otherCapitalGains?: number
 }
 
 function n(v: number | undefined): number {
@@ -15,29 +18,41 @@ function n(v: number | undefined): number {
 
 export interface ItrAscertainability {
   /**
-   * True when basic tax fields alone force a clear form choice
-   * (no need to ask about capital gains, business, director, etc.).
+   * True only when even without optional flags the form is forced to ITR-2
+   * and there is no business income that would push to ITR-3.
+   * Used for provisional UI messaging — fields are always editable.
    */
   ascertainable: boolean
-  /** Short explanation shown in the UI. */
   reason: string
-  /** Form we can recommend from basics alone when ascertainable. */
   formWhenAscertainable?: 'ITR-2'
 }
 
 /**
- * ITR form is ascertainable from basics when residency or the ₹50L ceiling
- * already rules out ITR-1/ITR-4. Otherwise a resident under ₹50L may still
- * need ITR-2/3/4 depending on capital gains, business, foreign assets, etc.
+ * Hints whether a simple ITR-2 path is likely from income/residency alone.
+ * Does NOT hide form fields; business income always forces re-evaluation via recommendItr.
  */
 export function getItrAscertainability(input: BasicItrSignals): ItrAscertainability {
   const residency = input.residency ?? 'resident'
-  const basicTotal = n(input.salaryIncome) + n(input.otherIncome)
+  const basicTotal =
+    n(input.salaryIncome) +
+    n(input.otherIncome) +
+    n(input.housePropertyIncome) +
+    n(input.businessIncome) +
+    n(input.ltcg112A) +
+    n(input.otherCapitalGains)
+  const hasBusiness = n(input.businessIncome) > 0
+
+  if (hasBusiness) {
+    return {
+      ascertainable: false,
+      reason: 'Business/profession income needs ITR-3 or ITR-4 depending on presumptive taxation.',
+    }
+  }
 
   if (residency === 'nonResident') {
     return {
       ascertainable: true,
-      reason: 'Non-residents cannot use ITR-1 or ITR-4, so ITR-2 applies for non-business profiles.',
+      reason: 'Non-residents cannot use ITR-1 or ITR-4; without business income ITR-2 typically applies.',
       formWhenAscertainable: 'ITR-2',
     }
   }
@@ -45,7 +60,7 @@ export function getItrAscertainability(input: BasicItrSignals): ItrAscertainabil
   if (residency === 'rnor') {
     return {
       ascertainable: true,
-      reason: 'RNOR taxpayers cannot use ITR-1 or ITR-4, so ITR-2 applies for non-business profiles.',
+      reason: 'RNOR cannot use ITR-1 or ITR-4; without business income ITR-2 typically applies.',
       formWhenAscertainable: 'ITR-2',
     }
   }
@@ -53,7 +68,7 @@ export function getItrAscertainability(input: BasicItrSignals): ItrAscertainabil
   if (basicTotal > TOTAL_INCOME_LIMIT) {
     return {
       ascertainable: true,
-      reason: 'Income from salary and other sources already exceeds ₹50 lakh, so ITR-1 and ITR-4 are ruled out.',
+      reason: 'Estimated total income exceeds ₹50 lakh, so ITR-1 and ITR-4 are ruled out.',
       formWhenAscertainable: 'ITR-2',
     }
   }
@@ -65,6 +80,7 @@ export function getItrAscertainability(input: BasicItrSignals): ItrAscertainabil
   }
 }
 
-export function needsItrDetailQuestions(input: BasicItrSignals): boolean {
-  return !getItrAscertainability(input).ascertainable
+/** Always true — additional profile fields stay available for tax + ITR. */
+export function needsItrDetailQuestions(_input?: BasicItrSignals): boolean {
+  return true
 }

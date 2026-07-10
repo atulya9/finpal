@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { needsItrDetailQuestions } from '@/itr-recommender'
+import type { ResidentialStatus, TaxInput } from '@/tax-engine'
 
 const moneyField = z
   .number({ error: 'Enter a valid amount' })
@@ -15,14 +15,12 @@ const houseCountField = z
   .finite()
 
 export const calculatorFormSchema = z.object({
-  // Income
   salaryIncome: moneyField,
   otherIncome: moneyField,
   ageCategory: z.enum(['below60', 'senior', 'superSenior']),
   residentialStatus: z.enum(['resident', 'rnor', 'nonResident']),
   applyStandardDeduction: z.boolean(),
 
-  // Salary exemptions (old regime)
   hraReceived: moneyField,
   rentPaid: moneyField,
   basicAndDa: moneyField,
@@ -31,9 +29,9 @@ export const calculatorFormSchema = z.object({
   professionalTax: moneyField,
   otherSalaryExemptions: moneyField,
 
-  // Section 80 / Chapter VI-A (old regime)
   section80C: moneyField,
   section80Ccd1b: moneyField,
+  section80Ccd2: moneyField,
   section80DSelf: moneyField,
   section80DParents: moneyField,
   section80DParentsSenior: z.boolean(),
@@ -43,7 +41,6 @@ export const calculatorFormSchema = z.object({
   section80Ttb: moneyField,
   section80Other: moneyField,
 
-  // ITR profile (optional)
   housePropertyIncome: moneyField,
   housePropertyCount: houseCountField,
   businessIncome: moneyField,
@@ -60,21 +57,6 @@ export const calculatorFormSchema = z.object({
 
 export type CalculatorFormValues = z.infer<typeof calculatorFormSchema>
 
-export const advancedFieldDefaults = {
-  housePropertyIncome: 0,
-  housePropertyCount: 0,
-  businessIncome: 0,
-  usesPresumptiveTaxation: false,
-  ltcg112A: 0,
-  otherCapitalGains: 0,
-  agriculturalIncomeAbove5k: false,
-  isCompanyDirector: false,
-  heldUnlistedEquityShares: false,
-  hasForeignAssetsOrIncome: false,
-  hasBroughtForwardLoss: false,
-  hasEsopTaxDeferred: false,
-} as const satisfies Partial<CalculatorFormValues>
-
 export const defaultCalculatorValues: CalculatorFormValues = {
   salaryIncome: 1_500_000,
   otherIncome: 0,
@@ -90,6 +72,7 @@ export const defaultCalculatorValues: CalculatorFormValues = {
   otherSalaryExemptions: 0,
   section80C: 0,
   section80Ccd1b: 0,
+  section80Ccd2: 0,
   section80DSelf: 0,
   section80DParents: 0,
   section80DParentsSenior: false,
@@ -98,19 +81,54 @@ export const defaultCalculatorValues: CalculatorFormValues = {
   section80Tta: 0,
   section80Ttb: 0,
   section80Other: 0,
-  ...advancedFieldDefaults,
+  housePropertyIncome: 0,
+  housePropertyCount: 0,
+  businessIncome: 0,
+  usesPresumptiveTaxation: false,
+  ltcg112A: 0,
+  otherCapitalGains: 0,
+  agriculturalIncomeAbove5k: false,
+  isCompanyDirector: false,
+  heldUnlistedEquityShares: false,
+  hasForeignAssetsOrIncome: false,
+  hasBroughtForwardLoss: false,
+  hasEsopTaxDeferred: false,
 }
 
-export function effectiveCalculatorValues(
-  values: CalculatorFormValues,
-): CalculatorFormValues {
-  const needsDetails = needsItrDetailQuestions({
-    residency: values.residentialStatus,
+/** Map form values → tax engine input. */
+export function toTaxEngineInput(values: CalculatorFormValues): Omit<TaxInput, 'regime'> {
+  return {
+    financialYear: '2026-27',
     salaryIncome: values.salaryIncome,
     otherIncome: values.otherIncome,
-  })
-  if (needsDetails) return values
-  return { ...values, ...advancedFieldDefaults }
+    housePropertyIncome: values.housePropertyIncome,
+    businessIncome: values.businessIncome,
+    ltcg112A: values.ltcg112A,
+    otherCapitalGains: values.otherCapitalGains,
+    ageCategory: values.ageCategory,
+    residentialStatus: values.residentialStatus as ResidentialStatus,
+    applyStandardDeduction: values.applyStandardDeduction,
+    hra: {
+      hraReceived: values.hraReceived,
+      rentPaid: values.rentPaid,
+      basicAndDa: values.basicAndDa,
+      isMetro: values.isMetro,
+    },
+    ltaExemption: values.ltaExemption,
+    professionalTax: values.professionalTax,
+    otherSalaryExemptions: values.otherSalaryExemptions,
+    section80C: values.section80C,
+    section80Ccd1b: values.section80Ccd1b,
+    section80Ccd2: values.section80Ccd2,
+    section80DSelf: values.section80DSelf,
+    section80DParents: values.section80DParents,
+    section80DParentsSenior: values.section80DParentsSenior,
+    section80E: values.section80E,
+    section80G: values.section80G,
+    section80Tta: values.section80Tta,
+    section80Ttb: values.section80Ttb,
+    section80Other: values.section80Other,
+  }
 }
 
 export function hasAdvancedItrAnswers(values: CalculatorFormValues): boolean {
@@ -128,43 +146,4 @@ export function hasAdvancedItrAnswers(values: CalculatorFormValues): boolean {
     values.hasBroughtForwardLoss ||
     values.hasEsopTaxDeferred
   )
-}
-
-/** Map form values → tax engine input (shared fields). */
-export function toTaxEngineInput(values: CalculatorFormValues) {
-  return {
-    financialYear: '2026-27' as const,
-    salaryIncome: values.salaryIncome,
-    otherIncome:
-      values.otherIncome +
-      values.housePropertyIncome +
-      values.businessIncome +
-      values.ltcg112A +
-      values.otherCapitalGains,
-    ageCategory: values.ageCategory,
-    residentialStatus:
-      values.residentialStatus === 'resident'
-        ? ('resident' as const)
-        : ('nonResident' as const),
-    applyStandardDeduction: values.applyStandardDeduction,
-    hra: {
-      hraReceived: values.hraReceived,
-      rentPaid: values.rentPaid,
-      basicAndDa: values.basicAndDa,
-      isMetro: values.isMetro,
-    },
-    ltaExemption: values.ltaExemption,
-    professionalTax: values.professionalTax,
-    otherSalaryExemptions: values.otherSalaryExemptions,
-    section80C: values.section80C,
-    section80Ccd1b: values.section80Ccd1b,
-    section80DSelf: values.section80DSelf,
-    section80DParents: values.section80DParents,
-    section80DParentsSenior: values.section80DParentsSenior,
-    section80E: values.section80E,
-    section80G: values.section80G,
-    section80Tta: values.section80Tta,
-    section80Ttb: values.section80Ttb,
-    section80Other: values.section80Other,
-  }
 }

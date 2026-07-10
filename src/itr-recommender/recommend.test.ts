@@ -105,3 +105,15 @@ describe('recommendItr', () => {
     expect(r.recommended).toBe('ITR-2')
   })
 })
+
+describe('NR with business income', () => {
+  it('recommends ITR-3 for non-resident with non-presumptive business', () => {
+    const r = recommendItr({
+      salaryIncome: 500_000,
+      businessIncome: 800_000,
+      usesPresumptiveTaxation: false,
+      residency: 'nonResident',
+    })
+    expect(r.recommended).toBe('ITR-3')
+  })
+})

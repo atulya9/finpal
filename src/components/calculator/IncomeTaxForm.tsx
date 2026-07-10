@@ -7,7 +7,6 @@ import {
 import {
   Controller,
   useForm,
-  useFormContext,
   type Control,
   type FieldPath,
   type UseFormRegisterReturn,
@@ -24,7 +23,6 @@ import { Select } from '@/components/ui/select'
 import { InfoTooltip } from '@/components/ui/tooltip'
 import { computeHraExemption, DEDUCTION_LIMITS } from '@/tax-engine'
 import { formatInr } from '@/lib/format'
-import { needsItrDetailQuestions } from '@/itr-recommender'
 import {
   SECTION_80_INFO,
   type Section80Info,
@@ -89,19 +87,6 @@ export function ResetFormButton() {
       Reset all
     </Button>
   )
-}
-
-/** Whether the optional ITR profile section should appear. */
-export function useShowAdditionalInfo(): boolean {
-  const { watch } = useIncomeTaxForm()
-  const residentialStatus = watch('residentialStatus')
-  const salaryIncome = watch('salaryIncome')
-  const otherIncome = watch('otherIncome')
-  return needsItrDetailQuestions({
-    residency: residentialStatus,
-    salaryIncome: Number.isFinite(salaryIncome) ? salaryIncome : 0,
-    otherIncome: Number.isFinite(otherIncome) ? otherIncome : 0,
-  })
 }
 
 export function BasicsSection() {
@@ -269,14 +254,14 @@ export function Section80Section() {
   return (
     <SectionCard
       title="Section 80 deductions"
-      description="Chapter VI-A (80C, 80D, NPS…) — old regime only; limits applied automatically"
+      description="Chapter VI-A — most items old regime only; employer NPS (80CCD(2)) applies under both"
     >
       <div className="grid gap-5 sm:grid-cols-2">
         <MoneyField
           control={control}
           name="section80C"
           label="Section 80C (EPF, PPF, ELSS, insurance…)"
-          hint={`Max ₹${DEDUCTION_LIMITS.section80C.toLocaleString('en-IN')}`}
+          hint={`Max ₹${DEDUCTION_LIMITS.section80C.toLocaleString('en-IN')} (includes 80CCC / 80CCD(1) employee share)`}
           error={errors.section80C?.message}
           infoKey="section80C"
         />
@@ -284,9 +269,17 @@ export function Section80Section() {
           control={control}
           name="section80Ccd1b"
           label="Section 80CCD(1B) additional NPS"
-          hint={`Max ₹${DEDUCTION_LIMITS.section80Ccd1b.toLocaleString('en-IN')} over 80C`}
+          hint={`Max ₹${DEDUCTION_LIMITS.section80Ccd1b.toLocaleString('en-IN')} over 80C (old regime)`}
           error={errors.section80Ccd1b?.message}
           infoKey="section80Ccd1b"
+        />
+        <MoneyField
+          control={control}
+          name="section80Ccd2"
+          label="Section 80CCD(2) employer NPS"
+          hint={`Allowed under both regimes; capped at ${DEDUCTION_LIMITS.section80Ccd2Pct * 100}% of salary here`}
+          error={errors.section80Ccd2?.message}
+          infoKey="section80Ccd2"
         />
         <MoneyField
           control={control}
@@ -328,7 +321,7 @@ export function Section80Section() {
           control={control}
           name="section80G"
           label="Section 80G — donations"
-          hint="Simplified (full amount; eligibility not verified)"
+          hint="Simplified 100% of amount entered — real claims may be 50% / 10% of AGI"
           error={errors.section80G?.message}
           infoKey="section80G"
         />
@@ -374,8 +367,12 @@ export function AdditionalInfoSection() {
   return (
     <SectionCard
       title="Additional information"
-      description="Optional details that refine ITR form choice and can add income to the estimate"
+      description="Business, property, capital gains (special rates), and ITR profile flags"
     >
+      <p className="text-xs text-muted-foreground">
+        Enter house property and business as <strong className="text-foreground">net taxable</strong>{' '}
+        amounts. Capital gains use special rates (not slab rates).
+      </p>
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="housePropertyCount">Number of house properties</Label>
@@ -399,13 +396,15 @@ export function AdditionalInfoSection() {
         <MoneyField
           control={control}
           name="housePropertyIncome"
-          label="House property income (net)"
+          label="House property income (net taxable)"
+          hint="No automatic 30% standard deduction or interest relief"
           error={errors.housePropertyIncome?.message}
         />
         <MoneyField
           control={control}
           name="businessIncome"
-          label="Business / profession income"
+          label="Business / profession (net taxable)"
+          hint="Presumptive or book profit already computed"
           error={errors.businessIncome?.message}
         />
         <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 p-3 sm:self-end">
@@ -427,12 +426,14 @@ export function AdditionalInfoSection() {
           control={control}
           name="ltcg112A"
           label="LTCG u/s 112A (listed equity / equity MFs)"
+          hint="12.5% on gains above ₹1.25 lakh (not slab rates)"
           error={errors.ltcg112A?.message}
         />
         <MoneyField
           control={control}
           name="otherCapitalGains"
           label="Other capital gains (STCG / other LTCG)"
+          hint="Simplified 20% special rate — actual rates may differ"
           error={errors.otherCapitalGains?.message}
         />
       </div>
@@ -601,5 +602,3 @@ function Section80TooltipBody({ info }: { info: Section80Info }) {
   )
 }
 
-// re-export for any leftover imports
-export { useFormContext }

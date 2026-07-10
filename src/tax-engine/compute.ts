@@ -1,4 +1,8 @@
-import { computeChapterVia, computeSalaryExemptions } from './deductions'
+import {
+  computeChapterVia,
+  computeSalaryExemptions,
+  computeSection80Ccd2,
+} from './deductions'
 import { getRules } from './fy2026-27/rules'
 import {
   apply87AMarginalRelief,
@@ -8,6 +12,8 @@ import {
   computeSurcharge,
   roundRupee,
   taxFromSlabs,
+  taxLtcg112A,
+  taxOtherCapitalGains,
 } from './math'
 import type {
   AgeCategory,
@@ -24,6 +30,11 @@ function resolveAge(age?: AgeCategory): AgeCategory {
 
 function resolveResidency(status?: ResidentialStatus): ResidentialStatus {
   return status ?? 'resident'
+}
+
+/** Resident and RNOR qualify for §87A; non-residents do not. */
+export function isResidentFor87A(status: ResidentialStatus): boolean {
+  return status === 'resident' || status === 'rnor'
 }
 
 function getSlabs(regime: TaxRegime, age: AgeCategory, financialYear: string) {
@@ -45,6 +56,21 @@ export function computeTax(input: TaxInput): TaxResult {
 
   const salaryIncome = clampNonNegative(input.salaryIncome ?? 0)
   const otherIncome = clampNonNegative(input.otherIncome ?? 0)
+  const housePropertyIncome = clampNonNegative(input.housePropertyIncome ?? 0)
+  const businessIncome = clampNonNegative(input.businessIncome ?? 0)
+  const ltcg112A = clampNonNegative(input.ltcg112A ?? 0)
+  const otherCapitalGains = clampNonNegative(input.otherCapitalGains ?? 0)
+
+  if (housePropertyIncome > 0) {
+    notes.push(
+      'House property income is taken as the net figure you entered (no automatic 30% / interest adjustment).',
+    )
+  }
+  if (businessIncome > 0) {
+    notes.push(
+      'Business/profession income is taken as the net taxable figure you entered (simplified).',
+    )
+  }
 
   const salaryEx = computeSalaryExemptions({
     hra: input.hra,
@@ -67,16 +93,20 @@ export function computeTax(input: TaxInput): TaxResult {
     ageCategory,
   })
 
+  const ccd2 = computeSection80Ccd2(input.section80Ccd2, salaryIncome)
+
   let salaryExemptionsApplied = 0
   let hraExemption = 0
   let chapterViaApplied = 0
+  let section80Ccd2Applied = 0
 
   if (regime === 'old') {
-    // Exemptions cannot exceed gross salary
     salaryExemptionsApplied = Math.min(salaryEx.total, salaryIncome)
     hraExemption = salaryEx.hra
     chapterViaApplied = chapterVia.total
+    section80Ccd2Applied = ccd2.amount
     notes.push(...chapterVia.notes)
+    notes.push(...ccd2.notes)
     if (salaryEx.hra > 0) {
       notes.push(`HRA exemption of ₹${salaryEx.hra.toLocaleString('en-IN')} u/s 10(13A).`)
     }
@@ -93,21 +123,30 @@ export function computeTax(input: TaxInput): TaxResult {
         `Chapter VI-A deductions of ₹${chapterViaApplied.toLocaleString('en-IN')} applied (old regime).`,
       )
     }
+    if (section80Ccd2Applied > 0) {
+      notes.push(
+        `Employer NPS u/s 80CCD(2) of ₹${section80Ccd2Applied.toLocaleString('en-IN')} applied.`,
+      )
+    }
   } else {
-    // New regime: HRA/LTA/most 80C–80D not available
-    const claimedEx =
-      salaryEx.total > 0 ||
-      chapterVia.total > 0 ||
-      (input.deductions ?? 0) > 0
-    if (claimedEx) {
+    // New regime: HRA/LTA/PT/most VIA ignored; 80CCD(2) allowed
+    section80Ccd2Applied = ccd2.amount
+    notes.push(...ccd2.notes)
+    const claimedOldOnly =
+      salaryEx.total > 0 || chapterVia.total > 0 || (input.deductions ?? 0) > 0
+    if (claimedOldOnly) {
       notes.push(
         'HRA, LTA, professional tax, and most Chapter VI-A deductions (80C, 80D, etc.) are not available under the new tax regime and were ignored.',
+      )
+    }
+    if (section80Ccd2Applied > 0) {
+      notes.push(
+        `Employer NPS u/s 80CCD(2) of ₹${section80Ccd2Applied.toLocaleString('en-IN')} applied (allowed under new regime).`,
       )
     }
   }
 
   const salaryAfterExemptions = Math.max(0, salaryIncome - salaryExemptionsApplied)
-
   const applySd = input.applyStandardDeduction ?? salaryIncome > 0
   const sdLimit = regime === 'new' ? rules.standardDeduction.new : rules.standardDeduction.old
   const standardDeductionApplied = applySd ? Math.min(salaryAfterExemptions, sdLimit) : 0
@@ -117,58 +156,110 @@ export function computeTax(input: TaxInput): TaxResult {
     )
   }
 
-  // GTI for display: salary + other (common presentation before SD/VIA)
-  const grossTotalIncome = roundRupee(salaryIncome + otherIncome)
+  const grossOrdinaryIncome = roundRupee(
+    salaryIncome + otherIncome + housePropertyIncome + businessIncome,
+  )
+  const capitalGainsIncome = roundRupee(ltcg112A + otherCapitalGains)
 
-  const taxableIncome = Math.max(
+  const ordinaryTaxableIncome = Math.max(
     0,
     roundRupee(
-      salaryAfterExemptions + otherIncome - standardDeductionApplied - chapterViaApplied,
+      salaryAfterExemptions +
+        otherIncome +
+        housePropertyIncome +
+        businessIncome -
+        standardDeductionApplied -
+        chapterViaApplied -
+        section80Ccd2Applied,
     ),
   )
 
-  const slabs = getSlabs(regime, ageCategory, financialYear)
-  const { tax: taxBeforeRebate, breakdown: slabBreakdown } = taxFromSlabs(taxableIncome, slabs)
+  // Total income for 87A threshold / surcharge base (includes special-rate heads)
+  const totalIncomeForThresholds = ordinaryTaxableIncome + capitalGainsIncome
 
-  const rebateConfig = rules.rebate[regime]
-  const isResident = residentialStatus === 'resident'
-  const rebate87A = computeRebate87A(
-    taxBeforeRebate,
-    taxableIncome,
-    rebateConfig,
-    isResident,
+  const slabs = getSlabs(regime, ageCategory, financialYear)
+  const { tax: taxOnOrdinaryIncome, breakdown: slabBreakdown } = taxFromSlabs(
+    ordinaryTaxableIncome,
+    slabs,
   )
 
-  let taxAfterRebate = Math.max(0, taxBeforeRebate - rebate87A)
+  const taxOnLtcg112A = taxLtcg112A(
+    ltcg112A,
+    rules.ltcg112A.rate,
+    rules.ltcg112A.exemption,
+  )
+  const taxOnOtherCg = taxOtherCapitalGains(otherCapitalGains, rules.otherCapitalGainsRate)
+  const taxOnCapitalGains = taxOnLtcg112A + taxOnOtherCg
 
-  if (regime === 'new' && isResident) {
+  if (ltcg112A > 0) {
+    notes.push(
+      `LTCG u/s 112A: ${((rules.ltcg112A.rate) * 100).toFixed(1)}% on gains above ₹${rules.ltcg112A.exemption.toLocaleString('en-IN')} (tax ₹${taxOnLtcg112A.toLocaleString('en-IN')}).`,
+    )
+  }
+  if (otherCapitalGains > 0) {
+    notes.push(
+      `Other capital gains: simplified ${rules.otherCapitalGainsRate * 100}% special rate (tax ₹${taxOnOtherCg.toLocaleString('en-IN')}) — actual STCG/LTCG rates may differ.`,
+    )
+  }
+
+  // 87A applies to tax on ordinary income only when total income ≤ limit
+  const rebateConfig = rules.rebate[regime]
+  const residentForRebate = isResidentFor87A(residentialStatus)
+  let rebate87A = computeRebate87A(
+    taxOnOrdinaryIncome,
+    totalIncomeForThresholds,
+    rebateConfig,
+    residentForRebate,
+  )
+
+  let taxOrdinaryAfterRebate = Math.max(0, taxOnOrdinaryIncome - rebate87A)
+
+  if (regime === 'new' && residentForRebate) {
     const relieved = apply87AMarginalRelief(
-      taxAfterRebate,
-      taxableIncome,
+      taxOrdinaryAfterRebate,
+      totalIncomeForThresholds,
       rebateConfig,
       true,
     )
-    if (relieved < taxAfterRebate) {
+    // Marginal relief is on total tax vs excess income — apply to ordinary+CG stack carefully.
+    // Standard practice: total tax (incl special) after relief cannot exceed excess over threshold.
+    // Simplified: apply relief to ordinary tax only, then re-cap total.
+    if (relieved < taxOrdinaryAfterRebate) {
       notes.push(
         'Marginal relief applied so tax does not exceed income above the ₹12 lakh rebate threshold.',
       )
-      taxAfterRebate = relieved
+      taxOrdinaryAfterRebate = relieved
+    }
+    // If CG tax exists and total still high just above 12L, cap combined tax before surcharge
+    if (totalIncomeForThresholds > rebateConfig.maxIncome) {
+      const excess = totalIncomeForThresholds - rebateConfig.maxIncome
+      const combined = taxOrdinaryAfterRebate + taxOnCapitalGains
+      if (combined > excess) {
+        // Prefer reducing ordinary tax first (already relieved); then CG if needed
+        const maxOrdinary = Math.max(0, excess - taxOnCapitalGains)
+        if (taxOrdinaryAfterRebate > maxOrdinary) {
+          taxOrdinaryAfterRebate = maxOrdinary
+        }
+      }
     }
   }
 
   if (rebate87A > 0) {
-    notes.push(`Rebate u/s 87A of ₹${rebate87A.toLocaleString('en-IN')} applied.`)
+    notes.push(`Rebate u/s 87A of ₹${rebate87A.toLocaleString('en-IN')} applied on slab tax.`)
   }
+
+  const taxAfterRebate = taxOrdinaryAfterRebate + taxOnCapitalGains
+  const taxBeforeRebate = taxOnOrdinaryIncome + taxOnCapitalGains
 
   const surcharge = computeSurcharge(
     taxAfterRebate,
-    taxableIncome,
+    totalIncomeForThresholds,
     rules.surcharge[regime],
-    rules,
-    regime,
     (incomeAtThreshold) => {
-      const { tax } = taxFromSlabs(incomeAtThreshold, slabs)
-      const r = computeRebate87A(tax, incomeAtThreshold, rebateConfig, isResident)
+      // Approximate tax at threshold as slab tax on ordinary only (CG not re-modeled at threshold)
+      const ordinaryAt = Math.min(ordinaryTaxableIncome, incomeAtThreshold)
+      const { tax } = taxFromSlabs(ordinaryAt, slabs)
+      const r = computeRebate87A(tax, incomeAtThreshold, rebateConfig, residentForRebate)
       return Math.max(0, tax - r)
     },
   )
@@ -180,19 +271,27 @@ export function computeTax(input: TaxInput): TaxResult {
   const cess = computeCess(taxAfterRebate + surcharge, rules.cessRate)
   const totalTax = taxAfterRebate + surcharge + cess
 
+  const deductionsApplied = chapterViaApplied + section80Ccd2Applied
+
   return {
     financialYear: rules.financialYear,
     assessmentYear: rules.assessmentYear,
     regime,
     ageCategory,
     residentialStatus,
-    grossTotalIncome,
+    grossOrdinaryIncome,
+    capitalGainsIncome,
+    grossTotalIncome: grossOrdinaryIncome + capitalGainsIncome,
     salaryExemptionsApplied,
     hraExemption,
     standardDeductionApplied,
     chapterViaApplied,
-    deductionsApplied: chapterViaApplied,
-    taxableIncome,
+    section80Ccd2Applied,
+    deductionsApplied,
+    ordinaryTaxableIncome,
+    taxableIncome: totalIncomeForThresholds,
+    taxOnOrdinaryIncome,
+    taxOnCapitalGains,
     taxBeforeRebate,
     rebate87A,
     taxAfterRebate,

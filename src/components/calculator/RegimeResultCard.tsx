@@ -51,9 +51,7 @@ export function RegimeResultCard({
         <div
           className={cn(
             'flex items-baseline justify-between gap-4 rounded-xl border px-3 py-3',
-            highlighted
-              ? 'border-primary/30 bg-primary/10'
-              : 'border-border/60 bg-muted/30',
+            highlighted ? 'border-primary/30 bg-primary/10' : 'border-border/60 bg-muted/30',
           )}
         >
           <span className={cn('font-medium', highlighted ? 'text-primary' : 'text-muted-foreground')}>
@@ -70,7 +68,10 @@ export function RegimeResultCard({
         </div>
 
         <div className="space-y-1.5">
-          <Row label="Gross income" value={formatInr(result.grossTotalIncome)} />
+          <Row label="Gross ordinary income" value={formatInr(result.grossOrdinaryIncome)} />
+          {result.capitalGainsIncome > 0 && (
+            <Row label="Capital gains (special rates)" value={formatInr(result.capitalGainsIncome)} />
+          )}
           {result.salaryExemptionsApplied > 0 && (
             <Row
               label="Salary exemptions (HRA/LTA…)"
@@ -84,21 +85,28 @@ export function RegimeResultCard({
               value={`− ${formatInr(result.chapterViaApplied)}`}
             />
           )}
-          <Row label="Taxable income" value={formatInr(result.taxableIncome)} strong />
-          <Row label="Tax before rebate" value={formatInr(result.taxBeforeRebate)} />
+          {result.section80Ccd2Applied > 0 && (
+            <Row
+              label="Employer NPS (80CCD(2))"
+              value={`− ${formatInr(result.section80Ccd2Applied)}`}
+            />
+          )}
+          <Row label="Ordinary taxable income" value={formatInr(result.ordinaryTaxableIncome)} strong />
+          <Row label="Tax on ordinary income" value={formatInr(result.taxOnOrdinaryIncome)} />
+          {result.taxOnCapitalGains > 0 && (
+            <Row label="Tax on capital gains" value={formatInr(result.taxOnCapitalGains)} />
+          )}
           {result.rebate87A > 0 && (
             <Row label="Rebate u/s 87A" value={`− ${formatInr(result.rebate87A)}`} />
           )}
-          {result.surcharge > 0 && (
-            <Row label="Surcharge" value={formatInr(result.surcharge)} />
-          )}
+          {result.surcharge > 0 && <Row label="Surcharge" value={formatInr(result.surcharge)} />}
           <Row label="Cess (4%)" value={formatInr(result.cess)} />
         </div>
 
         {showBreakdown && result.slabBreakdown.some((s) => s.taxableInSlab > 0) && (
           <div className="border-t pt-3">
             <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Slab breakdown
+              Slab breakdown (ordinary income)
             </p>
             <ul className="space-y-1.5">
               {result.slabBreakdown
@@ -155,4 +163,3 @@ function Row({
     </div>
   )
 }
-

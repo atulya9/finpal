@@ -68,6 +68,12 @@ export const FY_2026_27: FinancialYearRules = {
       { from: 2_400_000, rate: 0.3 },
     ],
   },
+  ltcg112A: {
+    rate: 0.125,
+    exemption: 125_000,
+  },
+  // Simplified: STCG u/s 111A often 20%; other LTCG often 12.5% — use 20% as conservative default for mixed "other CG".
+  otherCapitalGainsRate: 0.2,
   sources: [
     'https://www.incometax.gov.in/iec/foportal/help/individual/return-applicable-1',
     'https://cleartax.in/s/income-tax-slabs',

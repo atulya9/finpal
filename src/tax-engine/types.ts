@@ -4,15 +4,15 @@ export type TaxRegime = 'old' | 'new'
 /** Age category — affects old-regime basic exemption only. */
 export type AgeCategory = 'below60' | 'senior' | 'superSenior'
 
-/** Residential status for rebate eligibility (87A is resident-only). */
-export type ResidentialStatus = 'resident' | 'nonResident'
+/**
+ * Residential status.
+ * RNOR is treated as resident for §87A (resident under s.6).
+ */
+export type ResidentialStatus = 'resident' | 'rnor' | 'nonResident'
 
 export interface TaxSlab {
-  /** Inclusive lower bound of the slab (₹). */
   from: number
-  /** Exclusive upper bound; omit for open-ended top slab. */
   to?: number
-  /** Marginal rate as a fraction (e.g. 0.05 for 5%). */
   rate: number
 }
 
@@ -46,10 +46,13 @@ export interface FinancialYearRules {
     old: Record<AgeCategory, TaxSlab[]>
     new: TaxSlab[]
   }
+  /** LTCG u/s 112A rate and annual exemption. */
+  ltcg112A: { rate: number; exemption: number }
+  /** Simplified rate for other capital gains (STCG 111A / other LTCG). */
+  otherCapitalGainsRate: number
   sources: string[]
 }
 
-/** HRA inputs for Section 10(13A). */
 export interface HraFields {
   hraReceived?: number
   rentPaid?: number
@@ -57,29 +60,32 @@ export interface HraFields {
   isMetro?: boolean
 }
 
-/** User inputs for a salary-centric tax estimate. */
 export interface TaxInput {
   financialYear?: string
   regime: TaxRegime
   ageCategory?: AgeCategory
   residentialStatus?: ResidentialStatus
-  /** Gross salary / pension (before exemptions & standard deduction). */
   salaryIncome?: number
-  /** Other taxable income (interest, freelancing, etc.). */
+  /** Interest, freelancing, etc. (ordinary rates). */
   otherIncome?: number
-  /**
-   * @deprecated Prefer structured exemption + section 80 fields.
-   * Extra Chapter VI-A amount merged into deductions when set.
-   */
+  /** Net house property income already computed by user (simplified). */
+  housePropertyIncome?: number
+  /** Business / profession net income (simplified / presumptive total). */
+  businessIncome?: number
+  /** LTCG u/s 112A (listed equity with STT). */
+  ltcg112A?: number
+  /** Other capital gains (STCG u/s 111A / other LTCG) — simplified special rate. */
+  otherCapitalGains?: number
+  /** @deprecated Extra Chapter VI-A lumped into section80Other. */
   deductions?: number
-  /** HRA components for old-regime exemption. */
   hra?: HraFields
   ltaExemption?: number
   professionalTax?: number
   otherSalaryExemptions?: number
-  /** Chapter VI-A */
   section80C?: number
   section80Ccd1b?: number
+  /** Employer NPS contribution u/s 80CCD(2) — allowed under both regimes. */
+  section80Ccd2?: number
   section80DSelf?: number
   section80DParents?: number
   section80DParentsSenior?: boolean
@@ -88,10 +94,6 @@ export interface TaxInput {
   section80Tta?: number
   section80Ttb?: number
   section80Other?: number
-  /**
-   * When true (default if salaryIncome > 0), apply regime-specific standard
-   * deduction against salary income (after exemptions).
-   */
   applyStandardDeduction?: boolean
 }
 
@@ -109,16 +111,25 @@ export interface TaxResult {
   regime: TaxRegime
   ageCategory: AgeCategory
   residentialStatus: ResidentialStatus
-  /** Gross salary + other income (before exemptions). */
+  /** Salary + ordinary other + HP + business (before exemptions). */
+  grossOrdinaryIncome: number
+  /** Capital gains heads (special rates). */
+  capitalGainsIncome: number
+  /** @deprecated Prefer grossOrdinaryIncome + capitalGainsIncome. */
   grossTotalIncome: number
   salaryExemptionsApplied: number
   hraExemption: number
   standardDeductionApplied: number
-  /** Chapter VI-A total (capped). */
   chapterViaApplied: number
-  /** @deprecated Alias of chapterViaApplied for older UI. */
+  /** 80CCD(2) amount applied (both regimes). */
+  section80Ccd2Applied: number
+  /** @deprecated Alias of chapterViaApplied + section80Ccd2Applied for older UI. */
   deductionsApplied: number
+  /** Income taxed under progressive slabs. */
+  ordinaryTaxableIncome: number
   taxableIncome: number
+  taxOnOrdinaryIncome: number
+  taxOnCapitalGains: number
   taxBeforeRebate: number
   rebate87A: number
   taxAfterRebate: number

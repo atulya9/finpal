@@ -18,19 +18,13 @@ import {
 import { ItrRecommendationCard } from '@/components/calculator/ItrRecommendationCard'
 import {
   defaultCalculatorValues,
-  effectiveCalculatorValues,
   hasAdvancedItrAnswers,
   toTaxEngineInput,
   type CalculatorFormValues,
 } from '@/components/calculator/schema'
 import { RegimeResultCard } from '@/components/calculator/RegimeResultCard'
 import { formatInr } from '@/lib/format'
-import {
-  FORM_LABELS,
-  getItrAscertainability,
-  needsItrDetailQuestions,
-  recommendItr,
-} from '@/itr-recommender'
+import { FORM_LABELS, getItrAscertainability, recommendItr } from '@/itr-recommender'
 import { compareRegimes } from '@/tax-engine'
 import { cn } from '@/lib/utils'
 
@@ -46,66 +40,57 @@ export function IncomeTaxPage() {
   const [section80Open, setSection80Open] = useState(false)
   const [additionalOpen, setAdditionalOpen] = useState(false)
 
-  const effective = useMemo(() => effectiveCalculatorValues(values), [values])
+  const taxInput = useMemo(() => toTaxEngineInput(values), [values])
+  const comparison = useMemo(() => compareRegimes(taxInput), [taxInput])
 
-  const needsDetails = needsItrDetailQuestions({
-    residency: values.residentialStatus,
-    salaryIncome: values.salaryIncome,
-    otherIncome: values.otherIncome,
-  })
   const ascertainability = getItrAscertainability({
     residency: values.residentialStatus,
     salaryIncome: values.salaryIncome,
     otherIncome: values.otherIncome,
+    businessIncome: values.businessIncome,
+    housePropertyIncome: values.housePropertyIncome,
+    ltcg112A: values.ltcg112A,
+    otherCapitalGains: values.otherCapitalGains,
   })
   const advancedFilled = hasAdvancedItrAnswers(values)
-  const itrIsProvisional = needsDetails && !advancedFilled
-
-  const taxInput = useMemo(() => toTaxEngineInput(effective), [effective])
-  const comparison = useMemo(() => compareRegimes(taxInput), [taxInput])
+  const itrIsProvisional =
+    !ascertainability.ascertainable && !advancedFilled && values.residentialStatus === 'resident'
 
   const itrRecommendation = useMemo(
     () =>
       recommendItr({
-        salaryIncome: effective.salaryIncome,
-        otherIncome: effective.otherIncome,
-        housePropertyIncome: effective.housePropertyIncome,
-        housePropertyCount: effective.housePropertyCount,
-        businessIncome: effective.businessIncome,
-        usesPresumptiveTaxation: effective.usesPresumptiveTaxation,
-        ltcg112A: effective.ltcg112A,
-        otherCapitalGains: effective.otherCapitalGains,
-        agriculturalIncomeAbove5k: effective.agriculturalIncomeAbove5k,
-        residency: effective.residentialStatus,
-        isCompanyDirector: effective.isCompanyDirector,
-        heldUnlistedEquityShares: effective.heldUnlistedEquityShares,
-        hasForeignAssetsOrIncome: effective.hasForeignAssetsOrIncome,
-        hasBroughtForwardLoss: effective.hasBroughtForwardLoss,
-        hasEsopTaxDeferred: effective.hasEsopTaxDeferred,
+        salaryIncome: values.salaryIncome,
+        otherIncome: values.otherIncome,
+        housePropertyIncome: values.housePropertyIncome,
+        housePropertyCount: values.housePropertyCount,
+        businessIncome: values.businessIncome,
+        usesPresumptiveTaxation: values.usesPresumptiveTaxation,
+        ltcg112A: values.ltcg112A,
+        otherCapitalGains: values.otherCapitalGains,
+        agriculturalIncomeAbove5k: values.agriculturalIncomeAbove5k,
+        residency: values.residentialStatus,
+        isCompanyDirector: values.isCompanyDirector,
+        heldUnlistedEquityShares: values.heldUnlistedEquityShares,
+        hasForeignAssetsOrIncome: values.hasForeignAssetsOrIncome,
+        hasBroughtForwardLoss: values.hasBroughtForwardLoss,
+        hasEsopTaxDeferred: values.hasEsopTaxDeferred,
       }),
-    [effective],
+    [values],
   )
 
   const { old, new: neu, recommended, savings } = comparison
   const hasIncome =
-    effective.salaryIncome > 0 ||
-    effective.otherIncome > 0 ||
-    effective.housePropertyIncome > 0 ||
-    effective.businessIncome > 0 ||
-    effective.ltcg112A > 0 ||
-    effective.otherCapitalGains > 0
+    values.salaryIncome > 0 ||
+    values.otherIncome > 0 ||
+    values.housePropertyIncome > 0 ||
+    values.businessIncome > 0 ||
+    values.ltcg112A > 0 ||
+    values.otherCapitalGains > 0
 
   const usedDeductions =
-    effective.section80C > 0 ||
-    effective.hraReceived > 0 ||
-    effective.section80DSelf > 0
-
-  const stepBasics = 1
-  const stepExemptions = 2
-  const stepSection80 = 3
-  const stepAdditional = 4
-  const stepEstimate = needsDetails ? 5 : 4
-  const stepItrDetails = needsDetails ? 6 : 5
+    old.salaryExemptionsApplied > 0 ||
+    old.chapterViaApplied > 0 ||
+    old.section80Ccd2Applied > 0
 
   const regimeLabel =
     recommended === 'new' && savings === 0 && old.totalTax === 0
@@ -133,12 +118,12 @@ export function IncomeTaxPage() {
         </div>
 
         <section className="space-y-3">
-          <SectionLabel step={stepBasics} title="Income & profile" />
+          <SectionLabel step={1} title="Income & profile" />
           <BasicsSection />
         </section>
 
         <CollapsibleSection
-          step={stepExemptions}
+          step={2}
           title="Salary exemptions"
           subtitle="Optional HRA, LTA, and professional tax for the old regime"
           open={exemptionsOpen}
@@ -148,29 +133,27 @@ export function IncomeTaxPage() {
         </CollapsibleSection>
 
         <CollapsibleSection
-          step={stepSection80}
+          step={3}
           title="Section 80 deductions"
-          subtitle="Optional 80C, 80D, NPS, and other old-regime deductions"
+          subtitle="80C, 80D, NPS (80CCD(2) also helps under new regime)"
           open={section80Open}
           onToggle={() => setSection80Open((o) => !o)}
         >
           <Section80Section />
         </CollapsibleSection>
 
-        {needsDetails && (
-          <CollapsibleSection
-            step={stepAdditional}
-            title="Additional information"
-            subtitle="Optional details like capital gains or business income to refine your ITR form"
-            open={additionalOpen}
-            onToggle={() => setAdditionalOpen((o) => !o)}
-          >
-            <AdditionalInfoSection />
-          </CollapsibleSection>
-        )}
+        <CollapsibleSection
+          step={4}
+          title="Additional information"
+          subtitle="Business, property, capital gains, and ITR profile flags"
+          open={additionalOpen}
+          onToggle={() => setAdditionalOpen((o) => !o)}
+        >
+          <AdditionalInfoSection />
+        </CollapsibleSection>
 
         <section className="space-y-4">
-          <SectionLabel step={stepEstimate} title="Tax estimate" />
+          <SectionLabel step={5} title="Tax estimate" />
 
           {hasIncome ? (
             <div
@@ -197,8 +180,7 @@ export function IncomeTaxPage() {
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                   <div className="min-w-0 space-y-2">
                     <p className="text-xl font-semibold tracking-tight sm:text-2xl">
-                      Use the{' '}
-                      <span className="text-primary">{regimeLabel}</span>
+                      Use the <span className="text-primary">{regimeLabel}</span>
                       {' · file '}
                       <span className="text-primary">
                         {FORM_LABELS[itrRecommendation.recommended]}
@@ -269,7 +251,7 @@ export function IncomeTaxPage() {
         </section>
 
         <section id={ITR_DETAILS_ID} className="scroll-mt-20 space-y-3">
-          <SectionLabel step={stepItrDetails} title="ITR form details" />
+          <SectionLabel step={6} title="ITR form details" />
           <ItrRecommendationCard
             recommendation={itrRecommendation}
             provisional={itrIsProvisional}

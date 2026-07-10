@@ -1,11 +1,9 @@
 import { clampNonNegative, roundRupee } from './math'
 import type { AgeCategory } from './types'
 
-/** Metro cities for HRA: Delhi, Mumbai, Kolkata, Chennai (classic Rule 2A). */
 export interface HraInput {
   hraReceived?: number
   rentPaid?: number
-  /** Basic salary + DA forming part of retirement benefits (HRA “salary”). */
   basicAndDa?: number
   isMetro?: boolean
 }
@@ -52,11 +50,8 @@ export function computeHraExemption(input: HraInput): HraResult {
 
 export interface SalaryExemptionInput {
   hra?: HraInput
-  /** LTA exemption claimed u/s 10(5) — simplified amount. */
   ltaExemption?: number
-  /** Professional tax u/s 16(iii), typically capped at ₹5,000. */
   professionalTax?: number
-  /** Other salary exemptions / allowances (simplified lump). */
   otherExemptions?: number
 }
 
@@ -69,6 +64,8 @@ export interface SalaryExemptionResult {
 }
 
 const PROFESSIONAL_TAX_CAP = 5_000
+/** Simplified employer NPS cap (non-government 10% of salary). */
+const LIMIT_80CCD2_PCT = 0.1
 
 export function computeSalaryExemptions(input: SalaryExemptionInput): SalaryExemptionResult {
   const hra = computeHraExemption(input.hra ?? {}).exemption
@@ -82,27 +79,16 @@ export function computeSalaryExemptions(input: SalaryExemptionInput): SalaryExem
   return { hra, lta, professionalTax, other, total }
 }
 
-/** Chapter VI-A style inputs (primarily old regime). */
 export interface ChapterViaInput {
-  /** Section 80C (PPF, EPF, ELSS, life insurance, tuition, principal, etc.) — max ₹1.5L */
   section80C?: number
-  /** Section 80CCD(1B) additional NPS — max ₹50,000 */
   section80Ccd1b?: number
-  /** Section 80D medical insurance — self/family (capped by age) */
   section80DSelf?: number
-  /** Section 80D medical insurance — parents (capped; higher if senior parents simplified as same field) */
   section80DParents?: number
-  /** Parents are senior citizens (60+) for higher 80D cap */
   section80DParentsSenior?: boolean
-  /** Section 80E education loan interest — no upper limit */
   section80E?: number
-  /** Section 80G donations — simplified full amount (no 50% restriction modeling) */
   section80G?: number
-  /** Section 80TTA savings interest (non-senior) — max ₹10,000 */
   section80Tta?: number
-  /** Section 80TTB deposit interest (senior) — max ₹50,000 */
   section80Ttb?: number
-  /** Other Chapter VI-A (80EEA, 80U, etc.) — uncapped simplified */
   section80Other?: number
   ageCategory?: AgeCategory
 }
@@ -128,8 +114,7 @@ const LIMIT_80TTA = 10_000
 const LIMIT_80TTB = 50_000
 
 /**
- * Apply statutory caps to Chapter VI-A claims.
- * Senior self (60+) gets higher 80D self limit; 80TTB vs 80TTA by age.
+ * Chapter VI-A claims for the **old** regime (excludes 80CCD(2)).
  */
 export function computeChapterVia(input: ChapterViaInput): ChapterViaResult {
   const age = input.ageCategory ?? 'below60'
@@ -154,6 +139,11 @@ export function computeChapterVia(input: ChapterViaInput): ChapterViaResult {
 
   const section80E = clampNonNegative(input.section80E ?? 0)
   const section80G = clampNonNegative(input.section80G ?? 0)
+  if (section80G > 0) {
+    notes.push(
+      'Section 80G applied at full amount entered (simplified — real claims may be 50% and/or limited to 10% of AGI).',
+    )
+  }
   const section80Other = clampNonNegative(input.section80Other ?? 0)
 
   let section80Tta = 0
@@ -195,6 +185,27 @@ export function computeChapterVia(input: ChapterViaInput): ChapterViaResult {
   }
 }
 
+/**
+ * Employer contribution to NPS u/s 80CCD(2) — allowed under old and new regimes.
+ * Simplified cap: 10% of gross salary (non-government employer).
+ */
+export function computeSection80Ccd2(
+  claimed: number | undefined,
+  salaryIncome: number,
+): { amount: number; notes: string[] } {
+  const notes: string[] = []
+  const raw = clampNonNegative(claimed ?? 0)
+  if (raw === 0) return { amount: 0, notes }
+  const cap = roundRupee(clampNonNegative(salaryIncome) * LIMIT_80CCD2_PCT)
+  const amount = Math.min(raw, cap)
+  if (raw > cap) {
+    notes.push(
+      `Section 80CCD(2) capped at 10% of salary (₹${cap.toLocaleString('en-IN')}) in this simplified model.`,
+    )
+  }
+  return { amount, notes }
+}
+
 export const DEDUCTION_LIMITS = {
   section80C: LIMIT_80C,
   section80Ccd1b: LIMIT_80CCD1B,
@@ -203,4 +214,5 @@ export const DEDUCTION_LIMITS = {
   section80Tta: LIMIT_80TTA,
   section80Ttb: LIMIT_80TTB,
   professionalTax: PROFESSIONAL_TAX_CAP,
+  section80Ccd2Pct: LIMIT_80CCD2_PCT,
 } as const
