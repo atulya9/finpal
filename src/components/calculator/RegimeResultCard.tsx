@@ -9,6 +9,8 @@ interface RegimeResultCardProps {
   subtitle?: string
   result: TaxResult
   highlighted?: boolean
+  /** When both regimes yield the same total tax. */
+  tie?: boolean
   showBreakdown?: boolean
 }
 
@@ -17,6 +19,7 @@ export function RegimeResultCard({
   subtitle,
   result,
   highlighted = false,
+  tie = false,
   showBreakdown = true,
 }: RegimeResultCardProps) {
   return (
@@ -42,7 +45,7 @@ export function RegimeResultCard({
           {highlighted && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground shadow-sm">
               <Trophy className="size-3" />
-              Better deal
+              {tie ? 'Same tax' : 'Better deal'}
             </span>
           )}
         </div>

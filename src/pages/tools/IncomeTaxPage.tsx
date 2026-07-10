@@ -17,12 +17,15 @@ import {
 } from '@/components/calculator/IncomeTaxForm'
 import { ItrRecommendationCard } from '@/components/calculator/ItrRecommendationCard'
 import {
-  defaultCalculatorValues,
   hasAdvancedItrAnswers,
   toTaxEngineInput,
   type CalculatorFormValues,
 } from '@/components/calculator/schema'
 import { RegimeResultCard } from '@/components/calculator/RegimeResultCard'
+import {
+  loadCalculatorValues,
+  saveCalculatorValues,
+} from '@/lib/calculator-storage'
 import { formatInr } from '@/lib/format'
 import { FORM_LABELS, getItrAscertainability, recommendItr } from '@/itr-recommender'
 import { compareRegimes } from '@/tax-engine'
@@ -31,9 +34,11 @@ import { cn } from '@/lib/utils'
 const ITR_DETAILS_ID = 'itr-form-details'
 
 export function IncomeTaxPage() {
-  const [values, setValues] = useState<CalculatorFormValues>(defaultCalculatorValues)
+  const [initialValues] = useState(() => loadCalculatorValues())
+  const [values, setValues] = useState<CalculatorFormValues>(initialValues)
   const handleChange = useCallback((next: CalculatorFormValues) => {
     setValues(next)
+    saveCalculatorValues(next)
   }, [])
 
   const [exemptionsOpen, setExemptionsOpen] = useState(false)
@@ -78,7 +83,7 @@ export function IncomeTaxPage() {
     [values],
   )
 
-  const { old, new: neu, recommended, savings } = comparison
+  const { old, new: neu, recommended, savings, isTie } = comparison
   const hasIncome =
     values.salaryIncome > 0 ||
     values.otherIncome > 0 ||
@@ -92,15 +97,22 @@ export function IncomeTaxPage() {
     old.chapterViaApplied > 0 ||
     old.section80Ccd2Applied > 0
 
-  const regimeLabel =
-    recommended === 'new' && savings === 0 && old.totalTax === 0
+  const regimeLabel = isTie
+    ? old.totalTax === 0
       ? 'Either regime (zero tax)'
-      : recommended === 'new'
-        ? 'New regime'
-        : 'Old regime'
+      : 'Either regime'
+    : recommended === 'new'
+      ? 'New regime'
+      : 'Old regime'
+
+  const regimeHeadline = isTie
+    ? old.totalTax === 0
+      ? 'Both regimes result in zero tax — choose whichever you prefer.'
+      : 'Both regimes result in the same tax — choose whichever you prefer.'
+    : null
 
   return (
-    <IncomeTaxFormProvider onChange={handleChange}>
+    <IncomeTaxFormProvider initialValues={initialValues} onChange={handleChange}>
       <div className="flex flex-col gap-10">
         <div>
           <Link
@@ -180,22 +192,36 @@ export function IncomeTaxPage() {
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                   <div className="min-w-0 space-y-2">
                     <p className="text-xl font-semibold tracking-tight sm:text-2xl">
-                      Use the <span className="text-primary">{regimeLabel}</span>
-                      {' · file '}
-                      <span className="text-primary">
-                        {FORM_LABELS[itrRecommendation.recommended]}
-                      </span>
+                      {isTie ? (
+                        <>
+                          <span className="text-primary">{regimeLabel}</span>
+                          {' · file '}
+                          <span className="text-primary">
+                            {FORM_LABELS[itrRecommendation.recommended]}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          Use the <span className="text-primary">{regimeLabel}</span>
+                          {' · file '}
+                          <span className="text-primary">
+                            {FORM_LABELS[itrRecommendation.recommended]}
+                          </span>
+                        </>
+                      )}
                     </p>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                      {savings > 0 &&
-                        !(recommended === 'new' && old.totalTax === 0 && neu.totalTax === 0) && (
-                          <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
-                            <TrendingDown className="size-3.5" />
-                            Save {formatInr(savings)} vs the other regime
-                            {usedDeductions && recommended === 'old' ? ' after deductions' : ''}
-                          </span>
-                        )}
+                      {isTie && regimeHeadline && (
+                        <span className="font-medium text-foreground">{regimeHeadline}</span>
+                      )}
+                      {savings > 0 && !isTie && (
+                        <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
+                          <TrendingDown className="size-3.5" />
+                          Save {formatInr(savings)} vs the other regime
+                          {usedDeductions && recommended === 'old' ? ' after deductions' : ''}
+                        </span>
+                      )}
                       <span className="inline-flex items-center gap-1.5">
                         <FileText className="size-3.5 text-primary" />
                         {itrIsProvisional
@@ -217,12 +243,14 @@ export function IncomeTaxPage() {
                     <SummaryChip
                       label="New regime"
                       amount={neu.totalTax}
-                      active={recommended === 'new'}
+                      active={isTie || recommended === 'new'}
+                      tie={isTie}
                     />
                     <SummaryChip
                       label="Old regime"
                       amount={old.totalTax}
-                      active={recommended === 'old'}
+                      active={isTie || recommended === 'old'}
+                      tie={isTie}
                     />
                   </div>
                 </div>
@@ -239,13 +267,15 @@ export function IncomeTaxPage() {
               title="New regime"
               subtitle="Default under Section 115BAC"
               result={neu}
-              highlighted={hasIncome && recommended === 'new'}
+              highlighted={hasIncome && (isTie || recommended === 'new')}
+              tie={hasIncome && isTie}
             />
             <RegimeResultCard
               title="Old regime"
               subtitle="Opt-in · full deductions"
               result={old}
-              highlighted={hasIncome && recommended === 'old'}
+              highlighted={hasIncome && (isTie || recommended === 'old')}
+              tie={hasIncome && isTie}
             />
           </div>
         </section>
@@ -334,10 +364,12 @@ function SummaryChip({
   label,
   amount,
   active,
+  tie = false,
 }: {
   label: string
   amount: number
   active: boolean
+  tie?: boolean
 }) {
   return (
     <div
@@ -350,7 +382,7 @@ function SummaryChip({
     >
       <p className={cn('text-[11px] font-medium', active && 'text-primary-foreground/80')}>
         {label}
-        {active ? ' · best' : ''}
+        {active ? (tie ? ' · same' : ' · best') : ''}
       </p>
       <p className="mt-0.5 text-sm font-bold tabular-nums tracking-tight sm:text-base">
         {formatInr(amount)}

@@ -43,14 +43,20 @@ function useIncomeTaxForm() {
 }
 
 interface ProviderProps {
+  /** Initial values (typically loaded from localStorage). */
+  initialValues?: CalculatorFormValues
   onChange: (values: CalculatorFormValues) => void
   children: ReactNode
 }
 
-export function IncomeTaxFormProvider({ onChange, children }: ProviderProps) {
+export function IncomeTaxFormProvider({
+  initialValues = defaultCalculatorValues,
+  onChange,
+  children,
+}: ProviderProps) {
   const form = useForm<CalculatorFormValues>({
     resolver: zodResolver(calculatorFormSchema),
-    defaultValues: defaultCalculatorValues,
+    defaultValues: initialValues,
     mode: 'onChange',
   })
 
@@ -81,7 +87,10 @@ export function ResetFormButton() {
       variant="ghost"
       size="sm"
       className="shrink-0"
-      onClick={() => reset(defaultCalculatorValues)}
+      onClick={() => {
+        reset(defaultCalculatorValues)
+        // watch → onChange → saveCalculatorValues clears storage when values are defaults
+      }}
     >
       <RotateCcw className="size-3.5" />
       Reset all

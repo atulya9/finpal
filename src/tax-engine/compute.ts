@@ -306,7 +306,12 @@ export function computeTax(input: TaxInput): TaxResult {
 export function compareRegimes(input: Omit<TaxInput, 'regime'>): RegimeComparison {
   const old = computeTax({ ...input, regime: 'old' })
   const neu = computeTax({ ...input, regime: 'new' })
-  const recommended: TaxRegime = neu.totalTax <= old.totalTax ? 'new' : 'old'
+  const isTie = old.totalTax === neu.totalTax
+  const recommended: TaxRegime | 'either' = isTie
+    ? 'either'
+    : neu.totalTax < old.totalTax
+      ? 'new'
+      : 'old'
   const savings = Math.abs(old.totalTax - neu.totalTax)
 
   return {
@@ -315,5 +320,6 @@ export function compareRegimes(input: Omit<TaxInput, 'regime'>): RegimeCompariso
     new: neu,
     recommended,
     savings,
+    isTie,
   }
 }

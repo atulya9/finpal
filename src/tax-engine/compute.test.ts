@@ -266,8 +266,22 @@ describe('compareRegimes', () => {
       salaryIncome: 1_500_000,
     })
     expect(c.recommended).toBe('new')
+    expect(c.isTie).toBe(false)
     expect(c.new.totalTax).toBeLessThan(c.old.totalTax)
     expect(c.savings).toBe(c.old.totalTax - c.new.totalTax)
+  })
+
+  it('returns either when both regimes have the same total tax', () => {
+    const c = compareRegimes({
+      otherIncome: 300_000,
+      applyStandardDeduction: false,
+    })
+    // Both regimes: income within nil/rebate bands → ₹0
+    expect(c.old.totalTax).toBe(0)
+    expect(c.new.totalTax).toBe(0)
+    expect(c.isTie).toBe(true)
+    expect(c.recommended).toBe('either')
+    expect(c.savings).toBe(0)
   })
 })
 

@@ -144,6 +144,12 @@ export interface RegimeComparison {
   financialYear: string
   old: TaxResult
   new: TaxResult
-  recommended: TaxRegime
+  /**
+   * Preferable regime, or `'either'` when both regimes produce the same total tax.
+   */
+  recommended: TaxRegime | 'either'
+  /** Absolute difference in total tax; 0 when regimes tie. */
   savings: number
+  /** True when old and new total tax are equal. */
+  isTie: boolean
 }
