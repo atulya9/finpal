@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs><linearGradient id="g5" x1="8" y1="0" x2="56" y2="64"><stop stop-color="#4F46E5"/><stop offset="1" stop-color="#7C3AED"/></linearGradient></defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#g5)"/>
+  <!-- Rupee stylized -->
+  <path d="M22 20h20M22 28h20" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M30 20c8 0 12 5 12 11s-4 11-12 11H26" stroke="#fff" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+  <path d="M26 42L40 20" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- soft wave under -->
+  <path d="M16 50c6-4 10-4 16 0s10 4 16 0" stroke="#C4B5FD" stroke-opacity="0.7" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

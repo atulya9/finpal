@@ -1,0 +1,67 @@
+import { NavLink, Outlet } from 'react-router-dom'
+import { Home, LayoutGrid, Settings } from 'lucide-react'
+import { Logo } from '@/components/brand/Logo'
+import { ThemeToggle } from '@/components/layout/ThemeToggle'
+import { useThemeSync } from '@/hooks/useTheme'
+import { cn } from '@/lib/utils'
+
+const navItems: {
+  to: string
+  label: string
+  icon: typeof Home
+  end?: boolean
+}[] = [
+  { to: '/', label: 'Home', icon: Home, end: true },
+  { to: '/tools', label: 'Tools', icon: LayoutGrid },
+  { to: '/settings', label: 'Settings', icon: Settings },
+]
+
+export function AppShell() {
+  useThemeSync()
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur-md">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-4 px-4">
+          <NavLink
+            to="/"
+            aria-label="Finpal home"
+            className="inline-flex shrink-0 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Logo />
+          </NavLink>
+
+          <div className="flex items-center gap-1">
+            <nav className="flex items-center gap-1">
+              {navItems.map(({ to, label, icon: Icon, end }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  className={({ isActive }) =>
+                    cn(
+                      'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground',
+                      isActive && 'bg-accent text-foreground',
+                    )
+                  }
+                >
+                  <Icon className="size-4" />
+                  <span className="hidden sm:inline">{label}</span>
+                </NavLink>
+              ))}
+            </nav>
+            <ThemeToggle />
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">
+        <Outlet />
+      </main>
+
+      <footer className="border-t py-4 text-center text-xs text-muted-foreground">
+        Finpal · all tools run on your device. Your data never leaves this browser.
+      </footer>
+    </div>
+  )
+}
