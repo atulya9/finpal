@@ -26,6 +26,10 @@ import {
   loadCalculatorValues,
   saveCalculatorValues,
 } from '@/lib/calculator-storage'
+import {
+  loadCalculatorUiState,
+  saveCalculatorUiState,
+} from '@/lib/calculator-ui-storage'
 import { formatInr } from '@/lib/format'
 import { FORM_LABELS, getItrAscertainability, recommendItr } from '@/itr-recommender'
 import { compareRegimes } from '@/tax-engine'
@@ -41,9 +45,33 @@ export function IncomeTaxPage() {
     saveCalculatorValues(next)
   }, [])
 
-  const [exemptionsOpen, setExemptionsOpen] = useState(false)
-  const [section80Open, setSection80Open] = useState(false)
-  const [additionalOpen, setAdditionalOpen] = useState(false)
+  const [uiState, setUiState] = useState(() => loadCalculatorUiState())
+  const { exemptionsOpen, section80Open, additionalOpen } = uiState
+
+  const setExemptionsOpen = useCallback((open: boolean | ((prev: boolean) => boolean)) => {
+    setUiState((prev) => {
+      const nextOpen = typeof open === 'function' ? open(prev.exemptionsOpen) : open
+      const next = { ...prev, exemptionsOpen: nextOpen }
+      saveCalculatorUiState(next)
+      return next
+    })
+  }, [])
+  const setSection80Open = useCallback((open: boolean | ((prev: boolean) => boolean)) => {
+    setUiState((prev) => {
+      const nextOpen = typeof open === 'function' ? open(prev.section80Open) : open
+      const next = { ...prev, section80Open: nextOpen }
+      saveCalculatorUiState(next)
+      return next
+    })
+  }, [])
+  const setAdditionalOpen = useCallback((open: boolean | ((prev: boolean) => boolean)) => {
+    setUiState((prev) => {
+      const nextOpen = typeof open === 'function' ? open(prev.additionalOpen) : open
+      const next = { ...prev, additionalOpen: nextOpen }
+      saveCalculatorUiState(next)
+      return next
+    })
+  }, [])
 
   const taxInput = useMemo(() => toTaxEngineInput(values), [values])
   const comparison = useMemo(() => compareRegimes(taxInput), [taxInput])

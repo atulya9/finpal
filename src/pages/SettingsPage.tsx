@@ -8,6 +8,7 @@ import {
   clearCalculatorValues,
   hasSavedCalculatorValues,
 } from '@/lib/calculator-storage'
+import { clearCalculatorUiState } from '@/lib/calculator-ui-storage'
 
 export function SettingsPage() {
   const { theme, resolved } = useTheme()
@@ -16,9 +17,10 @@ export function SettingsPage() {
 
   const handleClearCalculator = useCallback(() => {
     clearCalculatorValues()
+    clearCalculatorUiState()
     setHasCalculatorData(false)
     setClearedMessage(
-      'Saved income tax inputs were cleared. Open the calculator again to start from defaults.',
+      'Saved income tax inputs and section open/closed prefs were cleared. Open the calculator again to start from defaults.',
     )
   }, [])
 
