@@ -9,20 +9,29 @@ import {
   hasSavedCalculatorValues,
 } from '@/lib/calculator-storage'
 import { clearCalculatorUiState } from '@/lib/calculator-ui-storage'
+import {
+  clearTakeHomeValues,
+  hasSavedTakeHomeValues,
+} from '@/lib/take-home-storage'
 
 export function SettingsPage() {
   const { theme, resolved } = useTheme()
   const [hasCalculatorData, setHasCalculatorData] = useState(() => hasSavedCalculatorValues())
+  const [hasTakeHomeData, setHasTakeHomeData] = useState(() => hasSavedTakeHomeValues())
   const [clearedMessage, setClearedMessage] = useState<string | null>(null)
 
-  const handleClearCalculator = useCallback(() => {
+  const handleClearAll = useCallback(() => {
     clearCalculatorValues()
     clearCalculatorUiState()
+    clearTakeHomeValues()
     setHasCalculatorData(false)
+    setHasTakeHomeData(false)
     setClearedMessage(
-      'Saved income tax inputs and section open/closed prefs were cleared. Open the calculator again to start from defaults.',
+      'All saved calculator inputs were cleared. Reopen a tool to start from defaults.',
     )
   }, [])
+
+  const hasAny = hasCalculatorData || hasTakeHomeData
 
   return (
     <div className="flex flex-col gap-6">
@@ -54,27 +63,35 @@ export function SettingsPage() {
         <CardHeader>
           <CardTitle>Data & privacy</CardTitle>
           <CardDescription>
-            Income tax calculator inputs are saved automatically on this device so they survive a
-            page refresh. Nothing is uploaded to a server.
+            Tool inputs are saved automatically on this device so they survive a page refresh.
+            Nothing is uploaded to a server.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            Status:{' '}
-            <span className="font-medium text-foreground">
-              {hasCalculatorData ? 'Saved calculator inputs found' : 'No saved calculator inputs'}
-            </span>
-          </p>
+          <ul className="space-y-1 text-sm text-muted-foreground">
+            <li>
+              Income tax:{' '}
+              <span className="font-medium text-foreground">
+                {hasCalculatorData ? 'saved inputs found' : 'no saved inputs'}
+              </span>
+            </li>
+            <li>
+              Take-home salary:{' '}
+              <span className="font-medium text-foreground">
+                {hasTakeHomeData ? 'saved inputs found' : 'no saved inputs'}
+              </span>
+            </li>
+          </ul>
           <Button
             type="button"
             variant="outline"
             size="sm"
             className="gap-1.5"
-            disabled={!hasCalculatorData}
-            onClick={handleClearCalculator}
+            disabled={!hasAny}
+            onClick={handleClearAll}
           >
             <Trash2 className="size-3.5" />
-            Clear saved calculator inputs
+            Clear all saved calculator data
           </Button>
           {clearedMessage ? (
             <p className="text-xs text-muted-foreground">{clearedMessage}</p>

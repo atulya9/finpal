@@ -42,11 +42,12 @@ export const taxTools: TaxTool[] = [
     name: 'Take-home salary',
     shortName: 'Take-home',
     description:
-      'See monthly in-hand pay after PF, professional tax, and income tax for different CTC structures.',
+      'See monthly in-hand pay after PF, ESI, professional tax, and income tax for different CTC structures.',
     path: '/tools/take-home',
-    status: 'coming-soon',
+    status: 'available',
     category: 'salary',
     icon: PiggyBank,
+    highlights: ['CTC → in-hand', 'PF · ESI · PT', 'New/old regime tax'],
   },
   {
     id: 'hra',

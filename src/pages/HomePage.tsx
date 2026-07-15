@@ -51,10 +51,10 @@ export function HomePage() {
             <ArrowRight className="size-4" />
           </Link>
           <Link
-            to="/tools/income-tax"
+            to="/tools/take-home"
             className={cn(buttonVariants({ variant: 'outline' }), 'gap-2')}
           >
-            Income tax calculator
+            Take-home salary
           </Link>
         </div>
       </section>

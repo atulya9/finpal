@@ -4,6 +4,7 @@ import { HomePage } from '@/pages/HomePage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { ComingSoonToolPage } from '@/pages/tools/ComingSoonToolPage'
 import { IncomeTaxPage } from '@/pages/tools/IncomeTaxPage'
+import { TakeHomePage } from '@/pages/tools/TakeHomePage'
 import { ToolsIndexPage } from '@/pages/tools/ToolsIndexPage'
 
 export default function App() {
@@ -14,6 +15,7 @@ export default function App() {
           <Route index element={<HomePage />} />
           <Route path="tools" element={<ToolsIndexPage />} />
           <Route path="tools/income-tax" element={<IncomeTaxPage />} />
+          <Route path="tools/take-home" element={<TakeHomePage />} />
           <Route path="tools/:toolId" element={<ComingSoonToolPage />} />
           <Route path="settings" element={<SettingsPage />} />
           {/* Legacy path */}
