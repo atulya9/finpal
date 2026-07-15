@@ -19,7 +19,7 @@ export interface HraResult {
  * HRA exemption u/s 10(13A) — least of:
  * 1) actual HRA received
  * 2) rent paid − 10% of (basic + DA)
- * 3) 50% (metro) / 40% (non-metro) of (basic + DA)
+ * 3) 50% (metro: 8 cities from FY 2026–27) / 40% (non-metro) of (basic + DA)
  */
 export function computeHraExemption(input: HraInput): HraResult {
   const actualHra = clampNonNegative(input.hraReceived ?? 0)

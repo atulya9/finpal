@@ -13,25 +13,29 @@ import {
   clearTakeHomeValues,
   hasSavedTakeHomeValues,
 } from '@/lib/take-home-storage'
+import { clearHraValues, hasSavedHraValues } from '@/lib/hra-storage'
 
 export function SettingsPage() {
   const { theme, resolved } = useTheme()
   const [hasCalculatorData, setHasCalculatorData] = useState(() => hasSavedCalculatorValues())
   const [hasTakeHomeData, setHasTakeHomeData] = useState(() => hasSavedTakeHomeValues())
+  const [hasHraData, setHasHraData] = useState(() => hasSavedHraValues())
   const [clearedMessage, setClearedMessage] = useState<string | null>(null)
 
   const handleClearAll = useCallback(() => {
     clearCalculatorValues()
     clearCalculatorUiState()
     clearTakeHomeValues()
+    clearHraValues()
     setHasCalculatorData(false)
     setHasTakeHomeData(false)
+    setHasHraData(false)
     setClearedMessage(
       'All saved calculator inputs were cleared. Reopen a tool to start from defaults.',
     )
   }, [])
 
-  const hasAny = hasCalculatorData || hasTakeHomeData
+  const hasAny = hasCalculatorData || hasTakeHomeData || hasHraData
 
   return (
     <div className="flex flex-col gap-6">
@@ -79,6 +83,12 @@ export function SettingsPage() {
               Take-home salary:{' '}
               <span className="font-medium text-foreground">
                 {hasTakeHomeData ? 'saved inputs found' : 'no saved inputs'}
+              </span>
+            </li>
+            <li>
+              HRA exemption:{' '}
+              <span className="font-medium text-foreground">
+                {hasHraData ? 'saved inputs found' : 'no saved inputs'}
               </span>
             </li>
           </ul>

@@ -28,6 +28,7 @@ import {
   type Section80Info,
   type Section80InfoKey,
 } from './section80-info'
+import { HRA_METRO_CITIES_LABEL } from '@/lib/metro-cities'
 import {
   calculatorFormSchema,
   defaultCalculatorValues,
@@ -212,7 +213,7 @@ export function SalaryExemptionsSection() {
           <span>
             <span className="block text-sm font-medium">Metro city</span>
             <span className="mt-0.5 block text-xs text-muted-foreground">
-              Delhi, Mumbai, Kolkata, or Chennai (50% of basic+DA; else 40%)
+              {HRA_METRO_CITIES_LABEL} (50% of basic+DA; else 40%)
             </span>
           </span>
         </label>

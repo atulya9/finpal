@@ -47,7 +47,7 @@ export const taxTools: TaxTool[] = [
     status: 'available',
     category: 'salary',
     icon: PiggyBank,
-    highlights: ['CTC → in-hand', 'PF · ESI · PT', 'New/old regime tax'],
+    highlights: ['CTC → in-hand', 'PF · ESI · PT', 'New regime TDS'],
   },
   {
     id: 'hra',
@@ -56,9 +56,10 @@ export const taxTools: TaxTool[] = [
     description:
       'Calculate house rent allowance exemption under Section 10(13A) for metro and non-metro cities.',
     path: '/tools/hra',
-    status: 'coming-soon',
+    status: 'available',
     category: 'salary',
     icon: Building2,
+    highlights: ['§10(13A) / Rule 2A', 'Metro · non-metro', 'Old regime'],
   },
   {
     id: 'capital-gains',
