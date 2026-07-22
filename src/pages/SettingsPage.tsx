@@ -14,12 +14,17 @@ import {
   hasSavedTakeHomeValues,
 } from '@/lib/take-home-storage'
 import { clearHraValues, hasSavedHraValues } from '@/lib/hra-storage'
+import {
+  clearAdvanceTaxValues,
+  hasSavedAdvanceTaxValues,
+} from '@/lib/advance-tax-storage'
 
 export function SettingsPage() {
   const { theme, resolved } = useTheme()
   const [hasCalculatorData, setHasCalculatorData] = useState(() => hasSavedCalculatorValues())
   const [hasTakeHomeData, setHasTakeHomeData] = useState(() => hasSavedTakeHomeValues())
   const [hasHraData, setHasHraData] = useState(() => hasSavedHraValues())
+  const [hasAdvanceTaxData, setHasAdvanceTaxData] = useState(() => hasSavedAdvanceTaxValues())
   const [clearedMessage, setClearedMessage] = useState<string | null>(null)
 
   const handleClearAll = useCallback(() => {
@@ -27,15 +32,17 @@ export function SettingsPage() {
     clearCalculatorUiState()
     clearTakeHomeValues()
     clearHraValues()
+    clearAdvanceTaxValues()
     setHasCalculatorData(false)
     setHasTakeHomeData(false)
     setHasHraData(false)
+    setHasAdvanceTaxData(false)
     setClearedMessage(
       'All saved calculator inputs were cleared. Reopen a tool to start from defaults.',
     )
   }, [])
 
-  const hasAny = hasCalculatorData || hasTakeHomeData || hasHraData
+  const hasAny = hasCalculatorData || hasTakeHomeData || hasHraData || hasAdvanceTaxData
 
   return (
     <div className="flex flex-col gap-6">
@@ -89,6 +96,12 @@ export function SettingsPage() {
               HRA exemption:{' '}
               <span className="font-medium text-foreground">
                 {hasHraData ? 'saved inputs found' : 'no saved inputs'}
+              </span>
+            </li>
+            <li>
+              Advance tax:{' '}
+              <span className="font-medium text-foreground">
+                {hasAdvanceTaxData ? 'saved inputs found' : 'no saved inputs'}
               </span>
             </li>
           </ul>
