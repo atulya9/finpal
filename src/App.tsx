@@ -2,7 +2,6 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { HomePage } from '@/pages/HomePage'
 import { SettingsPage } from '@/pages/SettingsPage'
-import { ComingSoonToolPage } from '@/pages/tools/ComingSoonToolPage'
 import { IncomeTaxPage } from '@/pages/tools/IncomeTaxPage'
 import { AdvanceTaxPage } from '@/pages/tools/AdvanceTaxPage'
 import { CapitalGainsPage } from '@/pages/tools/CapitalGainsPage'
@@ -22,7 +21,6 @@ export default function App() {
           <Route path="tools/hra" element={<HraPage />} />
           <Route path="tools/advance-tax" element={<AdvanceTaxPage />} />
           <Route path="tools/capital-gains" element={<CapitalGainsPage />} />
-          <Route path="tools/:toolId" element={<ComingSoonToolPage />} />
           <Route path="settings" element={<SettingsPage />} />
           {/* Legacy path */}
           <Route path="calculator" element={<Navigate to="/tools/income-tax" replace />} />

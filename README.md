@@ -1,29 +1,38 @@
 # Finpal
 
-Private, on-device **finance toolkit** for Indian taxpayers. All calculations and data stay in the browser.
+Private, **on-device** finance toolkit for Indian taxpayers. Calculations run in the browser; inputs can be saved locally on this device only.
 
-## Tools
+## Tools (FY 2026–27)
 
-| Tool | Status |
-|------|--------|
-| [Income tax calculator](/tools/income-tax) | Available — old/new regime, ITR suggestion (FY 2026-27) |
-| Take-home salary, HRA, capital gains, advance tax, TDS, deductions, ITR checklist | Coming soon |
+| Tool | Description |
+|------|-------------|
+| [Income tax](/tools/income-tax) | Old vs new regime, Chapter VI-A deductions, ITR form suggestion |
+| [Take-home salary](/tools/take-home) | CTC → monthly in-hand (PF, ESI, professional tax, new-regime TDS) |
+| [HRA exemption](/tools/hra) | §10(13A) / Rule 2A for metro and non-metro cities |
+| [Capital gains](/tools/capital-gains) | Asset-class holding periods, §111A/§112A, loss set-off, grandfathering guidance |
+| [Advance tax](/tools/advance-tax) | Quarterly instalments with §234B / §234C interest sketch |
 
 ## Stack
 
 - Vite + React 19 + TypeScript
 - Tailwind CSS v4 + shadcn-style UI
-- React Router, Zustand, React Hook Form + Zod, Dexie
-- Pure `tax-engine` and `itr-recommender` modules
+- React Router, Zustand, React Hook Form + Zod
+- Pure calculation modules (`tax-engine`, `itr-recommender`, `capital-gains`, etc.)
 
 ## Scripts
 
 ```bash
-npm run dev
-npm run build
-npm run test
+npm install
+npm run dev      # local app
+npm run build    # typecheck + production build
+npm run test     # vitest
+npm run lint     # oxlint
 ```
 
 ## Privacy
 
-No server-side storage of user tax data. Optional local persistence uses IndexedDB.
+No server-side storage of user tax data. Optional local persistence uses **localStorage** on this device only. Clear it anytime from **Settings**.
+
+## Disclaimer
+
+Estimates only — not tax advice. Rules are simplified sketches for FY 2026–27 (assessment year 2027–28). Always verify with a qualified professional or the Income Tax Department.

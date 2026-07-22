@@ -4,7 +4,7 @@ import { Logo } from '@/components/brand/Logo'
 import { ToolCard } from '@/components/tools/ToolCard'
 import { buttonVariants } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { getAvailableTools, taxTools } from '@/tools/catalog'
+import { taxTools } from '@/tools/catalog'
 import { cn } from '@/lib/utils'
 
 const features = [
@@ -26,9 +26,6 @@ const features = [
 ] as const
 
 export function HomePage() {
-  const available = getAvailableTools()
-  const upcomingCount = taxTools.filter((t) => t.status === 'coming-soon').length
-
   return (
     <div className="flex flex-col gap-12">
       <section className="flex flex-col items-start gap-6">
@@ -41,8 +38,8 @@ export function HomePage() {
             Finance tools that stay on your device
           </h1>
           <p className="text-lg text-muted-foreground">
-            Finpal is a collection of calculators and guides for Indian money decisions — tax,
-            salary, investments, and filing — with privacy by default.
+            Finpal is a collection of calculators for Indian money decisions — tax, salary, HRA,
+            capital gains, and advance tax — with privacy by default.
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -50,21 +47,15 @@ export function HomePage() {
             Browse all tools
             <ArrowRight className="size-4" />
           </Link>
-          <Link
-            to="/tools/take-home"
-            className={cn(buttonVariants({ variant: 'outline' }), 'gap-2')}
-          >
-            Take-home salary
-          </Link>
         </div>
       </section>
 
       <section className="space-y-4">
         <div className="flex items-end justify-between gap-4">
           <div>
-            <h2 className="text-lg font-semibold tracking-tight">Available now</h2>
+            <h2 className="text-lg font-semibold tracking-tight">Tools</h2>
             <p className="text-sm text-muted-foreground">
-              Ready to use. More tools launching soon ({upcomingCount} on the roadmap).
+              {taxTools.length} calculators for FY 2026–27. Inputs stay on this device.
             </p>
           </div>
           <Link to="/tools" className="hidden text-sm font-medium text-primary sm:inline">
@@ -72,7 +63,7 @@ export function HomePage() {
           </Link>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {available.map((tool) => (
+          {taxTools.map((tool) => (
             <ToolCard key={tool.id} tool={tool} />
           ))}
         </div>

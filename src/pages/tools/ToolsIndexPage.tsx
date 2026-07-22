@@ -14,8 +14,8 @@ export function ToolsIndexPage() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Finance tools</h1>
         <p className="mt-2 max-w-2xl text-muted-foreground">
-          Private, on-device calculators and guides for Indian taxpayers. Start with income tax —
-          more salary, investment, and compliance tools are on the way.
+          Private, on-device calculators for Indian taxpayers. Estimates for financial year
+          2026–27 — not tax advice.
         </p>
       </div>
 

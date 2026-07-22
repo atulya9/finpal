@@ -6,4 +6,3 @@ export type {
   TaxRegime,
   TaxResult,
 } from '@/tax-engine'
-export type { Profile, TaxSnapshot } from '@/lib/db'
