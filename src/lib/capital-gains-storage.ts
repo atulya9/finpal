@@ -7,6 +7,30 @@ import {
 
 export const CAPITAL_GAINS_STORAGE_KEY = 'finpal-capital-gains-inputs'
 
+/** Map legacy single "other" bucket and fill new fields. */
+function migrateLine(line: Record<string, unknown>) {
+  const rawClass = line.assetClass
+  const assetClass =
+    rawClass === 'other' || rawClass === 'otherAsset'
+      ? 'goldBondsOther'
+      : typeof rawClass === 'string'
+        ? rawClass
+        : 'listedEquityStt'
+
+  return {
+    ...newGainLine(),
+    ...line,
+    assetClass,
+    buyDate: typeof line.buyDate === 'string' ? line.buyDate : '',
+    sellDate: typeof line.sellDate === 'string' ? line.sellDate : '',
+    term: line.term === 'short' ? 'short' : 'long',
+    debtMfAcquiredOnOrAfterApr2023:
+      typeof line.debtMfAcquiredOnOrAfterApr2023 === 'boolean'
+        ? line.debtMfAcquiredOnOrAfterApr2023
+        : true,
+  }
+}
+
 export function loadCapitalGainsValues(): CapitalGainsFormValues {
   if (typeof window === 'undefined') return defaultCapitalGainsValues
   try {
@@ -15,17 +39,17 @@ export function loadCapitalGainsValues(): CapitalGainsFormValues {
     const parsed = JSON.parse(raw) as {
       lines?: Array<Record<string, unknown>>
       otherEquityLtcgThisYear?: number
+      broughtForwardStcl?: number
+      broughtForwardLtcl?: number
     }
-    const lines = (parsed.lines ?? defaultCapitalGainsValues.lines).map((line) => ({
-      ...newGainLine(),
-      ...line,
-      buyDate: typeof line.buyDate === 'string' ? line.buyDate : '',
-      sellDate: typeof line.sellDate === 'string' ? line.sellDate : '',
-      term: line.term === 'short' ? 'short' : 'long',
-    }))
+    const lines = (parsed.lines ?? defaultCapitalGainsValues.lines).map((line) =>
+      migrateLine(line),
+    )
     const merged = {
       ...defaultCapitalGainsValues,
       otherEquityLtcgThisYear: parsed.otherEquityLtcgThisYear ?? 0,
+      broughtForwardStcl: parsed.broughtForwardStcl ?? 0,
+      broughtForwardLtcl: parsed.broughtForwardLtcl ?? 0,
       lines,
     }
     const result = capitalGainsFormSchema.safeParse(merged)

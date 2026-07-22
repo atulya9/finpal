@@ -1,5 +1,8 @@
 import { FY_2026_27 } from '@/tax-engine/fy2026-27/rules'
 import { taxLtcg112A, taxOtherCapitalGains } from '@/tax-engine/math'
+import { isEquity112AClass, longTermMonthsFor } from './asset-classes'
+import { isGrandfatheringEligible } from './grandfathering'
+import { applyCapitalLossSetOff, sumLossesByTerm } from './set-off'
 import type {
   CapitalAssetClass,
   CapitalGainLine,
@@ -17,10 +20,11 @@ export const EQUITY_LTCG_RATE = FY_2026_27.ltcg112A.rate
 /** Annual exemption under 112A. */
 export const EQUITY_LTCG_EXEMPTION = FY_2026_27.ltcg112A.exemption
 /**
- * Simplified rates for non-112A assets (debt MF, gold, etc. after indexation removal).
- * STCG often slab rates in law — we use a flat special-rate sketch aligned with the tax engine.
+ * Non-equity STCG special rate sketch (Budget 2024 simplified many assets to 20%).
+ * Property/unlisted STCG is often slab rates in law — flagged in notes.
  */
 export const OTHER_STCG_RATE = FY_2026_27.otherCapitalGainsRate
+/** Non-equity LTCG special rate (12.5%, no 112A exemption). */
 export const OTHER_LTCG_RATE = 0.125
 
 function clampNonNeg(n: number): number {
@@ -44,7 +48,7 @@ function bucketFor(
   assetClass: CapitalAssetClass,
   term: HoldingTerm,
 ): CapitalGainLineResult['bucket'] {
-  if (assetClass === 'listedEquityStt') {
+  if (isEquity112AClass(assetClass)) {
     return term === 'long' ? 'equityLtcg' : 'equityStcg'
   }
   return term === 'long' ? 'otherLtcg' : 'otherStcg'
@@ -52,7 +56,7 @@ function bucketFor(
 
 /**
  * Capital gains tax sketch for FY 2026–27.
- * Aggregates multiple disposals; applies §112A exemption once across equity LTCG.
+ * Aggregates multiple disposals, applies §§70/74 loss set-off, then §112A exemption.
  */
 export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreakdown {
   const notes: string[] = []
@@ -67,9 +71,15 @@ export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreak
       manualTerm: line.term,
       buyDate: line.buyDate ?? null,
       sellDate: line.sellDate ?? null,
+      debtMfAcquiredOnOrAfterApr2023: line.debtMfAcquiredOnOrAfterApr2023,
     })
     const term = resolved.term
     const bucket = bucketFor(line.assetClass, term)
+    const grandfatheringEligible = isGrandfatheringEligible({
+      assetClass: line.assetClass,
+      term,
+      buyDate: line.buyDate,
+    })
     return {
       id: line.id,
       label: line.label?.trim() || 'Disposal',
@@ -84,44 +94,66 @@ export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreak
       buyDate: line.buyDate,
       sellDate: line.sellDate,
       holdingDays: resolved.holdingDays,
+      forcedShortTerm: resolved.forcedShort,
+      longTermMonthsRequired: longTermMonthsFor(line.assetClass) ?? undefined,
+      grandfatheringEligible: grandfatheringEligible || undefined,
     }
   })
 
-  let equityStcg = 0
-  let equityLtcg = 0
-  let otherStcg = 0
-  let otherLtcg = 0
+  let grossEquityStcg = 0
+  let grossEquityLtcg = 0
+  let grossOtherStcg = 0
+  let grossOtherLtcg = 0
 
   for (const line of lines) {
-    // Only positive gains enter tax pools in this MVP (losses not set-off modelled).
     const g = Math.max(0, line.netGain)
     switch (line.bucket) {
       case 'equityStcg':
-        equityStcg += g
+        grossEquityStcg += g
         break
       case 'equityLtcg':
-        equityLtcg += g
+        grossEquityLtcg += g
         break
       case 'otherStcg':
-        otherStcg += g
+        grossOtherStcg += g
         break
       case 'otherLtcg':
-        otherLtcg += g
+        grossOtherLtcg += g
         break
     }
   }
 
-  equityStcg = roundRupee(equityStcg)
-  equityLtcg = roundRupee(equityLtcg)
-  otherStcg = roundRupee(otherStcg)
-  otherLtcg = roundRupee(otherLtcg)
+  grossEquityStcg = roundRupee(grossEquityStcg)
+  grossEquityLtcg = roundRupee(grossEquityLtcg)
+  grossOtherStcg = roundRupee(grossOtherStcg)
+  grossOtherLtcg = roundRupee(grossOtherLtcg)
 
-  const equityLtcgPool = equityLtcg + otherEquityLtcg
-  const equityLtcgTaxable = Math.max(0, equityLtcgPool - EQUITY_LTCG_EXEMPTION)
-  const equityLtcgExemptionUsed = Math.min(EQUITY_LTCG_EXEMPTION, equityLtcgPool)
+  const { stcl: currentYearStcl, ltcl: currentYearLtcl } = sumLossesByTerm(lines)
+
+  const { nets, setOff } = applyCapitalLossSetOff({
+    gains: {
+      equityStcg: grossEquityStcg,
+      otherStcg: grossOtherStcg,
+      // External 112A gains participate in the equity LTCG pool for set-off + exemption.
+      equityLtcg: grossEquityLtcg + otherEquityLtcg,
+      otherLtcg: grossOtherLtcg,
+    },
+    currentYearStcl,
+    currentYearLtcl,
+    broughtForwardStcl: input.broughtForwardStcl,
+    broughtForwardLtcl: input.broughtForwardLtcl,
+  })
+
+  const equityStcg = nets.equityStcg
+  const otherStcg = nets.otherStcg
+  const equityLtcg = nets.equityLtcg
+  const otherLtcg = nets.otherLtcg
+
+  const equityLtcgTaxable = Math.max(0, equityLtcg - EQUITY_LTCG_EXEMPTION)
+  const equityLtcgExemptionUsed = Math.min(EQUITY_LTCG_EXEMPTION, equityLtcg)
 
   const taxEquityStcg = taxOtherCapitalGains(equityStcg, EQUITY_STCG_RATE)
-  const taxEquityLtcg = taxLtcg112A(equityLtcgPool, EQUITY_LTCG_RATE, EQUITY_LTCG_EXEMPTION)
+  const taxEquityLtcg = taxLtcg112A(equityLtcg, EQUITY_LTCG_RATE, EQUITY_LTCG_EXEMPTION)
   const taxOtherStcg = taxOtherCapitalGains(otherStcg, OTHER_STCG_RATE)
   const taxOtherLtcg = taxOtherCapitalGains(otherLtcg, OTHER_LTCG_RATE)
 
@@ -132,25 +164,47 @@ export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreak
   const totalTax = taxBeforeCess + cess
 
   notes.push(
-    'FY 2026–27 rates: equity STCG (111A) 20%; equity LTCG (112A) 12.5% above ₹1.25 lakh exemption.',
+    'Holding periods: listed equity / equity MF — 12 months; unlisted shares, property, gold/bonds/other — 24 months.',
   )
   notes.push(
-    'Listed equity / equity MF assumes STT is paid. Holding: short < 12 months, long ≥ 12 months.',
+    'Equity (STT) rates: STCG 20% (§111A); LTCG 12.5% above ₹1.25 lakh (§112A). Non-equity: simplified STCG 20% / LTCG 12.5% (no 112A exemption).',
   )
   notes.push(
-    '“Other assets” use simplified special rates (STCG 20%, LTCG 12.5%) — actual treatment (e.g. property, unlisted, slab-rate STCG) may differ.',
+    'Loss set-off (§§70/74): short-term losses against any capital gain; long-term losses only against LTCG. Order: STCL→STCG, then LTCG; LTCL→LTCG. Non-equity LTCG absorbs losses before §112A equity LTCG.',
   )
   notes.push(
-    'Loss set-off, indexation (legacy), grandfathering, and surcharge on CG are not modelled here.',
+    'Property and unlisted-share STCG may be taxed at slab rates in law — this tool uses a flat 20% special-rate sketch for non-equity STCG.',
+  )
+  notes.push(
+    'Debt/non-equity MF units acquired on/after 1 Apr 2023 are always short-term (Finance Act 2023). Uncheck the flag for older units to use the 24-month test.',
+  )
+  notes.push(
+    '§112A grandfathering: if listed equity / equity MF was bought before 1 Feb 2018 and is long-term, enter Cost as tax COA under §55(2)(ac) — max(actual cost, min(31 Jan 2018 FMV/NAV, sale)), usually from your broker CG report. This tool does not fetch market prices.',
+  )
+  notes.push(
+    'Indexation (legacy) and surcharge are not modelled. Unabsorbed losses may be carried forward up to 8 years under §74 (not scheduled here).',
   )
   if (otherEquityLtcg > 0) {
     notes.push(
-      'Other equity LTCG this year is included in the §112A exemption pool with gains from the lines above.',
+      'Other equity LTCG this year is included in the §112A pool for set-off and the annual exemption with equity LTCG lines above.',
     )
   }
-  if (lines.some((l) => l.netGain < 0)) {
+  if (lines.some((l) => l.forcedShortTerm)) {
+    notes.push('At least one debt MF line is forced short-term (acquired on/after 1 Apr 2023).')
+  }
+  if (lines.some((l) => l.grandfatheringEligible)) {
     notes.push(
-      'Negative net results are treated as losses and excluded from taxable pools in this MVP (no set-off engine).',
+      'At least one equity/MF line looks grandfathering-eligible (buy before 1 Feb 2018, long-term). Confirm Cost is the §55(2)(ac) tax COA, not only the raw purchase price.',
+    )
+  }
+  if (setOff.stclAvailable > 0 || setOff.ltclAvailable > 0) {
+    notes.push(
+      `Set-off applied: STCL used ₹${setOff.stclUsedAgainstStcg + setOff.stclUsedAgainstLtcg} (of ₹${setOff.stclAvailable}); LTCL used ₹${setOff.ltclUsedAgainstLtcg} (of ₹${setOff.ltclAvailable}).`,
+    )
+  }
+  if (setOff.stclUnabsorbed > 0 || setOff.ltclUnabsorbed > 0) {
+    notes.push(
+      `Unabsorbed capital losses (carry-forward eligible): STCL ₹${setOff.stclUnabsorbed}, LTCL ₹${setOff.ltclUnabsorbed}.`,
     )
   }
 
@@ -158,6 +212,10 @@ export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreak
     financialYear: FY_2026_27.financialYear,
     assessmentYear: FY_2026_27.assessmentYear,
     lines,
+    grossEquityStcg,
+    grossEquityLtcg,
+    grossOtherStcg,
+    grossOtherLtcg,
     equityStcg,
     equityLtcg,
     otherStcg,
@@ -165,6 +223,7 @@ export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreak
     ltcg112AExemption: EQUITY_LTCG_EXEMPTION,
     equityLtcgTaxable: roundRupee(equityLtcgTaxable),
     equityLtcgExemptionUsed: roundRupee(equityLtcgExemptionUsed),
+    setOff,
     taxEquityStcg,
     taxEquityLtcg,
     taxOtherStcg,
@@ -183,18 +242,19 @@ export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreak
   }
 }
 
-/** Months threshold: equity 12, other assets 24 (simplified). */
+/** Months required for LTCG; null if asset is always short-term under current flags. */
 export function longTermMonths(assetClass: CapitalAssetClass): number {
-  return assetClass === 'listedEquityStt' ? 12 : 24
+  return longTermMonthsFor(assetClass) ?? 24
 }
 
-/** Suggested holding term for UI helper from whole months held. */
 export function suggestedTerm(
   assetClass: CapitalAssetClass,
   holdingMonths: number,
 ): HoldingTerm {
   const m = clampNonNeg(holdingMonths)
-  return m >= longTermMonths(assetClass) ? 'long' : 'short'
+  const need = longTermMonthsFor(assetClass)
+  if (need == null) return 'short'
+  return m >= need ? 'long' : 'short'
 }
 
 function parseIsoDate(iso: string | null | undefined): Date | null {
@@ -203,7 +263,6 @@ function parseIsoDate(iso: string | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d
 }
 
-/** Calendar days from buy to sell (sell − buy). */
 export function holdingDaysBetween(buyIso: string, sellIso: string): number | null {
   const buy = parseIsoDate(buyIso)
   const sell = parseIsoDate(sellIso)
@@ -211,20 +270,18 @@ export function holdingDaysBetween(buyIso: string, sellIso: string): number | nu
   return Math.floor((sell.getTime() - buy.getTime()) / 86_400_000)
 }
 
-/**
- * Long-term if sell date is on or after buy + N calendar months
- * (12 for listed equity / equity MF, 24 for other in this MVP).
- */
 export function isLongTermByDates(
   assetClass: CapitalAssetClass,
   buyIso: string,
   sellIso: string,
 ): boolean | null {
+  const need = longTermMonthsFor(assetClass)
+  if (need == null) return false
   const buy = parseIsoDate(buyIso)
   const sell = parseIsoDate(sellIso)
   if (!buy || !sell || sell < buy) return null
   const threshold = new Date(buy)
-  threshold.setMonth(threshold.getMonth() + longTermMonths(assetClass))
+  threshold.setMonth(threshold.getMonth() + need)
   return sell.getTime() >= threshold.getTime()
 }
 
@@ -234,7 +291,20 @@ export function resolveHoldingTerm(input: {
   manualTerm: HoldingTerm
   buyDate?: string | null
   sellDate?: string | null
-}): { term: HoldingTerm; holdingDays?: number; fromDates: boolean } {
+  debtMfAcquiredOnOrAfterApr2023?: boolean
+}): { term: HoldingTerm; holdingDays?: number; fromDates: boolean; forcedShort?: boolean } {
+  // Debt MF acquired on/after 1 Apr 2023: always short-term (Finance Act 2023).
+  if (
+    input.assetClass === 'debtMf' &&
+    (input.debtMfAcquiredOnOrAfterApr2023 ?? true)
+  ) {
+    const days =
+      input.buyDate && input.sellDate
+        ? holdingDaysBetween(input.buyDate, input.sellDate) ?? undefined
+        : undefined
+    return { term: 'short', holdingDays: days, fromDates: false, forcedShort: true }
+  }
+
   if (input.termMode === 'dates' && input.buyDate && input.sellDate) {
     const long = isLongTermByDates(input.assetClass, input.buyDate, input.sellDate)
     const days = holdingDaysBetween(input.buyDate, input.sellDate)
@@ -248,3 +318,5 @@ export function resolveHoldingTerm(input: {
   }
   return { term: input.manualTerm, fromDates: false }
 }
+
+export { ASSET_CLASS_META, ASSET_CLASS_OPTIONS, isEquity112AClass } from './asset-classes'

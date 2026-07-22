@@ -66,7 +66,7 @@ export const taxTools: TaxTool[] = [
     name: 'Capital gains',
     shortName: 'Capital gains',
     description:
-      'Estimate short- and long-term capital gains on equity, mutual funds, and other assets.',
+      'Estimate ST/LT capital gains by asset class — equity, MFs, property, gold, and debt funds.',
     path: '/tools/capital-gains',
     status: 'available',
     category: 'investments',

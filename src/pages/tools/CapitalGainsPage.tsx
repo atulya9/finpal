@@ -15,14 +15,14 @@ import {
   saveCapitalGainsValues,
 } from '@/lib/capital-gains-storage'
 import { formatInr } from '@/lib/format'
-import { computeCapitalGains } from '@/capital-gains'
+import { ASSET_CLASS_META, computeCapitalGains } from '@/capital-gains'
 import { cn } from '@/lib/utils'
 
 const BUCKET_LABELS = {
   equityStcg: 'Equity STCG (111A)',
   equityLtcg: 'Equity LTCG (112A)',
-  otherStcg: 'Other STCG',
-  otherLtcg: 'Other LTCG',
+  otherStcg: 'Non-equity STCG',
+  otherLtcg: 'Non-equity LTCG',
 } as const
 
 export function CapitalGainsPage() {
@@ -38,7 +38,10 @@ export function CapitalGainsPage() {
   const hasActivity =
     values.lines.some(
       (l) => l.saleValue > 0 || l.costOfAcquisition > 0 || l.transferExpenses > 0,
-    ) || values.otherEquityLtcgThisYear > 0
+    ) ||
+    values.otherEquityLtcgThisYear > 0 ||
+    values.broughtForwardStcl > 0 ||
+    values.broughtForwardLtcl > 0
 
   return (
     <CapitalGainsFormProvider initialValues={initialValues} onChange={handleChange}>
@@ -54,8 +57,11 @@ export function CapitalGainsPage() {
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Capital gains</h1>
           <p className="mt-1.5 max-w-2xl text-muted-foreground">
             Estimate tax on disposals for FY {result.financialYear} (AY {result.assessmentYear}).
-            Equity with STT uses §111A / §112A; other assets use simplified special rates. For full
-            return tax (incl. salary), use the{' '}
+            Choose the asset class so holding periods match the law: 12 months for listed equity /
+            equity MF, 24 months for unlisted shares, property, and gold/bonds; debt MF bought
+            on/after 1 Apr 2023 is always short-term. Equity bought before 1 Feb 2018 may need tax
+            COA (grandfathering) in Cost — see per-sale hints. For full return tax (incl. salary),
+            use the{' '}
             <Link
               to="/tools/income-tax"
               className="font-medium text-primary underline-offset-4 hover:underline"
@@ -117,14 +123,49 @@ export function CapitalGainsPage() {
               <div className="grid gap-4 lg:grid-cols-2">
                 <Card>
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-base">Gain by bucket</CardTitle>
-                    <CardDescription>Positive gains only (losses excluded from tax)</CardDescription>
+                    <CardTitle className="text-base">Taxable gains (after set-off)</CardTitle>
+                    <CardDescription>
+                      Gross gains reduced by STCL / LTCL under §§70/74
+                    </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-1.5 text-sm">
-                    <Row label="Equity STCG" value={formatInr(result.equityStcg)} />
-                    <Row label="Equity LTCG" value={formatInr(result.equityLtcg)} />
-                    <Row label="Other STCG" value={formatInr(result.otherStcg)} />
-                    <Row label="Other LTCG" value={formatInr(result.otherLtcg)} />
+                    <Row
+                      label="Equity STCG (§111A)"
+                      value={formatInr(result.equityStcg)}
+                      hint={
+                        result.grossEquityStcg !== result.equityStcg
+                          ? `gross ${formatInr(result.grossEquityStcg)}`
+                          : undefined
+                      }
+                    />
+                    <Row
+                      label="Equity LTCG (§112A pool)"
+                      value={formatInr(result.equityLtcg)}
+                      hint={
+                        result.grossEquityLtcg + values.otherEquityLtcgThisYear !==
+                        result.equityLtcg
+                          ? `gross ${formatInr(result.grossEquityLtcg + values.otherEquityLtcgThisYear)}`
+                          : undefined
+                      }
+                    />
+                    <Row
+                      label="Non-equity STCG"
+                      value={formatInr(result.otherStcg)}
+                      hint={
+                        result.grossOtherStcg !== result.otherStcg
+                          ? `gross ${formatInr(result.grossOtherStcg)}`
+                          : undefined
+                      }
+                    />
+                    <Row
+                      label="Non-equity LTCG"
+                      value={formatInr(result.otherLtcg)}
+                      hint={
+                        result.grossOtherLtcg !== result.otherLtcg
+                          ? `gross ${formatInr(result.grossOtherLtcg)}`
+                          : undefined
+                      }
+                    />
                     <Row
                       label={`§112A exemption (₹${(result.ltcg112AExemption / 1000).toFixed(0)}k)`}
                       value={`− ${formatInr(result.equityLtcgExemptionUsed)}`}
@@ -156,11 +197,11 @@ export function CapitalGainsPage() {
                       value={formatInr(result.taxEquityLtcg)}
                     />
                     <Row
-                      label={`Other STCG @ ${(result.rates.otherStcg * 100).toFixed(0)}%`}
+                      label={`Non-equity STCG @ ${(result.rates.otherStcg * 100).toFixed(0)}%`}
                       value={formatInr(result.taxOtherStcg)}
                     />
                     <Row
-                      label={`Other LTCG @ ${(result.rates.otherLtcg * 100).toFixed(1)}%`}
+                      label={`Non-equity LTCG @ ${(result.rates.otherLtcg * 100).toFixed(1)}%`}
                       value={formatInr(result.taxOtherLtcg)}
                     />
                     <Row label="Cess" value={formatInr(result.cess)} />
@@ -168,6 +209,49 @@ export function CapitalGainsPage() {
                   </CardContent>
                 </Card>
               </div>
+
+              {(result.setOff.stclAvailable > 0 || result.setOff.ltclAvailable > 0) && (
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-base">Loss set-off</CardTitle>
+                    <CardDescription>
+                      STCL against any capital gain · LTCL against LTCG only
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-1.5 text-sm">
+                    <Row
+                      label="STCL available (current + brought forward)"
+                      value={formatInr(result.setOff.stclAvailable)}
+                    />
+                    <Row
+                      label="STCL used against STCG"
+                      value={formatInr(result.setOff.stclUsedAgainstStcg)}
+                    />
+                    <Row
+                      label="STCL used against LTCG"
+                      value={formatInr(result.setOff.stclUsedAgainstLtcg)}
+                    />
+                    <Row
+                      label="LTCL available (current + brought forward)"
+                      value={formatInr(result.setOff.ltclAvailable)}
+                    />
+                    <Row
+                      label="LTCL used against LTCG"
+                      value={formatInr(result.setOff.ltclUsedAgainstLtcg)}
+                    />
+                    <Row
+                      label="Unabsorbed STCL (c/f eligible)"
+                      value={formatInr(result.setOff.stclUnabsorbed)}
+                      strong={result.setOff.stclUnabsorbed > 0}
+                    />
+                    <Row
+                      label="Unabsorbed LTCL (c/f eligible)"
+                      value={formatInr(result.setOff.ltclUnabsorbed)}
+                      strong={result.setOff.ltclUnabsorbed > 0}
+                    />
+                  </CardContent>
+                </Card>
+              )}
 
               {result.lines.length > 0 && (
                 <Card>
@@ -180,6 +264,7 @@ export function CapitalGainsPage() {
                       <thead>
                         <tr className="border-b text-xs text-muted-foreground">
                           <th className="pb-2 pr-3 font-medium">Sale</th>
+                          <th className="pb-2 pr-3 font-medium">Asset</th>
                           <th className="pb-2 pr-3 font-medium">Term</th>
                           <th className="pb-2 pr-3 font-medium">Bucket</th>
                           <th className="pb-2 font-medium">Net gain</th>
@@ -195,10 +280,22 @@ export function CapitalGainsPage() {
                               {line.label || `Sale ${i + 1}`}
                             </td>
                             <td className="py-2 pr-3 text-muted-foreground">
-                              {line.term === 'long' ? 'Long' : 'Short'}
+                              {ASSET_CLASS_META[line.assetClass]?.shortLabel ?? line.assetClass}
+                              {line.grandfatheringEligible ? (
+                                <span className="mt-0.5 block text-[11px] text-sky-800 dark:text-sky-300">
+                                  Grandfathering — check Cost is tax COA
+                                </span>
+                              ) : null}
+                            </td>
+                            <td className="py-2 pr-3 text-muted-foreground">
+                              {line.forcedShortTerm
+                                ? 'Short · ST rule'
+                                : line.term === 'long'
+                                  ? 'Long'
+                                  : 'Short'}
                               {line.holdingDays != null
                                 ? ` · ${line.holdingDays}d`
-                                : line.termMode === 'manual'
+                                : !line.forcedShortTerm && line.termMode === 'manual'
                                   ? ' · manual'
                                   : ''}
                             </td>
@@ -237,8 +334,8 @@ export function CapitalGainsPage() {
         </section>
 
         <p className="text-xs text-muted-foreground">
-          Estimates only — not tax advice. Grandfathering, set-off of losses, and surcharge are out
-          of scope. Your inputs stay on this device.
+          Estimates only — not tax advice. Grandfathering, indexation, and surcharge are out of
+          scope. Your inputs stay on this device.
         </p>
       </div>
     </CapitalGainsFormProvider>
@@ -258,10 +355,12 @@ function Row({
   label,
   value,
   strong,
+  hint,
 }: {
   label: string
   value: string
   strong?: boolean
+  hint?: string
 }) {
   return (
     <div
@@ -270,7 +369,12 @@ function Row({
         strong ? 'font-medium text-foreground' : 'text-muted-foreground',
       )}
     >
-      <span>{label}</span>
+      <span>
+        {label}
+        {hint ? (
+          <span className="ml-1 text-[11px] font-normal text-muted-foreground/80">({hint})</span>
+        ) : null}
+      </span>
       <span className="tabular-nums text-foreground">{value}</span>
     </div>
   )
