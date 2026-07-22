@@ -79,9 +79,10 @@ export const taxTools: TaxTool[] = [
     description:
       'Plan quarterly advance tax instalments so you avoid interest under Sections 234B and 234C.',
     path: '/tools/advance-tax',
-    status: 'coming-soon',
+    status: 'available',
     category: 'compliance',
     icon: Landmark,
+    highlights: ['15% · 45% · 75% · 100%', '§234B · §234C sketch', 'FY 2026–27'],
   },
   {
     id: 'tds',
