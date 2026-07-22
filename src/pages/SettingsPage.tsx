@@ -18,6 +18,10 @@ import {
   clearAdvanceTaxValues,
   hasSavedAdvanceTaxValues,
 } from '@/lib/advance-tax-storage'
+import {
+  clearCapitalGainsValues,
+  hasSavedCapitalGainsValues,
+} from '@/lib/capital-gains-storage'
 
 export function SettingsPage() {
   const { theme, resolved } = useTheme()
@@ -25,6 +29,9 @@ export function SettingsPage() {
   const [hasTakeHomeData, setHasTakeHomeData] = useState(() => hasSavedTakeHomeValues())
   const [hasHraData, setHasHraData] = useState(() => hasSavedHraValues())
   const [hasAdvanceTaxData, setHasAdvanceTaxData] = useState(() => hasSavedAdvanceTaxValues())
+  const [hasCapitalGainsData, setHasCapitalGainsData] = useState(() =>
+    hasSavedCapitalGainsValues(),
+  )
   const [clearedMessage, setClearedMessage] = useState<string | null>(null)
 
   const handleClearAll = useCallback(() => {
@@ -33,16 +40,23 @@ export function SettingsPage() {
     clearTakeHomeValues()
     clearHraValues()
     clearAdvanceTaxValues()
+    clearCapitalGainsValues()
     setHasCalculatorData(false)
     setHasTakeHomeData(false)
     setHasHraData(false)
     setHasAdvanceTaxData(false)
+    setHasCapitalGainsData(false)
     setClearedMessage(
       'All saved calculator inputs were cleared. Reopen a tool to start from defaults.',
     )
   }, [])
 
-  const hasAny = hasCalculatorData || hasTakeHomeData || hasHraData || hasAdvanceTaxData
+  const hasAny =
+    hasCalculatorData ||
+    hasTakeHomeData ||
+    hasHraData ||
+    hasAdvanceTaxData ||
+    hasCapitalGainsData
 
   return (
     <div className="flex flex-col gap-6">
@@ -102,6 +116,12 @@ export function SettingsPage() {
               Advance tax:{' '}
               <span className="font-medium text-foreground">
                 {hasAdvanceTaxData ? 'saved inputs found' : 'no saved inputs'}
+              </span>
+            </li>
+            <li>
+              Capital gains:{' '}
+              <span className="font-medium text-foreground">
+                {hasCapitalGainsData ? 'saved inputs found' : 'no saved inputs'}
               </span>
             </li>
           </ul>

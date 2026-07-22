@@ -5,6 +5,7 @@ import { SettingsPage } from '@/pages/SettingsPage'
 import { ComingSoonToolPage } from '@/pages/tools/ComingSoonToolPage'
 import { IncomeTaxPage } from '@/pages/tools/IncomeTaxPage'
 import { AdvanceTaxPage } from '@/pages/tools/AdvanceTaxPage'
+import { CapitalGainsPage } from '@/pages/tools/CapitalGainsPage'
 import { HraPage } from '@/pages/tools/HraPage'
 import { TakeHomePage } from '@/pages/tools/TakeHomePage'
 import { ToolsIndexPage } from '@/pages/tools/ToolsIndexPage'
@@ -20,6 +21,7 @@ export default function App() {
           <Route path="tools/take-home" element={<TakeHomePage />} />
           <Route path="tools/hra" element={<HraPage />} />
           <Route path="tools/advance-tax" element={<AdvanceTaxPage />} />
+          <Route path="tools/capital-gains" element={<CapitalGainsPage />} />
           <Route path="tools/:toolId" element={<ComingSoonToolPage />} />
           <Route path="settings" element={<SettingsPage />} />
           {/* Legacy path */}

@@ -68,9 +68,10 @@ export const taxTools: TaxTool[] = [
     description:
       'Estimate short- and long-term capital gains on equity, mutual funds, and other assets.',
     path: '/tools/capital-gains',
-    status: 'coming-soon',
+    status: 'available',
     category: 'investments',
     icon: TrendingUp,
+    highlights: ['§111A · §112A', 'Multi-sale', 'FY 2026–27'],
   },
   {
     id: 'advance-tax',
