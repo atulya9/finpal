@@ -22,6 +22,7 @@ import {
   clearCapitalGainsValues,
   hasSavedCapitalGainsValues,
 } from '@/lib/capital-gains-storage'
+import { clearFireValues, hasSavedFireValues } from '@/lib/fire-storage'
 
 export function SettingsPage() {
   const { theme, resolved } = useTheme()
@@ -32,6 +33,7 @@ export function SettingsPage() {
   const [hasCapitalGainsData, setHasCapitalGainsData] = useState(() =>
     hasSavedCapitalGainsValues(),
   )
+  const [hasFireData, setHasFireData] = useState(() => hasSavedFireValues())
   const [clearedMessage, setClearedMessage] = useState<string | null>(null)
 
   const handleClearAll = useCallback(() => {
@@ -41,11 +43,13 @@ export function SettingsPage() {
     clearHraValues()
     clearAdvanceTaxValues()
     clearCapitalGainsValues()
+    clearFireValues()
     setHasCalculatorData(false)
     setHasTakeHomeData(false)
     setHasHraData(false)
     setHasAdvanceTaxData(false)
     setHasCapitalGainsData(false)
+    setHasFireData(false)
     setClearedMessage(
       'All saved calculator inputs were cleared. Reopen a tool to start from defaults.',
     )
@@ -56,7 +60,8 @@ export function SettingsPage() {
     hasTakeHomeData ||
     hasHraData ||
     hasAdvanceTaxData ||
-    hasCapitalGainsData
+    hasCapitalGainsData ||
+    hasFireData
 
   return (
     <div className="flex flex-col gap-6">
@@ -122,6 +127,12 @@ export function SettingsPage() {
               Capital gains:{' '}
               <span className="font-medium text-foreground">
                 {hasCapitalGainsData ? 'saved inputs found' : 'no saved inputs'}
+              </span>
+            </li>
+            <li>
+              FIRE:{' '}
+              <span className="font-medium text-foreground">
+                {hasFireData ? 'saved inputs found' : 'no saved inputs'}
               </span>
             </li>
           </ul>

@@ -14,6 +14,7 @@ describe('documentTitleForPath', () => {
     )
     expect(documentTitleForPath('/tools/capital-gains')).toBe('Capital gains · Finpal')
     expect(documentTitleForPath('/tools/take-home')).toBe('Take-home salary · Finpal')
+    expect(documentTitleForPath('/tools/fire')).toBe('FIRE calculator · Finpal')
   })
 
   it('ignores trailing slashes', () => {

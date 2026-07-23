@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react'
 import {
   Building2,
   Calculator,
+  Flame,
   Landmark,
   PiggyBank,
   TrendingUp,
@@ -63,6 +64,17 @@ export const taxTools: TaxTool[] = [
     category: 'investments',
     icon: TrendingUp,
     highlights: ['§111A · §112A', 'Loss set-off', 'FY 2026–27'],
+  },
+  {
+    id: 'fire',
+    name: 'FIRE calculator',
+    shortName: 'FIRE',
+    description:
+      'Estimate your FIRE number and years to financial independence from corpus, savings, and return assumptions.',
+    path: '/tools/fire',
+    category: 'investments',
+    icon: Flame,
+    highlights: ['Multi-line SIPs', 'Goals', 'Multi SWR'],
   },
   {
     id: 'advance-tax',

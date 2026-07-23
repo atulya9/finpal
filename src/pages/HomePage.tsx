@@ -39,7 +39,7 @@ export function HomePage() {
           </h1>
           <p className="text-lg text-muted-foreground">
             Finpal is a collection of calculators for Indian money decisions — tax, salary, HRA,
-            capital gains, and advance tax — with privacy by default.
+            capital gains, FIRE planning, and advance tax — with privacy by default.
           </p>
         </div>
         <div className="flex flex-wrap gap-3">
