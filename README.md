@@ -30,6 +30,25 @@ npm run test     # vitest
 npm run lint     # oxlint
 ```
 
+## Deploy (Cloudflare Pages)
+
+No custom domain required — you get a free `*.pages.dev` URL. **Private GitHub repos work.**
+
+1. Sign in at [Cloudflare Dashboard](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
+2. Authorize GitHub and select the **finpal** repository (can stay private).
+3. Build settings:
+   - **Framework preset:** Vite (or None)
+   - **Build command:** `npm run build`
+   - **Build output directory:** `dist`
+   - **Root directory:** `/` (default)
+4. Environment: none required (client-only app).
+5. **Save and Deploy.** After a few minutes you’ll get something like `https://finpal-xxxx.pages.dev`.
+6. Optional: **Custom domains** later under the project’s **Custom domains** tab.
+
+`public/_redirects` sends all paths to `index.html` so React Router URLs (`/tools/fire`, etc.) work on refresh.
+
+Production builds run TypeScript check + Vite (`npm run build`). Every push to the production branch (usually `main`) triggers a new deploy.
+
 ## Privacy
 
 No server-side storage of user tax data. Optional local persistence uses **localStorage** on this device only. Clear it anytime from **Settings**.
