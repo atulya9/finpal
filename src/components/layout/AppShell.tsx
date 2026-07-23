@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { Home, LayoutGrid, Settings } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
+import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useThemeSync } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
 
@@ -18,6 +19,7 @@ const navItems: {
 
 export function AppShell() {
   useThemeSync()
+  useDocumentTitle()
 
   return (
     <div className="flex min-h-dvh flex-col">
