@@ -1,0 +1,9 @@
+# Cloudflare Workers static assets (SPA)
+# Build with `npm run build` first so ./dist exists, then deploy.
+name = "finpal"
+compatibility_date = "2025-07-01"
+
+[assets]
+directory = "./dist"
+# Serve index.html for client-side routes (e.g. /tools/fire on refresh)
+not_found_handling = "single-page-application"

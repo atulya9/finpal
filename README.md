@@ -30,24 +30,41 @@ npm run test     # vitest
 npm run lint     # oxlint
 ```
 
-## Deploy (Cloudflare Pages)
+## Deploy (Cloudflare)
 
-No custom domain required — you get a free `*.pages.dev` URL. **Private GitHub repos work.**
+No custom domain required — you get a free `*.pages.dev` / workers.dev URL. **Private GitHub repos work.**
 
-1. Sign in at [Cloudflare Dashboard](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
-2. Authorize GitHub and select the **finpal** repository (can stay private).
+Config lives in `wrangler.toml`: static assets from `./dist`, with
+`not_found_handling = "single-page-application"` so React Router paths work on refresh.
+
+### Option A — Dashboard (Git)
+
+1. [Cloudflare Dashboard](https://dash.cloudflare.com) → **Workers & Pages** → **Create**.
+2. Prefer **Pages** → **Connect to Git** → select **finpal** (private is fine).
 3. Build settings:
-   - **Framework preset:** Vite (or None)
    - **Build command:** `npm run build`
    - **Build output directory:** `dist`
-   - **Root directory:** `/` (default)
-4. Environment: none required (client-only app).
-5. **Save and Deploy.** After a few minutes you’ll get something like `https://finpal-xxxx.pages.dev`.
-6. Optional: **Custom domains** later under the project’s **Custom domains** tab.
+   - **Root directory:** `/`
+4. Deploy. You should get a URL like `https://finpal.pages.dev`.
 
-`public/_redirects` sends all paths to `index.html` so React Router URLs (`/tools/fire`, etc.) work on refresh.
+If the project is treated as a **Worker** with assets, ensure `wrangler.toml` has:
 
-Production builds run TypeScript check + Vite (`npm run build`). Every push to the production branch (usually `main`) triggers a new deploy.
+```toml
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+```
+
+### Option B — CLI
+
+```bash
+npm run build
+npx wrangler deploy
+```
+
+(Requires `npx wrangler login` once.)
+
+Production builds run TypeScript check + Vite (`npm run build`). Pushes to the production branch trigger redeploys when Git is connected.
 
 ## Privacy
 
