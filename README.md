@@ -66,6 +66,19 @@ npx wrangler deploy
 
 Production builds run TypeScript check + Vite (`npm run build`). Pushes to the production branch trigger redeploys when Git is connected.
 
+## Cross-tool handoffs
+
+Some tools can pass results into another without re-typing (all on this device):
+
+| From | To | What moves |
+|------|-----|------------|
+| Income tax | Advance tax | Recommended regime **total tax** → estimated annual tax |
+| HRA exemption | Income tax | HRA received, rent, basic+DA, metro flag → salary exemptions |
+| Capital gains | Income tax | Equity LTCG (after set-off) + other CG buckets |
+| Take-home salary | Income tax | CTC as salary, age, professional tax, employer NPS (80CCD(2)) |
+
+On the main result card, use the **Next step** callout (e.g. “Open income tax”). The target shows a one-time banner and pre-fills fields; you can edit or ignore. Nothing is uploaded.
+
 ## Privacy
 
 No server-side storage of user tax data. Optional local persistence uses **localStorage** on this device only. Clear it anytime from **Settings**.

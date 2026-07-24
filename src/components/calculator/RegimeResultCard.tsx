@@ -53,11 +53,16 @@ export function RegimeResultCard({
       <CardContent className="space-y-3 text-sm">
         <div
           className={cn(
-            'flex items-baseline justify-between gap-4 rounded-xl border px-3 py-3',
+            'flex items-center justify-between gap-4 rounded-xl border px-3 py-3',
             highlighted ? 'border-primary/30 bg-primary/10' : 'border-border/60 bg-muted/30',
           )}
         >
-          <span className={cn('font-medium', highlighted ? 'text-primary' : 'text-muted-foreground')}>
+          <span
+            className={cn(
+              'text-sm font-medium leading-none',
+              highlighted ? 'text-primary' : 'text-muted-foreground',
+            )}
+          >
             Total tax
           </span>
           <span

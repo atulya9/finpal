@@ -22,6 +22,8 @@ import {
   type CalculatorFormValues,
 } from '@/components/calculator/schema'
 import { RegimeResultCard } from '@/components/calculator/RegimeResultCard'
+import { HandoffCallout } from '@/components/tools/HandoffCallout'
+import { TransferAppliedBanner } from '@/components/tools/TransferAppliedBanner'
 import {
   loadCalculatorValues,
   saveCalculatorValues,
@@ -31,15 +33,36 @@ import {
   saveCalculatorUiState,
 } from '@/lib/calculator-ui-storage'
 import { formatInr } from '@/lib/format'
+import {
+  applyIncomeTaxTransfer,
+  buildIncomeTaxToAdvanceTaxTransfer,
+  consumeToolTransfer,
+  toConsumedNotice,
+  type ConsumedTransfer,
+} from '@/lib/tool-transfer'
 import { FORM_LABELS, getItrAscertainability, recommendItr } from '@/itr-recommender'
 import { compareRegimes } from '@/tax-engine'
 import { cn } from '@/lib/utils'
 
 const ITR_DETAILS_ID = 'itr-form-details'
 
+function loadWithTransfer(): {
+  values: CalculatorFormValues
+  notice: ConsumedTransfer | null
+} {
+  const base = loadCalculatorValues()
+  const transfer = consumeToolTransfer('income-tax')
+  if (!transfer) return { values: base, notice: null }
+  const values = applyIncomeTaxTransfer(base, transfer)
+  saveCalculatorValues(values)
+  return { values, notice: toConsumedNotice(transfer) }
+}
+
 export function IncomeTaxPage() {
-  const [initialValues] = useState(() => loadCalculatorValues())
-  const [values, setValues] = useState<CalculatorFormValues>(initialValues)
+  const [boot] = useState(loadWithTransfer)
+  const [values, setValues] = useState<CalculatorFormValues>(boot.values)
+  const [transferNotice, setTransferNotice] = useState<ConsumedTransfer | null>(boot.notice)
+
   const handleChange = useCallback((next: CalculatorFormValues) => {
     setValues(next)
     saveCalculatorValues(next)
@@ -140,7 +163,7 @@ export function IncomeTaxPage() {
     : null
 
   return (
-    <IncomeTaxFormProvider initialValues={initialValues} onChange={handleChange}>
+    <IncomeTaxFormProvider initialValues={boot.values} onChange={handleChange}>
       <div className="flex flex-col gap-10">
         <div>
           <Link
@@ -153,9 +176,18 @@ export function IncomeTaxPage() {
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Income tax calculator</h1>
           <p className="mt-1.5 max-w-2xl text-muted-foreground">
             FY {comparison.financialYear} (AY {neu.assessmentYear}) — enter income and deductions,
-            then review regime and ITR recommendations.
+            then review regime and ITR recommendations. HRA, capital gains, and take-home can
+            pre-fill fields via their <span className="font-medium text-foreground">Next step</span>{' '}
+            callouts.
           </p>
         </div>
+
+        {transferNotice ? (
+          <TransferAppliedBanner
+            notice={transferNotice}
+            onDismiss={() => setTransferNotice(null)}
+          />
+        ) : null}
 
         <section className="space-y-3">
           <SectionLabel step={1} title="Income & profile" />
@@ -282,6 +314,18 @@ export function IncomeTaxPage() {
                     />
                   </div>
                 </div>
+
+                <HandoffCallout
+                  target="advance-tax"
+                  title="Next: plan advance tax"
+                  description={`Send ${formatInr(isTie || recommended === 'new' ? neu.totalTax : old.totalTax)} (recommended regime) — stays on this device`}
+                  buttonLabel="Open advance tax"
+                  buildTransfer={() =>
+                    buildIncomeTaxToAdvanceTaxTransfer(
+                      isTie || recommended === 'new' ? neu.totalTax : old.totalTax,
+                    )
+                  }
+                />
               </div>
             </div>
           ) : (

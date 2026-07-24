@@ -23,6 +23,7 @@ import {
   hasSavedCapitalGainsValues,
 } from '@/lib/capital-gains-storage'
 import { clearFireValues, hasSavedFireValues } from '@/lib/fire-storage'
+import { clearToolTransfer } from '@/lib/tool-transfer'
 
 export function SettingsPage() {
   const { theme, resolved } = useTheme()
@@ -44,6 +45,7 @@ export function SettingsPage() {
     clearAdvanceTaxValues()
     clearCapitalGainsValues()
     clearFireValues()
+    clearToolTransfer()
     setHasCalculatorData(false)
     setHasTakeHomeData(false)
     setHasHraData(false)

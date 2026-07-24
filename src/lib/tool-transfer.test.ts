@@ -1,0 +1,240 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { defaultAdvanceTaxValues } from '@/components/advance-tax/schema'
+import { defaultCalculatorValues } from '@/components/calculator/schema'
+import { defaultHraValues } from '@/components/hra/schema'
+import { defaultTakeHomeValues } from '@/components/take-home/schema'
+import {
+  applyAdvanceTaxTransfer,
+  applyIncomeTaxTransfer,
+  buildCapitalGainsToIncomeTaxTransfer,
+  buildHraToIncomeTaxTransfer,
+  buildIncomeTaxToAdvanceTaxTransfer,
+  buildTakeHomeToIncomeTaxTransfer,
+  clearToolTransfer,
+  consumeToolTransfer,
+  hasPendingToolTransfer,
+  parseToolTransfer,
+  TOOL_TRANSFER_STORAGE_KEY,
+  writeToolTransfer,
+} from './tool-transfer'
+import type { CapitalGainsBreakdown } from '@/capital-gains'
+
+function installMemoryLocalStorage() {
+  const store = new Map<string, string>()
+  const api: Storage = {
+    get length() {
+      return store.size
+    },
+    clear() {
+      store.clear()
+    },
+    getItem(key: string) {
+      return store.has(key) ? store.get(key)! : null
+    },
+    key(index: number) {
+      return [...store.keys()][index] ?? null
+    },
+    removeItem(key: string) {
+      store.delete(key)
+    },
+    setItem(key: string, value: string) {
+      store.set(key, value)
+    },
+  }
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: api,
+    configurable: true,
+    writable: true,
+  })
+  Object.defineProperty(globalThis, 'window', {
+    value: { localStorage: api },
+    configurable: true,
+    writable: true,
+  })
+}
+
+function sampleCgBreakdown(
+  overrides: Partial<CapitalGainsBreakdown> = {},
+): CapitalGainsBreakdown {
+  return {
+    financialYear: '2026-27',
+    assessmentYear: '2027-28',
+    lines: [],
+    grossEquityStcg: 0,
+    grossEquityLtcg: 200_000,
+    grossOtherStcg: 50_000,
+    grossOtherLtcg: 0,
+    equityStcg: 10_000,
+    equityLtcg: 180_000,
+    otherStcg: 40_000,
+    otherLtcg: 5_000,
+    ltcg112AExemption: 125_000,
+    equityLtcgTaxable: 55_000,
+    equityLtcgExemptionUsed: 125_000,
+    setOff: {
+      currentYearStcl: 0,
+      currentYearLtcl: 0,
+      broughtForwardStcl: 0,
+      broughtForwardLtcl: 0,
+      stclAvailable: 0,
+      ltclAvailable: 0,
+      stclUsedAgainstStcg: 0,
+      stclUsedAgainstLtcg: 0,
+      ltclUsedAgainstLtcg: 0,
+      stclUnabsorbed: 0,
+      ltclUnabsorbed: 0,
+    },
+    taxEquityStcg: 0,
+    taxEquityLtcg: 0,
+    taxOtherStcg: 0,
+    taxOtherLtcg: 0,
+    taxBeforeCess: 0,
+    cess: 0,
+    totalTax: 0,
+    rates: {
+      equityStcg: 0.2,
+      equityLtcg: 0.125,
+      otherStcg: 0.2,
+      otherLtcg: 0.125,
+      cess: 0.04,
+    },
+    notes: [],
+    ...overrides,
+  }
+}
+
+describe('tool-transfer', () => {
+  beforeEach(() => {
+    installMemoryLocalStorage()
+  })
+
+  afterEach(() => {
+    clearToolTransfer()
+  })
+
+  describe('#parseToolTransfer', () => {
+    it('accepts a valid advance-tax payload', () => {
+      const raw = {
+        version: 1,
+        source: 'income-tax',
+        target: 'advance-tax',
+        createdAt: '2026-07-24T00:00:00.000Z',
+        summary: 'test',
+        fields: { estimatedTotalTax: 120_000 },
+      }
+      const parsed = parseToolTransfer(raw)
+      expect(parsed).toEqual(raw)
+    })
+
+    it('rejects corrupt or incomplete payloads', () => {
+      expect(parseToolTransfer(null)).toBeNull()
+      expect(parseToolTransfer({ version: 2 })).toBeNull()
+      expect(
+        parseToolTransfer({
+          version: 1,
+          source: 'income-tax',
+          target: 'advance-tax',
+          createdAt: 'x',
+          summary: 's',
+          fields: { estimatedTotalTax: -1 },
+        }),
+      ).toBeNull()
+      expect(
+        parseToolTransfer({
+          version: 1,
+          source: 'hra',
+          target: 'income-tax',
+          createdAt: 'x',
+          summary: 's',
+          fields: {},
+        }),
+      ).toBeNull()
+    })
+  })
+
+  describe('#writeToolTransfer / #consumeToolTransfer', () => {
+    it('round-trips and clears storage (one-shot)', () => {
+      const transfer = buildIncomeTaxToAdvanceTaxTransfer(99_000)
+      writeToolTransfer(transfer)
+      expect(hasPendingToolTransfer()).toBe(true)
+
+      const first = consumeToolTransfer('advance-tax')
+      expect(first).not.toBeNull()
+      expect(first!.fields.estimatedTotalTax).toBe(99_000)
+      expect(hasPendingToolTransfer()).toBe(false)
+
+      const second = consumeToolTransfer('advance-tax')
+      expect(second).toBeNull()
+    })
+
+    it('returns null for wrong target but still clears storage', () => {
+      writeToolTransfer(buildIncomeTaxToAdvanceTaxTransfer(50_000))
+      expect(consumeToolTransfer('income-tax')).toBeNull()
+      expect(hasPendingToolTransfer()).toBe(false)
+    })
+
+    it('clears corrupt JSON', () => {
+      localStorage.setItem(TOOL_TRANSFER_STORAGE_KEY, '{not-json')
+      expect(consumeToolTransfer('advance-tax')).toBeNull()
+      expect(localStorage.getItem(TOOL_TRANSFER_STORAGE_KEY)).toBeNull()
+    })
+  })
+
+  describe('#applyAdvanceTaxTransfer', () => {
+    it('overwrites estimated total tax only', () => {
+      const base = { ...defaultAdvanceTaxValues, tdsTcsCredit: 12_000, paidByJune: 5_000 }
+      const transfer = buildIncomeTaxToAdvanceTaxTransfer(200_000)
+      const next = applyAdvanceTaxTransfer(base, transfer)
+      expect(next.estimatedTotalTax).toBe(200_000)
+      expect(next.tdsTcsCredit).toBe(12_000)
+      expect(next.paidByJune).toBe(5_000)
+    })
+  })
+
+  describe('#applyIncomeTaxTransfer', () => {
+    it('merges partial fields into base values', () => {
+      const transfer = buildHraToIncomeTaxTransfer({
+        ...defaultHraValues,
+        hraReceivedAnnual: 300_000,
+        rentPaidAnnual: 360_000,
+        basicAnnual: 700_000,
+        dearnessAllowanceAnnual: 50_000,
+        commissionAnnual: 0,
+        cityType: 'nonMetro',
+      })
+      const next = applyIncomeTaxTransfer(defaultCalculatorValues, transfer)
+      expect(next.hraReceived).toBe(300_000)
+      expect(next.rentPaid).toBe(360_000)
+      expect(next.basicAndDa).toBe(750_000)
+      expect(next.isMetro).toBe(false)
+      expect(next.salaryIncome).toBe(defaultCalculatorValues.salaryIncome)
+    })
+  })
+
+  describe('builders', () => {
+    it('builds capital-gains → income-tax fields from breakdown buckets', () => {
+      const transfer = buildCapitalGainsToIncomeTaxTransfer(sampleCgBreakdown())
+      expect(transfer.target).toBe('income-tax')
+      expect(transfer.fields).toEqual({
+        ltcg112A: 180_000,
+        otherCapitalGains: 55_000, // 10k + 40k + 5k
+      })
+    })
+
+    it('builds take-home → income-tax salary fields', () => {
+      const transfer = buildTakeHomeToIncomeTaxTransfer({
+        ...defaultTakeHomeValues,
+        annualCtc: 2_400_000,
+        professionalTaxAnnual: 2_500,
+        employerNpsAnnual: 50_000,
+        ageCategory: 'senior',
+      })
+      expect(transfer.fields).toMatchObject({
+        salaryIncome: 2_400_000,
+        professionalTax: 2_500,
+        section80Ccd2: 50_000,
+        ageCategory: 'senior',
+      })
+    })
+  })
+})

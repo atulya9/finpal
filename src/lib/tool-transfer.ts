@@ -1,0 +1,335 @@
+/**
+ * One-shot cross-tool handoffs.
+ * Payload lives in localStorage until the target tool consumes it (on-device only).
+ */
+
+import type { AdvanceTaxFormValues } from '@/components/advance-tax/schema'
+import type { CalculatorFormValues } from '@/components/calculator/schema'
+import type { CapitalGainsBreakdown } from '@/capital-gains'
+import type { HraFormValues } from '@/components/hra/schema'
+import type { TakeHomeFormValues } from '@/components/take-home/schema'
+import { formatInr } from '@/lib/format'
+
+export const TOOL_TRANSFER_STORAGE_KEY = 'finpal-tool-transfer'
+
+export type ToolId =
+  | 'income-tax'
+  | 'take-home'
+  | 'hra'
+  | 'capital-gains'
+  | 'advance-tax'
+  | 'fire'
+
+export const TOOL_LABELS: Record<ToolId, string> = {
+  'income-tax': 'Income tax',
+  'take-home': 'Take-home salary',
+  hra: 'HRA exemption',
+  'capital-gains': 'Capital gains',
+  'advance-tax': 'Advance tax',
+  fire: 'FIRE calculator',
+}
+
+export const TOOL_PATHS: Record<ToolId, string> = {
+  'income-tax': '/tools/income-tax',
+  'take-home': '/tools/take-home',
+  hra: '/tools/hra',
+  'capital-gains': '/tools/capital-gains',
+  'advance-tax': '/tools/advance-tax',
+  fire: '/tools/fire',
+}
+
+/** Documented handoff paths (source → target). */
+export const HANDOFF_PATHS: ReadonlyArray<{ source: ToolId; target: ToolId; what: string }> = [
+  {
+    source: 'income-tax',
+    target: 'advance-tax',
+    what: 'Recommended regime total tax → estimated annual tax',
+  },
+  {
+    source: 'hra',
+    target: 'income-tax',
+    what: 'HRA / rent / basic → salary exemption fields',
+  },
+  {
+    source: 'capital-gains',
+    target: 'income-tax',
+    what: 'Equity LTCG + other CG → capital gains fields',
+  },
+  {
+    source: 'take-home',
+    target: 'income-tax',
+    what: 'CTC, age, PT, employer NPS → salary & 80CCD(2)',
+  },
+]
+
+export type AdvanceTaxTransferFields = {
+  estimatedTotalTax: number
+}
+
+export type IncomeTaxTransferFields = Partial<
+  Pick<
+    CalculatorFormValues,
+    | 'salaryIncome'
+    | 'ageCategory'
+    | 'professionalTax'
+    | 'section80Ccd2'
+    | 'hraReceived'
+    | 'rentPaid'
+    | 'basicAndDa'
+    | 'isMetro'
+    | 'ltcg112A'
+    | 'otherCapitalGains'
+  >
+>
+
+type TransferBase = {
+  version: 1
+  source: ToolId
+  createdAt: string
+  /** Short human summary shown on the target page. */
+  summary: string
+}
+
+export type ToolTransfer =
+  | (TransferBase & {
+      target: 'advance-tax'
+      fields: AdvanceTaxTransferFields
+    })
+  | (TransferBase & {
+      target: 'income-tax'
+      fields: IncomeTaxTransferFields
+    })
+
+export type ConsumedTransfer = {
+  source: ToolId
+  sourceLabel: string
+  summary: string
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+function isNonNegNumber(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0
+}
+
+function isToolId(v: unknown): v is ToolId {
+  return typeof v === 'string' && v in TOOL_LABELS
+}
+
+/** Validate and narrow a raw payload (e.g. from localStorage). */
+export function parseToolTransfer(raw: unknown): ToolTransfer | null {
+  if (!isRecord(raw)) return null
+  if (raw.version !== 1) return null
+  if (!isToolId(raw.source)) return null
+  if (typeof raw.createdAt !== 'string' || !raw.createdAt) return null
+  if (typeof raw.summary !== 'string') return null
+  if (!isRecord(raw.fields)) return null
+
+  if (raw.target === 'advance-tax') {
+    if (!isNonNegNumber(raw.fields.estimatedTotalTax)) return null
+    return {
+      version: 1,
+      source: raw.source,
+      target: 'advance-tax',
+      createdAt: raw.createdAt,
+      summary: raw.summary,
+      fields: { estimatedTotalTax: raw.fields.estimatedTotalTax },
+    }
+  }
+
+  if (raw.target === 'income-tax') {
+    const fields: IncomeTaxTransferFields = {}
+    const f = raw.fields
+
+    if (isNonNegNumber(f.salaryIncome)) fields.salaryIncome = f.salaryIncome
+    if (f.ageCategory === 'below60' || f.ageCategory === 'senior' || f.ageCategory === 'superSenior') {
+      fields.ageCategory = f.ageCategory
+    }
+    if (isNonNegNumber(f.professionalTax)) fields.professionalTax = f.professionalTax
+    if (isNonNegNumber(f.section80Ccd2)) fields.section80Ccd2 = f.section80Ccd2
+    if (isNonNegNumber(f.hraReceived)) fields.hraReceived = f.hraReceived
+    if (isNonNegNumber(f.rentPaid)) fields.rentPaid = f.rentPaid
+    if (isNonNegNumber(f.basicAndDa)) fields.basicAndDa = f.basicAndDa
+    if (typeof f.isMetro === 'boolean') fields.isMetro = f.isMetro
+    if (isNonNegNumber(f.ltcg112A)) fields.ltcg112A = f.ltcg112A
+    if (isNonNegNumber(f.otherCapitalGains)) fields.otherCapitalGains = f.otherCapitalGains
+
+    if (Object.keys(fields).length === 0) return null
+
+    return {
+      version: 1,
+      source: raw.source,
+      target: 'income-tax',
+      createdAt: raw.createdAt,
+      summary: raw.summary,
+      fields,
+    }
+  }
+
+  return null
+}
+
+export function writeToolTransfer(transfer: ToolTransfer): void {
+  if (typeof window === 'undefined') return
+  try {
+    localStorage.setItem(TOOL_TRANSFER_STORAGE_KEY, JSON.stringify(transfer))
+  } catch {
+    // Quota / private mode — ignore
+  }
+}
+
+/**
+ * Read and remove a pending transfer for `target`.
+ * Returns null if missing, corrupt, or for a different target.
+ */
+export function consumeToolTransfer(
+  target: 'advance-tax',
+): Extract<ToolTransfer, { target: 'advance-tax' }> | null
+export function consumeToolTransfer(
+  target: 'income-tax',
+): Extract<ToolTransfer, { target: 'income-tax' }> | null
+export function consumeToolTransfer(
+  target: ToolTransfer['target'],
+): ToolTransfer | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = localStorage.getItem(TOOL_TRANSFER_STORAGE_KEY)
+    if (!raw) return null
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      localStorage.removeItem(TOOL_TRANSFER_STORAGE_KEY)
+      return null
+    }
+    const transfer = parseToolTransfer(parsed)
+    // Always clear so a stale/wrong-target payload does not stick forever
+    localStorage.removeItem(TOOL_TRANSFER_STORAGE_KEY)
+    if (!transfer || transfer.target !== target) return null
+    return transfer
+  } catch {
+    return null
+  }
+}
+
+export function clearToolTransfer(): void {
+  if (typeof window === 'undefined') return
+  try {
+    localStorage.removeItem(TOOL_TRANSFER_STORAGE_KEY)
+  } catch {
+    // ignore
+  }
+}
+
+export function hasPendingToolTransfer(): boolean {
+  if (typeof window === 'undefined') return false
+  return localStorage.getItem(TOOL_TRANSFER_STORAGE_KEY) != null
+}
+
+export function toConsumedNotice(transfer: ToolTransfer): ConsumedTransfer {
+  return {
+    source: transfer.source,
+    sourceLabel: TOOL_LABELS[transfer.source],
+    summary: transfer.summary,
+  }
+}
+
+export function applyAdvanceTaxTransfer(
+  base: AdvanceTaxFormValues,
+  transfer: Extract<ToolTransfer, { target: 'advance-tax' }>,
+): AdvanceTaxFormValues {
+  return {
+    ...base,
+    estimatedTotalTax: transfer.fields.estimatedTotalTax,
+  }
+}
+
+export function applyIncomeTaxTransfer(
+  base: CalculatorFormValues,
+  transfer: Extract<ToolTransfer, { target: 'income-tax' }>,
+): CalculatorFormValues {
+  return {
+    ...base,
+    ...transfer.fields,
+  }
+}
+
+type AdvanceTaxHandoff = Extract<ToolTransfer, { target: 'advance-tax' }>
+type IncomeTaxHandoff = Extract<ToolTransfer, { target: 'income-tax' }>
+
+/** Build income-tax → advance-tax transfer from recommended (or either) regime tax. */
+export function buildIncomeTaxToAdvanceTaxTransfer(totalTax: number): AdvanceTaxHandoff {
+  const amount = Math.max(0, Math.round(totalTax))
+  return {
+    version: 1,
+    source: 'income-tax',
+    target: 'advance-tax',
+    createdAt: new Date().toISOString(),
+    summary: `Estimated tax ${formatInr(amount)} from the income tax calculator`,
+    fields: { estimatedTotalTax: amount },
+  }
+}
+
+/** Build HRA → income-tax transfer (salary exemption inputs). */
+export function buildHraToIncomeTaxTransfer(values: HraFormValues): IncomeTaxHandoff {
+  const basicAndDa =
+    values.basicAnnual + values.dearnessAllowanceAnnual + values.commissionAnnual
+  return {
+    version: 1,
+    source: 'hra',
+    target: 'income-tax',
+    createdAt: new Date().toISOString(),
+    summary: `HRA ${formatInr(values.hraReceivedAnnual)}, rent ${formatInr(values.rentPaidAnnual)}`,
+    fields: {
+      hraReceived: values.hraReceivedAnnual,
+      rentPaid: values.rentPaidAnnual,
+      basicAndDa,
+      isMetro: values.cityType === 'metro',
+    },
+  }
+}
+
+/**
+ * Build capital-gains → income-tax transfer.
+ * Equity LTCG after set-off (before §112A exemption) → ltcg112A;
+ * remaining positive buckets → otherCapitalGains (simplified in the tax engine).
+ */
+export function buildCapitalGainsToIncomeTaxTransfer(
+  breakdown: CapitalGainsBreakdown,
+): IncomeTaxHandoff {
+  const ltcg112A = Math.max(0, Math.round(breakdown.equityLtcg))
+  const otherCapitalGains = Math.max(
+    0,
+    Math.round(breakdown.equityStcg + breakdown.otherStcg + breakdown.otherLtcg),
+  )
+  return {
+    version: 1,
+    source: 'capital-gains',
+    target: 'income-tax',
+    createdAt: new Date().toISOString(),
+    summary: `Equity LTCG ${formatInr(ltcg112A)}, other CG ${formatInr(otherCapitalGains)}`,
+    fields: {
+      ltcg112A,
+      otherCapitalGains,
+    },
+  }
+}
+
+/** Build take-home → income-tax transfer (salary-oriented fields). */
+export function buildTakeHomeToIncomeTaxTransfer(values: TakeHomeFormValues): IncomeTaxHandoff {
+  return {
+    version: 1,
+    source: 'take-home',
+    target: 'income-tax',
+    createdAt: new Date().toISOString(),
+    summary: `CTC ${formatInr(values.annualCtc)} as salary income`,
+    fields: {
+      salaryIncome: values.annualCtc,
+      ageCategory: values.ageCategory,
+      professionalTax: values.professionalTaxAnnual,
+      section80Ccd2: values.employerNpsAnnual,
+    },
+  }
+}

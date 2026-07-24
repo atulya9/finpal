@@ -3,9 +3,12 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, Building2 } from 'lucide-react'
 import { HraFormProvider, HraInputsCard } from '@/components/hra/HraForm'
 import { toHraInput, type HraFormValues } from '@/components/hra/schema'
+import { HandoffCallout } from '@/components/tools/HandoffCallout'
+import { ResultHero } from '@/components/tools/ResultHero'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { loadHraValues, saveHraValues } from '@/lib/hra-storage'
 import { formatInr } from '@/lib/format'
+import { buildHraToIncomeTaxTransfer } from '@/lib/tool-transfer'
 import { computeHraExemption } from '@/hra'
 import { HRA_METRO_CITIES_LABEL } from '@/lib/metro-cities'
 import { cn } from '@/lib/utils'
@@ -69,33 +72,30 @@ export function HraPage() {
 
           {hasInputs ? (
             <>
-              <Card className="overflow-hidden border-primary/30">
-                <div className="bg-gradient-to-r from-primary to-primary/80 px-5 py-5 text-primary-foreground sm:px-6">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                    <div className="flex items-start gap-3">
-                      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
-                        <Building2 className="size-5" />
-                      </div>
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-primary-foreground/75">
-                          Exempt HRA (annual)
-                        </p>
-                        <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
-                          {formatInr(result.exemptHra)}
-                        </p>
-                        <p className="mt-1 text-sm text-primary-foreground/85">
-                          Taxable HRA {formatInr(result.taxableHra)} ·{' '}
-                          {result.cityType === 'metro' ? 'Metro 50%' : 'Non-metro 40%'}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 sm:min-w-[14rem]">
-                      <MiniStat label="Salary (Rule 2A)" value={formatInr(result.salaryForHra)} />
-                      <MiniStat label="HRA received" value={formatInr(result.hraReceived)} />
-                    </div>
-                  </div>
-                </div>
-              </Card>
+              <ResultHero
+                badge="Estimate"
+                badgeIcon={Building2}
+                label="Exempt HRA (annual)"
+                amount={formatInr(result.exemptHra)}
+                subtitle={
+                  <>
+                    Taxable HRA {formatInr(result.taxableHra)} ·{' '}
+                    {result.cityType === 'metro' ? 'Metro 50%' : 'Non-metro 40%'}
+                  </>
+                }
+                stats={[
+                  { label: 'Salary (Rule 2A)', value: formatInr(result.salaryForHra) },
+                  { label: 'HRA received', value: formatInr(result.hraReceived) },
+                ]}
+              >
+                <HandoffCallout
+                  target="income-tax"
+                  title="Next: full tax estimate"
+                  description="Carry HRA, rent, and basic into the income tax calculator"
+                  buttonLabel="Open income tax"
+                  buildTransfer={() => buildHraToIncomeTaxTransfer(values)}
+                />
+              </ResultHero>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Card>
@@ -171,15 +171,6 @@ export function HraPage() {
         </p>
       </div>
     </HraFormProvider>
-  )
-}
-
-function MiniStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg bg-white/15 px-2.5 py-2 text-center backdrop-blur-sm">
-      <p className="text-[10px] font-medium text-primary-foreground/75">{label}</p>
-      <p className="mt-0.5 text-xs font-semibold tabular-nums sm:text-sm">{value}</p>
-    </div>
   )
 }
 

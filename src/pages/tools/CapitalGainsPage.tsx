@@ -9,12 +9,15 @@ import {
   toCapitalGainsInput,
   type CapitalGainsFormValues,
 } from '@/components/capital-gains/schema'
+import { HandoffCallout } from '@/components/tools/HandoffCallout'
+import { ResultHero } from '@/components/tools/ResultHero'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   loadCapitalGainsValues,
   saveCapitalGainsValues,
 } from '@/lib/capital-gains-storage'
 import { formatInr } from '@/lib/format'
+import { buildCapitalGainsToIncomeTaxTransfer } from '@/lib/tool-transfer'
 import { ASSET_CLASS_META, computeCapitalGains } from '@/capital-gains'
 import { cn } from '@/lib/utils'
 
@@ -87,38 +90,29 @@ export function CapitalGainsPage() {
 
           {hasActivity ? (
             <>
-              <Card className="overflow-hidden border-primary/30">
-                <div className="bg-gradient-to-r from-primary to-primary/80 px-5 py-5 text-primary-foreground sm:px-6">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                    <div className="flex items-start gap-3">
-                      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
-                        <TrendingUp className="size-5" />
-                      </div>
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-primary-foreground/75">
-                          Estimated CG tax (incl. cess)
-                        </p>
-                        <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
-                          {formatInr(result.totalTax)}
-                        </p>
-                        <p className="mt-1 text-sm text-primary-foreground/85">
-                          Tax {formatInr(result.taxBeforeCess)} + cess {formatInr(result.cess)}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 sm:min-w-[14rem]">
-                      <MiniStat
-                        label="112A taxable"
-                        value={formatInr(result.equityLtcgTaxable)}
-                      />
-                      <MiniStat
-                        label="Exemption used"
-                        value={formatInr(result.equityLtcgExemptionUsed)}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </Card>
+              <ResultHero
+                badge="Estimate"
+                badgeIcon={TrendingUp}
+                label="Estimated CG tax (incl. cess)"
+                amount={formatInr(result.totalTax)}
+                subtitle={
+                  <>
+                    Tax {formatInr(result.taxBeforeCess)} + cess {formatInr(result.cess)}
+                  </>
+                }
+                stats={[
+                  { label: '112A taxable', value: formatInr(result.equityLtcgTaxable) },
+                  { label: 'Exemption used', value: formatInr(result.equityLtcgExemptionUsed) },
+                ]}
+              >
+                <HandoffCallout
+                  target="income-tax"
+                  title="Next: add to full tax return"
+                  description="Send equity LTCG and other gains into the income tax calculator"
+                  buttonLabel="Open income tax"
+                  buildTransfer={() => buildCapitalGainsToIncomeTaxTransfer(result)}
+                />
+              </ResultHero>
 
               <div className="grid gap-4 lg:grid-cols-2">
                 <Card>
@@ -339,15 +333,6 @@ export function CapitalGainsPage() {
         </p>
       </div>
     </CapitalGainsFormProvider>
-  )
-}
-
-function MiniStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg bg-white/15 px-2.5 py-2 text-center backdrop-blur-sm">
-      <p className="text-[10px] font-medium text-primary-foreground/75">{label}</p>
-      <p className="mt-0.5 text-xs font-semibold tabular-nums sm:text-sm">{value}</p>
-    </div>
   )
 }
 

@@ -4,6 +4,7 @@ import { ArrowLeft, Flame } from 'lucide-react'
 import { FireChart } from '@/components/fire/FireChart'
 import { FireFormProvider, FireInputsCard } from '@/components/fire/FireForm'
 import { toFireInput, type FireFormValues } from '@/components/fire/schema'
+import { ResultHero } from '@/components/tools/ResultHero'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { loadFireValues, saveFireValues } from '@/lib/fire-storage'
 import { formatInr } from '@/lib/format'
@@ -59,34 +60,27 @@ export function FirePage() {
 
           {hasPlan ? (
             <>
-              <Card className="overflow-hidden border-primary/30">
-                <div className="bg-gradient-to-r from-primary to-primary/80 px-5 py-5 text-primary-foreground sm:px-6">
-                  <div className="flex items-start gap-3">
-                    <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
-                      <Flame className="size-5" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-primary-foreground/75">
-                        {result.earliestYearsToFire != null
-                          ? 'Earliest target reached'
-                          : 'FIRE targets'}
-                      </p>
-                      <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
-                        {result.earliestFireAge != null
-                          ? `Age ${result.earliestFireAge}`
-                          : heroTarget
-                            ? formatInr(heroTarget.fireNumber)
-                            : '—'}
-                      </p>
-                      <p className="mt-1 text-sm text-primary-foreground/85">
-                        {result.earliestFireAge != null
-                          ? `FI in ${result.earliestYearsToFire} years · spend ${formatInr(result.annualExpensesToday)}/yr`
-                          : `Not reached in range · spend ${formatInr(result.annualExpensesToday)}/yr`}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </Card>
+              <ResultHero
+                badge="Estimate"
+                badgeIcon={Flame}
+                label={
+                  result.earliestYearsToFire != null
+                    ? 'Earliest target reached'
+                    : 'FIRE targets'
+                }
+                amount={
+                  result.earliestFireAge != null
+                    ? `Age ${result.earliestFireAge}`
+                    : heroTarget
+                      ? formatInr(heroTarget.fireNumber)
+                      : '—'
+                }
+                subtitle={
+                  result.earliestFireAge != null
+                    ? `FI in ${result.earliestYearsToFire} years · spend ${formatInr(result.annualExpensesToday)}/yr`
+                    : `Not reached in range · spend ${formatInr(result.annualExpensesToday)}/yr`
+                }
+              />
 
               <Card>
                 <CardHeader className="pb-2">

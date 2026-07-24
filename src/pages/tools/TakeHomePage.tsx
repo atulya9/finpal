@@ -6,12 +6,15 @@ import {
   TakeHomeInputsCard,
 } from '@/components/take-home/TakeHomeForm'
 import { toTakeHomeInput, type TakeHomeFormValues } from '@/components/take-home/schema'
+import { HandoffCallout } from '@/components/tools/HandoffCallout'
+import { ResultHero } from '@/components/tools/ResultHero'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   loadTakeHomeValues,
   saveTakeHomeValues,
 } from '@/lib/take-home-storage'
 import { formatInr } from '@/lib/format'
+import { buildTakeHomeToIncomeTaxTransfer } from '@/lib/tool-transfer'
 import { computeTakeHome } from '@/take-home'
 import { cn } from '@/lib/utils'
 
@@ -64,33 +67,30 @@ export function TakeHomePage() {
 
           {hasCtc ? (
             <>
-              <Card className="overflow-hidden border-primary/30">
-                <div className="bg-gradient-to-r from-primary to-primary/80 px-5 py-5 text-primary-foreground sm:px-6">
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                    <div className="flex items-start gap-3">
-                      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/15">
-                        <Wallet className="size-5" />
-                      </div>
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-wide text-primary-foreground/75">
-                          Monthly take-home
-                        </p>
-                        <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
-                          {formatInr(result.monthlyTakeHome)}
-                        </p>
-                        <p className="mt-1 text-sm text-primary-foreground/85">
-                          ≈ {formatInr(result.annualTakeHome)} per year · new regime TDS
-                        </p>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 sm:min-w-[18rem]">
-                      <MiniStat label="Gross" value={formatInr(result.monthlyGross)} />
-                      <MiniStat label="CTC / mo" value={formatInr(result.monthlyCtc)} />
-                      <MiniStat label="Tax / yr" value={formatInr(result.annualIncomeTax)} />
-                    </div>
-                  </div>
-                </div>
-              </Card>
+              <ResultHero
+                badge="Estimate"
+                badgeIcon={Wallet}
+                label="Monthly take-home"
+                amount={formatInr(result.monthlyTakeHome)}
+                subtitle={
+                  <>
+                    ≈ {formatInr(result.annualTakeHome)} per year · new regime TDS
+                  </>
+                }
+                stats={[
+                  { label: 'Gross', value: formatInr(result.monthlyGross) },
+                  { label: 'CTC / mo', value: formatInr(result.monthlyCtc) },
+                  { label: 'Tax / yr', value: formatInr(result.annualIncomeTax) },
+                ]}
+              >
+                <HandoffCallout
+                  target="income-tax"
+                  title="Next: compare old vs new regime"
+                  description="Carry CTC, age, professional tax, and employer NPS into income tax"
+                  buttonLabel="Open income tax"
+                  buildTransfer={() => buildTakeHomeToIncomeTaxTransfer(values)}
+                />
+              </ResultHero>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Card>
@@ -163,15 +163,6 @@ export function TakeHomePage() {
         </p>
       </div>
     </TakeHomeFormProvider>
-  )
-}
-
-function MiniStat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-lg bg-white/15 px-2.5 py-2 text-center backdrop-blur-sm">
-      <p className="text-[10px] font-medium text-primary-foreground/75">{label}</p>
-      <p className="mt-0.5 text-xs font-semibold tabular-nums sm:text-sm">{value}</p>
-    </div>
   )
 }
 
