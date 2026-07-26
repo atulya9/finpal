@@ -11,6 +11,7 @@ Private, **on-device** finance toolkit for Indian taxpayers. Calculations run in
 | [HRA exemption](/tools/hra) | §10(13A) / Rule 2A for metro and non-metro cities |
 | [Capital gains](/tools/capital-gains) | Asset-class holding periods, §111A/§112A, loss set-off, grandfathering guidance |
 | [FIRE calculator](/tools/fire) | Multi-line investments, goals, multiple withdrawal rates, growth chart |
+| [Step-up SIP](/tools/step-up-sip) | Monthly SIP with annual step-up, maturity projection, year-by-year table |
 | [Advance tax](/tools/advance-tax) | Quarterly instalments with §234B / §234C interest sketch |
 
 ## Stack
@@ -18,6 +19,7 @@ Private, **on-device** finance toolkit for Indian taxpayers. Calculations run in
 - Vite + React 19 + TypeScript
 - Tailwind CSS v4 + shadcn-style UI
 - React Router, Zustand, React Hook Form + Zod
+- Recharts for interactive charts (FIRE, step-up SIP)
 - Pure calculation modules (`tax-engine`, `itr-recommender`, `capital-gains`, etc.)
 
 ## Scripts
@@ -76,6 +78,7 @@ Some tools can pass results into another without re-typing (all on this device):
 | HRA exemption | Income tax | HRA received, rent, basic+DA, metro flag → salary exemptions |
 | Capital gains | Income tax | Equity LTCG (after set-off) + other CG buckets |
 | Take-home salary | Income tax | CTC as salary, age, professional tax, employer NPS (80CCD(2)) |
+| Step-up SIP | FIRE | Monthly SIP (+ optional corpus) appended as investment lines |
 
 On the main result card, use the **Next step** callout (e.g. “Open income tax”). The target shows a one-time banner and pre-fills fields; you can edit or ignore. Nothing is uploaded.
 

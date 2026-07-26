@@ -19,6 +19,12 @@ interface ResultHeroProps {
   subtitle?: ReactNode
   /** Compact stat chips on the right / below. */
   stats?: ResultHeroStat[]
+  /**
+   * Optional second band of stats (e.g. inflation-adjusted figures)
+   * shown under the primary row without replacing it.
+   */
+  secondaryStats?: ResultHeroStat[]
+  secondaryStatsTitle?: string
   /** Extra content below the main row (e.g. HandoffCallout). */
   children?: ReactNode
   className?: string
@@ -35,6 +41,8 @@ export function ResultHero({
   amount,
   subtitle,
   stats,
+  secondaryStats,
+  secondaryStatsTitle,
   children,
   className,
 }: ResultHeroProps) {
@@ -75,26 +83,66 @@ export function ResultHero({
             <div
               className={cn(
                 'grid w-full gap-2 sm:w-auto',
-                stats.length >= 3 ? 'grid-cols-3 sm:min-w-[18rem]' : 'grid-cols-2 sm:min-w-[14rem]',
+                stats.length >= 3 ? 'grid-cols-3 sm:min-w-[17rem]' : 'grid-cols-2 sm:min-w-[14rem]',
               )}
             >
               {stats.map((s) => (
-                <div
-                  key={s.label}
-                  className="rounded-lg border border-border/80 bg-background/80 px-2.5 py-2 text-center"
-                >
-                  <p className="text-[11px] font-medium text-muted-foreground">{s.label}</p>
-                  <p className="mt-0.5 text-sm font-bold tabular-nums tracking-tight text-foreground">
-                    {s.value}
-                  </p>
-                </div>
+                <StatChip key={s.label} label={s.label} value={s.value} />
               ))}
             </div>
           ) : null}
         </div>
 
+        {secondaryStats && secondaryStats.length > 0 ? (
+          <div className="space-y-2 border-t border-primary/15 pt-4">
+            {secondaryStatsTitle ? (
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {secondaryStatsTitle}
+              </p>
+            ) : null}
+            <div
+              className={cn(
+                'grid w-full gap-2',
+                secondaryStats.length >= 3
+                  ? 'grid-cols-1 sm:grid-cols-3'
+                  : 'grid-cols-1 sm:grid-cols-2',
+              )}
+            >
+              {secondaryStats.map((s) => (
+                <StatChip key={`sec-${s.label}`} label={s.label} value={s.value} muted />
+              ))}
+            </div>
+          </div>
+        ) : null}
+
         {children}
       </div>
+    </div>
+  )
+}
+
+function StatChip({
+  label,
+  value,
+  muted,
+}: {
+  label: string
+  value: string
+  muted?: boolean
+}) {
+  return (
+    <div
+      className={cn(
+        'rounded-lg border px-2.5 py-2 text-center',
+        muted
+          ? 'border-border/60 bg-background/60'
+          : 'border-border/80 bg-background/80',
+      )}
+    >
+      <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
+      <p className="mt-0.5 text-sm font-bold tabular-nums tracking-tight text-foreground">
+        {value}
+      </p>
     </div>
   )
 }

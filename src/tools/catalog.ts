@@ -4,6 +4,7 @@ import {
   Calculator,
   Flame,
   Landmark,
+  LineChart,
   PiggyBank,
   TrendingUp,
 } from 'lucide-react'
@@ -75,6 +76,17 @@ export const taxTools: TaxTool[] = [
     category: 'investments',
     icon: Flame,
     highlights: ['Multi-line SIPs', 'Goals', 'Multi SWR'],
+  },
+  {
+    id: 'step-up-sip',
+    name: 'Step-up SIP',
+    shortName: 'Step-up SIP',
+    description:
+      'Project maturity value when your monthly SIP increases once a year with an assumed return rate.',
+    path: '/tools/step-up-sip',
+    category: 'investments',
+    icon: LineChart,
+    highlights: ['Annual step-up', 'Year-by-year', 'Flat SIP compare'],
   },
   {
     id: 'advance-tax',

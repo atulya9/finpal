@@ -23,6 +23,10 @@ import {
   hasSavedCapitalGainsValues,
 } from '@/lib/capital-gains-storage'
 import { clearFireValues, hasSavedFireValues } from '@/lib/fire-storage'
+import {
+  clearStepUpSipValues,
+  hasSavedStepUpSipValues,
+} from '@/lib/step-up-sip-storage'
 import { clearToolTransfer } from '@/lib/tool-transfer'
 
 export function SettingsPage() {
@@ -35,6 +39,7 @@ export function SettingsPage() {
     hasSavedCapitalGainsValues(),
   )
   const [hasFireData, setHasFireData] = useState(() => hasSavedFireValues())
+  const [hasStepUpSipData, setHasStepUpSipData] = useState(() => hasSavedStepUpSipValues())
   const [clearedMessage, setClearedMessage] = useState<string | null>(null)
 
   const handleClearAll = useCallback(() => {
@@ -45,6 +50,7 @@ export function SettingsPage() {
     clearAdvanceTaxValues()
     clearCapitalGainsValues()
     clearFireValues()
+    clearStepUpSipValues()
     clearToolTransfer()
     setHasCalculatorData(false)
     setHasTakeHomeData(false)
@@ -52,6 +58,7 @@ export function SettingsPage() {
     setHasAdvanceTaxData(false)
     setHasCapitalGainsData(false)
     setHasFireData(false)
+    setHasStepUpSipData(false)
     setClearedMessage(
       'All saved calculator inputs were cleared. Reopen a tool to start from defaults.',
     )
@@ -63,7 +70,8 @@ export function SettingsPage() {
     hasHraData ||
     hasAdvanceTaxData ||
     hasCapitalGainsData ||
-    hasFireData
+    hasFireData ||
+    hasStepUpSipData
 
   return (
     <div className="flex flex-col gap-6">
@@ -135,6 +143,12 @@ export function SettingsPage() {
               FIRE:{' '}
               <span className="font-medium text-foreground">
                 {hasFireData ? 'saved inputs found' : 'no saved inputs'}
+              </span>
+            </li>
+            <li>
+              Step-up SIP:{' '}
+              <span className="font-medium text-foreground">
+                {hasStepUpSipData ? 'saved inputs found' : 'no saved inputs'}
               </span>
             </li>
           </ul>

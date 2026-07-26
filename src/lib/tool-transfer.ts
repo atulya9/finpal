@@ -5,6 +5,12 @@
 
 import type { AdvanceTaxFormValues } from '@/components/advance-tax/schema'
 import type { CalculatorFormValues } from '@/components/calculator/schema'
+import {
+  newInvestmentLine,
+  type FireFormValues,
+  type InvestmentLineForm,
+} from '@/components/fire/schema'
+import type { StepUpSipFormValues } from '@/components/step-up-sip/schema'
 import type { CapitalGainsBreakdown } from '@/capital-gains'
 import type { HraFormValues } from '@/components/hra/schema'
 import type { TakeHomeFormValues } from '@/components/take-home/schema'
@@ -19,6 +25,7 @@ export type ToolId =
   | 'capital-gains'
   | 'advance-tax'
   | 'fire'
+  | 'step-up-sip'
 
 export const TOOL_LABELS: Record<ToolId, string> = {
   'income-tax': 'Income tax',
@@ -27,6 +34,7 @@ export const TOOL_LABELS: Record<ToolId, string> = {
   'capital-gains': 'Capital gains',
   'advance-tax': 'Advance tax',
   fire: 'FIRE calculator',
+  'step-up-sip': 'Step-up SIP',
 }
 
 export const TOOL_PATHS: Record<ToolId, string> = {
@@ -36,6 +44,7 @@ export const TOOL_PATHS: Record<ToolId, string> = {
   'capital-gains': '/tools/capital-gains',
   'advance-tax': '/tools/advance-tax',
   fire: '/tools/fire',
+  'step-up-sip': '/tools/step-up-sip',
 }
 
 /** Documented handoff paths (source → target). */
@@ -60,6 +69,11 @@ export const HANDOFF_PATHS: ReadonlyArray<{ source: ToolId; target: ToolId; what
     target: 'income-tax',
     what: 'CTC, age, PT, employer NPS → salary & 80CCD(2)',
   },
+  {
+    source: 'step-up-sip',
+    target: 'fire',
+    what: 'SIP (+ optional corpus) → FIRE investment lines',
+  },
 ]
 
 export type AdvanceTaxTransferFields = {
@@ -82,6 +96,19 @@ export type IncomeTaxTransferFields = Partial<
   >
 >
 
+/** Investment lines to append into the FIRE calculator (ids assigned on apply). */
+export type FireTransferInvestment = {
+  label: string
+  amount: number
+  frequency: InvestmentLineForm['frequency']
+  returnPercent: number
+  stepUpPercent: number
+}
+
+export type FireTransferFields = {
+  investments: FireTransferInvestment[]
+}
+
 type TransferBase = {
   version: 1
   source: ToolId
@@ -98,6 +125,10 @@ export type ToolTransfer =
   | (TransferBase & {
       target: 'income-tax'
       fields: IncomeTaxTransferFields
+    })
+  | (TransferBase & {
+      target: 'fire'
+      fields: FireTransferFields
     })
 
 export type ConsumedTransfer = {
@@ -116,6 +147,24 @@ function isNonNegNumber(v: unknown): v is number {
 
 function isToolId(v: unknown): v is ToolId {
   return typeof v === 'string' && v in TOOL_LABELS
+}
+
+function parseFireInvestment(raw: unknown): FireTransferInvestment | null {
+  if (!isRecord(raw)) return null
+  if (typeof raw.label !== 'string') return null
+  if (!isNonNegNumber(raw.amount)) return null
+  if (raw.frequency !== 'once' && raw.frequency !== 'monthly' && raw.frequency !== 'annual') {
+    return null
+  }
+  if (!isNonNegNumber(raw.returnPercent)) return null
+  if (!isNonNegNumber(raw.stepUpPercent)) return null
+  return {
+    label: raw.label,
+    amount: raw.amount,
+    frequency: raw.frequency,
+    returnPercent: raw.returnPercent,
+    stepUpPercent: raw.stepUpPercent,
+  }
 }
 
 /** Validate and narrow a raw payload (e.g. from localStorage). */
@@ -168,6 +217,24 @@ export function parseToolTransfer(raw: unknown): ToolTransfer | null {
     }
   }
 
+  if (raw.target === 'fire') {
+    if (!Array.isArray(raw.fields.investments)) return null
+    const investments: FireTransferInvestment[] = []
+    for (const item of raw.fields.investments) {
+      const inv = parseFireInvestment(item)
+      if (inv && inv.amount > 0) investments.push(inv)
+    }
+    if (investments.length === 0) return null
+    return {
+      version: 1,
+      source: raw.source,
+      target: 'fire',
+      createdAt: raw.createdAt,
+      summary: raw.summary,
+      fields: { investments },
+    }
+  }
+
   return null
 }
 
@@ -190,6 +257,9 @@ export function consumeToolTransfer(
 export function consumeToolTransfer(
   target: 'income-tax',
 ): Extract<ToolTransfer, { target: 'income-tax' }> | null
+export function consumeToolTransfer(
+  target: 'fire',
+): Extract<ToolTransfer, { target: 'fire' }> | null
 export function consumeToolTransfer(
   target: ToolTransfer['target'],
 ): ToolTransfer | null {
@@ -256,8 +326,29 @@ export function applyIncomeTaxTransfer(
   }
 }
 
+/** Append transferred investment lines (new ids) onto the current FIRE form. */
+export function applyFireTransfer(
+  base: FireFormValues,
+  transfer: Extract<ToolTransfer, { target: 'fire' }>,
+): FireFormValues {
+  const appended = transfer.fields.investments.map((inv) =>
+    newInvestmentLine({
+      label: inv.label,
+      amount: inv.amount,
+      frequency: inv.frequency,
+      returnPercent: inv.returnPercent,
+      stepUpPercent: inv.stepUpPercent,
+    }),
+  )
+  return {
+    ...base,
+    investments: [...base.investments, ...appended],
+  }
+}
+
 type AdvanceTaxHandoff = Extract<ToolTransfer, { target: 'advance-tax' }>
 type IncomeTaxHandoff = Extract<ToolTransfer, { target: 'income-tax' }>
+type FireHandoff = Extract<ToolTransfer, { target: 'fire' }>
 
 /** Build income-tax → advance-tax transfer from recommended (or either) regime tax. */
 export function buildIncomeTaxToAdvanceTaxTransfer(totalTax: number): AdvanceTaxHandoff {
@@ -331,5 +422,45 @@ export function buildTakeHomeToIncomeTaxTransfer(values: TakeHomeFormValues): In
       professionalTax: values.professionalTaxAnnual,
       section80Ccd2: values.employerNpsAnnual,
     },
+  }
+}
+
+/** Build step-up SIP → FIRE transfer (append investment lines). */
+export function buildStepUpSipToFireTransfer(values: StepUpSipFormValues): FireHandoff {
+  const ret = values.annualReturnPercent ?? 0
+  const step = values.stepUpPercent ?? 0
+  const investments: FireTransferInvestment[] = []
+  if (values.initialCorpus > 0) {
+    investments.push({
+      label: 'Step-up SIP · existing corpus',
+      amount: values.initialCorpus,
+      frequency: 'once',
+      returnPercent: ret,
+      stepUpPercent: 0,
+    })
+  }
+  if (values.monthlySip > 0) {
+    investments.push({
+      label: 'Step-up SIP',
+      amount: values.monthlySip,
+      frequency: 'monthly',
+      returnPercent: ret,
+      stepUpPercent: step,
+    })
+  }
+  const summaryParts: string[] = []
+  if (values.monthlySip > 0) {
+    summaryParts.push(`${formatInr(values.monthlySip)}/mo SIP @ ${step}% step-up`)
+  }
+  if (values.initialCorpus > 0) {
+    summaryParts.push(`corpus ${formatInr(values.initialCorpus)}`)
+  }
+  return {
+    version: 1,
+    source: 'step-up-sip',
+    target: 'fire',
+    createdAt: new Date().toISOString(),
+    summary: summaryParts.join(' · ') || 'Step-up SIP plan',
+    fields: { investments },
   }
 }

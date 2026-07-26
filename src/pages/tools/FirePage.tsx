@@ -5,14 +5,34 @@ import { FireChart } from '@/components/fire/FireChart'
 import { FireFormProvider, FireInputsCard } from '@/components/fire/FireForm'
 import { toFireInput, type FireFormValues } from '@/components/fire/schema'
 import { ResultHero } from '@/components/tools/ResultHero'
+import { TransferAppliedBanner } from '@/components/tools/TransferAppliedBanner'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { loadFireValues, saveFireValues } from '@/lib/fire-storage'
 import { formatInr } from '@/lib/format'
+import {
+  applyFireTransfer,
+  consumeToolTransfer,
+  toConsumedNotice,
+  type ConsumedTransfer,
+} from '@/lib/tool-transfer'
 import { computeFire } from '@/fire'
 
+function loadWithTransfer(): {
+  values: FireFormValues
+  notice: ConsumedTransfer | null
+} {
+  const base = loadFireValues()
+  const transfer = consumeToolTransfer('fire')
+  if (!transfer) return { values: base, notice: null }
+  const values = applyFireTransfer(base, transfer)
+  saveFireValues(values)
+  return { values, notice: toConsumedNotice(transfer) }
+}
+
 export function FirePage() {
-  const [initialValues] = useState(() => loadFireValues())
-  const [values, setValues] = useState<FireFormValues>(initialValues)
+  const [boot] = useState(loadWithTransfer)
+  const [values, setValues] = useState<FireFormValues>(boot.values)
+  const [transferNotice, setTransferNotice] = useState<ConsumedTransfer | null>(boot.notice)
 
   const handleChange = useCallback((next: FireFormValues) => {
     setValues(next)
@@ -27,7 +47,7 @@ export function FirePage() {
     result.targets.slice().sort((a, b) => a.fireNumber - b.fireNumber)[0]
 
   return (
-    <FireFormProvider initialValues={initialValues} onChange={handleChange}>
+    <FireFormProvider initialValues={boot.values} onChange={handleChange}>
       <div className="flex flex-col gap-10">
         <div>
           <Link
@@ -44,6 +64,13 @@ export function FirePage() {
             planning sketch only, not advice.
           </p>
         </div>
+
+        {transferNotice ? (
+          <TransferAppliedBanner
+            notice={transferNotice}
+            onDismiss={() => setTransferNotice(null)}
+          />
+        ) : null}
 
         <FireInputsCard />
 
