@@ -12,6 +12,7 @@ Private, **on-device** finance toolkit for Indian taxpayers. Calculations run in
 | [Capital gains](/tools/capital-gains) | Asset-class holding periods, §111A/§112A, loss set-off, grandfathering guidance |
 | [FIRE calculator](/tools/fire) | Multi-line investments, goals, multiple withdrawal rates, growth chart |
 | [Step-up SIP](/tools/step-up-sip) | Monthly SIP with annual step-up, maturity projection, year-by-year table |
+| [Loan EMI](/tools/loan-emi) | Fixed EMI, total interest, principal vs interest, year-wise schedule |
 | [Advance tax](/tools/advance-tax) | Quarterly instalments with §234B / §234C interest sketch |
 
 ## Stack
@@ -79,6 +80,7 @@ Some tools can pass results into another without re-typing (all on this device):
 | Capital gains | Income tax | Equity LTCG (after set-off) + other CG buckets |
 | Take-home salary | Income tax | CTC as salary, age, professional tax, employer NPS (80CCD(2)) |
 | Step-up SIP | FIRE | Monthly SIP (+ optional corpus) appended as investment lines |
+| Loan EMI | FIRE | Monthly EMI appended as an expense line |
 
 On the main result card, use the **Next step** callout (e.g. “Open income tax”). The target shows a one-time banner and pre-fills fields; you can edit or ignore. Nothing is uploaded.
 

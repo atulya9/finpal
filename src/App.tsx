@@ -7,6 +7,7 @@ import { AdvanceTaxPage } from '@/pages/tools/AdvanceTaxPage'
 import { CapitalGainsPage } from '@/pages/tools/CapitalGainsPage'
 import { FirePage } from '@/pages/tools/FirePage'
 import { HraPage } from '@/pages/tools/HraPage'
+import { LoanEmiPage } from '@/pages/tools/LoanEmiPage'
 import { StepUpSipPage } from '@/pages/tools/StepUpSipPage'
 import { TakeHomePage } from '@/pages/tools/TakeHomePage'
 import { ToolsIndexPage } from '@/pages/tools/ToolsIndexPage'
@@ -25,6 +26,7 @@ export default function App() {
           <Route path="tools/capital-gains" element={<CapitalGainsPage />} />
           <Route path="tools/fire" element={<FirePage />} />
           <Route path="tools/step-up-sip" element={<StepUpSipPage />} />
+          <Route path="tools/loan-emi" element={<LoanEmiPage />} />
           <Route path="settings" element={<SettingsPage />} />
           {/* Legacy path */}
           <Route path="calculator" element={<Navigate to="/tools/income-tax" replace />} />

@@ -6,7 +6,9 @@
 import type { AdvanceTaxFormValues } from '@/components/advance-tax/schema'
 import type { CalculatorFormValues } from '@/components/calculator/schema'
 import {
+  newExpenseLine,
   newInvestmentLine,
+  type ExpenseLineForm,
   type FireFormValues,
   type InvestmentLineForm,
 } from '@/components/fire/schema'
@@ -26,6 +28,7 @@ export type ToolId =
   | 'advance-tax'
   | 'fire'
   | 'step-up-sip'
+  | 'loan-emi'
 
 export const TOOL_LABELS: Record<ToolId, string> = {
   'income-tax': 'Income tax',
@@ -35,6 +38,7 @@ export const TOOL_LABELS: Record<ToolId, string> = {
   'advance-tax': 'Advance tax',
   fire: 'FIRE calculator',
   'step-up-sip': 'Step-up SIP',
+  'loan-emi': 'Loan EMI',
 }
 
 export const TOOL_PATHS: Record<ToolId, string> = {
@@ -45,6 +49,7 @@ export const TOOL_PATHS: Record<ToolId, string> = {
   'advance-tax': '/tools/advance-tax',
   fire: '/tools/fire',
   'step-up-sip': '/tools/step-up-sip',
+  'loan-emi': '/tools/loan-emi',
 }
 
 /** Documented handoff paths (source → target). */
@@ -73,6 +78,11 @@ export const HANDOFF_PATHS: ReadonlyArray<{ source: ToolId; target: ToolId; what
     source: 'step-up-sip',
     target: 'fire',
     what: 'SIP (+ optional corpus) → FIRE investment lines',
+  },
+  {
+    source: 'loan-emi',
+    target: 'fire',
+    what: 'Monthly EMI → FIRE expense line',
   },
 ]
 
@@ -105,8 +115,18 @@ export type FireTransferInvestment = {
   stepUpPercent: number
 }
 
+/** Expense lines to append into the FIRE calculator (ids assigned on apply). */
+export type FireTransferExpense = {
+  label: string
+  amount: number
+  frequency: ExpenseLineForm['frequency']
+  inflationPercent: number
+  yearsFromNow: number
+}
+
 export type FireTransferFields = {
-  investments: FireTransferInvestment[]
+  investments?: FireTransferInvestment[]
+  expenses?: FireTransferExpense[]
 }
 
 type TransferBase = {
@@ -167,6 +187,24 @@ function parseFireInvestment(raw: unknown): FireTransferInvestment | null {
   }
 }
 
+function parseFireExpense(raw: unknown): FireTransferExpense | null {
+  if (!isRecord(raw)) return null
+  if (typeof raw.label !== 'string') return null
+  if (!isNonNegNumber(raw.amount)) return null
+  if (raw.frequency !== 'once' && raw.frequency !== 'monthly' && raw.frequency !== 'annual') {
+    return null
+  }
+  if (!isNonNegNumber(raw.inflationPercent)) return null
+  if (!isNonNegNumber(raw.yearsFromNow)) return null
+  return {
+    label: raw.label,
+    amount: raw.amount,
+    frequency: raw.frequency,
+    inflationPercent: raw.inflationPercent,
+    yearsFromNow: raw.yearsFromNow,
+  }
+}
+
 /** Validate and narrow a raw payload (e.g. from localStorage). */
 export function parseToolTransfer(raw: unknown): ToolTransfer | null {
   if (!isRecord(raw)) return null
@@ -218,20 +256,31 @@ export function parseToolTransfer(raw: unknown): ToolTransfer | null {
   }
 
   if (raw.target === 'fire') {
-    if (!Array.isArray(raw.fields.investments)) return null
     const investments: FireTransferInvestment[] = []
-    for (const item of raw.fields.investments) {
-      const inv = parseFireInvestment(item)
-      if (inv && inv.amount > 0) investments.push(inv)
+    if (Array.isArray(raw.fields.investments)) {
+      for (const item of raw.fields.investments) {
+        const inv = parseFireInvestment(item)
+        if (inv && inv.amount > 0) investments.push(inv)
+      }
     }
-    if (investments.length === 0) return null
+    const expenses: FireTransferExpense[] = []
+    if (Array.isArray(raw.fields.expenses)) {
+      for (const item of raw.fields.expenses) {
+        const exp = parseFireExpense(item)
+        if (exp && exp.amount > 0) expenses.push(exp)
+      }
+    }
+    if (investments.length === 0 && expenses.length === 0) return null
     return {
       version: 1,
       source: raw.source,
       target: 'fire',
       createdAt: raw.createdAt,
       summary: raw.summary,
-      fields: { investments },
+      fields: {
+        ...(investments.length > 0 ? { investments } : {}),
+        ...(expenses.length > 0 ? { expenses } : {}),
+      },
     }
   }
 
@@ -326,12 +375,14 @@ export function applyIncomeTaxTransfer(
   }
 }
 
-/** Append transferred investment lines (new ids) onto the current FIRE form. */
+/** Append transferred investment/expense lines (new ids) onto the current FIRE form. */
 export function applyFireTransfer(
   base: FireFormValues,
   transfer: Extract<ToolTransfer, { target: 'fire' }>,
 ): FireFormValues {
-  const appended = transfer.fields.investments.map((inv) =>
+  const invIn = transfer.fields.investments ?? []
+  const expIn = transfer.fields.expenses ?? []
+  const appendedInv = invIn.map((inv) =>
     newInvestmentLine({
       label: inv.label,
       amount: inv.amount,
@@ -340,9 +391,20 @@ export function applyFireTransfer(
       stepUpPercent: inv.stepUpPercent,
     }),
   )
+  const appendedExp = expIn.map((exp) =>
+    newExpenseLine({
+      label: exp.label,
+      amount: exp.amount,
+      frequency: exp.frequency,
+      inflationPercent: exp.inflationPercent,
+      yearsFromNow: exp.yearsFromNow,
+    }),
+  )
   return {
     ...base,
-    investments: [...base.investments, ...appended],
+    investments:
+      appendedInv.length > 0 ? [...base.investments, ...appendedInv] : base.investments,
+    expenses: appendedExp.length > 0 ? [...base.expenses, ...appendedExp] : base.expenses,
   }
 }
 
@@ -462,5 +524,31 @@ export function buildStepUpSipToFireTransfer(values: StepUpSipFormValues): FireH
     createdAt: new Date().toISOString(),
     summary: summaryParts.join(' · ') || 'Step-up SIP plan',
     fields: { investments },
+  }
+}
+
+/**
+ * Build loan EMI → FIRE transfer (append monthly EMI as an expense line).
+ * EMI is a contractual rupee amount, so expense inflation defaults to 0%.
+ */
+export function buildLoanEmiToFireTransfer(emi: number, principal: number): FireHandoff {
+  const amount = Math.max(0, Math.round(emi))
+  return {
+    version: 1,
+    source: 'loan-emi',
+    target: 'fire',
+    createdAt: new Date().toISOString(),
+    summary: `Loan EMI ${formatInr(amount)}/mo (principal ${formatInr(principal)})`,
+    fields: {
+      expenses: [
+        {
+          label: 'Loan EMI',
+          amount,
+          frequency: 'monthly',
+          inflationPercent: 0,
+          yearsFromNow: 0,
+        },
+      ],
+    },
   }
 }

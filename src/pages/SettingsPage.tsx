@@ -27,6 +27,10 @@ import {
   clearStepUpSipValues,
   hasSavedStepUpSipValues,
 } from '@/lib/step-up-sip-storage'
+import {
+  clearLoanEmiValues,
+  hasSavedLoanEmiValues,
+} from '@/lib/loan-emi-storage'
 import { clearToolTransfer } from '@/lib/tool-transfer'
 
 export function SettingsPage() {
@@ -40,6 +44,7 @@ export function SettingsPage() {
   )
   const [hasFireData, setHasFireData] = useState(() => hasSavedFireValues())
   const [hasStepUpSipData, setHasStepUpSipData] = useState(() => hasSavedStepUpSipValues())
+  const [hasLoanEmiData, setHasLoanEmiData] = useState(() => hasSavedLoanEmiValues())
   const [clearedMessage, setClearedMessage] = useState<string | null>(null)
 
   const handleClearAll = useCallback(() => {
@@ -51,6 +56,7 @@ export function SettingsPage() {
     clearCapitalGainsValues()
     clearFireValues()
     clearStepUpSipValues()
+    clearLoanEmiValues()
     clearToolTransfer()
     setHasCalculatorData(false)
     setHasTakeHomeData(false)
@@ -59,6 +65,7 @@ export function SettingsPage() {
     setHasCapitalGainsData(false)
     setHasFireData(false)
     setHasStepUpSipData(false)
+    setHasLoanEmiData(false)
     setClearedMessage(
       'All saved calculator inputs were cleared. Reopen a tool to start from defaults.',
     )
@@ -71,7 +78,8 @@ export function SettingsPage() {
     hasAdvanceTaxData ||
     hasCapitalGainsData ||
     hasFireData ||
-    hasStepUpSipData
+    hasStepUpSipData ||
+    hasLoanEmiData
 
   return (
     <div className="flex flex-col gap-6">
@@ -149,6 +157,12 @@ export function SettingsPage() {
               Step-up SIP:{' '}
               <span className="font-medium text-foreground">
                 {hasStepUpSipData ? 'saved inputs found' : 'no saved inputs'}
+              </span>
+            </li>
+            <li>
+              Loan EMI:{' '}
+              <span className="font-medium text-foreground">
+                {hasLoanEmiData ? 'saved inputs found' : 'no saved inputs'}
               </span>
             </li>
           </ul>

@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import {
+  Banknote,
   Building2,
   Calculator,
   Flame,
@@ -87,6 +88,17 @@ export const taxTools: TaxTool[] = [
     category: 'investments',
     icon: LineChart,
     highlights: ['Annual step-up', 'Year-by-year', 'Flat SIP compare'],
+  },
+  {
+    id: 'loan-emi',
+    name: 'Loan EMI',
+    shortName: 'Loan EMI',
+    description:
+      'Estimate fixed monthly EMI, total interest, and year-wise principal vs interest for a reducing-balance loan.',
+    path: '/tools/loan-emi',
+    category: 'salary',
+    icon: Banknote,
+    highlights: ['Fixed EMI', 'Amortization', 'Principal vs interest'],
   },
   {
     id: 'advance-tax',
