@@ -48,7 +48,7 @@ export function FirePage() {
 
   return (
     <FireFormProvider initialValues={boot.values} onChange={handleChange}>
-      <div className="flex flex-col gap-10">
+      <div className="flex min-w-0 flex-col gap-10">
         <div>
           <Link
             to="/tools"
@@ -109,12 +109,12 @@ export function FirePage() {
                 }
               />
 
-              <Card>
+              <Card className="min-w-0 overflow-hidden">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">Growth path</CardTitle>
                   <CardDescription>Corpus vs required FIRE level by age</CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="min-w-0">
                   <FireChart
                     projection={result.projection}
                     targets={result.targets}
@@ -125,8 +125,8 @@ export function FirePage() {
                 </CardContent>
               </Card>
 
-              <div className="grid gap-4 lg:grid-cols-2">
-                <Card>
+              <div className="grid min-w-0 gap-4 lg:grid-cols-2">
+                <Card className="min-w-0 overflow-hidden">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-base">Withdrawal targets</CardTitle>
                     <CardDescription>
@@ -134,87 +134,172 @@ export function FirePage() {
                       inflation)
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="overflow-x-auto">
-                    <table className="w-full min-w-[20rem] text-left text-sm">
-                      <thead>
-                        <tr className="border-b text-xs text-muted-foreground">
-                          <th className="pb-2 pr-3 font-medium">Target</th>
-                          <th className="pb-2 pr-3 font-medium">Rate</th>
-                          <th className="pb-2 pr-3 font-medium">Need today</th>
-                          <th className="pb-2 pr-3 font-medium">Need at FI</th>
-                          <th className="pb-2 font-medium">Projected FI age</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {result.targets.map((t) => (
-                          <tr
+                  <CardContent className="min-w-0">
+                    {/* Mobile: stacked rows — wide INR values never force page scroll */}
+                    <ul className="space-y-3 sm:hidden">
+                      {result.targets.map((t) => {
+                        const fiAge =
+                          t.yearsToReach != null
+                            ? result.currentAge + t.yearsToReach
+                            : null
+                        return (
+                          <li
                             key={t.id}
-                            className="border-b border-border/60 last:border-0"
+                            className="rounded-lg border border-border/70 bg-muted/10 px-3 py-2.5"
                           >
-                            <td className="py-2 pr-3 font-medium">
-                              {t.label || `${t.ratePercent}%`}
-                            </td>
-                            <td className="py-2 pr-3 tabular-nums text-muted-foreground">
-                              {t.ratePercent}%
-                            </td>
-                            <td className="py-2 pr-3 tabular-nums">
-                              {formatInr(t.fireNumber)}
-                            </td>
-                            <td className="py-2 pr-3 tabular-nums text-muted-foreground">
-                              {t.fireNumberAtReach != null
-                                ? formatInr(t.fireNumberAtReach)
-                                : '—'}
-                            </td>
-                            <td className="py-2 tabular-nums font-medium">
-                              {t.yearsToReach != null
-                                ? result.currentAge + t.yearsToReach
-                                : '—'}
-                            </td>
+                            <div className="flex items-baseline justify-between gap-2">
+                              <p className="min-w-0 truncate text-sm font-semibold">
+                                {t.label || `${t.ratePercent}%`}
+                              </p>
+                              <p className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                                {t.ratePercent}% SWR
+                              </p>
+                            </div>
+                            <dl className="mt-2 space-y-1.5 text-sm">
+                              <div className="flex items-start justify-between gap-3">
+                                <dt className="shrink-0 text-xs text-muted-foreground">
+                                  Need today
+                                </dt>
+                                <dd className="min-w-0 break-all text-right tabular-nums font-medium">
+                                  {formatInr(t.fireNumber)}
+                                </dd>
+                              </div>
+                              <div className="flex items-start justify-between gap-3">
+                                <dt className="shrink-0 text-xs text-muted-foreground">
+                                  Need at FI
+                                </dt>
+                                <dd className="min-w-0 break-all text-right tabular-nums text-muted-foreground">
+                                  {t.fireNumberAtReach != null
+                                    ? formatInr(t.fireNumberAtReach)
+                                    : '—'}
+                                </dd>
+                              </div>
+                              <div className="flex items-start justify-between gap-3">
+                                <dt className="shrink-0 text-xs text-muted-foreground">
+                                  Projected FI age
+                                </dt>
+                                <dd className="tabular-nums font-medium">
+                                  {fiAge != null ? fiAge : '—'}
+                                </dd>
+                              </div>
+                            </dl>
+                          </li>
+                        )
+                      })}
+                    </ul>
+
+                    {/* sm+: compact table that stays within the card */}
+                    <div className="hidden min-w-0 sm:block">
+                      <table className="w-full table-fixed text-left text-sm">
+                        <thead>
+                          <tr className="border-b text-xs text-muted-foreground">
+                            <th className="w-[18%] pb-2 pr-2 font-medium">Target</th>
+                            <th className="w-[12%] pb-2 pr-2 font-medium">Rate</th>
+                            <th className="w-[28%] pb-2 pr-2 font-medium">Need today</th>
+                            <th className="w-[28%] pb-2 pr-2 font-medium">Need at FI</th>
+                            <th className="w-[14%] pb-2 font-medium">FI age</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody>
+                          {result.targets.map((t) => (
+                            <tr
+                              key={t.id}
+                              className="border-b border-border/60 last:border-0"
+                            >
+                              <td className="truncate py-2 pr-2 font-medium">
+                                {t.label || `${t.ratePercent}%`}
+                              </td>
+                              <td className="py-2 pr-2 tabular-nums text-muted-foreground">
+                                {t.ratePercent}%
+                              </td>
+                              <td className="break-all py-2 pr-2 tabular-nums text-xs sm:text-sm">
+                                {formatInr(t.fireNumber)}
+                              </td>
+                              <td className="break-all py-2 pr-2 tabular-nums text-xs text-muted-foreground sm:text-sm">
+                                {t.fireNumberAtReach != null
+                                  ? formatInr(t.fireNumberAtReach)
+                                  : '—'}
+                              </td>
+                              <td className="py-2 tabular-nums font-medium">
+                                {t.yearsToReach != null
+                                  ? result.currentAge + t.yearsToReach
+                                  : '—'}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </CardContent>
                 </Card>
 
-                <Card>
+                <Card className="min-w-0 overflow-hidden">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-base">One-time expenses paid</CardTitle>
                     <CardDescription>
                       Subtracted from the portfolio when due (by year from now)
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="overflow-x-auto">
+                  <CardContent className="min-w-0">
                     {result.projection.some((p) => p.goalsPaidReal > 0) ? (
-                      <table className="w-full min-w-[16rem] text-left text-sm">
-                        <thead>
-                          <tr className="border-b text-xs text-muted-foreground">
-                            <th className="pb-2 pr-3 font-medium">Year</th>
-                            <th className="pb-2 pr-3 font-medium">Amount paid</th>
-                            <th className="pb-2 font-medium">Corpus after</th>
-                          </tr>
-                        </thead>
-                        <tbody>
+                      <>
+                        <ul className="space-y-2.5 sm:hidden">
                           {result.projection
                             .filter((p) => p.goalsPaidReal > 0)
                             .map((p) => (
-                              <tr
+                              <li
                                 key={p.year}
-                                className="border-b border-border/60 last:border-0"
+                                className="flex items-start justify-between gap-3 rounded-lg border border-border/70 bg-muted/10 px-3 py-2.5 text-sm"
                               >
-                                <td className="py-2 pr-3 tabular-nums text-muted-foreground">
-                                  {p.year}
-                                </td>
-                                <td className="py-2 pr-3 tabular-nums text-amber-800 dark:text-amber-300">
-                                  − {formatInr(p.goalsPaidReal)}
-                                </td>
-                                <td className="py-2 tabular-nums font-medium">
-                                  {formatInr(p.corpusReal)}
-                                </td>
-                              </tr>
+                                <div className="min-w-0">
+                                  <p className="text-xs text-muted-foreground">
+                                    Year {p.year}
+                                  </p>
+                                  <p className="break-all tabular-nums text-amber-800 dark:text-amber-300">
+                                    − {formatInr(p.goalsPaidReal)}
+                                  </p>
+                                </div>
+                                <div className="min-w-0 text-right">
+                                  <p className="text-xs text-muted-foreground">Corpus after</p>
+                                  <p className="break-all tabular-nums font-medium">
+                                    {formatInr(p.corpusReal)}
+                                  </p>
+                                </div>
+                              </li>
                             ))}
-                        </tbody>
-                      </table>
+                        </ul>
+                        <div className="hidden min-w-0 sm:block">
+                          <table className="w-full table-fixed text-left text-sm">
+                            <thead>
+                              <tr className="border-b text-xs text-muted-foreground">
+                                <th className="w-[15%] pb-2 pr-2 font-medium">Year</th>
+                                <th className="w-[42%] pb-2 pr-2 font-medium">Amount paid</th>
+                                <th className="w-[43%] pb-2 font-medium">Corpus after</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {result.projection
+                                .filter((p) => p.goalsPaidReal > 0)
+                                .map((p) => (
+                                  <tr
+                                    key={p.year}
+                                    className="border-b border-border/60 last:border-0"
+                                  >
+                                    <td className="py-2 pr-2 tabular-nums text-muted-foreground">
+                                      {p.year}
+                                    </td>
+                                    <td className="break-all py-2 pr-2 tabular-nums text-xs text-amber-800 dark:text-amber-300 sm:text-sm">
+                                      − {formatInr(p.goalsPaidReal)}
+                                    </td>
+                                    <td className="break-all py-2 tabular-nums text-xs font-medium sm:text-sm">
+                                      {formatInr(p.corpusReal)}
+                                    </td>
+                                  </tr>
+                                ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
                     ) : (
                       <p className="text-sm text-muted-foreground">
                         No one-time expenses hit in this projection.

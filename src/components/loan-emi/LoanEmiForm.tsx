@@ -21,7 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { CurrencyInput } from '@/components/ui/currency-input'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { cn } from '@/lib/utils'
 import {
   defaultLoanEmiValues,
@@ -68,7 +68,8 @@ export function LoanEmiFormProvider({
 
   return (
     <LoanEmiFormContext.Provider value={form}>
-      <form onSubmit={(e) => e.preventDefault()} noValidate className="contents">
+      {/* Avoid display:contents — Safari can mis-hit form controls (e.g. selects) on mobile */}
+      <form onSubmit={(e) => e.preventDefault()} noValidate className="min-w-0">
         {children}
       </form>
     </LoanEmiFormContext.Provider>
@@ -89,6 +90,9 @@ export function LoanEmiInputsCard() {
   const configuredPrepayCount = (prepaymentAmounts ?? []).filter(
     (p) => (p?.amount ?? 0) > 0,
   ).length
+  // Only mount one prepayment UI — dual mobile+desktop trees register the same
+  // fields twice and break native <select> on narrow viewports (see When).
+  const isLg = useMediaQuery('(min-width: 1024px)')
 
   const monthsError = errors.tenureExtraMonths?.message
   const yearsError = errors.tenureYears?.message
@@ -263,45 +267,48 @@ export function LoanEmiInputsCard() {
                 </div>
               </fieldset>
 
-              <div className="space-y-3 lg:hidden">
-                {prepayments.fields.map((field, index) => (
-                  <PrepaymentCard
-                    key={field.id}
-                    index={index}
-                    control={control}
-                    register={register}
-                    onRemove={() => prepayments.remove(index)}
-                  />
-                ))}
-              </div>
-              <div className="hidden overflow-x-auto rounded-lg border lg:block">
-                <table className="w-full border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                      <th className="px-2 py-2.5 pl-5 font-medium">Label</th>
-                      <th className="min-w-[7.5rem] px-2 py-2.5 pl-5 font-medium">Amount</th>
-                      <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 font-medium">When</th>
-                      <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 font-medium">
-                        Every (months)
-                      </th>
-                      <th className="min-w-[5rem] px-2 py-2.5 pl-5 font-medium">Year</th>
-                      <th className="min-w-[5rem] px-2 py-2.5 pl-5 font-medium">Month</th>
-                      <th className="w-10 px-2 py-2.5" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {prepayments.fields.map((field, index) => (
-                      <PrepaymentRow
-                        key={field.id}
-                        index={index}
-                        control={control}
-                        register={register}
-                        onRemove={() => prepayments.remove(index)}
-                      />
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              {!isLg ? (
+                <div className="space-y-3">
+                  {prepayments.fields.map((field, index) => (
+                    <PrepaymentCard
+                      key={field.id}
+                      index={index}
+                      control={control}
+                      register={register}
+                      onRemove={() => prepayments.remove(index)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-lg border">
+                  <table className="w-full border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                        <th className="px-2 py-2.5 pl-5 font-medium">Label</th>
+                        <th className="min-w-[7.5rem] px-2 py-2.5 pl-5 font-medium">Amount</th>
+                        <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 font-medium">When</th>
+                        <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 font-medium">
+                          Every (months)
+                        </th>
+                        <th className="min-w-[5rem] px-2 py-2.5 pl-5 font-medium">Year</th>
+                        <th className="min-w-[5rem] px-2 py-2.5 pl-5 font-medium">Month</th>
+                        <th className="w-10 px-2 py-2.5" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {prepayments.fields.map((field, index) => (
+                        <PrepaymentRow
+                          key={field.id}
+                          index={index}
+                          control={control}
+                          register={register}
+                          onRemove={() => prepayments.remove(index)}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </CardContent>
           </Card>
         ) : null}
@@ -325,9 +332,9 @@ function PrepaymentCard({
   const isEvery = schedule === 'every'
 
   return (
-    <div className="space-y-3 rounded-xl border bg-muted/10 p-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold">Prepayment {index + 1}</p>
+    <div className="min-w-0 space-y-3 overflow-visible rounded-xl border bg-muted/10 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 text-sm font-semibold">Prepayment {index + 1}</p>
         <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label="Remove">
           <Trash2 className="size-3.5" />
         </Button>
@@ -339,10 +346,7 @@ function PrepaymentCard({
         <MoneyField control={control} name={`prepayments.${index}.amount`} />
       </Field>
       <Field label="When">
-        <Select {...register(`prepayments.${index}.schedule`)}>
-          <option value="every">Every</option>
-          <option value="after">After</option>
-        </Select>
+        <ScheduleToggle control={control} index={index} />
       </Field>
       {isEvery ? (
         <Field label="Every (months)">
@@ -353,10 +357,12 @@ function PrepaymentCard({
             min={1}
             max={600}
             suffix="mo"
+            fullWidth
           />
         </Field>
       ) : (
-        <div className="grid grid-cols-2 gap-3">
+        // Stack on narrow phones so yr/mo suffix fields never collide
+        <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
           <Field label="Year (from start)">
             <NumberField
               control={control}
@@ -365,6 +371,7 @@ function PrepaymentCard({
               min={1}
               max={50}
               suffix="yr"
+              fullWidth
             />
           </Field>
           <Field label="Month">
@@ -375,6 +382,7 @@ function PrepaymentCard({
               min={1}
               max={12}
               suffix="mo"
+              fullWidth
             />
           </Field>
         </div>
@@ -415,11 +423,8 @@ function PrepaymentRow({
       <td className="px-2 py-2">
         <MoneyField control={control} name={`prepayments.${index}.amount`} compact />
       </td>
-      <td className="px-2 py-2">
-        <Select className="h-9 w-full text-xs" {...register(`prepayments.${index}.schedule`)}>
-          <option value="every">Every</option>
-          <option value="after">After</option>
-        </Select>
+      <td className="min-w-0 px-2 py-2">
+        <ScheduleToggle control={control} index={index} compact />
       </td>
       <td className="px-2 py-2">
         <NumberField
@@ -470,9 +475,62 @@ function PrepaymentRow({
   )
 }
 
+/** Every / After — button group (avoids broken native &lt;select&gt; on mobile). */
+function ScheduleToggle({
+  control,
+  index,
+  compact,
+}: {
+  control: Control<LoanEmiFormValues>
+  index: number
+  compact?: boolean
+}) {
+  return (
+    <Controller
+      control={control}
+      name={`prepayments.${index}.schedule`}
+      render={({ field }) => (
+        <div
+          role="radiogroup"
+          aria-label={`Prepayment ${index + 1} when`}
+          className={cn('grid min-w-0 grid-cols-2 gap-1.5', compact && 'gap-1')}
+        >
+          {(
+            [
+              { value: 'every', label: 'Every' },
+              { value: 'after', label: 'After' },
+            ] as const
+          ).map((opt) => {
+            const selected = field.value === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => field.onChange(opt.value)}
+                className={cn(
+                  'h-9 min-w-0 cursor-pointer rounded-md border text-sm font-medium transition-colors',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  compact && 'h-9 px-1 text-xs',
+                  selected
+                    ? 'border-primary bg-primary/15 text-primary'
+                    : 'border-input bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+                )}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    />
+  )
+}
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="space-y-1.5">
+    <div className="min-w-0 space-y-1.5">
       <Label className="text-xs text-muted-foreground">{label}</Label>
       {children}
     </div>
@@ -589,6 +647,7 @@ function NumberField({
   suffix,
   compact,
   disabled,
+  fullWidth,
 }: {
   control: Control<LoanEmiFormValues>
   name: FieldPath<LoanEmiFormValues>
@@ -599,14 +658,28 @@ function NumberField({
   suffix?: string
   compact?: boolean
   disabled?: boolean
+  /** Fill parent width (prepay cards). Default is fixed width for tenure chips. */
+  fullWidth?: boolean
 }) {
+  // Short suffixes (yr / mo) need less trailing pad than "years" / "months"
+  const shortSuffix = Boolean(suffix && suffix.length <= 3)
+  const suffixPad =
+    suffix && !compact ? (shortSuffix ? 'pr-9' : 'pr-[4.25rem]') : undefined
+
   return (
-    <div className={cn(!compact && suffix && 'w-[9.5rem] space-y-1')}>
+    <div
+      className={cn(
+        'min-w-0',
+        fullWidth && 'w-full',
+        !compact && suffix && !fullWidth && 'w-[9.5rem]',
+        !compact && 'space-y-1',
+      )}
+    >
       <Controller
         control={control}
         name={name}
         render={({ field }) => (
-          <div className="relative">
+          <div className="relative min-w-0">
             <Input
               id={name}
               type="number"
@@ -619,9 +692,9 @@ function NumberField({
               aria-invalid={Boolean(error)}
               placeholder={disabled ? '—' : undefined}
               className={cn(
-                'tabular-nums',
-                suffix && !compact && 'pr-[4.25rem]',
-                compact && 'h-9 w-full text-xs',
+                'min-w-0 w-full tabular-nums',
+                suffixPad,
+                compact && 'h-9 text-xs',
                 disabled && 'opacity-50',
                 error && 'border-destructive focus-visible:ring-destructive/40',
               )}
@@ -648,7 +721,12 @@ function NumberField({
               ref={field.ref}
             />
             {suffix && !compact ? (
-              <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-muted-foreground">
+              <span
+                className={cn(
+                  'pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-muted-foreground',
+                  shortSuffix ? 'w-6 justify-end' : 'right-3',
+                )}
+              >
                 {suffix}
               </span>
             ) : null}

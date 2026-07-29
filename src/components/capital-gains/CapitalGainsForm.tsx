@@ -370,7 +370,8 @@ function SaleCard({
 
       {isDebtMf ? <DebtMfFlag index={index} register={register} /> : null}
 
-      <div className="grid grid-cols-2 gap-3">
+      {/* Stack on very narrow phones so date fields (text + calendar control) don’t collide */}
+      <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
         <Field label="Buy date">
           <DateField register={register} name={`lines.${index}.buyDate`} />
         </Field>
@@ -457,14 +458,14 @@ function SaleTableRow({
         <td className="px-2 py-2">
           <AssetClassSelect index={index} register={register} compact />
         </td>
-        <td className="px-2 py-2">
+        <td className="min-w-0 px-2 py-2">
           <DateField
             register={register}
             name={`lines.${index}.buyDate`}
             ariaLabel={`Sale ${index + 1} buy date`}
           />
         </td>
-        <td className="px-2 py-2">
+        <td className="min-w-0 px-2 py-2">
           <DateField
             register={register}
             name={`lines.${index}.sellDate`}
@@ -643,8 +644,9 @@ function TermControl({
 
 /**
  * Date field as a flex split: date text | calendar button.
- * Icon sits in its own column (never overlaid on the value), so it cannot
- * collide with the browser’s date segments even in tight cells.
+ * Icon sits in its own column (never overlaid on the value). Parent columns
+ * must allow shrink (min-w-0); avoid a hard min-width here so narrow layouts
+ * don’t force adjacent buy/sell fields to overlap.
  */
 function DateField({
   register,
@@ -676,7 +678,7 @@ function DateField({
   return (
     <div
       className={cn(
-        'flex h-9 w-full min-w-[10.25rem] items-stretch overflow-hidden rounded-md border border-input bg-transparent shadow-sm',
+        'flex h-9 w-full min-w-0 max-w-full items-stretch overflow-hidden rounded-md border border-input bg-transparent shadow-sm',
         'focus-within:ring-2 focus-within:ring-ring',
       )}
     >
@@ -684,14 +686,22 @@ function DateField({
         type="date"
         aria-label={ariaLabel}
         className={cn(
-          'min-w-0 flex-1 border-0 bg-transparent px-2 text-xs outline-none',
+          'min-w-0 flex-1 border-0 bg-transparent px-1.5 text-xs tabular-nums outline-none sm:px-2',
           '[color-scheme:light] dark:[color-scheme:dark]',
           'disabled:cursor-not-allowed disabled:opacity-50',
-          '[&::-webkit-calendar-picker-indicator]:hidden',
-          '[&::-webkit-calendar-picker-indicator]:appearance-none',
+          // Hide native indicator (iOS/WebKit can still draw it if not fully zeroed)
+          '[&::-webkit-calendar-picker-indicator]:absolute',
+          '[&::-webkit-calendar-picker-indicator]:inset-y-0',
+          '[&::-webkit-calendar-picker-indicator]:right-0',
+          '[&::-webkit-calendar-picker-indicator]:h-full',
           '[&::-webkit-calendar-picker-indicator]:w-0',
+          '[&::-webkit-calendar-picker-indicator]:appearance-none',
+          '[&::-webkit-calendar-picker-indicator]:opacity-0',
+          '[&::-webkit-calendar-picker-indicator]:p-0',
           '[&::-webkit-calendar-picker-indicator]:m-0',
+          '[&::-webkit-datetime-edit]:min-w-0',
           '[&::-webkit-datetime-edit]:p-0',
+          '[&::-webkit-datetime-edit-fields-wrapper]:min-w-0',
           '[&::-webkit-datetime-edit-fields-wrapper]:p-0',
         )}
         ref={(el) => {
@@ -704,7 +714,7 @@ function DateField({
         type="button"
         tabIndex={-1}
         onClick={openPicker}
-        className="flex w-9 shrink-0 items-center justify-center border-l border-input bg-muted/30 text-foreground/80 transition-colors hover:bg-muted hover:text-foreground"
+        className="flex w-8 shrink-0 items-center justify-center border-l border-input bg-muted/30 text-foreground/80 transition-colors hover:bg-muted hover:text-foreground sm:w-9"
         aria-label={ariaLabel ? `Open calendar for ${ariaLabel}` : 'Open calendar'}
       >
         <Calendar className="size-3.5 shrink-0" strokeWidth={2} aria-hidden />

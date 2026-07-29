@@ -82,8 +82,11 @@ export function ResultHero({
           {stats && stats.length > 0 ? (
             <div
               className={cn(
-                'grid w-full gap-2 sm:w-auto',
-                stats.length >= 3 ? 'grid-cols-3 sm:min-w-[17rem]' : 'grid-cols-2 sm:min-w-[14rem]',
+                'grid w-full min-w-0 gap-2',
+                // Stack on narrow phones so long INR figures (e.g. ₹1,08,27,905) never collide
+                stats.length >= 3
+                  ? 'grid-cols-1 min-[420px]:grid-cols-3'
+                  : 'grid-cols-1 min-[360px]:grid-cols-2',
               )}
             >
               {stats.map((s) => (
@@ -133,14 +136,14 @@ function StatChip({
   return (
     <div
       className={cn(
-        'rounded-lg border px-2.5 py-2 text-center',
+        'min-w-0 rounded-lg border px-2.5 py-2 text-center',
         muted
           ? 'border-border/60 bg-background/60'
           : 'border-border/80 bg-background/80',
       )}
     >
       <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
-      <p className="mt-0.5 text-sm font-bold tabular-nums tracking-tight text-foreground">
+      <p className="mt-0.5 break-all text-sm font-bold tabular-nums tracking-tight text-foreground">
         {value}
       </p>
     </div>
