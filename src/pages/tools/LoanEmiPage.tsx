@@ -158,25 +158,43 @@ export function LoanEmiPage() {
                     : undefined
                 }
               >
-                {(result.prepaymentImpact === 'reduceEmi' && result.totalPrepayments > 0
-                  ? result.revisedEmi
-                  : result.emi) > 0 ? (
-                  <HandoffCallout
-                    target="fire"
-                    title="Next: add EMI to FIRE expenses"
-                    description="Append this monthly EMI as a FIRE expense line — stays on this device"
-                    buttonLabel="Open FIRE calculator"
-                    buildTransfer={() =>
-                      buildLoanEmiToFireTransfer(
-                        result.prepaymentImpact === 'reduceEmi' &&
-                          result.totalPrepayments > 0
-                          ? result.revisedEmi
-                          : result.emi,
-                        result.principal,
-                      )
-                    }
-                  />
-                ) : null}
+                {(() => {
+                  const handoffEmi =
+                    result.prepaymentImpact === 'reduceEmi' &&
+                    result.totalPrepayments > 0
+                      ? result.revisedEmi
+                      : result.emi
+                  const prepayCount = values.prepayments.filter((p) => p.amount > 0).length
+                  if (handoffEmi <= 0 && prepayCount === 0) return null
+                  return (
+                    <HandoffCallout
+                      target="fire"
+                      title={
+                        prepayCount > 0
+                          ? 'Next: add EMI & prepayments to FIRE'
+                          : 'Next: add EMI to FIRE expenses'
+                      }
+                      description={
+                        prepayCount > 0
+                          ? 'Append monthly EMI plus prepayment lines as FIRE expenses — stays on this device'
+                          : 'Append this monthly EMI as a FIRE expense line — stays on this device'
+                      }
+                      buttonLabel="Open FIRE calculator"
+                      buildTransfer={() =>
+                        buildLoanEmiToFireTransfer({
+                          emi: handoffEmi,
+                          principal: result.principal,
+                          prepayments: toLoanEmiInput(values).prepayments,
+                          monthsToClose: result.monthsToClose,
+                          tenureMonths: result.tenureMonths,
+                          totalPrepayments: result.totalPrepayments,
+                          interestSaved: result.interestSaved,
+                          prepaymentImpact: result.prepaymentImpact,
+                        })
+                      }
+                    />
+                  )
+                })()}
               </ResultHero>
 
               {result.warnings.length > 0 ? (

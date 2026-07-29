@@ -5,18 +5,22 @@ import { defaultHraValues } from '@/components/hra/schema'
 import { defaultTakeHomeValues } from '@/components/take-home/schema'
 import {
   applyAdvanceTaxTransfer,
+  applyFireTransfer,
   applyIncomeTaxTransfer,
   buildCapitalGainsToIncomeTaxTransfer,
   buildHraToIncomeTaxTransfer,
   buildIncomeTaxToAdvanceTaxTransfer,
+  buildLoanEmiToFireTransfer,
   buildTakeHomeToIncomeTaxTransfer,
   clearToolTransfer,
   consumeToolTransfer,
   hasPendingToolTransfer,
+  mapLoanPrepaymentToFireExpense,
   parseToolTransfer,
   TOOL_TRANSFER_STORAGE_KEY,
   writeToolTransfer,
 } from './tool-transfer'
+import { defaultFireValues } from '@/components/fire/schema'
 import type { CapitalGainsBreakdown } from '@/capital-gains'
 
 function installMemoryLocalStorage() {
@@ -235,6 +239,172 @@ describe('tool-transfer', () => {
         section80Ccd2: 50_000,
         ageCategory: 'senior',
       })
+    })
+  })
+
+  describe('loan EMI → FIRE (Phase A prepayments)', () => {
+    it('maps after-schedule prepay to once expense with yearsFromNow', () => {
+      const { expense } = mapLoanPrepaymentToFireExpense({
+        id: '1',
+        label: 'Bonus',
+        amount: 200_000,
+        schedule: 'after',
+        atYear: 2,
+        atMonth: 3,
+      })
+      // instalment month 15 → floor(14/12) = 1
+      expect(expense).toMatchObject({
+        label: 'Bonus (one-time)',
+        amount: 200_000,
+        frequency: 'once',
+        inflationPercent: 0,
+        yearsFromNow: 1,
+      })
+    })
+
+    it('maps every 12 months to annual', () => {
+      const { expense, note } = mapLoanPrepaymentToFireExpense({
+        id: '1',
+        label: 'Annual bonus',
+        amount: 100_000,
+        schedule: 'every',
+        everyMonths: 12,
+      })
+      expect(note).toBeUndefined()
+      expect(expense).toMatchObject({
+        amount: 100_000,
+        frequency: 'annual',
+        inflationPercent: 0,
+      })
+    })
+
+    it('maps every 6 months to annualised 2×', () => {
+      const { expense } = mapLoanPrepaymentToFireExpense({
+        id: '1',
+        label: 'Semi',
+        amount: 50_000,
+        schedule: 'every',
+        everyMonths: 6,
+      })
+      expect(expense).toMatchObject({
+        amount: 100_000,
+        frequency: 'annual',
+      })
+    })
+
+    it('maps every 1 month to monthly', () => {
+      const { expense } = mapLoanPrepaymentToFireExpense({
+        id: '1',
+        label: 'Extra',
+        amount: 5_000,
+        schedule: 'every',
+        everyMonths: 1,
+      })
+      expect(expense).toMatchObject({
+        amount: 5_000,
+        frequency: 'monthly',
+      })
+    })
+
+    it('approximates non-divisor intervals with a note', () => {
+      const { expense, note } = mapLoanPrepaymentToFireExpense({
+        id: '1',
+        label: 'Odd',
+        amount: 30_000,
+        schedule: 'every',
+        everyMonths: 5,
+      })
+      expect(expense?.frequency).toBe('annual')
+      expect(expense?.amount).toBe(Math.round(30_000 * (12 / 5)))
+      expect(note).toMatch(/approximated/i)
+    })
+
+    it('ignores zero-amount prepays', () => {
+      const { expense } = mapLoanPrepaymentToFireExpense({
+        id: '1',
+        label: 'Empty',
+        amount: 0,
+        schedule: 'every',
+        everyMonths: 12,
+      })
+      expect(expense).toBeNull()
+    })
+
+    it('builds transfer with EMI + prepay expenses and summary', () => {
+      const transfer = buildLoanEmiToFireTransfer({
+        emi: 43_391,
+        principal: 5_000_000,
+        prepayments: [
+          {
+            id: 'a',
+            label: 'Bonus',
+            amount: 100_000,
+            schedule: 'every',
+            everyMonths: 12,
+          },
+          {
+            id: 'b',
+            label: 'Lump',
+            amount: 200_000,
+            schedule: 'after',
+            atYear: 1,
+            atMonth: 6,
+          },
+          {
+            id: 'z',
+            label: 'Skip',
+            amount: 0,
+            schedule: 'every',
+            everyMonths: 12,
+          },
+        ],
+        monthsToClose: 196,
+        tenureMonths: 240,
+        totalPrepayments: 1_500_000,
+        interestSaved: 400_000,
+        prepaymentImpact: 'reduceTenure',
+      })
+      expect(transfer.target).toBe('fire')
+      expect(transfer.source).toBe('loan-emi')
+      const expenses = transfer.fields.expenses ?? []
+      expect(expenses).toHaveLength(3) // EMI + 2 prepays
+      expect(expenses[0]).toMatchObject({
+        label: 'Loan EMI',
+        amount: 43_391,
+        frequency: 'monthly',
+        inflationPercent: 0,
+      })
+      expect(expenses.some((e) => e.frequency === 'annual' && e.amount === 100_000)).toBe(
+        true,
+      )
+      expect(expenses.some((e) => e.frequency === 'once' && e.amount === 200_000)).toBe(
+        true,
+      )
+      expect(transfer.summary).toMatch(/Loan EMI/)
+      expect(transfer.summary).toMatch(/prepayment/)
+      expect(transfer.summary).toMatch(/close/i)
+    })
+
+    it('applyFireTransfer appends expense lines', () => {
+      const transfer = buildLoanEmiToFireTransfer({
+        emi: 10_000,
+        principal: 1_000_000,
+        prepayments: [
+          {
+            id: 'a',
+            label: 'Bonus',
+            amount: 50_000,
+            schedule: 'every',
+            everyMonths: 12,
+          },
+        ],
+      })
+      const next = applyFireTransfer(defaultFireValues, transfer)
+      expect(next.expenses.length).toBe(
+        defaultFireValues.expenses.length + (transfer.fields.expenses?.length ?? 0),
+      )
+      expect(next.expenses.some((e) => e.label === 'Loan EMI')).toBe(true)
+      expect(next.expenses.some((e) => e.label.includes('Bonus'))).toBe(true)
     })
   })
 })
