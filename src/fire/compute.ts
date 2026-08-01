@@ -27,22 +27,132 @@ export function fireNumberForRate(annualExpensesToday: number, swrDecimal: numbe
   return spend / swrDecimal
 }
 
+/** Normalize open-ended vs a positive month count. */
+export function normalizeDurationMonths(
+  durationMonths: number | null | undefined,
+): number | null {
+  if (durationMonths == null || !Number.isFinite(durationMonths)) return null
+  const d = Math.floor(durationMonths)
+  return d > 0 ? d : null
+}
+
+/**
+ * Whether a recurring cashflow is active in calendar month `monthInYear` (0–11)
+ * of projection year `year` (0 = first year).
+ */
+export function isRecurringActiveAtMonth(
+  year: number,
+  monthInYear: number,
+  durationMonths: number | null | undefined,
+): boolean {
+  const d = normalizeDurationMonths(durationMonths)
+  if (d == null) return true
+  const y = Math.max(0, Math.floor(year))
+  const m = Math.min(11, Math.max(0, Math.floor(monthInYear)))
+  return y * 12 + m < d
+}
+
+/**
+ * Fraction of a projection year still inside the active window (0–1).
+ * Prefer paymentCountInYear for cash amounts — pro-rating annualized
+ * every-N spend is wrong when payments are not monthly.
+ */
+export function activeFractionOfYear(
+  year: number,
+  durationMonths: number | null | undefined,
+): number {
+  const d = normalizeDurationMonths(durationMonths)
+  if (d == null) return 1
+  const y = Math.max(0, Math.floor(year))
+  const yearStart = y * 12
+  const yearEnd = yearStart + 12
+  if (d <= yearStart) return 0
+  if (d >= yearEnd) return 1
+  return (d - yearStart) / 12
+}
+
+/** @deprecated Prefer isRecurringActiveAtMonth / paymentCountInYear */
+export function isRecurringActiveAtYear(
+  year: number,
+  _currentAge: number,
+  line: { durationMonths?: number | null },
+): boolean {
+  return activeFractionOfYear(year, line.durationMonths) > 0
+}
+
+/** Months between payments for an `every` line (default 1). */
+export function everyMonthsOf(line: {
+  frequency: CashflowFrequency
+  everyMonths?: number | null
+}): number {
+  if (line.frequency !== 'every') return 0
+  const n = Math.floor(line.everyMonths ?? 1)
+  return Number.isFinite(n) && n >= 1 ? n : 1
+}
+
+/** Annualize an every-N-months amount (today’s ₹), open-ended full year. */
+export function annualizeEveryAmount(amount: number, everyMonths: number): number {
+  const a = clampNonNeg(amount)
+  const n = Math.max(1, Math.floor(everyMonths))
+  return a * (12 / n)
+}
+
+/** True when absolute month index (0-based from now) is a payment month. */
+export function isPaymentMonth(
+  year: number,
+  monthInYear: number,
+  everyMonths: number,
+): boolean {
+  const n = Math.max(1, Math.floor(everyMonths))
+  const abs = Math.max(0, Math.floor(year)) * 12 + Math.min(11, Math.max(0, Math.floor(monthInYear)))
+  return abs % n === 0
+}
+
+/**
+ * How many payments fall in projection year `year` while the line is still
+ * active (same month rules as investment contributions).
+ */
+export function paymentCountInYear(
+  year: number,
+  everyMonths: number,
+  durationMonths: number | null | undefined,
+): number {
+  const y = Math.max(0, Math.floor(year))
+  const n = Math.max(1, Math.floor(everyMonths))
+  let count = 0
+  for (let month = 0; month < 12; month++) {
+    if (!isRecurringActiveAtMonth(y, month, durationMonths)) continue
+    if (!isPaymentMonth(y, month, n)) continue
+    count++
+  }
+  return count
+}
+
 /** Annualize recurring expense lines (today’s ₹). One-time lines contribute 0. */
 export function annualizeRecurringExpenses(
-  expenses: Array<{ amount: number; frequency: CashflowFrequency }>,
+  expenses: Array<{
+    amount: number
+    frequency: CashflowFrequency
+    everyMonths?: number | null
+    durationMonths?: number | null
+  }>,
+  year = 0,
 ): number {
+  const y = Math.max(0, Math.floor(year))
   let annual = 0
   for (const e of expenses) {
-    const a = clampNonNeg(e.amount)
-    if (e.frequency === 'monthly') annual += a * 12
-    else if (e.frequency === 'annual') annual += a
+    if (e.frequency === 'once') continue
+    const every = everyMonthsOf(e)
+    const count = paymentCountInYear(y, every, e.durationMonths)
+    if (count <= 0) continue
+    annual += clampNonNeg(e.amount) * count
   }
   return roundRupee(annual)
 }
 
 /**
- * Recurring annual spend at a future year: today’s amount grown by that
- * line’s inflation: base × (1+eInf)^year
+ * Recurring annual spend at a future year: each still-due payment grown by
+ * that line’s inflation: amount × (1+eInf)^year × payment count in year.
  */
 export function recurringSpendRealAtYear(
   expenses: FireExpenseLine[],
@@ -52,10 +162,11 @@ export function recurringSpendRealAtYear(
   let annual = 0
   for (const e of expenses) {
     if (e.frequency === 'once') continue
-    const base =
-      e.frequency === 'monthly' ? clampNonNeg(e.amount) * 12 : clampNonNeg(e.amount)
+    const every = everyMonthsOf(e)
+    const count = paymentCountInYear(y, every, e.durationMonths)
+    if (count <= 0) continue
     const eInf = clampNonNeg(e.inflationPercent) / 100
-    annual += base * Math.pow(1 + eInf, y)
+    annual += clampNonNeg(e.amount) * count * Math.pow(1 + eInf, y)
   }
   return roundRupee(annual)
 }
@@ -128,19 +239,35 @@ export function computeFire(input: FireInput): FireBreakdown {
   const expenses = input.expenses ?? []
   const withdrawalRates = (input.withdrawalRates ?? []).filter((w) => w.ratePercent > 0)
 
-  const annualExpensesToday = annualizeRecurringExpenses(expenses)
+  const annualExpensesToday = annualizeRecurringExpenses(expenses, 0)
   const oneTimeExpenses = expenses.filter((e) => e.frequency === 'once')
+  const hasHorizon =
+    expenses.some(
+      (e) =>
+        e.frequency === 'every' && normalizeDurationMonths(e.durationMonths) != null,
+    ) ||
+    investments.some(
+      (i) =>
+        i.frequency === 'every' && normalizeDurationMonths(i.durationMonths) != null,
+    )
 
   notes.push(
-    'Investments compound at each line’s return %; recurring contributions use that line’s step-up %.',
+    'Investments compound at each line’s return %; recurring contributions use that line’s step-up % and every-N-months cadence.',
   )
   notes.push(
     'Expenses grow by each line’s inflation. FIRE need each year = that year’s recurring spend ÷ withdrawal rate. One-time costs leave the portfolio when due.',
   )
+  if (hasHorizon) {
+    notes.push(
+      'Some lines end after a set years + months. Only still-active recurring spend sizes FIRE need each year; contributions stop after their end.',
+    )
+  }
   notes.push('Estimates only — not investment or longevity advice.')
 
   if (annualExpensesToday <= 0) {
-    notes.push('Add monthly or annual expenses to size FIRE numbers (one-time costs are separate draws).')
+    notes.push(
+      'Add recurring expenses (every N months) to size FIRE numbers (one-time costs are separate draws).',
+    )
   }
   if (investments.length === 0) {
     notes.push('Add at least one investment line (lumpsum and/or recurring).')
@@ -337,20 +464,14 @@ function simulate(input: {
 
       for (const b of buckets) {
         const line = b.line
-        if (line.frequency === 'once') continue
-        if (line.frequency === 'monthly') {
-          b.corpus += steppedContributionInYear(
-            line.amount,
-            clampNonNeg(line.stepUpPercent) / 100,
-            year,
-          )
-        } else if (line.frequency === 'annual' && month === 0) {
-          b.corpus += steppedContributionInYear(
-            line.amount,
-            clampNonNeg(line.stepUpPercent) / 100,
-            year,
-          )
-        }
+        if (line.frequency !== 'every') continue
+        if (!isRecurringActiveAtMonth(year, month, line.durationMonths)) continue
+        if (!isPaymentMonth(year, month, everyMonthsOf(line))) continue
+        b.corpus += steppedContributionInYear(
+          line.amount,
+          clampNonNeg(line.stepUpPercent) / 100,
+          year,
+        )
       }
     }
 

@@ -1,15 +1,33 @@
-/** Shared frequency for investments and expenses. */
-export type CashflowFrequency = 'once' | 'monthly' | 'annual'
+/**
+ * Cashflow cadence:
+ * - once: lumpsum / one-time cost
+ * - every: amount every `everyMonths` months (1 = monthly, 12 = annual, …)
+ */
+export type CashflowFrequency = 'once' | 'every'
 
 /** @deprecated Use CashflowFrequency */
 export type InvestmentFrequency = CashflowFrequency
 
-export interface FireInvestmentLine {
+/**
+ * Optional end for recurring cashflows (`every`).
+ * Open-ended when null/undefined/≤0.
+ * Active for absolute months `[0, durationMonths)` from now
+ * (year `y`, month `m` in 0..11 → index `y*12+m`).
+ * Ignored for one-time lines (investments lumpsum; expenses use yearsFromNow).
+ */
+export interface CashflowEnd {
+  /** Total months from now the line stays active; empty = open-ended. */
+  durationMonths?: number | null
+}
+
+export interface FireInvestmentLine extends CashflowEnd {
   id: string
   label: string
   /** Contribution amount in today’s rupees (per frequency unit). */
   amount: number
   frequency: CashflowFrequency
+  /** Interval in months when frequency is `every` (min 1). */
+  everyMonths?: number
   /** Expected nominal return for this bucket (% / year). */
   returnPercent: number
   /**
@@ -20,19 +38,20 @@ export interface FireInvestmentLine {
 }
 
 /**
- * Spending line — same shape as investments, but inflation instead of return,
- * and “due in years” for one-time costs.
+ * Spending line — inflation instead of return; due-in for one-time costs.
  */
-export interface FireExpenseLine {
+export interface FireExpenseLine extends CashflowEnd {
   id: string
   label: string
   /** Amount in today’s rupees (per frequency unit). */
   amount: number
   frequency: CashflowFrequency
+  /** Interval in months when frequency is `every` (min 1). */
+  everyMonths?: number
   /** Inflation for this line (% / year). */
   inflationPercent: number
   /**
-   * Years from now when a one-time expense is paid (ignored for monthly/annual).
+   * Years from now when a one-time expense is paid (ignored for `every`).
    */
   yearsFromNow: number
 }
@@ -94,7 +113,7 @@ export interface FireYearPoint {
 }
 
 export interface FireBreakdown {
-  /** Annualized recurring expenses in today’s ₹ (monthly×12 + annual). */
+  /** Annualized recurring expenses in today’s ₹ (every-N amounts × 12/N). */
   annualExpensesToday: number
   currentAge: number
   fireAge: number

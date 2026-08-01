@@ -15,7 +15,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { CurrencyInput } from '@/components/ui/currency-input'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import {
   defaultFireValues,
@@ -116,7 +115,8 @@ export function FireInputsCard() {
           <div>
             <CardTitle className="text-base">Expenses</CardTitle>
             <CardDescription className="mt-1">
-              Label, amount, frequency, inflation — due-in-years for one-time costs
+              Label, amount, once or every N months, inflation — due-in for one-time; optional
+              end for recurring
             </CardDescription>
           </div>
           <Button
@@ -151,9 +151,13 @@ export function FireInputsCard() {
                   <th className="min-w-[7.5rem] px-2 py-2.5 pl-5 font-medium">
                     Amount (today&apos;s ₹)
                   </th>
-                  <th className="min-w-[7rem] px-2 py-2.5 pl-5 font-medium">Frequency</th>
+                  <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 font-medium">Frequency</th>
+                  <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">
+                    Every (months)
+                  </th>
                   <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Inflation %</th>
                   <th className="min-w-[6rem] px-2 py-2.5 pl-5 font-medium">Due in (years)</th>
+                  <th className="min-w-[10rem] px-2 py-2.5 pl-5 font-medium">Ends after</th>
                   <th className="w-10 px-2 py-2.5" />
                 </tr>
               </thead>
@@ -179,7 +183,7 @@ export function FireInputsCard() {
           <div>
             <CardTitle className="text-base">Investments</CardTitle>
             <CardDescription className="mt-1">
-              One-time, monthly, or annual — each with its own return and step-up
+              Once or every N months — return, step-up, optional end for recurring
             </CardDescription>
           </div>
           <Button
@@ -212,9 +216,13 @@ export function FireInputsCard() {
                 <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                   <th className="px-2 py-2.5 pl-5 font-medium">Label</th>
                   <th className="min-w-[7rem] px-2 py-2.5 pl-5 font-medium">Amount ₹</th>
-                  <th className="min-w-[7rem] px-2 py-2.5 pl-5 font-medium">Frequency</th>
+                  <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 font-medium">Frequency</th>
+                  <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">
+                    Every (months)
+                  </th>
                   <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Return %</th>
                   <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Step-up %</th>
+                  <th className="min-w-[10rem] px-2 py-2.5 pl-5 font-medium">Ends after</th>
                   <th className="w-10 px-2 py-2.5" />
                 </tr>
               </thead>
@@ -307,6 +315,7 @@ function ExpenseCard({
   onRemove: () => void
 }) {
   const frequency = useWatch({ control, name: `expenses.${index}.frequency` })
+  const isEvery = frequency === 'every'
   return (
     <div className="space-y-3 rounded-xl border bg-muted/10 p-3">
       <div className="flex items-center justify-between">
@@ -324,24 +333,31 @@ function ExpenseCard({
         <MoneyField control={control} name={`expenses.${index}.amount`} />
       </Field>
       <Field label="Frequency">
-        <Select {...register(`expenses.${index}.frequency`)}>
-          <option value="once">One-time</option>
-          <option value="monthly">Monthly</option>
-          <option value="annual">Annual</option>
-        </Select>
+        <FrequencyToggle control={control} name={`expenses.${index}.frequency`} />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Inflation % / year">
-          <PercentField control={control} name={`expenses.${index}.inflationPercent`} />
-        </Field>
-        <Field label="Due in (years)">
+      {isEvery ? (
+        <Field label="Every (months)">
           <NumberField
             control={control}
-            name={`expenses.${index}.yearsFromNow`}
-            disabled={frequency !== 'once'}
+            name={`expenses.${index}.everyMonths`}
+            ariaLabel={`Expense ${index + 1} interval months`}
+            min={1}
+            max={120}
+            suffix="mo"
           />
         </Field>
-      </div>
+      ) : null}
+      <Field label="Inflation % / year">
+        <PercentField control={control} name={`expenses.${index}.inflationPercent`} />
+      </Field>
+      {/* Mobile: only show fields that apply (no disabled placeholders) */}
+      {frequency === 'once' ? (
+        <Field label="Due in (years)">
+          <NumberField control={control} name={`expenses.${index}.yearsFromNow`} />
+        </Field>
+      ) : (
+        <EndsAfterFields control={control} kind="expenses" index={index} />
+      )}
       {frequency === 'once' ? (
         <p className="text-xs text-muted-foreground">
           One-time: enter cost in today&apos;s rupees; due-in-years is when it leaves the
@@ -349,7 +365,8 @@ function ExpenseCard({
         </p>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Recurring costs set your FIRE number (monthly × 12 + annual).
+          Paid every N months (1 = monthly, 12 = annual). Leave “Ends after” empty for
+          open-ended.
         </p>
       )}
     </div>
@@ -370,6 +387,7 @@ function ExpenseRow({
   onRemove: () => void
 }) {
   const frequency = useWatch({ control, name: `expenses.${index}.frequency` })
+  const isEvery = frequency === 'every'
   return (
     <tr className="border-b border-border/70 last:border-0 align-middle">
       <td className="px-2 py-2">
@@ -382,12 +400,19 @@ function ExpenseRow({
       <td className="px-2 py-2">
         <MoneyField control={control} name={`expenses.${index}.amount`} compact />
       </td>
+      <td className="min-w-0 px-2 py-2">
+        <FrequencyToggle control={control} name={`expenses.${index}.frequency`} compact />
+      </td>
       <td className="px-2 py-2">
-        <Select className="h-9 w-full text-xs" {...register(`expenses.${index}.frequency`)}>
-          <option value="once">One-time</option>
-          <option value="monthly">Monthly</option>
-          <option value="annual">Annual</option>
-        </Select>
+        <NumberField
+          control={control}
+          name={`expenses.${index}.everyMonths`}
+          ariaLabel={`Expense ${index + 1} interval months`}
+          compact
+          min={1}
+          max={120}
+          disabled={!isEvery}
+        />
       </td>
       <td className="px-2 py-2">
         <PercentField control={control} name={`expenses.${index}.inflationPercent`} compact />
@@ -398,6 +423,15 @@ function ExpenseRow({
           name={`expenses.${index}.yearsFromNow`}
           compact
           disabled={frequency !== 'once'}
+        />
+      </td>
+      <td className="min-w-0 px-2 py-2">
+        <EndsAfterFields
+          control={control}
+          kind="expenses"
+          index={index}
+          disabled={frequency === 'once'}
+          compact
         />
       </td>
       <td className="px-2 py-2">
@@ -434,6 +468,7 @@ function InvestmentCard({
   onRemove: () => void
 }) {
   const frequency = useWatch({ control, name: `investments.${index}.frequency` })
+  const isEvery = frequency === 'every'
   return (
     <div className="space-y-3 rounded-xl border bg-muted/10 p-3">
       <div className="flex items-center justify-between">
@@ -451,24 +486,42 @@ function InvestmentCard({
         <MoneyField control={control} name={`investments.${index}.amount`} />
       </Field>
       <Field label="Frequency">
-        <Select {...register(`investments.${index}.frequency`)}>
-          <option value="once">One-time</option>
-          <option value="monthly">Monthly</option>
-          <option value="annual">Annual</option>
-        </Select>
+        <FrequencyToggle control={control} name={`investments.${index}.frequency`} />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Return %">
-          <PercentField control={control} name={`investments.${index}.returnPercent`} />
-        </Field>
-        <Field label="Step-up %">
-          <PercentField
+      {isEvery ? (
+        <Field label="Every (months)">
+          <NumberField
             control={control}
-            name={`investments.${index}.stepUpPercent`}
-            disabled={frequency === 'once'}
+            name={`investments.${index}.everyMonths`}
+            ariaLabel={`Investment ${index + 1} interval months`}
+            min={1}
+            max={120}
+            suffix="mo"
           />
         </Field>
-      </div>
+      ) : null}
+      <Field label="Return %">
+        <PercentField control={control} name={`investments.${index}.returnPercent`} />
+      </Field>
+      {/* Mobile: skip non-applicable controls */}
+      {isEvery ? (
+        <Field label="Step-up %">
+          <PercentField control={control} name={`investments.${index}.stepUpPercent`} />
+        </Field>
+      ) : null}
+      {isEvery ? (
+        <EndsAfterFields control={control} kind="investments" index={index} />
+      ) : null}
+      {frequency === 'once' ? (
+        <p className="text-xs text-muted-foreground">
+          One-time corpus sits from year 0 and compounds — no contribution end date.
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Contribute every N months (1 = monthly SIP, 12 = annual). Optional “Ends after”
+          stops new contributions; corpus keeps growing. Empty = open-ended.
+        </p>
+      )}
     </div>
   )
 }
@@ -487,6 +540,7 @@ function InvestmentRow({
   onRemove: () => void
 }) {
   const frequency = useWatch({ control, name: `investments.${index}.frequency` })
+  const isEvery = frequency === 'every'
   return (
     <tr className="border-b border-border/70 last:border-0 align-middle">
       <td className="px-2 py-2">
@@ -499,12 +553,19 @@ function InvestmentRow({
       <td className="px-2 py-2">
         <MoneyField control={control} name={`investments.${index}.amount`} compact />
       </td>
+      <td className="min-w-0 px-2 py-2">
+        <FrequencyToggle control={control} name={`investments.${index}.frequency`} compact />
+      </td>
       <td className="px-2 py-2">
-        <Select className="h-9 w-full text-xs" {...register(`investments.${index}.frequency`)}>
-          <option value="once">One-time</option>
-          <option value="monthly">Monthly</option>
-          <option value="annual">Annual</option>
-        </Select>
+        <NumberField
+          control={control}
+          name={`investments.${index}.everyMonths`}
+          ariaLabel={`Investment ${index + 1} interval months`}
+          compact
+          min={1}
+          max={120}
+          disabled={!isEvery}
+        />
       </td>
       <td className="px-2 py-2">
         <PercentField control={control} name={`investments.${index}.returnPercent`} compact />
@@ -514,7 +575,16 @@ function InvestmentRow({
           control={control}
           name={`investments.${index}.stepUpPercent`}
           compact
-          disabled={frequency === 'once'}
+          disabled={!isEvery}
+        />
+      </td>
+      <td className="min-w-0 px-2 py-2">
+        <EndsAfterFields
+          control={control}
+          kind="investments"
+          index={index}
+          disabled={!isEvery}
+          compact
         />
       </td>
       <td className="px-2 py-2">
@@ -534,6 +604,132 @@ function InvestmentRow({
         )}
       </td>
     </tr>
+  )
+}
+
+/** Once | Every — same pattern as loan prepay When (interval in separate field). */
+function FrequencyToggle({
+  control,
+  name,
+  compact,
+}: {
+  control: Control<FireFormValues>
+  name: `expenses.${number}.frequency` | `investments.${number}.frequency`
+  compact?: boolean
+}) {
+  return (
+    <Controller
+      control={control}
+      name={name}
+      render={({ field }) => (
+        <div
+          role="radiogroup"
+          aria-label="Frequency"
+          className={cn('grid min-w-0 grid-cols-2 gap-1.5', compact && 'gap-1')}
+        >
+          {(
+            [
+              { value: 'once' as const, label: 'Once' },
+              { value: 'every' as const, label: 'Every' },
+            ] as const
+          ).map((opt) => {
+            const selected = field.value === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => field.onChange(opt.value)}
+                className={cn(
+                  'h-9 min-w-0 cursor-pointer rounded-md border text-sm font-medium transition-colors',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  compact && 'px-1 text-xs',
+                  selected
+                    ? 'border-primary bg-primary/15 text-primary'
+                    : 'border-input bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+                )}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    />
+  )
+}
+
+/**
+ * “Ends after __ years __ months” — both empty = open-ended.
+ * Table (compact): no per-row label (column header); yr|mo side by side.
+ * Cards: label + horizontal pair. One-time: desktop — only.
+ */
+function EndsAfterFields({
+  control,
+  kind,
+  index,
+  disabled,
+  compact,
+}: {
+  control: Control<FireFormValues>
+  kind: 'expenses' | 'investments'
+  index: number
+  disabled?: boolean
+  compact?: boolean
+}) {
+  const yearsName = `${kind}.${index}.endAfterYears` as FieldPath<FireFormValues>
+  const monthsName = `${kind}.${index}.endAfterMonths` as FieldPath<FireFormValues>
+
+  if (disabled) {
+    return (
+      <Input
+        className={cn('min-w-0 opacity-50', compact ? 'h-9 text-xs' : '')}
+        disabled
+        readOnly
+        value=""
+        placeholder="—"
+        aria-label={`${kind} ${index + 1} ends after (n/a for one-time)`}
+      />
+    )
+  }
+
+  const pair = (
+    <div className="grid min-w-0 grid-cols-2 gap-1.5">
+      <div className="relative min-w-0">
+        <NumberField
+          control={control}
+          name={yearsName}
+          compact
+          ariaLabel={`${kind} ${index + 1} ends after years`}
+          max={100}
+        />
+        <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-muted-foreground">
+          yr
+        </span>
+      </div>
+      <div className="relative min-w-0">
+        <NumberField
+          control={control}
+          name={monthsName}
+          compact
+          ariaLabel={`${kind} ${index + 1} ends after months`}
+          max={11}
+        />
+        <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-muted-foreground">
+          mo
+        </span>
+      </div>
+    </div>
+  )
+
+  if (compact) return pair
+
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <Label className="text-xs text-muted-foreground">Ends after</Label>
+      {pair}
+    </div>
   )
 }
 
@@ -632,48 +828,69 @@ function NumberField({
   name,
   compact,
   disabled,
+  ariaLabel,
+  min = 0,
+  max = 120,
+  suffix,
 }: {
   control: Control<FireFormValues>
   name: FieldPath<FireFormValues>
   compact?: boolean
   disabled?: boolean
+  ariaLabel?: string
+  min?: number
+  max?: number
+  suffix?: string
 }) {
   return (
     <Controller
       control={control}
       name={name}
       render={({ field }) => (
-        <Input
-          id={name}
-          type="number"
-          inputMode="numeric"
-          step="1"
-          min={0}
-          max={120}
-          disabled={disabled}
-          className={cn('tabular-nums', compact && 'h-9 text-xs', disabled && 'opacity-50')}
-          value={
-            disabled
-              ? ''
-              : field.value == null
+        <div className="relative min-w-0">
+          <Input
+            id={name}
+            type="number"
+            inputMode="numeric"
+            step="1"
+            min={min}
+            max={max}
+            disabled={disabled}
+            aria-label={ariaLabel}
+            className={cn(
+              'min-w-0 w-full tabular-nums',
+              suffix ? 'pr-9' : 'pr-2',
+              compact && 'h-9 text-xs',
+              disabled && 'opacity-50',
+            )}
+            value={
+              disabled
                 ? ''
-                : Number.isFinite(field.value as number)
-                  ? (field.value as number)
-                  : ''
-          }
-          placeholder={disabled ? '—' : undefined}
-          onChange={(e) => {
-            const v = e.target.value
-            if (v === '' || v === '-') {
-              field.onChange(null)
-              return
+                : field.value == null
+                  ? ''
+                  : Number.isFinite(field.value as number)
+                    ? (field.value as number)
+                    : ''
             }
-            const num = Number(v)
-            if (Number.isFinite(num)) field.onChange(num)
-          }}
-          onBlur={field.onBlur}
-          ref={field.ref}
-        />
+            placeholder={disabled ? '—' : undefined}
+            onChange={(e) => {
+              const v = e.target.value
+              if (v === '' || v === '-') {
+                field.onChange(null)
+                return
+              }
+              const num = Number(v)
+              if (Number.isFinite(num)) field.onChange(num)
+            }}
+            onBlur={field.onBlur}
+            ref={field.ref}
+          />
+          {suffix && !disabled ? (
+            <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-muted-foreground">
+              {suffix}
+            </span>
+          ) : null}
+        </div>
       )}
     />
   )

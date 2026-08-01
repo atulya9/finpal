@@ -1,6 +1,6 @@
 import {
   defaultFireValues,
-  fireFormSchema,
+  parseFireFormValues,
   type FireFormValues,
 } from '@/components/fire/schema'
 
@@ -46,7 +46,7 @@ export function loadFireValues(): FireFormValues {
           ? parsed.withdrawalRates
           : defaultFireValues.withdrawalRates,
     }
-    const result = fireFormSchema.safeParse(merged)
+    const result = parseFireFormValues(merged)
     return result.success ? result.data : defaultFireValues
   } catch {
     return defaultFireValues

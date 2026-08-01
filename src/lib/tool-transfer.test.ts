@@ -262,7 +262,7 @@ describe('tool-transfer', () => {
       })
     })
 
-    it('maps every 12 months to annual', () => {
+    it('maps every 12 months to every + everyMonths 12', () => {
       const { expense, note } = mapLoanPrepaymentToFireExpense({
         id: '1',
         label: 'Annual bonus',
@@ -273,26 +273,29 @@ describe('tool-transfer', () => {
       expect(note).toBeUndefined()
       expect(expense).toMatchObject({
         amount: 100_000,
-        frequency: 'annual',
+        frequency: 'every',
+        everyMonths: 12,
         inflationPercent: 0,
       })
     })
 
-    it('maps every 6 months to annualised 2×', () => {
-      const { expense } = mapLoanPrepaymentToFireExpense({
+    it('maps every 6 months exactly (no annualisation)', () => {
+      const { expense, note } = mapLoanPrepaymentToFireExpense({
         id: '1',
         label: 'Semi',
         amount: 50_000,
         schedule: 'every',
         everyMonths: 6,
       })
+      expect(note).toBeUndefined()
       expect(expense).toMatchObject({
-        amount: 100_000,
-        frequency: 'annual',
+        amount: 50_000,
+        frequency: 'every',
+        everyMonths: 6,
       })
     })
 
-    it('maps every 1 month to monthly', () => {
+    it('maps every 1 month to every + everyMonths 1', () => {
       const { expense } = mapLoanPrepaymentToFireExpense({
         id: '1',
         label: 'Extra',
@@ -302,11 +305,12 @@ describe('tool-transfer', () => {
       })
       expect(expense).toMatchObject({
         amount: 5_000,
-        frequency: 'monthly',
+        frequency: 'every',
+        everyMonths: 1,
       })
     })
 
-    it('approximates non-divisor intervals with a note', () => {
+    it('maps non-divisor intervals exactly', () => {
       const { expense, note } = mapLoanPrepaymentToFireExpense({
         id: '1',
         label: 'Odd',
@@ -314,9 +318,12 @@ describe('tool-transfer', () => {
         schedule: 'every',
         everyMonths: 5,
       })
-      expect(expense?.frequency).toBe('annual')
-      expect(expense?.amount).toBe(Math.round(30_000 * (12 / 5)))
-      expect(note).toMatch(/approximated/i)
+      expect(note).toBeUndefined()
+      expect(expense).toMatchObject({
+        amount: 30_000,
+        frequency: 'every',
+        everyMonths: 5,
+      })
     })
 
     it('ignores zero-amount prepays', () => {
@@ -371,12 +378,15 @@ describe('tool-transfer', () => {
       expect(expenses[0]).toMatchObject({
         label: 'Loan EMI',
         amount: 43_391,
-        frequency: 'monthly',
+        frequency: 'every',
+        everyMonths: 1,
         inflationPercent: 0,
       })
-      expect(expenses.some((e) => e.frequency === 'annual' && e.amount === 100_000)).toBe(
-        true,
-      )
+      expect(
+        expenses.some(
+          (e) => e.frequency === 'every' && e.everyMonths === 12 && e.amount === 100_000,
+        ),
+      ).toBe(true)
       expect(expenses.some((e) => e.frequency === 'once' && e.amount === 200_000)).toBe(
         true,
       )
@@ -405,6 +415,46 @@ describe('tool-transfer', () => {
       )
       expect(next.expenses.some((e) => e.label === 'Loan EMI')).toBe(true)
       expect(next.expenses.some((e) => e.label.includes('Bonus'))).toBe(true)
+    })
+
+    it('preserves endAfter years/months through parse and apply', () => {
+      const raw = {
+        version: 1 as const,
+        source: 'loan-emi' as const,
+        target: 'fire' as const,
+        createdAt: new Date().toISOString(),
+        summary: 'EMI with horizon',
+        fields: {
+          expenses: [
+            {
+              label: 'Loan EMI',
+              amount: 40_000,
+              frequency: 'every',
+              everyMonths: 1,
+              inflationPercent: 0,
+              yearsFromNow: 0,
+              endAfterYears: 12,
+              endAfterMonths: 6,
+            },
+          ],
+        },
+      }
+      const parsed = parseToolTransfer(raw)
+      expect(parsed?.target).toBe('fire')
+      if (parsed?.target !== 'fire') return
+      expect(parsed.fields.expenses?.[0]).toMatchObject({
+        endAfterYears: 12,
+        endAfterMonths: 6,
+        everyMonths: 1,
+      })
+      const next = applyFireTransfer(defaultFireValues, parsed)
+      const emi = next.expenses.find((e) => e.label === 'Loan EMI')
+      expect(emi).toMatchObject({
+        frequency: 'every',
+        everyMonths: 1,
+        endAfterYears: 12,
+        endAfterMonths: 6,
+      })
     })
   })
 })

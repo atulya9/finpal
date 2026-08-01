@@ -112,8 +112,13 @@ export type FireTransferInvestment = {
   label: string
   amount: number
   frequency: InvestmentLineForm['frequency']
+  /** Interval months when frequency is `every` (1 = monthly, 12 = annual). */
+  everyMonths?: number
   returnPercent: number
   stepUpPercent: number
+  /** Optional “ends after” for recurring contributions (#19). */
+  endAfterYears?: number | null
+  endAfterMonths?: number | null
 }
 
 /** Expense lines to append into the FIRE calculator (ids assigned on apply). */
@@ -121,8 +126,13 @@ export type FireTransferExpense = {
   label: string
   amount: number
   frequency: ExpenseLineForm['frequency']
+  /** Interval months when frequency is `every` (1 = monthly, 12 = annual). */
+  everyMonths?: number
   inflationPercent: number
   yearsFromNow: number
+  /** Optional “ends after” for recurring spend (#19). */
+  endAfterYears?: number | null
+  endAfterMonths?: number | null
 }
 
 export type FireTransferFields = {
@@ -170,21 +180,59 @@ function isToolId(v: unknown): v is ToolId {
   return typeof v === 'string' && v in TOOL_LABELS
 }
 
+/** Normalize once | every | legacy monthly/annual → form frequency + everyMonths. */
+function parseFireFrequency(
+  raw: Record<string, unknown>,
+): { frequency: 'once' | 'every'; everyMonths: number } | null {
+  const em =
+    typeof raw.everyMonths === 'number' && Number.isFinite(raw.everyMonths) && raw.everyMonths >= 1
+      ? Math.floor(raw.everyMonths)
+      : null
+  if (raw.frequency === 'once') return { frequency: 'once', everyMonths: 1 }
+  if (raw.frequency === 'every') return { frequency: 'every', everyMonths: em ?? 1 }
+  if (raw.frequency === 'monthly') return { frequency: 'every', everyMonths: em ?? 1 }
+  if (raw.frequency === 'annual') return { frequency: 'every', everyMonths: em ?? 12 }
+  return null
+}
+
+/** Optional “ends after” years/months from a handoff line (null = open / omitted). */
+function parseEndAfter(raw: Record<string, unknown>): {
+  endAfterYears: number | null
+  endAfterMonths: number | null
+} {
+  const years =
+    raw.endAfterYears == null
+      ? null
+      : isNonNegNumber(raw.endAfterYears)
+        ? Math.floor(raw.endAfterYears)
+        : null
+  const months =
+    raw.endAfterMonths == null
+      ? null
+      : isNonNegNumber(raw.endAfterMonths) && raw.endAfterMonths <= 11
+        ? Math.floor(raw.endAfterMonths)
+        : null
+  return { endAfterYears: years, endAfterMonths: months }
+}
+
 function parseFireInvestment(raw: unknown): FireTransferInvestment | null {
   if (!isRecord(raw)) return null
   if (typeof raw.label !== 'string') return null
   if (!isNonNegNumber(raw.amount)) return null
-  if (raw.frequency !== 'once' && raw.frequency !== 'monthly' && raw.frequency !== 'annual') {
-    return null
-  }
+  const freq = parseFireFrequency(raw)
+  if (!freq) return null
   if (!isNonNegNumber(raw.returnPercent)) return null
   if (!isNonNegNumber(raw.stepUpPercent)) return null
+  const ends = parseEndAfter(raw)
   return {
     label: raw.label,
     amount: raw.amount,
-    frequency: raw.frequency,
+    frequency: freq.frequency,
+    everyMonths: freq.everyMonths,
     returnPercent: raw.returnPercent,
     stepUpPercent: raw.stepUpPercent,
+    endAfterYears: ends.endAfterYears,
+    endAfterMonths: ends.endAfterMonths,
   }
 }
 
@@ -192,17 +240,20 @@ function parseFireExpense(raw: unknown): FireTransferExpense | null {
   if (!isRecord(raw)) return null
   if (typeof raw.label !== 'string') return null
   if (!isNonNegNumber(raw.amount)) return null
-  if (raw.frequency !== 'once' && raw.frequency !== 'monthly' && raw.frequency !== 'annual') {
-    return null
-  }
+  const freq = parseFireFrequency(raw)
+  if (!freq) return null
   if (!isNonNegNumber(raw.inflationPercent)) return null
   if (!isNonNegNumber(raw.yearsFromNow)) return null
+  const ends = parseEndAfter(raw)
   return {
     label: raw.label,
     amount: raw.amount,
-    frequency: raw.frequency,
+    frequency: freq.frequency,
+    everyMonths: freq.everyMonths,
     inflationPercent: raw.inflationPercent,
     yearsFromNow: raw.yearsFromNow,
+    endAfterYears: ends.endAfterYears,
+    endAfterMonths: ends.endAfterMonths,
   }
 }
 
@@ -388,8 +439,11 @@ export function applyFireTransfer(
       label: inv.label,
       amount: inv.amount,
       frequency: inv.frequency,
+      everyMonths: inv.everyMonths,
       returnPercent: inv.returnPercent,
       stepUpPercent: inv.stepUpPercent,
+      endAfterYears: inv.endAfterYears ?? null,
+      endAfterMonths: inv.endAfterMonths ?? null,
     }),
   )
   const appendedExp = expIn.map((exp) =>
@@ -397,8 +451,11 @@ export function applyFireTransfer(
       label: exp.label,
       amount: exp.amount,
       frequency: exp.frequency,
+      everyMonths: exp.everyMonths,
       inflationPercent: exp.inflationPercent,
       yearsFromNow: exp.yearsFromNow,
+      endAfterYears: exp.endAfterYears ?? null,
+      endAfterMonths: exp.endAfterMonths ?? null,
     }),
   )
   return {
@@ -506,7 +563,8 @@ export function buildStepUpSipToFireTransfer(values: StepUpSipFormValues): FireH
     investments.push({
       label: 'Step-up SIP',
       amount: values.monthlySip,
-      frequency: 'monthly',
+      frequency: 'every',
+      everyMonths: 1,
       returnPercent: ret,
       stepUpPercent: step,
     })
@@ -530,8 +588,8 @@ export function buildStepUpSipToFireTransfer(values: StepUpSipFormValues): FireH
 
 /**
  * Inputs for Loan EMI → FIRE handoff (Phase A).
- * Prepayments are mapped into expense lines FIRE already understands
- * (monthly / annual / once). Finite EMI horizon is Phase B (#15).
+ * Prepayments map 1:1 into FIRE once / every-N expense lines.
+ * Finite EMI horizon is Phase B (#15).
  */
 export type LoanEmiToFireTransferInput = {
   /** Monthly EMI to hand off (use revised EMI when reduce-EMI mode applies). */
@@ -547,15 +605,14 @@ export type LoanEmiToFireTransferInput = {
 
 export type LoanPrepayFireMapResult = {
   expense: FireTransferExpense | null
-  /** User-visible note when mapping is approximate or skipped. */
+  /** Reserved for approximate mappings (none for once/every-N). */
   note?: string
 }
 
 /**
  * Map one loan prepayment into a FIRE expense line.
  * - after → once @ yearsFromNow from year+month
- * - every 1 mo → monthly
- * - every N mo → annual with amount × (12/N) (exact when N divides 12)
+ * - every N mo → every + everyMonths: N (exact)
  * Zero amounts return null expense.
  */
 export function mapLoanPrepaymentToFireExpense(
@@ -582,58 +639,30 @@ export function mapLoanPrepaymentToFireExpense(
     }
   }
 
-  // schedule === 'every'
+  // schedule === 'every' — FIRE supports every-N months directly
   const every = Math.max(1, Math.floor(p.everyMonths ?? 12))
-
-  if (every === 1) {
-    return {
-      expense: {
-        label: `${labelBase} (monthly)`,
-        amount,
-        frequency: 'monthly',
-        inflationPercent: 0,
-        yearsFromNow: 0,
-      },
-    }
-  }
-
-  if (every === 12) {
-    return {
-      expense: {
-        label: `${labelBase} (annual)`,
-        amount,
-        frequency: 'annual',
-        inflationPercent: 0,
-        yearsFromNow: 0,
-      },
-    }
-  }
-
-  // Annualize: payments every N months ≈ (12/N) per year
-  const perYear = amount * (12 / every)
-  const annualAmount = Math.max(0, Math.round(perYear))
-  const exact = 12 % every === 0
-  const note = exact
-    ? undefined
-    : `“${labelBase}” every ${every} months is approximated as ${formatInr(annualAmount)}/yr in FIRE (not an exact month match).`
+  const label =
+    every === 1
+      ? `${labelBase} (monthly)`
+      : every === 12
+        ? `${labelBase} (annual)`
+        : `${labelBase} (every ${every} mo)`
 
   return {
     expense: {
-      label: exact
-        ? `${labelBase} (every ${every} mo → annualised)`
-        : `${labelBase} (≈ every ${every} mo)`,
-      amount: annualAmount,
-      frequency: 'annual',
+      label,
+      amount,
+      frequency: 'every',
+      everyMonths: every,
       inflationPercent: 0,
       yearsFromNow: 0,
     },
-    note,
   }
 }
 
 /**
  * Build loan EMI → FIRE transfer.
- * Phase A: monthly EMI (inflation 0%) plus mapped prepayment expense lines.
+ * Phase A: monthly EMI (every 1 mo, inflation 0%) plus mapped prepayment expense lines.
  * Phase B (not here): finite EMI horizon after monthsToClose.
  */
 export function buildLoanEmiToFireTransfer(input: LoanEmiToFireTransferInput): FireHandoff {
@@ -646,7 +675,8 @@ export function buildLoanEmiToFireTransfer(input: LoanEmiToFireTransferInput): F
     expenses.push({
       label: 'Loan EMI',
       amount: emi,
-      frequency: 'monthly',
+      frequency: 'every',
+      everyMonths: 1,
       inflationPercent: 0,
       yearsFromNow: 0,
     })

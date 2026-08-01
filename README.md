@@ -10,7 +10,7 @@ Private, **on-device** finance toolkit for Indian taxpayers. Calculations run in
 | [Take-home salary](/tools/take-home) | CTC → monthly in-hand (PF, ESI, professional tax, new-regime TDS) |
 | [HRA exemption](/tools/hra) | §10(13A) / Rule 2A for metro and non-metro cities |
 | [Capital gains](/tools/capital-gains) | Asset-class holding periods, §111A/§112A, loss set-off, grandfathering guidance |
-| [FIRE calculator](/tools/fire) | Multi-line investments, goals, multiple withdrawal rates, growth chart |
+| [FIRE calculator](/tools/fire) | Multi-line investments & expenses (optional end dates), multiple withdrawal rates, growth chart |
 | [Step-up SIP](/tools/step-up-sip) | Monthly SIP with annual step-up, maturity projection, year-by-year table |
 | [Loan EMI](/tools/loan-emi) | Fixed EMI, total interest, principal vs interest, year-wise schedule |
 | [Advance tax](/tools/advance-tax) | Quarterly instalments with §234B / §234C interest sketch |
