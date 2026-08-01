@@ -587,16 +587,19 @@ export function buildStepUpSipToFireTransfer(values: StepUpSipFormValues): FireH
 }
 
 /**
- * Inputs for Loan EMI → FIRE handoff (Phase A).
+ * Inputs for Loan EMI → FIRE handoff.
  * Prepayments map 1:1 into FIRE once / every-N expense lines.
- * Finite EMI horizon is Phase B (#15).
+ * Recurring EMI (and recurring prepays) end after the loan horizon
+ * (`monthsToClose`, else scheduled `tenureMonths`).
  */
 export type LoanEmiToFireTransferInput = {
   /** Monthly EMI to hand off (use revised EMI when reduce-EMI mode applies). */
   emi: number
   principal: number
   prepayments?: LoanPrepaymentInput[]
+  /** Actual months until principal is cleared (from compute). */
   monthsToClose?: number
+  /** Scheduled tenure in months (fallback when monthsToClose unset). */
   tenureMonths?: number
   totalPrepayments?: number
   interestSaved?: number
@@ -609,24 +612,63 @@ export type LoanPrepayFireMapResult = {
   note?: string
 }
 
+/** Resolve loan horizon in months for FIRE “ends after” (null = open-ended). */
+export function loanHorizonMonths(input: {
+  monthsToClose?: number
+  tenureMonths?: number
+}): number | null {
+  const close =
+    input.monthsToClose != null && Number.isFinite(input.monthsToClose)
+      ? Math.floor(input.monthsToClose)
+      : 0
+  if (close > 0) return close
+  const tenure =
+    input.tenureMonths != null && Number.isFinite(input.tenureMonths)
+      ? Math.floor(input.tenureMonths)
+      : 0
+  return tenure > 0 ? tenure : null
+}
+
+/** Split total months into FIRE endAfter years + remainder months (0–11). */
+export function endAfterFromMonths(totalMonths: number): {
+  endAfterYears: number
+  endAfterMonths: number
+} {
+  const m = Math.max(0, Math.floor(totalMonths))
+  return {
+    endAfterYears: Math.floor(m / 12),
+    endAfterMonths: m % 12,
+  }
+}
+
 /**
  * Map one loan prepayment into a FIRE expense line.
  * - after → once @ yearsFromNow from year+month
- * - every N mo → every + everyMonths: N (exact)
+ * - every N mo → every + everyMonths: N (exact); optional end after loan horizon
  * Zero amounts return null expense.
  */
 export function mapLoanPrepaymentToFireExpense(
   p: LoanPrepaymentInput,
+  options?: { durationMonths?: number | null },
 ): LoanPrepayFireMapResult {
   const amount = Math.max(0, Math.round(p.amount))
   if (amount <= 0) return { expense: null }
 
   const labelBase = p.label?.trim() || 'Loan prepayment'
+  const horizon =
+    options?.durationMonths != null && options.durationMonths > 0
+      ? Math.floor(options.durationMonths)
+      : null
+  const ends = horizon != null ? endAfterFromMonths(horizon) : null
 
   if (p.schedule === 'after') {
     const y = Math.max(1, Math.floor(p.atYear ?? 1))
     const mo = Math.min(12, Math.max(1, Math.floor(p.atMonth ?? 1)))
     const instalmentMonth = (y - 1) * 12 + mo
+    // Drop one-time prepays that fall after the loan is already closed.
+    if (horizon != null && instalmentMonth > horizon) {
+      return { expense: null }
+    }
     const yearsFromNow = Math.max(0, Math.floor((instalmentMonth - 1) / 12))
     return {
       expense: {
@@ -656,20 +698,24 @@ export function mapLoanPrepaymentToFireExpense(
       everyMonths: every,
       inflationPercent: 0,
       yearsFromNow: 0,
+      endAfterYears: ends?.endAfterYears ?? null,
+      endAfterMonths: ends?.endAfterMonths ?? null,
     },
   }
 }
 
 /**
  * Build loan EMI → FIRE transfer.
- * Phase A: monthly EMI (every 1 mo, inflation 0%) plus mapped prepayment expense lines.
- * Phase B (not here): finite EMI horizon after monthsToClose.
+ * Monthly EMI (every 1 mo, inflation 0%) plus prepayment lines; recurring
+ * outflows end after the loan horizon so FIRE does not run EMI forever.
  */
 export function buildLoanEmiToFireTransfer(input: LoanEmiToFireTransferInput): FireHandoff {
   const emi = Math.max(0, Math.round(input.emi))
   const principal = Math.max(0, Math.round(input.principal))
   const expenses: FireTransferExpense[] = []
   const mapNotes: string[] = []
+  const horizon = loanHorizonMonths(input)
+  const ends = horizon != null ? endAfterFromMonths(horizon) : null
 
   if (emi > 0) {
     expenses.push({
@@ -679,17 +725,27 @@ export function buildLoanEmiToFireTransfer(input: LoanEmiToFireTransferInput): F
       everyMonths: 1,
       inflationPercent: 0,
       yearsFromNow: 0,
+      endAfterYears: ends?.endAfterYears ?? null,
+      endAfterMonths: ends?.endAfterMonths ?? null,
     })
   }
 
   for (const p of input.prepayments ?? []) {
-    const mapped = mapLoanPrepaymentToFireExpense(p)
+    const mapped = mapLoanPrepaymentToFireExpense(p, { durationMonths: horizon })
     if (mapped.expense) expenses.push(mapped.expense)
     if (mapped.note) mapNotes.push(mapped.note)
   }
 
   const summaryParts: string[] = []
-  if (emi > 0) summaryParts.push(`Loan EMI ${formatInr(emi)}/mo`)
+  if (emi > 0) {
+    if (horizon != null) {
+      summaryParts.push(
+        `Loan EMI ${formatInr(emi)}/mo for ${formatMonthsAsYearsMonths(horizon)}`,
+      )
+    } else {
+      summaryParts.push(`Loan EMI ${formatInr(emi)}/mo`)
+    }
+  }
   summaryParts.push(`principal ${formatInr(principal)}`)
 
   const prepayLines = (input.prepayments ?? []).filter((p) => p.amount > 0).length
@@ -705,16 +761,13 @@ export function buildLoanEmiToFireTransfer(input: LoanEmiToFireTransferInput): F
     summaryParts.push(`interest saved ~${formatInr(input.interestSaved!)}`)
   }
   if (
-    input.monthsToClose != null &&
+    horizon != null &&
     input.tenureMonths != null &&
+    input.monthsToClose != null &&
     input.monthsToClose > 0 &&
     input.monthsToClose < input.tenureMonths
   ) {
-    summaryParts.push(
-      `loan may close in ${formatMonthsAsYearsMonths(input.monthsToClose)} — edit/remove EMI in FIRE after that`,
-    )
-  } else if (prepayLines > 0 || emi > 0) {
-    summaryParts.push('EMI runs for the full FIRE horizon until you edit it (Phase A)')
+    summaryParts.push(`closes early (scheduled ${formatMonthsAsYearsMonths(input.tenureMonths)})`)
   }
   if (mapNotes.length > 0) {
     summaryParts.push(mapNotes.join(' '))

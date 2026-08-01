@@ -176,8 +176,8 @@ export function LoanEmiPage() {
                       }
                       description={
                         prepayCount > 0
-                          ? 'Append monthly EMI plus prepayment lines as FIRE expenses — stays on this device'
-                          : 'Append this monthly EMI as a FIRE expense line — stays on this device'
+                          ? 'Append monthly EMI (until loan close) plus prepayment lines as FIRE expenses — stays on this device'
+                          : 'Append this monthly EMI until loan close as a FIRE expense — stays on this device'
                       }
                       buttonLabel="Open FIRE calculator"
                       buildTransfer={() =>

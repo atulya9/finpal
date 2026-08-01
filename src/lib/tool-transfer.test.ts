@@ -242,7 +242,7 @@ describe('tool-transfer', () => {
     })
   })
 
-  describe('loan EMI → FIRE (Phase A prepayments)', () => {
+  describe('loan EMI → FIRE (prepays + finite horizon)', () => {
     it('maps after-schedule prepay to once expense with yearsFromNow', () => {
       const { expense } = mapLoanPrepaymentToFireExpense({
         id: '1',
@@ -337,7 +337,41 @@ describe('tool-transfer', () => {
       expect(expense).toBeNull()
     })
 
-    it('builds transfer with EMI + prepay expenses and summary', () => {
+    it('drops one-time prepays after the loan horizon', () => {
+      const { expense } = mapLoanPrepaymentToFireExpense(
+        {
+          id: '1',
+          label: 'Late',
+          amount: 100_000,
+          schedule: 'after',
+          atYear: 20,
+          atMonth: 1,
+        },
+        { durationMonths: 120 },
+      )
+      expect(expense).toBeNull()
+    })
+
+    it('sets endAfter on recurring prepays from loan horizon', () => {
+      const { expense } = mapLoanPrepaymentToFireExpense(
+        {
+          id: '1',
+          label: 'Bonus',
+          amount: 50_000,
+          schedule: 'every',
+          everyMonths: 12,
+        },
+        { durationMonths: 196 },
+      )
+      expect(expense).toMatchObject({
+        frequency: 'every',
+        everyMonths: 12,
+        endAfterYears: 16,
+        endAfterMonths: 4,
+      })
+    })
+
+    it('builds transfer with EMI + prepay expenses, finite horizon, and summary', () => {
       const transfer = buildLoanEmiToFireTransfer({
         emi: 43_391,
         principal: 5_000_000,
@@ -381,10 +415,17 @@ describe('tool-transfer', () => {
         frequency: 'every',
         everyMonths: 1,
         inflationPercent: 0,
+        endAfterYears: 16,
+        endAfterMonths: 4,
       })
       expect(
         expenses.some(
-          (e) => e.frequency === 'every' && e.everyMonths === 12 && e.amount === 100_000,
+          (e) =>
+            e.frequency === 'every' &&
+            e.everyMonths === 12 &&
+            e.amount === 100_000 &&
+            e.endAfterYears === 16 &&
+            e.endAfterMonths === 4,
         ),
       ).toBe(true)
       expect(expenses.some((e) => e.frequency === 'once' && e.amount === 200_000)).toBe(
@@ -392,13 +433,29 @@ describe('tool-transfer', () => {
       )
       expect(transfer.summary).toMatch(/Loan EMI/)
       expect(transfer.summary).toMatch(/prepayment/)
-      expect(transfer.summary).toMatch(/close/i)
+      expect(transfer.summary).toMatch(/closes early/i)
+      expect(transfer.summary).not.toMatch(/Phase A/i)
     })
 
-    it('applyFireTransfer appends expense lines', () => {
+    it('falls back to tenureMonths when monthsToClose is missing', () => {
       const transfer = buildLoanEmiToFireTransfer({
         emi: 10_000,
         principal: 1_000_000,
+        tenureMonths: 240,
+      })
+      expect(transfer.fields.expenses?.[0]).toMatchObject({
+        endAfterYears: 20,
+        endAfterMonths: 0,
+      })
+      expect(transfer.summary).toMatch(/20 years/)
+    })
+
+    it('applyFireTransfer appends expense lines with ends', () => {
+      const transfer = buildLoanEmiToFireTransfer({
+        emi: 10_000,
+        principal: 1_000_000,
+        monthsToClose: 120,
+        tenureMonths: 240,
         prepayments: [
           {
             id: 'a',
@@ -413,7 +470,13 @@ describe('tool-transfer', () => {
       expect(next.expenses.length).toBe(
         defaultFireValues.expenses.length + (transfer.fields.expenses?.length ?? 0),
       )
-      expect(next.expenses.some((e) => e.label === 'Loan EMI')).toBe(true)
+      const emi = next.expenses.find((e) => e.label === 'Loan EMI')
+      expect(emi).toMatchObject({
+        frequency: 'every',
+        everyMonths: 1,
+        endAfterYears: 10,
+        endAfterMonths: 0,
+      })
       expect(next.expenses.some((e) => e.label.includes('Bonus'))).toBe(true)
     })
 

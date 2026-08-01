@@ -80,7 +80,7 @@ Some tools can pass results into another without re-typing (all on this device):
 | Capital gains | Income tax | Equity LTCG (after set-off) + other CG buckets |
 | Take-home salary | Income tax | CTC as salary, age, professional tax, employer NPS (80CCD(2)) |
 | Step-up SIP | FIRE | Monthly SIP (+ optional corpus) appended as investment lines |
-| Loan EMI | FIRE | Monthly EMI + prepayments (annualised / one-time) as expense lines |
+| Loan EMI | FIRE | Monthly EMI until loan close + prepayments as expense lines |
 
 On the main result card, use the **Next step** callout (e.g. “Open income tax”). The target shows a one-time banner and pre-fills fields; you can edit or ignore. Nothing is uploaded.
 
