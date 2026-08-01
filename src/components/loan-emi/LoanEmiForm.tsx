@@ -15,12 +15,13 @@ import {
   type UseFormReturn,
 } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ChevronDown, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { ChevronDown, RotateCcw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { CurrencyInput } from '@/components/ui/currency-input'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { AddKindMenu } from '@/components/tools/AddKindMenu'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { cn } from '@/lib/utils'
 import {
@@ -29,6 +30,20 @@ import {
   newPrepaymentLine,
   type LoanEmiFormValues,
 } from './schema'
+
+type PrepayKind = 'every' | 'after'
+
+function prepayIndicesOfKind(
+  lines: Array<{ schedule?: string } | undefined> | undefined,
+  kind: PrepayKind,
+): number[] {
+  if (!lines) return []
+  const out: number[] = []
+  for (let i = 0; i < lines.length; i++) {
+    if ((lines[i]?.schedule ?? 'every') === kind) out.push(i)
+  }
+  return out
+}
 
 const LoanEmiFormContext = createContext<UseFormReturn<LoanEmiFormValues> | null>(null)
 
@@ -90,12 +105,19 @@ export function LoanEmiInputsCard() {
   const configuredPrepayCount = (prepaymentAmounts ?? []).filter(
     (p) => (p?.amount ?? 0) > 0,
   ).length
+  const recurringIdx = prepayIndicesOfKind(prepaymentAmounts, 'every')
+  const onceIdx = prepayIndicesOfKind(prepaymentAmounts, 'after')
   // Only mount one prepayment UI — dual mobile+desktop trees register the same
-  // fields twice and break native <select> on narrow viewports (see When).
+  // fields twice and break controls on narrow viewports.
   const isLg = useMediaQuery('(min-width: 1024px)')
 
   const monthsError = errors.tenureExtraMonths?.message
   const yearsError = errors.tenureYears?.message
+
+  const appendPrepay = (kind: PrepayKind) => {
+    prepayments.append(newPrepaymentLine({ schedule: kind }))
+    setPrepayOpen(true)
+  }
 
   return (
     <div className="flex flex-col gap-10">
@@ -175,13 +197,7 @@ export function LoanEmiInputsCard() {
       <section className="space-y-3">
         <button
           type="button"
-          onClick={() => {
-            // First expand with no lines: seed an empty row (amount 0 → ignored in compute).
-            if (!prepayOpen && prepayments.fields.length === 0) {
-              prepayments.append(newPrepaymentLine())
-            }
-            setPrepayOpen((o) => !o)
-          }}
+          onClick={() => setPrepayOpen((o) => !o)}
           aria-expanded={prepayOpen}
           className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg text-left transition-colors hover:opacity-90"
         >
@@ -194,7 +210,7 @@ export function LoanEmiInputsCard() {
             </span>
             {!prepayOpen && (
               <span className="mt-0.5 block text-xs font-normal normal-case tracking-normal text-muted-foreground">
-                Optional prepayments — every N months, or after a year + month
+                Optional prepayments — recurring or one-time
                 {configuredPrepayCount > 0
                   ? ` · ${configuredPrepayCount} configured`
                   : ''}
@@ -216,21 +232,27 @@ export function LoanEmiInputsCard() {
               <div>
                 <CardTitle className="text-base">Prepayments</CardTitle>
                 <CardDescription className="mt-1">
-                  Label, amount, when — every N months, or after year + month
+                  Recurring every N months, or one-time after a year + month
                 </CardDescription>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-1.5"
-                onClick={() => prepayments.append(newPrepaymentLine())}
-              >
-                <Plus className="size-3.5" />
-                Add
-              </Button>
+              <AddKindMenu
+                label="Add prepayment"
+                options={[
+                  {
+                    value: 'every' as const,
+                    label: 'Recurring',
+                    description: 'Every N months for the loan tenure',
+                  },
+                  {
+                    value: 'after' as const,
+                    label: 'One-time',
+                    description: 'Once after a year + month from start',
+                  },
+                ]}
+                onSelect={appendPrepay}
+              />
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-6">
               <fieldset className="rounded-lg border bg-muted/10 p-3">
                 <legend className="px-1 text-xs font-medium text-muted-foreground">
                   Prepayment impact
@@ -267,48 +289,98 @@ export function LoanEmiInputsCard() {
                 </div>
               </fieldset>
 
-              {!isLg ? (
-                <div className="space-y-3">
-                  {prepayments.fields.map((field, index) => (
-                    <PrepaymentCard
-                      key={field.id}
-                      index={index}
-                      control={control}
-                      register={register}
-                      onRemove={() => prepayments.remove(index)}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <div className="overflow-x-auto rounded-lg border">
-                  <table className="w-full border-collapse text-left text-sm">
-                    <thead>
-                      <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                        <th className="px-2 py-2.5 pl-5 font-medium">Label</th>
-                        <th className="min-w-[7.5rem] px-2 py-2.5 pl-5 font-medium">Amount</th>
-                        <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 font-medium">When</th>
-                        <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 font-medium">
-                          Every (months)
-                        </th>
-                        <th className="min-w-[5rem] px-2 py-2.5 pl-5 font-medium">Year</th>
-                        <th className="min-w-[5rem] px-2 py-2.5 pl-5 font-medium">Month</th>
-                        <th className="w-10 px-2 py-2.5" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {prepayments.fields.map((field, index) => (
-                        <PrepaymentRow
-                          key={field.id}
-                          index={index}
-                          control={control}
-                          register={register}
-                          onRemove={() => prepayments.remove(index)}
-                        />
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              <PrepaySection
+                title="Recurring"
+                description="Applied after the EMI every N months (e.g. 12 = months 12, 24, …)."
+                empty="No recurring prepayments — add from the menu above."
+                count={recurringIdx.length}
+              >
+                {!isLg ? (
+                  <div className="space-y-3">
+                    {recurringIdx.map((index) => (
+                      <PrepaymentRecurringCard
+                        key={prepayments.fields[index]?.id ?? index}
+                        index={index}
+                        control={control}
+                        register={register}
+                        onRemove={() => prepayments.remove(index)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-lg border">
+                    <table className="w-full border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                          <th className="px-2 py-2.5 pl-5 font-medium">Label</th>
+                          <th className="min-w-[7.5rem] px-2 py-2.5 pl-5 font-medium">Amount</th>
+                          <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 font-medium">
+                            Every (months)
+                          </th>
+                          <th className="w-10 px-2 py-2.5" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {recurringIdx.map((index) => (
+                          <PrepaymentRecurringRow
+                            key={prepayments.fields[index]?.id ?? index}
+                            index={index}
+                            control={control}
+                            register={register}
+                            onRemove={() => prepayments.remove(index)}
+                          />
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </PrepaySection>
+
+              <PrepaySection
+                title="One-time"
+                description="Paid once after that year and month from loan start (year 1 month 6 = 6th instalment)."
+                empty="No one-time prepayments — add from the menu above."
+                count={onceIdx.length}
+              >
+                {!isLg ? (
+                  <div className="space-y-3">
+                    {onceIdx.map((index) => (
+                      <PrepaymentOnceCard
+                        key={prepayments.fields[index]?.id ?? index}
+                        index={index}
+                        control={control}
+                        register={register}
+                        onRemove={() => prepayments.remove(index)}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-lg border">
+                    <table className="w-full border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                          <th className="px-2 py-2.5 pl-5 font-medium">Label</th>
+                          <th className="min-w-[7.5rem] px-2 py-2.5 pl-5 font-medium">Amount</th>
+                          <th className="min-w-[5rem] px-2 py-2.5 pl-5 font-medium">Year</th>
+                          <th className="min-w-[5rem] px-2 py-2.5 pl-5 font-medium">Month</th>
+                          <th className="w-10 px-2 py-2.5" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {onceIdx.map((index) => (
+                          <PrepaymentOnceRow
+                            key={prepayments.fields[index]?.id ?? index}
+                            index={index}
+                            control={control}
+                            register={register}
+                            onRemove={() => prepayments.remove(index)}
+                          />
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </PrepaySection>
             </CardContent>
           </Card>
         ) : null}
@@ -317,24 +389,48 @@ export function LoanEmiInputsCard() {
   )
 }
 
-function PrepaymentCard({
-  index,
-  control,
-  register,
-  onRemove,
+function PrepaySection({
+  title,
+  description,
+  empty,
+  count,
+  children,
 }: {
+  title: string
+  description: string
+  empty: string
+  count: number
+  children: ReactNode
+}) {
+  return (
+    <section className="space-y-3">
+      <div>
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+      </div>
+      {count === 0 ? (
+        <p className="rounded-lg border border-dashed bg-muted/20 px-3 py-4 text-center text-xs text-muted-foreground">
+          {empty}
+        </p>
+      ) : (
+        children
+      )}
+    </section>
+  )
+}
+
+type PrepayLineProps = {
   index: number
   control: Control<LoanEmiFormValues>
   register: UseFormReturn<LoanEmiFormValues>['register']
   onRemove: () => void
-}) {
-  const schedule = useWatch({ control, name: `prepayments.${index}.schedule` })
-  const isEvery = schedule === 'every'
+}
 
+function PrepaymentRecurringCard({ index, control, register, onRemove }: PrepayLineProps) {
   return (
     <div className="min-w-0 space-y-3 overflow-visible rounded-xl border bg-muted/10 p-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="min-w-0 text-sm font-semibold">Prepayment {index + 1}</p>
+        <p className="min-w-0 text-sm font-semibold">Recurring prepayment</p>
         <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label="Remove">
           <Trash2 className="size-3.5" />
         </Button>
@@ -345,72 +441,22 @@ function PrepaymentCard({
       <Field label="Amount">
         <MoneyField control={control} name={`prepayments.${index}.amount`} />
       </Field>
-      <Field label="When">
-        <ScheduleToggle control={control} index={index} />
+      <Field label="Every (months)">
+        <NumberField
+          control={control}
+          name={`prepayments.${index}.everyMonths`}
+          ariaLabel={`Prepayment ${index + 1} interval months`}
+          min={1}
+          max={600}
+          suffix="mo"
+          fullWidth
+        />
       </Field>
-      {isEvery ? (
-        <Field label="Every (months)">
-          <NumberField
-            control={control}
-            name={`prepayments.${index}.everyMonths`}
-            ariaLabel={`Prepayment ${index + 1} interval months`}
-            min={1}
-            max={600}
-            suffix="mo"
-            fullWidth
-          />
-        </Field>
-      ) : (
-        // Stack on narrow phones so yr/mo suffix fields never collide
-        <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
-          <Field label="Year (from start)">
-            <NumberField
-              control={control}
-              name={`prepayments.${index}.atYear`}
-              ariaLabel={`Prepayment ${index + 1} year`}
-              min={1}
-              max={50}
-              suffix="yr"
-              fullWidth
-            />
-          </Field>
-          <Field label="Month">
-            <NumberField
-              control={control}
-              name={`prepayments.${index}.atMonth`}
-              ariaLabel={`Prepayment ${index + 1} month`}
-              min={1}
-              max={12}
-              suffix="mo"
-              fullWidth
-            />
-          </Field>
-        </div>
-      )}
-      <p className="text-xs text-muted-foreground">
-        {isEvery
-          ? 'Applied after the EMI every N months for the full scheduled tenure (e.g. 12 = months 12, 24, …).'
-          : 'Paid once after that year and month from loan start (year 1 month 6 = 6th instalment).'}
-      </p>
     </div>
   )
 }
 
-function PrepaymentRow({
-  index,
-  control,
-  register,
-  onRemove,
-}: {
-  index: number
-  control: Control<LoanEmiFormValues>
-  register: UseFormReturn<LoanEmiFormValues>['register']
-  onRemove: () => void
-}) {
-  const schedule = useWatch({ control, name: `prepayments.${index}.schedule` })
-  const isEvery = schedule === 'every'
-  const isAfter = schedule === 'after'
-
+function PrepaymentRecurringRow({ index, control, register, onRemove }: PrepayLineProps) {
   return (
     <tr className="border-b border-border/70 last:border-0 align-middle">
       <td className="px-2 py-2">
@@ -423,9 +469,6 @@ function PrepaymentRow({
       <td className="px-2 py-2">
         <MoneyField control={control} name={`prepayments.${index}.amount`} compact />
       </td>
-      <td className="min-w-0 px-2 py-2">
-        <ScheduleToggle control={control} index={index} compact />
-      </td>
       <td className="px-2 py-2">
         <NumberField
           control={control}
@@ -434,29 +477,6 @@ function PrepaymentRow({
           min={1}
           max={600}
           compact
-          disabled={!isEvery}
-        />
-      </td>
-      <td className="px-2 py-2">
-        <NumberField
-          control={control}
-          name={`prepayments.${index}.atYear`}
-          ariaLabel={`Prepayment ${index + 1} year`}
-          min={1}
-          max={50}
-          compact
-          disabled={!isAfter}
-        />
-      </td>
-      <td className="px-2 py-2">
-        <NumberField
-          control={control}
-          name={`prepayments.${index}.atMonth`}
-          ariaLabel={`Prepayment ${index + 1} month`}
-          min={1}
-          max={12}
-          compact
-          disabled={!isAfter}
         />
       </td>
       <td className="px-2 py-2">
@@ -475,56 +495,95 @@ function PrepaymentRow({
   )
 }
 
-/** Every / After — button group (avoids broken native &lt;select&gt; on mobile). */
-function ScheduleToggle({
-  control,
-  index,
-  compact,
-}: {
-  control: Control<LoanEmiFormValues>
-  index: number
-  compact?: boolean
-}) {
+function PrepaymentOnceCard({ index, control, register, onRemove }: PrepayLineProps) {
   return (
-    <Controller
-      control={control}
-      name={`prepayments.${index}.schedule`}
-      render={({ field }) => (
-        <div
-          role="radiogroup"
-          aria-label={`Prepayment ${index + 1} when`}
-          className={cn('grid min-w-0 grid-cols-2 gap-1.5', compact && 'gap-1')}
+    <div className="min-w-0 space-y-3 overflow-visible rounded-xl border bg-muted/10 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="min-w-0 text-sm font-semibold">One-time prepayment</p>
+        <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label="Remove">
+          <Trash2 className="size-3.5" />
+        </Button>
+      </div>
+      <Field label="Label">
+        <Input placeholder="e.g. Bonus prepay" {...register(`prepayments.${index}.label`)} />
+      </Field>
+      <Field label="Amount">
+        <MoneyField control={control} name={`prepayments.${index}.amount`} />
+      </Field>
+      <div className="grid grid-cols-1 gap-3 min-[400px]:grid-cols-2">
+        <Field label="Year (from start)">
+          <NumberField
+            control={control}
+            name={`prepayments.${index}.atYear`}
+            ariaLabel={`Prepayment ${index + 1} year`}
+            min={1}
+            max={50}
+            suffix="yr"
+            fullWidth
+          />
+        </Field>
+        <Field label="Month">
+          <NumberField
+            control={control}
+            name={`prepayments.${index}.atMonth`}
+            ariaLabel={`Prepayment ${index + 1} month`}
+            min={1}
+            max={12}
+            suffix="mo"
+            fullWidth
+          />
+        </Field>
+      </div>
+    </div>
+  )
+}
+
+function PrepaymentOnceRow({ index, control, register, onRemove }: PrepayLineProps) {
+  return (
+    <tr className="border-b border-border/70 last:border-0 align-middle">
+      <td className="px-2 py-2">
+        <Input
+          className="h-9 w-full text-xs"
+          placeholder="Bonus prepay"
+          {...register(`prepayments.${index}.label`)}
+        />
+      </td>
+      <td className="px-2 py-2">
+        <MoneyField control={control} name={`prepayments.${index}.amount`} compact />
+      </td>
+      <td className="px-2 py-2">
+        <NumberField
+          control={control}
+          name={`prepayments.${index}.atYear`}
+          ariaLabel={`Prepayment ${index + 1} year`}
+          min={1}
+          max={50}
+          compact
+        />
+      </td>
+      <td className="px-2 py-2">
+        <NumberField
+          control={control}
+          name={`prepayments.${index}.atMonth`}
+          ariaLabel={`Prepayment ${index + 1} month`}
+          min={1}
+          max={12}
+          compact
+        />
+      </td>
+      <td className="px-2 py-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-9 w-9 p-0"
+          onClick={onRemove}
+          aria-label={`Remove prepayment ${index + 1}`}
         >
-          {(
-            [
-              { value: 'every', label: 'Every' },
-              { value: 'after', label: 'After' },
-            ] as const
-          ).map((opt) => {
-            const selected = field.value === opt.value
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => field.onChange(opt.value)}
-                className={cn(
-                  'h-9 min-w-0 cursor-pointer rounded-md border text-sm font-medium transition-colors',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  compact && 'h-9 px-1 text-xs',
-                  selected
-                    ? 'border-primary bg-primary/15 text-primary'
-                    : 'border-input bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground',
-                )}
-              >
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
-      )}
-    />
+          <Trash2 className="size-3.5" />
+        </Button>
+      </td>
+    </tr>
   )
 }
 

@@ -15,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { CurrencyInput } from '@/components/ui/currency-input'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { AddKindMenu } from '@/components/tools/AddKindMenu'
 import { cn } from '@/lib/utils'
 import {
   defaultFireValues,
@@ -69,11 +70,36 @@ export function FireFormProvider({
   )
 }
 
+type CashflowKind = 'every' | 'once'
+
+function indicesOfKind(
+  lines: Array<{ frequency?: string } | undefined> | undefined,
+  kind: CashflowKind,
+): number[] {
+  if (!lines) return []
+  const out: number[] = []
+  for (let i = 0; i < lines.length; i++) {
+    if ((lines[i]?.frequency ?? 'every') === kind) out.push(i)
+  }
+  return out
+}
+
 export function FireInputsCard() {
   const { control, register, reset } = useFireForm()
   const investments = useFieldArray({ control, name: 'investments' })
   const expenses = useFieldArray({ control, name: 'expenses' })
   const rates = useFieldArray({ control, name: 'withdrawalRates' })
+
+  const expenseLines = useWatch({ control, name: 'expenses' })
+  const investmentLines = useWatch({ control, name: 'investments' })
+
+  const recurringExpenseIdx = indicesOfKind(expenseLines, 'every')
+  const onceExpenseIdx = indicesOfKind(expenseLines, 'once')
+  const recurringInvIdx = indicesOfKind(investmentLines, 'every')
+  const onceInvIdx = indicesOfKind(investmentLines, 'once')
+
+  const canRemoveExpense = expenses.fields.length > 1
+  const canRemoveInvestment = investments.fields.length > 1
 
   return (
     <div className="space-y-4">
@@ -115,66 +141,127 @@ export function FireInputsCard() {
           <div>
             <CardTitle className="text-base">Expenses</CardTitle>
             <CardDescription className="mt-1">
-              Label, amount, once or every N months, inflation — due-in for one-time; optional
-              end for recurring
+              Recurring spend sizes FIRE need; one-time costs leave the portfolio when due
             </CardDescription>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => expenses.append(newExpenseLine())}
-          >
-            <Plus className="size-3.5" />
-            Add
-          </Button>
+          <AddKindMenu
+            label="Add expense"
+            options={[
+              {
+                value: 'every',
+                label: 'Recurring',
+                description: 'Every N months — living costs, EMI, insurance',
+              },
+              {
+                value: 'once',
+                label: 'One-time',
+                description: 'Lumpsum cost due in a future year',
+              },
+            ]}
+            onSelect={(kind) => expenses.append(newExpenseLine({ frequency: kind }))}
+          />
         </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="space-y-3 lg:hidden">
-            {expenses.fields.map((field, index) => (
-              <ExpenseCard
-                key={field.id}
-                index={index}
-                control={control}
-                register={register}
-                canRemove={expenses.fields.length > 1}
-                onRemove={() => expenses.remove(index)}
-              />
-            ))}
-          </div>
-          <div className="hidden overflow-x-auto rounded-lg border lg:block">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                  <th className="px-2 py-2.5 pl-5 font-medium">Label</th>
-                  <th className="min-w-[7.5rem] px-2 py-2.5 pl-5 font-medium">
-                    Amount (today&apos;s ₹)
-                  </th>
-                  <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 font-medium">Frequency</th>
-                  <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">
-                    Every (months)
-                  </th>
-                  <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Inflation %</th>
-                  <th className="min-w-[6rem] px-2 py-2.5 pl-5 font-medium">Due in (years)</th>
-                  <th className="min-w-[10rem] px-2 py-2.5 pl-5 font-medium">Ends after</th>
-                  <th className="w-10 px-2 py-2.5" />
-                </tr>
-              </thead>
-              <tbody>
-                {expenses.fields.map((field, index) => (
-                  <ExpenseRow
-                    key={field.id}
-                    index={index}
-                    control={control}
-                    register={register}
-                    canRemove={expenses.fields.length > 1}
-                    onRemove={() => expenses.remove(index)}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <CardContent className="space-y-6">
+          <CashflowSection
+            title="Recurring"
+            description="Paid every N months (1 = monthly, 12 = annual). Optional end date."
+            empty="No recurring expenses yet — add from the menu above."
+            count={recurringExpenseIdx.length}
+          >
+            <div className="space-y-3 lg:hidden">
+              {recurringExpenseIdx.map((index) => (
+                <ExpenseRecurringCard
+                  key={expenses.fields[index]?.id ?? index}
+                  index={index}
+                  control={control}
+                  register={register}
+                  canRemove={canRemoveExpense}
+                  onRemove={() => expenses.remove(index)}
+                />
+              ))}
+            </div>
+            {recurringExpenseIdx.length > 0 ? (
+              <div className="hidden overflow-x-auto rounded-lg border lg:block">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                      <th className="px-2 py-2.5 pl-5 font-medium">Label</th>
+                      <th className="min-w-[7.5rem] px-2 py-2.5 pl-5 font-medium">
+                        Amount (today&apos;s ₹)
+                      </th>
+                      <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">
+                        Every (months)
+                      </th>
+                      <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Inflation %</th>
+                      <th className="min-w-[10rem] px-2 py-2.5 pl-5 font-medium">Ends after</th>
+                      <th className="w-10 px-2 py-2.5" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recurringExpenseIdx.map((index) => (
+                      <ExpenseRecurringRow
+                        key={expenses.fields[index]?.id ?? index}
+                        index={index}
+                        control={control}
+                        register={register}
+                        canRemove={canRemoveExpense}
+                        onRemove={() => expenses.remove(index)}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </CashflowSection>
+
+          <CashflowSection
+            title="One-time"
+            description="Due-in-years is when the cost leaves the portfolio (today’s rupees)."
+            empty="No one-time expenses yet — add from the menu above."
+            count={onceExpenseIdx.length}
+          >
+            <div className="space-y-3 lg:hidden">
+              {onceExpenseIdx.map((index) => (
+                <ExpenseOnceCard
+                  key={expenses.fields[index]?.id ?? index}
+                  index={index}
+                  control={control}
+                  register={register}
+                  canRemove={canRemoveExpense}
+                  onRemove={() => expenses.remove(index)}
+                />
+              ))}
+            </div>
+            {onceExpenseIdx.length > 0 ? (
+              <div className="hidden overflow-x-auto rounded-lg border lg:block">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                      <th className="px-2 py-2.5 pl-5 font-medium">Label</th>
+                      <th className="min-w-[7.5rem] px-2 py-2.5 pl-5 font-medium">
+                        Amount (today&apos;s ₹)
+                      </th>
+                      <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Inflation %</th>
+                      <th className="min-w-[6rem] px-2 py-2.5 pl-5 font-medium">Due in (years)</th>
+                      <th className="w-10 px-2 py-2.5" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {onceExpenseIdx.map((index) => (
+                      <ExpenseOnceRow
+                        key={expenses.fields[index]?.id ?? index}
+                        index={index}
+                        control={control}
+                        register={register}
+                        canRemove={canRemoveExpense}
+                        onRemove={() => expenses.remove(index)}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </CashflowSection>
         </CardContent>
       </Card>
 
@@ -183,63 +270,131 @@ export function FireInputsCard() {
           <div>
             <CardTitle className="text-base">Investments</CardTitle>
             <CardDescription className="mt-1">
-              Once or every N months — return, step-up, optional end for recurring
+              Lumpsum corpus and recurring contributions, each with its own return
             </CardDescription>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => investments.append(newInvestmentLine())}
-          >
-            <Plus className="size-3.5" />
-            Add
-          </Button>
+          <AddKindMenu
+            label="Add investment"
+            options={[
+              {
+                value: 'every',
+                label: 'Recurring',
+                description: 'SIP / every N months with optional step-up and end',
+              },
+              {
+                value: 'once',
+                label: 'One-time',
+                description: 'Existing corpus from year 0',
+              },
+            ]}
+            onSelect={(kind) =>
+              investments.append(
+                newInvestmentLine({
+                  frequency: kind,
+                  everyMonths: 1,
+                  stepUpPercent: kind === 'every' ? 5 : 0,
+                }),
+              )
+            }
+          />
         </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-3 lg:hidden">
-            {investments.fields.map((field, index) => (
-              <InvestmentCard
-                key={field.id}
-                index={index}
-                control={control}
-                register={register}
-                canRemove={investments.fields.length > 1}
-                onRemove={() => investments.remove(index)}
-              />
-            ))}
-          </div>
-          <div className="hidden overflow-x-auto rounded-lg border lg:block">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                  <th className="px-2 py-2.5 pl-5 font-medium">Label</th>
-                  <th className="min-w-[7rem] px-2 py-2.5 pl-5 font-medium">Amount ₹</th>
-                  <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 font-medium">Frequency</th>
-                  <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">
-                    Every (months)
-                  </th>
-                  <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Return %</th>
-                  <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Step-up %</th>
-                  <th className="min-w-[10rem] px-2 py-2.5 pl-5 font-medium">Ends after</th>
-                  <th className="w-10 px-2 py-2.5" />
-                </tr>
-              </thead>
-              <tbody>
-                {investments.fields.map((field, index) => (
-                  <InvestmentRow
-                    key={field.id}
-                    index={index}
-                    control={control}
-                    register={register}
-                    canRemove={investments.fields.length > 1}
-                    onRemove={() => investments.remove(index)}
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <CardContent className="space-y-6">
+          <CashflowSection
+            title="Recurring"
+            description="Contribute every N months. Optional end stops new contributions; corpus keeps growing."
+            empty="No recurring investments yet — add from the menu above."
+            count={recurringInvIdx.length}
+          >
+            <div className="space-y-3 lg:hidden">
+              {recurringInvIdx.map((index) => (
+                <InvestmentRecurringCard
+                  key={investments.fields[index]?.id ?? index}
+                  index={index}
+                  control={control}
+                  register={register}
+                  canRemove={canRemoveInvestment}
+                  onRemove={() => investments.remove(index)}
+                />
+              ))}
+            </div>
+            {recurringInvIdx.length > 0 ? (
+              <div className="hidden overflow-x-auto rounded-lg border lg:block">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                      <th className="px-2 py-2.5 pl-5 font-medium">Label</th>
+                      <th className="min-w-[7rem] px-2 py-2.5 pl-5 font-medium">Amount ₹</th>
+                      <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">
+                        Every (months)
+                      </th>
+                      <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Return %</th>
+                      <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Step-up %</th>
+                      <th className="min-w-[10rem] px-2 py-2.5 pl-5 font-medium">Ends after</th>
+                      <th className="w-10 px-2 py-2.5" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {recurringInvIdx.map((index) => (
+                      <InvestmentRecurringRow
+                        key={investments.fields[index]?.id ?? index}
+                        index={index}
+                        control={control}
+                        register={register}
+                        canRemove={canRemoveInvestment}
+                        onRemove={() => investments.remove(index)}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </CashflowSection>
+
+          <CashflowSection
+            title="One-time"
+            description="Corpus sits from year 0 and compounds — no contribution end date."
+            empty="No one-time investments yet — add from the menu above."
+            count={onceInvIdx.length}
+          >
+            <div className="space-y-3 lg:hidden">
+              {onceInvIdx.map((index) => (
+                <InvestmentOnceCard
+                  key={investments.fields[index]?.id ?? index}
+                  index={index}
+                  control={control}
+                  register={register}
+                  canRemove={canRemoveInvestment}
+                  onRemove={() => investments.remove(index)}
+                />
+              ))}
+            </div>
+            {onceInvIdx.length > 0 ? (
+              <div className="hidden overflow-x-auto rounded-lg border lg:block">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                      <th className="px-2 py-2.5 pl-5 font-medium">Label</th>
+                      <th className="min-w-[7rem] px-2 py-2.5 pl-5 font-medium">Amount ₹</th>
+                      <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Return %</th>
+                      <th className="w-10 px-2 py-2.5" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {onceInvIdx.map((index) => (
+                      <InvestmentOnceRow
+                        key={investments.fields[index]?.id ?? index}
+                        index={index}
+                        control={control}
+                        register={register}
+                        canRemove={canRemoveInvestment}
+                        onRemove={() => investments.remove(index)}
+                      />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </CashflowSection>
         </CardContent>
       </Card>
 
@@ -301,25 +456,49 @@ export function FireInputsCard() {
   )
 }
 
-function ExpenseCard({
-  index,
-  control,
-  register,
-  canRemove,
-  onRemove,
+function CashflowSection({
+  title,
+  description,
+  empty,
+  count,
+  children,
 }: {
+  title: string
+  description: string
+  empty: string
+  count: number
+  children: ReactNode
+}) {
+  return (
+    <section className="space-y-3">
+      <div>
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
+      </div>
+      {count === 0 ? (
+        <p className="rounded-lg border border-dashed bg-muted/20 px-3 py-4 text-center text-xs text-muted-foreground">
+          {empty}
+        </p>
+      ) : (
+        children
+      )}
+    </section>
+  )
+}
+
+type LineProps = {
   index: number
   control: Control<FireFormValues>
   register: UseFormReturn<FireFormValues>['register']
   canRemove: boolean
   onRemove: () => void
-}) {
-  const frequency = useWatch({ control, name: `expenses.${index}.frequency` })
-  const isEvery = frequency === 'every'
+}
+
+function ExpenseRecurringCard({ index, control, register, canRemove, onRemove }: LineProps) {
   return (
     <div className="space-y-3 rounded-xl border bg-muted/10 p-3">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold">Expense {index + 1}</p>
+        <p className="text-sm font-semibold">Recurring expense</p>
         {canRemove ? (
           <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
             <Trash2 className="size-3.5" />
@@ -332,62 +511,25 @@ function ExpenseCard({
       <Field label="Amount (today's ₹)">
         <MoneyField control={control} name={`expenses.${index}.amount`} />
       </Field>
-      <Field label="Frequency">
-        <FrequencyToggle control={control} name={`expenses.${index}.frequency`} />
+      <Field label="Every (months)">
+        <NumberField
+          control={control}
+          name={`expenses.${index}.everyMonths`}
+          ariaLabel={`Expense ${index + 1} interval months`}
+          min={1}
+          max={120}
+          suffix="mo"
+        />
       </Field>
-      {isEvery ? (
-        <Field label="Every (months)">
-          <NumberField
-            control={control}
-            name={`expenses.${index}.everyMonths`}
-            ariaLabel={`Expense ${index + 1} interval months`}
-            min={1}
-            max={120}
-            suffix="mo"
-          />
-        </Field>
-      ) : null}
       <Field label="Inflation % / year">
         <PercentField control={control} name={`expenses.${index}.inflationPercent`} />
       </Field>
-      {/* Mobile: only show fields that apply (no disabled placeholders) */}
-      {frequency === 'once' ? (
-        <Field label="Due in (years)">
-          <NumberField control={control} name={`expenses.${index}.yearsFromNow`} />
-        </Field>
-      ) : (
-        <EndsAfterFields control={control} kind="expenses" index={index} />
-      )}
-      {frequency === 'once' ? (
-        <p className="text-xs text-muted-foreground">
-          One-time: enter cost in today&apos;s rupees; due-in-years is when it leaves the
-          portfolio.
-        </p>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          Paid every N months (1 = monthly, 12 = annual). Leave “Ends after” empty for
-          open-ended.
-        </p>
-      )}
+      <EndsAfterFields control={control} kind="expenses" index={index} />
     </div>
   )
 }
 
-function ExpenseRow({
-  index,
-  control,
-  register,
-  canRemove,
-  onRemove,
-}: {
-  index: number
-  control: Control<FireFormValues>
-  register: UseFormReturn<FireFormValues>['register']
-  canRemove: boolean
-  onRemove: () => void
-}) {
-  const frequency = useWatch({ control, name: `expenses.${index}.frequency` })
-  const isEvery = frequency === 'every'
+function ExpenseRecurringRow({ index, control, register, canRemove, onRemove }: LineProps) {
   return (
     <tr className="border-b border-border/70 last:border-0 align-middle">
       <td className="px-2 py-2">
@@ -400,9 +542,6 @@ function ExpenseRow({
       <td className="px-2 py-2">
         <MoneyField control={control} name={`expenses.${index}.amount`} compact />
       </td>
-      <td className="min-w-0 px-2 py-2">
-        <FrequencyToggle control={control} name={`expenses.${index}.frequency`} compact />
-      </td>
       <td className="px-2 py-2">
         <NumberField
           control={control}
@@ -411,68 +550,79 @@ function ExpenseRow({
           compact
           min={1}
           max={120}
-          disabled={!isEvery}
         />
       </td>
       <td className="px-2 py-2">
         <PercentField control={control} name={`expenses.${index}.inflationPercent`} compact />
       </td>
-      <td className="px-2 py-2">
-        <NumberField
-          control={control}
-          name={`expenses.${index}.yearsFromNow`}
-          compact
-          disabled={frequency !== 'once'}
-        />
-      </td>
       <td className="min-w-0 px-2 py-2">
-        <EndsAfterFields
-          control={control}
-          kind="expenses"
-          index={index}
-          disabled={frequency === 'once'}
-          compact
-        />
+        <EndsAfterFields control={control} kind="expenses" index={index} compact />
       </td>
       <td className="px-2 py-2">
-        {canRemove ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-9 w-9 p-0"
-            onClick={onRemove}
-            aria-label={`Remove expense ${index + 1}`}
-          >
-            <Trash2 className="size-3.5" />
-          </Button>
-        ) : (
-          <span className="inline-block w-9" />
-        )}
+        <RemoveCell canRemove={canRemove} onRemove={onRemove} label={`Remove expense ${index + 1}`} />
       </td>
     </tr>
   )
 }
 
-function InvestmentCard({
-  index,
-  control,
-  register,
-  canRemove,
-  onRemove,
-}: {
-  index: number
-  control: Control<FireFormValues>
-  register: UseFormReturn<FireFormValues>['register']
-  canRemove: boolean
-  onRemove: () => void
-}) {
-  const frequency = useWatch({ control, name: `investments.${index}.frequency` })
-  const isEvery = frequency === 'every'
+function ExpenseOnceCard({ index, control, register, canRemove, onRemove }: LineProps) {
   return (
     <div className="space-y-3 rounded-xl border bg-muted/10 p-3">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold">Investment {index + 1}</p>
+        <p className="text-sm font-semibold">One-time expense</p>
+        {canRemove ? (
+          <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+            <Trash2 className="size-3.5" />
+          </Button>
+        ) : null}
+      </div>
+      <Field label="Label">
+        <Input placeholder="e.g. Child education" {...register(`expenses.${index}.label`)} />
+      </Field>
+      <Field label="Amount (today's ₹)">
+        <MoneyField control={control} name={`expenses.${index}.amount`} />
+      </Field>
+      <Field label="Inflation % / year">
+        <PercentField control={control} name={`expenses.${index}.inflationPercent`} />
+      </Field>
+      <Field label="Due in (years)">
+        <NumberField control={control} name={`expenses.${index}.yearsFromNow`} />
+      </Field>
+    </div>
+  )
+}
+
+function ExpenseOnceRow({ index, control, register, canRemove, onRemove }: LineProps) {
+  return (
+    <tr className="border-b border-border/70 last:border-0 align-middle">
+      <td className="px-2 py-2">
+        <Input
+          className="h-9 w-full text-xs"
+          placeholder="Child education"
+          {...register(`expenses.${index}.label`)}
+        />
+      </td>
+      <td className="px-2 py-2">
+        <MoneyField control={control} name={`expenses.${index}.amount`} compact />
+      </td>
+      <td className="px-2 py-2">
+        <PercentField control={control} name={`expenses.${index}.inflationPercent`} compact />
+      </td>
+      <td className="px-2 py-2">
+        <NumberField control={control} name={`expenses.${index}.yearsFromNow`} compact />
+      </td>
+      <td className="px-2 py-2">
+        <RemoveCell canRemove={canRemove} onRemove={onRemove} label={`Remove expense ${index + 1}`} />
+      </td>
+    </tr>
+  )
+}
+
+function InvestmentRecurringCard({ index, control, register, canRemove, onRemove }: LineProps) {
+  return (
+    <div className="space-y-3 rounded-xl border bg-muted/10 p-3">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-semibold">Recurring investment</p>
         {canRemove ? (
           <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
             <Trash2 className="size-3.5" />
@@ -485,62 +635,28 @@ function InvestmentCard({
       <Field label="Amount">
         <MoneyField control={control} name={`investments.${index}.amount`} />
       </Field>
-      <Field label="Frequency">
-        <FrequencyToggle control={control} name={`investments.${index}.frequency`} />
+      <Field label="Every (months)">
+        <NumberField
+          control={control}
+          name={`investments.${index}.everyMonths`}
+          ariaLabel={`Investment ${index + 1} interval months`}
+          min={1}
+          max={120}
+          suffix="mo"
+        />
       </Field>
-      {isEvery ? (
-        <Field label="Every (months)">
-          <NumberField
-            control={control}
-            name={`investments.${index}.everyMonths`}
-            ariaLabel={`Investment ${index + 1} interval months`}
-            min={1}
-            max={120}
-            suffix="mo"
-          />
-        </Field>
-      ) : null}
       <Field label="Return %">
         <PercentField control={control} name={`investments.${index}.returnPercent`} />
       </Field>
-      {/* Mobile: skip non-applicable controls */}
-      {isEvery ? (
-        <Field label="Step-up %">
-          <PercentField control={control} name={`investments.${index}.stepUpPercent`} />
-        </Field>
-      ) : null}
-      {isEvery ? (
-        <EndsAfterFields control={control} kind="investments" index={index} />
-      ) : null}
-      {frequency === 'once' ? (
-        <p className="text-xs text-muted-foreground">
-          One-time corpus sits from year 0 and compounds — no contribution end date.
-        </p>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          Contribute every N months (1 = monthly SIP, 12 = annual). Optional “Ends after”
-          stops new contributions; corpus keeps growing. Empty = open-ended.
-        </p>
-      )}
+      <Field label="Step-up %">
+        <PercentField control={control} name={`investments.${index}.stepUpPercent`} />
+      </Field>
+      <EndsAfterFields control={control} kind="investments" index={index} />
     </div>
   )
 }
 
-function InvestmentRow({
-  index,
-  control,
-  register,
-  canRemove,
-  onRemove,
-}: {
-  index: number
-  control: Control<FireFormValues>
-  register: UseFormReturn<FireFormValues>['register']
-  canRemove: boolean
-  onRemove: () => void
-}) {
-  const frequency = useWatch({ control, name: `investments.${index}.frequency` })
-  const isEvery = frequency === 'every'
+function InvestmentRecurringRow({ index, control, register, canRemove, onRemove }: LineProps) {
   return (
     <tr className="border-b border-border/70 last:border-0 align-middle">
       <td className="px-2 py-2">
@@ -553,9 +669,6 @@ function InvestmentRow({
       <td className="px-2 py-2">
         <MoneyField control={control} name={`investments.${index}.amount`} compact />
       </td>
-      <td className="min-w-0 px-2 py-2">
-        <FrequencyToggle control={control} name={`investments.${index}.frequency`} compact />
-      </td>
       <td className="px-2 py-2">
         <NumberField
           control={control}
@@ -564,135 +677,116 @@ function InvestmentRow({
           compact
           min={1}
           max={120}
-          disabled={!isEvery}
         />
       </td>
       <td className="px-2 py-2">
         <PercentField control={control} name={`investments.${index}.returnPercent`} compact />
       </td>
       <td className="px-2 py-2">
-        <PercentField
-          control={control}
-          name={`investments.${index}.stepUpPercent`}
-          compact
-          disabled={!isEvery}
-        />
+        <PercentField control={control} name={`investments.${index}.stepUpPercent`} compact />
       </td>
       <td className="min-w-0 px-2 py-2">
-        <EndsAfterFields
-          control={control}
-          kind="investments"
-          index={index}
-          disabled={!isEvery}
-          compact
-        />
+        <EndsAfterFields control={control} kind="investments" index={index} compact />
       </td>
       <td className="px-2 py-2">
-        {canRemove ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-9 w-9 p-0"
-            onClick={onRemove}
-            aria-label={`Remove investment ${index + 1}`}
-          >
-            <Trash2 className="size-3.5" />
-          </Button>
-        ) : (
-          <span className="inline-block w-9" />
-        )}
+        <RemoveCell
+          canRemove={canRemove}
+          onRemove={onRemove}
+          label={`Remove investment ${index + 1}`}
+        />
       </td>
     </tr>
   )
 }
 
-/** Once | Every — same pattern as loan prepay When (interval in separate field). */
-function FrequencyToggle({
-  control,
-  name,
-  compact,
-}: {
-  control: Control<FireFormValues>
-  name: `expenses.${number}.frequency` | `investments.${number}.frequency`
-  compact?: boolean
-}) {
+function InvestmentOnceCard({ index, control, register, canRemove, onRemove }: LineProps) {
   return (
-    <Controller
-      control={control}
-      name={name}
-      render={({ field }) => (
-        <div
-          role="radiogroup"
-          aria-label="Frequency"
-          className={cn('grid min-w-0 grid-cols-2 gap-1.5', compact && 'gap-1')}
-        >
-          {(
-            [
-              { value: 'once' as const, label: 'Once' },
-              { value: 'every' as const, label: 'Every' },
-            ] as const
-          ).map((opt) => {
-            const selected = field.value === opt.value
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => field.onChange(opt.value)}
-                className={cn(
-                  'h-9 min-w-0 cursor-pointer rounded-md border text-sm font-medium transition-colors',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  compact && 'px-1 text-xs',
-                  selected
-                    ? 'border-primary bg-primary/15 text-primary'
-                    : 'border-input bg-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground',
-                )}
-              >
-                {opt.label}
-              </button>
-            )
-          })}
-        </div>
-      )}
-    />
+    <div className="space-y-3 rounded-xl border bg-muted/10 p-3">
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-semibold">One-time investment</p>
+        {canRemove ? (
+          <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+            <Trash2 className="size-3.5" />
+          </Button>
+        ) : null}
+      </div>
+      <Field label="Label">
+        <Input placeholder="e.g. Existing corpus" {...register(`investments.${index}.label`)} />
+      </Field>
+      <Field label="Amount">
+        <MoneyField control={control} name={`investments.${index}.amount`} />
+      </Field>
+      <Field label="Return %">
+        <PercentField control={control} name={`investments.${index}.returnPercent`} />
+      </Field>
+    </div>
   )
 }
 
-/**
- * “Ends after __ years __ months” — both empty = open-ended.
- * Table (compact): no per-row label (column header); yr|mo side by side.
- * Cards: label + horizontal pair. One-time: desktop — only.
- */
+function InvestmentOnceRow({ index, control, register, canRemove, onRemove }: LineProps) {
+  return (
+    <tr className="border-b border-border/70 last:border-0 align-middle">
+      <td className="px-2 py-2">
+        <Input
+          className="h-9 w-full text-xs"
+          placeholder="Existing corpus"
+          {...register(`investments.${index}.label`)}
+        />
+      </td>
+      <td className="px-2 py-2">
+        <MoneyField control={control} name={`investments.${index}.amount`} compact />
+      </td>
+      <td className="px-2 py-2">
+        <PercentField control={control} name={`investments.${index}.returnPercent`} compact />
+      </td>
+      <td className="px-2 py-2">
+        <RemoveCell
+          canRemove={canRemove}
+          onRemove={onRemove}
+          label={`Remove investment ${index + 1}`}
+        />
+      </td>
+    </tr>
+  )
+}
+
+function RemoveCell({
+  canRemove,
+  onRemove,
+  label,
+}: {
+  canRemove: boolean
+  onRemove: () => void
+  label: string
+}) {
+  if (!canRemove) return <span className="inline-block w-9" />
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="h-9 w-9 p-0"
+      onClick={onRemove}
+      aria-label={label}
+    >
+      <Trash2 className="size-3.5" />
+    </Button>
+  )
+}
+
 function EndsAfterFields({
   control,
   kind,
   index,
-  disabled,
   compact,
 }: {
   control: Control<FireFormValues>
   kind: 'expenses' | 'investments'
   index: number
-  disabled?: boolean
   compact?: boolean
 }) {
   const yearsName = `${kind}.${index}.endAfterYears` as FieldPath<FireFormValues>
   const monthsName = `${kind}.${index}.endAfterMonths` as FieldPath<FireFormValues>
-
-  if (disabled) {
-    return (
-      <Input
-        className={cn('min-w-0 opacity-50', compact ? 'h-9 text-xs' : '')}
-        disabled
-        readOnly
-        value=""
-        placeholder="—"
-        aria-label={`${kind} ${index + 1} ends after (n/a for one-time)`}
-      />
-    )
-  }
 
   const pair = (
     <div className="grid min-w-0 grid-cols-2 gap-1.5">
@@ -727,7 +821,7 @@ function EndsAfterFields({
 
   return (
     <div className="min-w-0 space-y-1.5">
-      <Label className="text-xs text-muted-foreground">Ends after</Label>
+      <Label className="text-xs text-muted-foreground">Ends after (optional)</Label>
       {pair}
     </div>
   )
@@ -773,12 +867,10 @@ function PercentField({
   control,
   name,
   compact,
-  disabled,
 }: {
   control: Control<FireFormValues>
   name: FieldPath<FireFormValues>
   compact?: boolean
-  disabled?: boolean
 }) {
   return (
     <Controller
@@ -793,7 +885,6 @@ function PercentField({
             step="0.1"
             min={0}
             max={100}
-            disabled={disabled}
             className={cn('pr-8 tabular-nums', compact && 'h-9 text-xs')}
             value={
               field.value == null || field.value === ('' as unknown)
@@ -827,7 +918,6 @@ function NumberField({
   control,
   name,
   compact,
-  disabled,
   ariaLabel,
   min = 0,
   max = 120,
@@ -836,7 +926,6 @@ function NumberField({
   control: Control<FireFormValues>
   name: FieldPath<FireFormValues>
   compact?: boolean
-  disabled?: boolean
   ariaLabel?: string
   min?: number
   max?: number
@@ -855,24 +944,19 @@ function NumberField({
             step="1"
             min={min}
             max={max}
-            disabled={disabled}
             aria-label={ariaLabel}
             className={cn(
               'min-w-0 w-full tabular-nums',
               suffix ? 'pr-9' : 'pr-2',
               compact && 'h-9 text-xs',
-              disabled && 'opacity-50',
             )}
             value={
-              disabled
+              field.value == null
                 ? ''
-                : field.value == null
-                  ? ''
-                  : Number.isFinite(field.value as number)
-                    ? (field.value as number)
-                    : ''
+                : Number.isFinite(field.value as number)
+                  ? (field.value as number)
+                  : ''
             }
-            placeholder={disabled ? '—' : undefined}
             onChange={(e) => {
               const v = e.target.value
               if (v === '' || v === '-') {
@@ -885,7 +969,7 @@ function NumberField({
             onBlur={field.onBlur}
             ref={field.ref}
           />
-          {suffix && !disabled ? (
+          {suffix ? (
             <span className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-xs text-muted-foreground">
               {suffix}
             </span>

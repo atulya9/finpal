@@ -59,9 +59,9 @@ export function FirePage() {
           </Link>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">FIRE calculator</h1>
           <p className="mt-1.5 max-w-2xl text-muted-foreground">
-            Model expenses and investments as line items (once or every N months), optional end
-            dates, multiple withdrawal-rate targets, and a growth chart. All figures in
-            today&apos;s rupees — planning sketch only, not advice.
+            Model recurring and one-time expenses and investments, optional end dates, multiple
+            withdrawal-rate targets, and a growth chart. All figures in today&apos;s rupees —
+            planning sketch only, not advice.
           </p>
         </div>
 
