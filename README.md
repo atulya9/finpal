@@ -33,6 +33,8 @@ npm run test     # vitest
 npm run lint     # oxlint
 ```
 
+CI (GitHub Actions) runs `lint`, `test`, and `build` on pull requests and pushes to `main`.
+
 ## Deploy (Cloudflare)
 
 No custom domain required — you get a free `*.pages.dev` / workers.dev URL. **Private GitHub repos work.**

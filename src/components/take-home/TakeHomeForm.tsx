@@ -7,13 +7,7 @@ import {
   type MutableRefObject,
   type ReactNode,
 } from 'react'
-import {
-  Controller,
-  useForm,
-  type Control,
-  type FieldPath,
-  type UseFormReturn,
-} from 'react-hook-form'
+import { useForm, type UseFormReturn } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,6 +15,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { CurrencyInput } from '@/components/ui/currency-input'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { MoneyField } from '@/components/ui/money-field'
 import { Select } from '@/components/ui/select'
 import {
   amountsFromPercents,
@@ -376,36 +371,6 @@ function DualField({
         </div>
       </div>
     </div>
-  )
-}
-
-function MoneyField({
-  control,
-  name,
-  error,
-}: {
-  control: Control<TakeHomeFormValues>
-  name: FieldPath<TakeHomeFormValues>
-  error?: string
-}) {
-  return (
-    <>
-      <Controller
-        control={control}
-        name={name}
-        render={({ field }) => (
-          <CurrencyInput
-            id={name}
-            value={typeof field.value === 'number' ? field.value : 0}
-            onChange={field.onChange}
-            onBlur={field.onBlur}
-            ref={field.ref}
-            aria-invalid={Boolean(error)}
-          />
-        )}
-      />
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
-    </>
   )
 }
 

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Landmark } from 'lucide-react'
+import { Landmark } from 'lucide-react'
 import {
   AdvanceTaxFormProvider,
   AdvanceTaxInputsCard,
@@ -9,7 +9,11 @@ import {
   toAdvanceTaxInput,
   type AdvanceTaxFormValues,
 } from '@/components/advance-tax/schema'
+import { DetailRow } from '@/components/tools/DetailRow'
+import { EmptyResult } from '@/components/tools/EmptyResult'
 import { ResultHero } from '@/components/tools/ResultHero'
+import { ResultSectionHeader } from '@/components/tools/ResultSectionHeader'
+import { ToolPageHeader } from '@/components/tools/ToolPageHeader'
 import { TransferAppliedBanner } from '@/components/tools/TransferAppliedBanner'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -55,29 +59,24 @@ export function AdvanceTaxPage() {
   return (
     <AdvanceTaxFormProvider initialValues={boot.values} onChange={handleChange}>
       <div className="flex flex-col gap-10">
-        <div>
-          <Link
-            to="/tools"
-            className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="size-3.5" />
-            All tools
-          </Link>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Advance tax</h1>
-          <p className="mt-1.5 max-w-2xl text-muted-foreground">
-            Plan quarterly advance tax for FY {result.financialYear} (AY {result.assessmentYear}).
-            See instalments and a line-by-line interest estimate under Sections 234B and 234C. Get a
-            tax figure from the{' '}
-            <Link
-              to="/tools/income-tax"
-              className="font-medium text-primary underline-offset-4 hover:underline"
-            >
-              income tax calculator
-            </Link>
-            {' '}
-            and use the <span className="font-medium text-foreground">Next step</span> callout there.
-          </p>
-        </div>
+        <ToolPageHeader
+          title="Advance tax"
+          description={
+            <>
+              Plan quarterly advance tax for FY {result.financialYear} (AY {result.assessmentYear}).
+              See instalments and a line-by-line interest estimate under Sections 234B and 234C. Get a
+              tax figure from the{' '}
+              <Link
+                to="/tools/income-tax"
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                income tax calculator
+              </Link>{' '}
+              and use the <span className="font-medium text-foreground">Next step</span> callout
+              there.
+            </>
+          }
+        />
 
         {transferNotice ? (
           <TransferAppliedBanner
@@ -89,15 +88,7 @@ export function AdvanceTaxPage() {
         <AdvanceTaxInputsCard />
 
         <section className="space-y-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-sm">
-              ≈
-            </span>
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground">
-              Payment plan
-            </h2>
-            <span className="h-px flex-1 bg-border" />
-          </div>
+          <ResultSectionHeader title="Payment plan" />
 
           {hasTax ? (
             <>
@@ -274,13 +265,13 @@ export function AdvanceTaxPage() {
                       1% × {b.months} months (simplified from 1 Apr of the assessment year).
                     </p>
                     <div className="grid gap-2 rounded-lg border bg-muted/20 p-3 text-sm sm:grid-cols-2">
-                      <Row label="90% of net tax" value={formatInr(b.ninetyPercentThreshold)} />
-                      <Row label="Paid by 15 Mar" value={formatInr(b.totalPaid)} />
-                      <Row
+                      <DetailRow label="90% of net tax" value={formatInr(b.ninetyPercentThreshold)} />
+                      <DetailRow label="Paid by 15 Mar" value={formatInr(b.totalPaid)} />
+                      <DetailRow
                         label="Base for 234B"
                         value={b.waived ? 'Nil (waived)' : formatInr(b.unpaidAmount)}
                       />
-                      <Row
+                      <DetailRow
                         label="Calculation"
                         value={
                           b.waived
@@ -288,7 +279,7 @@ export function AdvanceTaxPage() {
                             : `${formatInr(b.unpaidAmount)} × 1% × ${b.months}`
                         }
                       />
-                      <Row
+                      <DetailRow
                         label="§234B interest"
                         value={formatInr(b.interest)}
                         strong
@@ -316,10 +307,10 @@ export function AdvanceTaxPage() {
                   <CardDescription>How net liability was derived</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-1.5 text-sm sm:max-w-md">
-                  <Row label="Estimated total tax" value={formatInr(result.estimatedTotalTax)} />
-                  <Row label="TDS / TCS" value={`− ${formatInr(result.tdsTcsCredit)}`} />
-                  <Row label="Other credits" value={`− ${formatInr(result.otherTaxCredit)}`} />
-                  <Row label="Net liability" value={formatInr(result.netTaxLiability)} strong />
+                  <DetailRow label="Estimated total tax" value={formatInr(result.estimatedTotalTax)} />
+                  <DetailRow label="TDS / TCS" value={`− ${formatInr(result.tdsTcsCredit)}`} />
+                  <DetailRow label="Other credits" value={`− ${formatInr(result.otherTaxCredit)}`} />
+                  <DetailRow label="Net liability" value={formatInr(result.netTaxLiability)} strong />
                 </CardContent>
               </Card>
 
@@ -332,9 +323,9 @@ export function AdvanceTaxPage() {
               )}
             </>
           ) : (
-            <div className="rounded-2xl border border-dashed bg-muted/30 px-5 py-8 text-center text-sm text-muted-foreground">
+            <EmptyResult>
               Enter estimated total tax above to see the instalment plan and interest.
-            </div>
+            </EmptyResult>
           )}
         </section>
 
@@ -348,24 +339,3 @@ export function AdvanceTaxPage() {
   )
 }
 
-function Row({
-  label,
-  value,
-  strong,
-}: {
-  label: string
-  value: string
-  strong?: boolean
-}) {
-  return (
-    <div
-      className={cn(
-        'flex justify-between gap-4',
-        strong ? 'font-medium text-foreground' : 'text-muted-foreground',
-      )}
-    >
-      <span>{label}</span>
-      <span className="tabular-nums text-foreground">{value}</span>
-    </div>
-  )
-}

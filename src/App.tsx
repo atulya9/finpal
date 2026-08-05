@@ -1,16 +1,36 @@
+import { lazy } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { HomePage } from '@/pages/HomePage'
-import { SettingsPage } from '@/pages/SettingsPage'
-import { IncomeTaxPage } from '@/pages/tools/IncomeTaxPage'
-import { AdvanceTaxPage } from '@/pages/tools/AdvanceTaxPage'
-import { CapitalGainsPage } from '@/pages/tools/CapitalGainsPage'
-import { FirePage } from '@/pages/tools/FirePage'
-import { HraPage } from '@/pages/tools/HraPage'
-import { LoanEmiPage } from '@/pages/tools/LoanEmiPage'
-import { StepUpSipPage } from '@/pages/tools/StepUpSipPage'
-import { TakeHomePage } from '@/pages/tools/TakeHomePage'
 import { ToolsIndexPage } from '@/pages/tools/ToolsIndexPage'
+
+const SettingsPage = lazy(() =>
+  import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+)
+const IncomeTaxPage = lazy(() =>
+  import('@/pages/tools/IncomeTaxPage').then((m) => ({ default: m.IncomeTaxPage })),
+)
+const TakeHomePage = lazy(() =>
+  import('@/pages/tools/TakeHomePage').then((m) => ({ default: m.TakeHomePage })),
+)
+const HraPage = lazy(() =>
+  import('@/pages/tools/HraPage').then((m) => ({ default: m.HraPage })),
+)
+const AdvanceTaxPage = lazy(() =>
+  import('@/pages/tools/AdvanceTaxPage').then((m) => ({ default: m.AdvanceTaxPage })),
+)
+const CapitalGainsPage = lazy(() =>
+  import('@/pages/tools/CapitalGainsPage').then((m) => ({ default: m.CapitalGainsPage })),
+)
+const FirePage = lazy(() =>
+  import('@/pages/tools/FirePage').then((m) => ({ default: m.FirePage })),
+)
+const StepUpSipPage = lazy(() =>
+  import('@/pages/tools/StepUpSipPage').then((m) => ({ default: m.StepUpSipPage })),
+)
+const LoanEmiPage = lazy(() =>
+  import('@/pages/tools/LoanEmiPage').then((m) => ({ default: m.LoanEmiPage })),
+)
 
 export default function App() {
   return (

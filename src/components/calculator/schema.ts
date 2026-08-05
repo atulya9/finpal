@@ -1,11 +1,6 @@
 import { z } from 'zod'
 import type { ResidentialStatus, TaxInput } from '@/tax-engine'
-
-const moneyField = z
-  .number({ error: 'Enter a valid amount' })
-  .min(0, 'Cannot be negative')
-  .max(1_000_000_000, 'Amount is too large')
-  .finite('Enter a valid amount')
+import { moneyField } from '@/lib/form-schemas'
 
 const houseCountField = z
   .number({ error: 'Enter a valid count' })

@@ -5,81 +5,25 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useTheme } from '@/hooks/useTheme'
 import {
-  clearCalculatorValues,
-  hasSavedCalculatorValues,
-} from '@/lib/calculator-storage'
-import { clearCalculatorUiState } from '@/lib/calculator-ui-storage'
-import {
-  clearTakeHomeValues,
-  hasSavedTakeHomeValues,
-} from '@/lib/take-home-storage'
-import { clearHraValues, hasSavedHraValues } from '@/lib/hra-storage'
-import {
-  clearAdvanceTaxValues,
-  hasSavedAdvanceTaxValues,
-} from '@/lib/advance-tax-storage'
-import {
-  clearCapitalGainsValues,
-  hasSavedCapitalGainsValues,
-} from '@/lib/capital-gains-storage'
-import { clearFireValues, hasSavedFireValues } from '@/lib/fire-storage'
-import {
-  clearStepUpSipValues,
-  hasSavedStepUpSipValues,
-} from '@/lib/step-up-sip-storage'
-import {
-  clearLoanEmiValues,
-  hasSavedLoanEmiValues,
-} from '@/lib/loan-emi-storage'
-import { clearToolTransfer } from '@/lib/tool-transfer'
+  TOOL_STORAGE_ENTRIES,
+  clearAllToolStorage,
+  toolStorageSavedMap,
+} from '@/lib/tool-storage-registry'
 
 export function SettingsPage() {
   const { theme, resolved } = useTheme()
-  const [hasCalculatorData, setHasCalculatorData] = useState(() => hasSavedCalculatorValues())
-  const [hasTakeHomeData, setHasTakeHomeData] = useState(() => hasSavedTakeHomeValues())
-  const [hasHraData, setHasHraData] = useState(() => hasSavedHraValues())
-  const [hasAdvanceTaxData, setHasAdvanceTaxData] = useState(() => hasSavedAdvanceTaxValues())
-  const [hasCapitalGainsData, setHasCapitalGainsData] = useState(() =>
-    hasSavedCapitalGainsValues(),
-  )
-  const [hasFireData, setHasFireData] = useState(() => hasSavedFireValues())
-  const [hasStepUpSipData, setHasStepUpSipData] = useState(() => hasSavedStepUpSipValues())
-  const [hasLoanEmiData, setHasLoanEmiData] = useState(() => hasSavedLoanEmiValues())
+  const [savedById, setSavedById] = useState(() => toolStorageSavedMap())
   const [clearedMessage, setClearedMessage] = useState<string | null>(null)
 
   const handleClearAll = useCallback(() => {
-    clearCalculatorValues()
-    clearCalculatorUiState()
-    clearTakeHomeValues()
-    clearHraValues()
-    clearAdvanceTaxValues()
-    clearCapitalGainsValues()
-    clearFireValues()
-    clearStepUpSipValues()
-    clearLoanEmiValues()
-    clearToolTransfer()
-    setHasCalculatorData(false)
-    setHasTakeHomeData(false)
-    setHasHraData(false)
-    setHasAdvanceTaxData(false)
-    setHasCapitalGainsData(false)
-    setHasFireData(false)
-    setHasStepUpSipData(false)
-    setHasLoanEmiData(false)
+    clearAllToolStorage()
+    setSavedById(toolStorageSavedMap())
     setClearedMessage(
       'All saved calculator inputs were cleared. Reopen a tool to start from defaults.',
     )
   }, [])
 
-  const hasAny =
-    hasCalculatorData ||
-    hasTakeHomeData ||
-    hasHraData ||
-    hasAdvanceTaxData ||
-    hasCapitalGainsData ||
-    hasFireData ||
-    hasStepUpSipData ||
-    hasLoanEmiData
+  const hasAny = Object.values(savedById).some(Boolean)
 
   return (
     <div className="flex flex-col gap-6">
@@ -117,54 +61,14 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <ul className="space-y-1 text-sm text-muted-foreground">
-            <li>
-              Income tax:{' '}
-              <span className="font-medium text-foreground">
-                {hasCalculatorData ? 'saved inputs found' : 'no saved inputs'}
-              </span>
-            </li>
-            <li>
-              Take-home salary:{' '}
-              <span className="font-medium text-foreground">
-                {hasTakeHomeData ? 'saved inputs found' : 'no saved inputs'}
-              </span>
-            </li>
-            <li>
-              HRA exemption:{' '}
-              <span className="font-medium text-foreground">
-                {hasHraData ? 'saved inputs found' : 'no saved inputs'}
-              </span>
-            </li>
-            <li>
-              Advance tax:{' '}
-              <span className="font-medium text-foreground">
-                {hasAdvanceTaxData ? 'saved inputs found' : 'no saved inputs'}
-              </span>
-            </li>
-            <li>
-              Capital gains:{' '}
-              <span className="font-medium text-foreground">
-                {hasCapitalGainsData ? 'saved inputs found' : 'no saved inputs'}
-              </span>
-            </li>
-            <li>
-              FIRE:{' '}
-              <span className="font-medium text-foreground">
-                {hasFireData ? 'saved inputs found' : 'no saved inputs'}
-              </span>
-            </li>
-            <li>
-              Step-up SIP:{' '}
-              <span className="font-medium text-foreground">
-                {hasStepUpSipData ? 'saved inputs found' : 'no saved inputs'}
-              </span>
-            </li>
-            <li>
-              Loan EMI:{' '}
-              <span className="font-medium text-foreground">
-                {hasLoanEmiData ? 'saved inputs found' : 'no saved inputs'}
-              </span>
-            </li>
+            {TOOL_STORAGE_ENTRIES.map((entry) => (
+              <li key={entry.id}>
+                {entry.label}:{' '}
+                <span className="font-medium text-foreground">
+                  {savedById[entry.id] ? 'saved inputs found' : 'no saved inputs'}
+                </span>
+              </li>
+            ))}
           </ul>
           <Button
             type="button"

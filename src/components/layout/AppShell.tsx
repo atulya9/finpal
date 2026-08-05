@@ -1,3 +1,4 @@
+import { Suspense } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { Home, LayoutGrid, Settings } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
@@ -5,6 +6,19 @@ import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useThemeSync } from '@/hooks/useTheme'
 import { cn } from '@/lib/utils'
+
+function PageFallback() {
+  return (
+    <div
+      className="flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground"
+      role="status"
+      aria-live="polite"
+    >
+      Loading…
+    </div>
+  )
+}
+
 
 const navItems: {
   to: string
@@ -58,7 +72,9 @@ export function AppShell() {
       </header>
 
       <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 py-8 sm:px-6">
-        <Outlet />
+        <Suspense fallback={<PageFallback />}>
+          <Outlet />
+        </Suspense>
       </main>
 
       <footer className="border-t py-4 text-center text-xs text-muted-foreground">

@@ -1,11 +1,8 @@
 import { z } from 'zod'
 import type { FireInput } from '@/fire'
-
-const moneyField = z
-  .number({ error: 'Enter a valid amount' })
-  .min(0, 'Cannot be negative')
-  .max(1_000_000_000_000, 'Amount is too large')
-  .finite()
+import { corpusMoneyField as moneyField } from '@/lib/form-schemas'
+import { newId } from '@/lib/id'
+import { numOr as n } from '@/lib/number'
 
 /** Number field that may be cleared in the UI (null while empty). */
 const optionalNumber = z.number().finite().nullable()
@@ -30,16 +27,6 @@ const optionalEndMonths = optionalNumber.refine(
   (v) => v == null || (Number.isInteger(v) && v >= 0 && v <= 11),
   'Months must be 0–11',
 )
-function newId(prefix: string): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return `${prefix}-${crypto.randomUUID()}`
-  }
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-}
-
-function n(v: number | null | undefined, fallback = 0): number {
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback
-}
 
 /**
  * Form frequency: once | every (with everyMonths).

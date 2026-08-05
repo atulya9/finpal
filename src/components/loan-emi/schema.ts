@@ -1,12 +1,9 @@
 import { z } from 'zod'
 import type { LoanEmiInput, LoanPrepaymentInput } from '@/loan-emi'
 import { LOAN_EMI_MAX_MONTHS } from '@/loan-emi'
-
-const moneyField = z
-  .number({ error: 'Enter a valid amount' })
-  .min(0, 'Cannot be negative')
-  .max(1_000_000_000_000, 'Amount is too large')
-  .finite()
+import { corpusMoneyField as moneyField } from '@/lib/form-schemas'
+import { newId } from '@/lib/id'
+import { numOr as n } from '@/lib/number'
 
 const optionalNumber = z.number().finite().nullable()
 
@@ -32,17 +29,6 @@ const optionalMonths = z
       .max(11, 'Months must be 0–11 — put additional time under Years'),
   ])
   .nullable()
-
-function newId(prefix: string): string {
-  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-    return `${prefix}-${crypto.randomUUID()}`
-  }
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-}
-
-function n(v: number | null | undefined, fallback = 0): number {
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback
-}
 
 const everyMonthsField = optionalNumber.refine(
   (v) =>

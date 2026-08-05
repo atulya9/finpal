@@ -1,43 +1,15 @@
 import { defaultHraValues, hraFormSchema, type HraFormValues } from '@/components/hra/schema'
+import { createFormStorage } from '@/lib/form-storage'
 
 export const HRA_STORAGE_KEY = 'finpal-hra-inputs'
 
-export function loadHraValues(): HraFormValues {
-  if (typeof window === 'undefined') return defaultHraValues
-  try {
-    const raw = localStorage.getItem(HRA_STORAGE_KEY)
-    if (!raw) return defaultHraValues
-    const merged = { ...defaultHraValues, ...(JSON.parse(raw) as object) }
-    const result = hraFormSchema.safeParse(merged)
-    return result.success ? result.data : defaultHraValues
-  } catch {
-    return defaultHraValues
-  }
-}
+const storage = createFormStorage<HraFormValues>({
+  key: HRA_STORAGE_KEY,
+  schema: hraFormSchema,
+  defaults: defaultHraValues,
+})
 
-export function saveHraValues(values: HraFormValues): void {
-  if (typeof window === 'undefined') return
-  try {
-    if (JSON.stringify(values) === JSON.stringify(defaultHraValues)) {
-      localStorage.removeItem(HRA_STORAGE_KEY)
-      return
-    }
-    localStorage.setItem(HRA_STORAGE_KEY, JSON.stringify(values))
-  } catch {
-    // ignore
-  }
-}
-
-export function clearHraValues(): void {
-  if (typeof window === 'undefined') return
-  try {
-    localStorage.removeItem(HRA_STORAGE_KEY)
-  } catch {
-    // ignore
-  }
-}
-
-export function hasSavedHraValues(): boolean {
-  if (typeof window === 'undefined') return false
-  return localStorage.getItem(HRA_STORAGE_KEY) != null
-}
+export const loadHraValues = storage.load
+export const saveHraValues = storage.save
+export const clearHraValues = storage.clear
+export const hasSavedHraValues = storage.hasSaved

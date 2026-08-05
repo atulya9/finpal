@@ -1,13 +1,17 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Wallet } from 'lucide-react'
+import { Wallet } from 'lucide-react'
 import {
   TakeHomeFormProvider,
   TakeHomeInputsCard,
 } from '@/components/take-home/TakeHomeForm'
 import { toTakeHomeInput, type TakeHomeFormValues } from '@/components/take-home/schema'
+import { DetailRow } from '@/components/tools/DetailRow'
+import { EmptyResult } from '@/components/tools/EmptyResult'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { ResultHero } from '@/components/tools/ResultHero'
+import { ResultSectionHeader } from '@/components/tools/ResultSectionHeader'
+import { ToolPageHeader } from '@/components/tools/ToolPageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   loadTakeHomeValues,
@@ -16,7 +20,6 @@ import {
 import { formatInr } from '@/lib/format'
 import { buildTakeHomeToIncomeTaxTransfer } from '@/lib/tool-transfer'
 import { computeTakeHome } from '@/take-home'
-import { cn } from '@/lib/utils'
 
 export function TakeHomePage() {
   const [initialValues] = useState(() => loadTakeHomeValues())
@@ -33,37 +36,27 @@ export function TakeHomePage() {
   return (
     <TakeHomeFormProvider initialValues={initialValues} onChange={handleChange}>
       <div className="flex flex-col gap-10">
-        <div>
-          <Link
-            to="/tools"
-            className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="size-3.5" />
-            All tools
-          </Link>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Take-home salary</h1>
-          <p className="mt-1.5 max-w-2xl text-muted-foreground">
-            Estimate monthly in-hand pay from annual CTC after PF, ESI, professional tax, and income
-            tax (FY 2026–27). Only the new tax regime is supported for TDS right now — use the{' '}
-            <Link to="/tools/income-tax" className="font-medium text-primary underline-offset-4 hover:underline">
-              income tax calculator
-            </Link>{' '}
-            for old regime and full deductions.
-          </p>
-        </div>
+        <ToolPageHeader
+          title="Take-home salary"
+          description={
+            <>
+              Estimate monthly in-hand pay from annual CTC after PF, ESI, professional tax, and income
+              tax (FY 2026–27). Only the new tax regime is supported for TDS right now — use the{' '}
+              <Link
+                to="/tools/income-tax"
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                income tax calculator
+              </Link>{' '}
+              for old regime and full deductions.
+            </>
+          }
+        />
 
         <TakeHomeInputsCard />
 
         <section className="space-y-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-sm">
-              ≈
-            </span>
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground">
-              Take-home estimate
-            </h2>
-            <span className="h-px flex-1 bg-border" />
-          </div>
+          <ResultSectionHeader title="Take-home estimate" />
 
           {hasCtc ? (
             <>
@@ -73,9 +66,7 @@ export function TakeHomePage() {
                 label="Monthly take-home"
                 amount={formatInr(result.monthlyTakeHome)}
                 subtitle={
-                  <>
-                    ≈ {formatInr(result.annualTakeHome)} per year · new regime TDS
-                  </>
+                  <>≈ {formatInr(result.annualTakeHome)} per year · new regime TDS</>
                 }
                 stats={[
                   { label: 'Gross', value: formatInr(result.monthlyGross) },
@@ -99,13 +90,13 @@ export function TakeHomePage() {
                     <CardDescription>Cash components before employee deductions</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-1.5 text-sm">
-                    <Row label="Basic" value={formatInr(result.monthlyBasic)} />
-                    <Row
+                    <DetailRow label="Basic" value={formatInr(result.monthlyBasic)} />
+                    <DetailRow
                       label="Other allowance"
                       value={formatInr(result.monthlyOtherAllowance)}
                     />
-                    <Row label="Other income" value={formatInr(result.otherIncomeMonthly)} />
-                    <Row label="Gross" value={formatInr(result.monthlyGross)} strong />
+                    <DetailRow label="Other income" value={formatInr(result.otherIncomeMonthly)} />
+                    <DetailRow label="Gross" value={formatInr(result.monthlyGross)} strong />
                   </CardContent>
                 </Card>
 
@@ -115,17 +106,27 @@ export function TakeHomePage() {
                     <CardDescription>Employee PF, ESI, PT, TDS</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-1.5 text-sm">
-                    <Row label="Employee PF" value={`− ${formatInr(result.employeePfMonthly)}`} />
-                    <Row label="Employee ESI" value={`− ${formatInr(result.employeeEsiMonthly)}`} />
-                    <Row
+                    <DetailRow
+                      label="Employee PF"
+                      value={`− ${formatInr(result.employeePfMonthly)}`}
+                    />
+                    <DetailRow
+                      label="Employee ESI"
+                      value={`− ${formatInr(result.employeeEsiMonthly)}`}
+                    />
+                    <DetailRow
                       label="Professional tax"
                       value={`− ${formatInr(result.professionalTaxMonthly)}`}
                     />
-                    <Row
+                    <DetailRow
                       label="Income tax (TDS est.)"
                       value={`− ${formatInr(result.monthlyTds)}`}
                     />
-                    <Row label="Take-home" value={formatInr(result.monthlyTakeHome)} strong />
+                    <DetailRow
+                      label="Take-home"
+                      value={formatInr(result.monthlyTakeHome)}
+                      strong
+                    />
                   </CardContent>
                 </Card>
               </div>
@@ -136,9 +137,9 @@ export function TakeHomePage() {
                   <CardDescription>Usually in CTC, not paid as monthly cash</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-1.5 text-sm sm:max-w-md">
-                  <Row label="Employer PF" value={formatInr(result.employerPfMonthly)} />
-                  <Row label="Employer NPS" value={formatInr(result.employerNpsMonthly)} />
-                  <Row label="Employer ESI" value={formatInr(result.employerEsiMonthly)} />
+                  <DetailRow label="Employer PF" value={formatInr(result.employerPfMonthly)} />
+                  <DetailRow label="Employer NPS" value={formatInr(result.employerNpsMonthly)} />
+                  <DetailRow label="Employer ESI" value={formatInr(result.employerEsiMonthly)} />
                 </CardContent>
               </Card>
 
@@ -151,9 +152,7 @@ export function TakeHomePage() {
               )}
             </>
           ) : (
-            <div className="rounded-2xl border border-dashed bg-muted/30 px-5 py-8 text-center text-sm text-muted-foreground">
-              Enter annual CTC above to see take-home estimate.
-            </div>
+            <EmptyResult>Enter annual CTC above to see take-home estimate.</EmptyResult>
           )}
         </section>
 
@@ -163,27 +162,5 @@ export function TakeHomePage() {
         </p>
       </div>
     </TakeHomeFormProvider>
-  )
-}
-
-function Row({
-  label,
-  value,
-  strong,
-}: {
-  label: string
-  value: string
-  strong?: boolean
-}) {
-  return (
-    <div
-      className={cn(
-        'flex justify-between gap-4',
-        strong ? 'font-medium text-foreground' : 'text-muted-foreground',
-      )}
-    >
-      <span>{label}</span>
-      <span className="tabular-nums text-foreground">{value}</span>
-    </div>
   )
 }

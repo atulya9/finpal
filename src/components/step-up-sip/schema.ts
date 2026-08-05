@@ -1,12 +1,8 @@
 import { z } from 'zod'
 import type { StepUpSipInput } from '@/step-up-sip'
 import { STEP_UP_SIP_MAX_YEARS } from '@/step-up-sip'
-
-const moneyField = z
-  .number({ error: 'Enter a valid amount' })
-  .min(0, 'Cannot be negative')
-  .max(1_000_000_000, 'Amount is too large')
-  .finite()
+import { moneyField } from '@/lib/form-schemas'
+import { numOr } from '@/lib/number'
 
 /** Number field that may be cleared in the UI (null while empty) — same pattern as FIRE. */
 const optionalNumber = z.number().finite().nullable()
@@ -45,17 +41,13 @@ export const defaultStepUpSipValues: StepUpSipFormValues = {
   inflationPercent: 6,
 }
 
-function n(v: number | null | undefined, fallback = 0): number {
-  return typeof v === 'number' && Number.isFinite(v) ? v : fallback
-}
-
 export function toStepUpSipInput(values: StepUpSipFormValues): StepUpSipInput {
   return {
     monthlySip: values.monthlySip,
-    annualReturnPercent: n(values.annualReturnPercent),
-    years: n(values.years),
-    stepUpPercent: n(values.stepUpPercent),
+    annualReturnPercent: numOr(values.annualReturnPercent),
+    years: numOr(values.years),
+    stepUpPercent: numOr(values.stepUpPercent),
     initialCorpus: values.initialCorpus,
-    inflationPercent: values.showInflationAdjusted ? n(values.inflationPercent) : 0,
+    inflationPercent: values.showInflationAdjusted ? numOr(values.inflationPercent) : 0,
   }
 }

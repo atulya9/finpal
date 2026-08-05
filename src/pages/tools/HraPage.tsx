@@ -1,17 +1,20 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Building2 } from 'lucide-react'
+import { Building2 } from 'lucide-react'
 import { HraFormProvider, HraInputsCard } from '@/components/hra/HraForm'
 import { toHraInput, type HraFormValues } from '@/components/hra/schema'
+import { DetailRow } from '@/components/tools/DetailRow'
+import { EmptyResult } from '@/components/tools/EmptyResult'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { ResultHero } from '@/components/tools/ResultHero'
+import { ResultSectionHeader } from '@/components/tools/ResultSectionHeader'
+import { ToolPageHeader } from '@/components/tools/ToolPageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { loadHraValues, saveHraValues } from '@/lib/hra-storage'
 import { formatInr } from '@/lib/format'
 import { buildHraToIncomeTaxTransfer } from '@/lib/tool-transfer'
 import { computeHraExemption } from '@/hra'
 import { HRA_METRO_CITIES_LABEL } from '@/lib/metro-cities'
-import { cn } from '@/lib/utils'
 
 const LIMIT_LABELS = {
   actualHra: 'Actual HRA received',
@@ -35,40 +38,27 @@ export function HraPage() {
   return (
     <HraFormProvider initialValues={initialValues} onChange={handleChange}>
       <div className="flex flex-col gap-10">
-        <div>
-          <Link
-            to="/tools"
-            className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            <ArrowLeft className="size-3.5" />
-            All tools
-          </Link>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">HRA exemption</h1>
-          <p className="mt-1.5 max-w-2xl text-muted-foreground">
-            Calculate house rent allowance exemption under Section 10(13A) and Rule 2A (old tax
-            regime). For full tax liability, use the{' '}
-            <Link
-              to="/tools/income-tax"
-              className="font-medium text-primary underline-offset-4 hover:underline"
-            >
-              income tax calculator
-            </Link>
-            .
-          </p>
-        </div>
+        <ToolPageHeader
+          title="HRA exemption"
+          description={
+            <>
+              Calculate house rent allowance exemption under Section 10(13A) and Rule 2A (old tax
+              regime). For full tax liability, use the{' '}
+              <Link
+                to="/tools/income-tax"
+                className="font-medium text-primary underline-offset-4 hover:underline"
+              >
+                income tax calculator
+              </Link>
+              .
+            </>
+          }
+        />
 
         <HraInputsCard />
 
         <section className="space-y-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-sm">
-              ≈
-            </span>
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground">
-              Exemption result
-            </h2>
-            <span className="h-px flex-1 bg-border" />
-          </div>
+          <ResultSectionHeader title="Exemption result" />
 
           {hasInputs ? (
             <>
@@ -106,17 +96,17 @@ export function HraPage() {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-1.5 text-sm">
-                    <Row
+                    <DetailRow
                       label="1. Actual HRA received"
                       value={formatInr(result.actualHra)}
                       highlight={result.limitingFactors.includes('actualHra')}
                     />
-                    <Row
+                    <DetailRow
                       label="2. Rent − 10% of salary"
                       value={formatInr(result.rentMinus10PercentSalary)}
                       highlight={result.limitingFactors.includes('rentMinus10')}
                     />
-                    <Row
+                    <DetailRow
                       label={
                         result.cityType === 'metro'
                           ? '3. 50% of salary (8 metros)'
@@ -125,7 +115,7 @@ export function HraPage() {
                       value={formatInr(result.percentOfSalary)}
                       highlight={result.limitingFactors.includes('percentOfSalary')}
                     />
-                    <Row label="Exempt HRA" value={formatInr(result.exemptHra)} strong />
+                    <DetailRow label="Exempt HRA" value={formatInr(result.exemptHra)} strong />
                   </CardContent>
                 </Card>
 
@@ -135,10 +125,13 @@ export function HraPage() {
                     <CardDescription>What stays taxable from HRA</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-1.5 text-sm">
-                    <Row label="HRA received" value={formatInr(result.hraReceived)} />
-                    <Row label="Exempt under 10(13A)" value={`− ${formatInr(result.exemptHra)}`} />
-                    <Row label="Taxable HRA" value={formatInr(result.taxableHra)} strong />
-                    <Row label="Rent paid" value={formatInr(result.rentPaid)} />
+                    <DetailRow label="HRA received" value={formatInr(result.hraReceived)} />
+                    <DetailRow
+                      label="Exempt under 10(13A)"
+                      value={`− ${formatInr(result.exemptHra)}`}
+                    />
+                    <DetailRow label="Taxable HRA" value={formatInr(result.taxableHra)} strong />
+                    <DetailRow label="Rent paid" value={formatInr(result.rentPaid)} />
                     {result.limitingFactors.length > 0 && (
                       <p className="pt-2 text-xs text-muted-foreground">
                         Limited by:{' '}
@@ -158,9 +151,7 @@ export function HraPage() {
               )}
             </>
           ) : (
-            <div className="rounded-2xl border border-dashed bg-muted/30 px-5 py-8 text-center text-sm text-muted-foreground">
-              Enter basic, HRA, and rent above to see the exemption.
-            </div>
+            <EmptyResult>Enter basic, HRA, and rent above to see the exemption.</EmptyResult>
           )}
         </section>
 
@@ -171,35 +162,5 @@ export function HraPage() {
         </p>
       </div>
     </HraFormProvider>
-  )
-}
-
-function Row({
-  label,
-  value,
-  strong,
-  highlight,
-}: {
-  label: string
-  value: string
-  strong?: boolean
-  highlight?: boolean
-}) {
-  return (
-    <div
-      className={cn(
-        'flex justify-between gap-4 rounded-md px-1 py-0.5',
-        strong ? 'font-medium text-foreground' : 'text-muted-foreground',
-        highlight && !strong && 'bg-primary/10 text-foreground',
-      )}
-    >
-      <span>
-        {label}
-        {highlight && !strong ? (
-          <span className="ml-1 text-[10px] font-semibold uppercase text-primary">least</span>
-        ) : null}
-      </span>
-      <span className="tabular-nums text-foreground">{value}</span>
-    </div>
   )
 }

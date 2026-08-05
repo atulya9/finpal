@@ -1,11 +1,7 @@
 import { z } from 'zod'
 import { resolveHoldingTerm, type CapitalGainsInput } from '@/capital-gains'
-
-const moneyField = z
-  .number({ error: 'Enter a valid amount' })
-  .min(0, 'Cannot be negative')
-  .max(1_000_000_000, 'Amount is too large')
-  .finite()
+import { moneyField } from '@/lib/form-schemas'
+import { newId } from '@/lib/id'
 
 const isoDate = z
   .string()
@@ -52,12 +48,8 @@ export type CapitalGainsFormValues = z.infer<typeof capitalGainsFormSchema>
 export type CapitalGainLineForm = z.infer<typeof capitalGainLineSchema>
 
 export function newGainLine(): CapitalGainLineForm {
-  const id =
-    typeof crypto !== 'undefined' && 'randomUUID' in crypto
-      ? crypto.randomUUID()
-      : `line-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
   return {
-    id,
+    id: newId('line'),
     label: '',
     assetClass: 'listedEquityStt',
     term: 'long',

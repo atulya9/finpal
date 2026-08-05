@@ -4,6 +4,7 @@ import {
   newGainLine,
   type CapitalGainsFormValues,
 } from '@/components/capital-gains/schema'
+import { createFormStorage } from '@/lib/form-storage'
 
 export const CAPITAL_GAINS_STORAGE_KEY = 'finpal-capital-gains-inputs'
 
@@ -31,57 +32,34 @@ function migrateLine(line: Record<string, unknown>) {
   }
 }
 
-export function loadCapitalGainsValues(): CapitalGainsFormValues {
-  if (typeof window === 'undefined') return defaultCapitalGainsValues
-  try {
-    const raw = localStorage.getItem(CAPITAL_GAINS_STORAGE_KEY)
-    if (!raw) return defaultCapitalGainsValues
-    const parsed = JSON.parse(raw) as {
+const storage = createFormStorage<CapitalGainsFormValues>({
+  key: CAPITAL_GAINS_STORAGE_KEY,
+  schema: capitalGainsFormSchema,
+  defaults: defaultCapitalGainsValues,
+  prepare: (parsed) => {
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null
+    }
+    const obj = parsed as {
       lines?: Array<Record<string, unknown>>
       otherEquityLtcgThisYear?: number
       broughtForwardStcl?: number
       broughtForwardLtcl?: number
     }
-    const lines = (parsed.lines ?? defaultCapitalGainsValues.lines).map((line) =>
+    const lines = (obj.lines ?? defaultCapitalGainsValues.lines).map((line) =>
       migrateLine(line),
     )
-    const merged = {
+    return {
       ...defaultCapitalGainsValues,
-      otherEquityLtcgThisYear: parsed.otherEquityLtcgThisYear ?? 0,
-      broughtForwardStcl: parsed.broughtForwardStcl ?? 0,
-      broughtForwardLtcl: parsed.broughtForwardLtcl ?? 0,
+      otherEquityLtcgThisYear: obj.otherEquityLtcgThisYear ?? 0,
+      broughtForwardStcl: obj.broughtForwardStcl ?? 0,
+      broughtForwardLtcl: obj.broughtForwardLtcl ?? 0,
       lines,
     }
-    const result = capitalGainsFormSchema.safeParse(merged)
-    return result.success ? result.data : defaultCapitalGainsValues
-  } catch {
-    return defaultCapitalGainsValues
-  }
-}
+  },
+})
 
-export function saveCapitalGainsValues(values: CapitalGainsFormValues): void {
-  if (typeof window === 'undefined') return
-  try {
-    if (JSON.stringify(values) === JSON.stringify(defaultCapitalGainsValues)) {
-      localStorage.removeItem(CAPITAL_GAINS_STORAGE_KEY)
-      return
-    }
-    localStorage.setItem(CAPITAL_GAINS_STORAGE_KEY, JSON.stringify(values))
-  } catch {
-    // ignore
-  }
-}
-
-export function clearCapitalGainsValues(): void {
-  if (typeof window === 'undefined') return
-  try {
-    localStorage.removeItem(CAPITAL_GAINS_STORAGE_KEY)
-  } catch {
-    // ignore
-  }
-}
-
-export function hasSavedCapitalGainsValues(): boolean {
-  if (typeof window === 'undefined') return false
-  return localStorage.getItem(CAPITAL_GAINS_STORAGE_KEY) != null
-}
+export const loadCapitalGainsValues = storage.load
+export const saveCapitalGainsValues = storage.save
+export const clearCapitalGainsValues = storage.clear
+export const hasSavedCapitalGainsValues = storage.hasSaved

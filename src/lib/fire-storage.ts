@@ -3,79 +3,57 @@ import {
   parseFireFormValues,
   type FireFormValues,
 } from '@/components/fire/schema'
+import { createFormStorage } from '@/lib/form-storage'
 
 export const FIRE_STORAGE_KEY = 'finpal-fire-inputs'
 
-export function loadFireValues(): FireFormValues {
-  if (typeof window === 'undefined') return defaultFireValues
-  try {
-    const raw = localStorage.getItem(FIRE_STORAGE_KEY)
-    if (!raw) return defaultFireValues
-    const parsed = JSON.parse(raw) as Partial<FireFormValues> & {
+const storage = createFormStorage<FireFormValues>({
+  key: FIRE_STORAGE_KEY,
+  schema: { safeParse: parseFireFormValues },
+  defaults: defaultFireValues,
+  prepare: (parsed) => {
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null
+    }
+    const obj = parsed as Partial<FireFormValues> & {
       currentCorpus?: unknown
       goals?: unknown
       annualExpensesToday?: unknown
+      monthlyInvestment?: unknown
     }
     // Discard older shapes
     if (
-      parsed &&
-      ('currentCorpus' in parsed ||
-        'monthlyInvestment' in parsed ||
-        'goals' in parsed ||
-        'annualExpensesToday' in parsed) &&
-      !Array.isArray(parsed.expenses)
+      ('currentCorpus' in obj ||
+        'monthlyInvestment' in obj ||
+        'goals' in obj ||
+        'annualExpensesToday' in obj) &&
+      !Array.isArray(obj.expenses)
     ) {
-      return defaultFireValues
+      return null
     }
-    const merged: FireFormValues = {
+    return {
       ...defaultFireValues,
-      ...parsed,
-      currentAge: parsed.currentAge ?? defaultFireValues.currentAge,
-      fireAge: parsed.fireAge ?? defaultFireValues.fireAge,
-      expectedLife: parsed.expectedLife ?? defaultFireValues.expectedLife,
+      ...obj,
+      currentAge: obj.currentAge ?? defaultFireValues.currentAge,
+      fireAge: obj.fireAge ?? defaultFireValues.fireAge,
+      expectedLife: obj.expectedLife ?? defaultFireValues.expectedLife,
       investments:
-        Array.isArray(parsed.investments) && parsed.investments.length > 0
-          ? parsed.investments
+        Array.isArray(obj.investments) && obj.investments.length > 0
+          ? obj.investments
           : defaultFireValues.investments,
       expenses:
-        Array.isArray(parsed.expenses) && parsed.expenses.length > 0
-          ? parsed.expenses
+        Array.isArray(obj.expenses) && obj.expenses.length > 0
+          ? obj.expenses
           : defaultFireValues.expenses,
       withdrawalRates:
-        Array.isArray(parsed.withdrawalRates) && parsed.withdrawalRates.length > 0
-          ? parsed.withdrawalRates
+        Array.isArray(obj.withdrawalRates) && obj.withdrawalRates.length > 0
+          ? obj.withdrawalRates
           : defaultFireValues.withdrawalRates,
     }
-    const result = parseFireFormValues(merged)
-    return result.success ? result.data : defaultFireValues
-  } catch {
-    return defaultFireValues
-  }
-}
+  },
+})
 
-export function saveFireValues(values: FireFormValues): void {
-  if (typeof window === 'undefined') return
-  try {
-    if (JSON.stringify(values) === JSON.stringify(defaultFireValues)) {
-      localStorage.removeItem(FIRE_STORAGE_KEY)
-      return
-    }
-    localStorage.setItem(FIRE_STORAGE_KEY, JSON.stringify(values))
-  } catch {
-    // ignore
-  }
-}
-
-export function clearFireValues(): void {
-  if (typeof window === 'undefined') return
-  try {
-    localStorage.removeItem(FIRE_STORAGE_KEY)
-  } catch {
-    // ignore
-  }
-}
-
-export function hasSavedFireValues(): boolean {
-  if (typeof window === 'undefined') return false
-  return localStorage.getItem(FIRE_STORAGE_KEY) != null
-}
+export const loadFireValues = storage.load
+export const saveFireValues = storage.save
+export const clearFireValues = storage.clear
+export const hasSavedFireValues = storage.hasSaved

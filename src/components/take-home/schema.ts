@@ -1,11 +1,6 @@
 import { z } from 'zod'
 import type { TakeHomeInput } from '@/take-home'
-
-const moneyField = z
-  .number({ error: 'Enter a valid amount' })
-  .min(0, 'Cannot be negative')
-  .max(1_000_000_000, 'Amount is too large')
-  .finite()
+import { moneyField } from '@/lib/form-schemas'
 
 const percentField = z
   .number({ error: 'Enter a valid percent' })

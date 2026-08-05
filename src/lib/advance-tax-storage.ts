@@ -3,45 +3,17 @@ import {
   advanceTaxFormSchema,
   type AdvanceTaxFormValues,
 } from '@/components/advance-tax/schema'
+import { createFormStorage } from '@/lib/form-storage'
 
 export const ADVANCE_TAX_STORAGE_KEY = 'finpal-advance-tax-inputs'
 
-export function loadAdvanceTaxValues(): AdvanceTaxFormValues {
-  if (typeof window === 'undefined') return defaultAdvanceTaxValues
-  try {
-    const raw = localStorage.getItem(ADVANCE_TAX_STORAGE_KEY)
-    if (!raw) return defaultAdvanceTaxValues
-    const merged = { ...defaultAdvanceTaxValues, ...(JSON.parse(raw) as object) }
-    const result = advanceTaxFormSchema.safeParse(merged)
-    return result.success ? result.data : defaultAdvanceTaxValues
-  } catch {
-    return defaultAdvanceTaxValues
-  }
-}
+const storage = createFormStorage<AdvanceTaxFormValues>({
+  key: ADVANCE_TAX_STORAGE_KEY,
+  schema: advanceTaxFormSchema,
+  defaults: defaultAdvanceTaxValues,
+})
 
-export function saveAdvanceTaxValues(values: AdvanceTaxFormValues): void {
-  if (typeof window === 'undefined') return
-  try {
-    if (JSON.stringify(values) === JSON.stringify(defaultAdvanceTaxValues)) {
-      localStorage.removeItem(ADVANCE_TAX_STORAGE_KEY)
-      return
-    }
-    localStorage.setItem(ADVANCE_TAX_STORAGE_KEY, JSON.stringify(values))
-  } catch {
-    // ignore
-  }
-}
-
-export function clearAdvanceTaxValues(): void {
-  if (typeof window === 'undefined') return
-  try {
-    localStorage.removeItem(ADVANCE_TAX_STORAGE_KEY)
-  } catch {
-    // ignore
-  }
-}
-
-export function hasSavedAdvanceTaxValues(): boolean {
-  if (typeof window === 'undefined') return false
-  return localStorage.getItem(ADVANCE_TAX_STORAGE_KEY) != null
-}
+export const loadAdvanceTaxValues = storage.load
+export const saveAdvanceTaxValues = storage.save
+export const clearAdvanceTaxValues = storage.clear
+export const hasSavedAdvanceTaxValues = storage.hasSaved
