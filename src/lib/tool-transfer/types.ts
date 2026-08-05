@@ -1,5 +1,6 @@
 /**
- * Tool ids, labels, paths, and transfer payload types.
+ * Tool transfer payload types (handoff fields).
+ * Tool ids / labels / paths live in `@/tools/registry`.
  */
 
 import type { CalculatorFormValues } from '@/components/income-tax/schema'
@@ -7,40 +8,16 @@ import type {
   ExpenseLineForm,
   InvestmentLineForm,
 } from '@/components/fire/schema'
+import type { ToolId } from '@/tools/registry'
+
+export type { ToolId }
+export {
+  TOOL_LABELS,
+  TOOL_PATHS,
+  isToolId,
+} from '@/tools/registry'
 
 export const TOOL_TRANSFER_STORAGE_KEY = 'finpal-tool-transfer'
-
-export type ToolId =
-  | 'income-tax'
-  | 'take-home'
-  | 'hra'
-  | 'capital-gains'
-  | 'advance-tax'
-  | 'fire'
-  | 'step-up-sip'
-  | 'loan-emi'
-
-export const TOOL_LABELS: Record<ToolId, string> = {
-  'income-tax': 'Income tax',
-  'take-home': 'Take-home salary',
-  hra: 'HRA exemption',
-  'capital-gains': 'Capital gains',
-  'advance-tax': 'Advance tax',
-  fire: 'FIRE calculator',
-  'step-up-sip': 'Step-up SIP',
-  'loan-emi': 'Loan EMI',
-}
-
-export const TOOL_PATHS: Record<ToolId, string> = {
-  'income-tax': '/tools/income-tax',
-  'take-home': '/tools/take-home',
-  hra: '/tools/hra',
-  'capital-gains': '/tools/capital-gains',
-  'advance-tax': '/tools/advance-tax',
-  fire: '/tools/fire',
-  'step-up-sip': '/tools/step-up-sip',
-  'loan-emi': '/tools/loan-emi',
-}
 
 /** Documented handoff paths (source → target). */
 export const HANDOFF_PATHS: ReadonlyArray<{ source: ToolId; target: ToolId; what: string }> = [

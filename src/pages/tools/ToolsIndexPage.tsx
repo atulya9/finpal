@@ -1,12 +1,6 @@
 import { ToolCard } from '@/components/tools/ToolCard'
-import { tools, categoryLabels, type TaxTool } from '@/tools/catalog'
-
-const categoryOrder: TaxTool['category'][] = [
-  'income',
-  'salary',
-  'investments',
-  'compliance',
-]
+import { tools } from '@/tools/catalog'
+import { categoryLabels, categoryOrder } from '@/tools/registry'
 
 export function ToolsIndexPage() {
   return (

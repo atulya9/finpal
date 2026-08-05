@@ -63,15 +63,11 @@ src/
 ### Adding a new tool (checklist)
 
 1. **Engine** — `src/<domain>/{types,compute,index}.ts` + unit tests in `compute.test.ts`.
-2. **Form** — `src/components/<tool>/{schema,Form}.tsx` (Zod + RHF); charts if needed.
-3. **Storage** — `src/lib/<tool>-storage.ts` (load/save/clear; safe parse + defaults).
-4. **Page** — `src/pages/tools/<Tool>Page.tsx` (layout: back link, form, `ResultHero`, charts, notes, disclaimer).
-5. **Route** — register in `src/App.tsx`.
-6. **Catalog** — `src/tools/catalog.ts` (id, path, category, icon, highlights).
-7. **Settings** — clear-storage entry if the tool persists data (`SettingsPage`).
-8. **Document title** — update `src/lib/document-title.ts` (+ test) if paths are listed there.
-9. **README** — tools table (+ handoffs table if relevant).
-10. **Handoffs** (optional) — `src/lib/tool-transfer.ts` builders + target apply logic; use `HandoffCallout` / `TransferAppliedBanner`.
+2. **Form + page** — `src/components/<tool>/{schema,Form}.tsx` + `src/pages/tools/<Tool>Page.tsx` (use shared chrome: `ToolPageHeader`, `ResultHero`, `createFormStorage`).
+3. **Storage** — `src/lib/<tool>-storage.ts` via `createFormStorage` (+ `prepare` migrate if needed). Add **migration tests** when `prepare` is non-trivial.
+4. **Register once** — add `ToolId` + meta in `src/tools/registry.ts`, icon in `src/tools/catalog.ts`, lazy page in `src/tools/routes.tsx`, storage clear/has in `src/lib/tool-storage-registry.ts`. Routes, Settings, titles, and catalog derive from the registry.
+5. **README** — tools table (+ handoffs table if relevant).
+6. **Handoffs** (optional) — builders/apply under `src/lib/tool-transfer/`; use `HandoffCallout` / `TransferAppliedBanner`.
 
 Mirror an existing tool of similar complexity (e.g. `loan-emi`, `step-up-sip`, `fire`) rather than inventing a new pattern.
 
@@ -94,15 +90,16 @@ Mirror an existing tool of similar complexity (e.g. `loan-emi`, `step-up-sip`, `
 ### Storage
 
 - Keys are `finpal-*` (legacy `taxpal-*` may still be read for migration — don’t break that without reason).
-- Always `safeParse` on load; fall back to defaults on failure.
-- Settings must be able to clear each tool’s key.
+- Use `createFormStorage` (`src/lib/form-storage.ts`); always `safeParse` on load; fall back to defaults on failure.
+- Settings clears each tool via `tool-storage-registry` (derived from registry order).
+- Non-trivial `prepare` / migrate hooks require unit tests (see `fire-storage.test.ts`, `loan-emi-storage.test.ts`, `capital-gains-storage.test.ts`).
 
 ### Cross-tool handoffs
 
-- One-shot payload in localStorage (`TOOL_TRANSFER_STORAGE_KEY` in `tool-transfer.ts`).
+- One-shot payload in localStorage (`TOOL_TRANSFER_STORAGE_KEY` under `src/lib/tool-transfer/`).
 - Source builds a transfer; target consumes once and shows a banner.
 - **Do not** upload handoff data anywhere. Keep payloads small and typed.
-- When adding a handoff: extend `ToolId`, labels, paths, builder, and consumer.
+- When adding a handoff: extend builders/apply in `tool-transfer/`; `ToolId` comes from `src/tools/registry.ts`.
 
 ### UI consistency
 

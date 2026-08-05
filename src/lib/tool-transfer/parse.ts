@@ -6,10 +6,9 @@ import type {
   FireTransferExpense,
   FireTransferInvestment,
   IncomeTaxTransferFields,
-  ToolId,
   ToolTransfer,
 } from './types'
-import { TOOL_LABELS } from './types'
+import { isToolId } from './types'
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -17,10 +16,6 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 function isNonNegNumber(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0
-}
-
-function isToolId(v: unknown): v is ToolId {
-  return typeof v === 'string' && v in TOOL_LABELS
 }
 
 /** Normalize once | every | legacy monthly/annual → form frequency + everyMonths. */

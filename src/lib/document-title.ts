@@ -1,4 +1,5 @@
-import { getToolById, tools } from '@/tools/catalog'
+import { getToolById } from '@/tools/catalog'
+import { getToolMetaByPath } from '@/tools/registry'
 
 const SITE = 'Finpal'
 
@@ -12,8 +13,7 @@ export function documentTitleForPath(pathname: string): string {
 
   const toolMatch = path.match(/^\/tools\/([^/]+)$/)
   if (toolMatch) {
-    const tool =
-      getToolById(toolMatch[1]) ?? tools.find((t) => t.path === path)
+    const tool = getToolById(toolMatch[1]) ?? getToolMetaByPath(path)
     if (tool) return `${tool.name} · ${SITE}`
   }
 

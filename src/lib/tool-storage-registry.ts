@@ -1,12 +1,12 @@
 import { clearAdvanceTaxValues, hasSavedAdvanceTaxValues } from '@/lib/advance-tax-storage'
-import { clearCalculatorValues, hasSavedCalculatorValues } from '@/lib/income-tax-storage'
-import { clearCalculatorUiState } from '@/lib/income-tax-ui-storage'
 import {
   clearCapitalGainsValues,
   hasSavedCapitalGainsValues,
 } from '@/lib/capital-gains-storage'
 import { clearFireValues, hasSavedFireValues } from '@/lib/fire-storage'
 import { clearHraValues, hasSavedHraValues } from '@/lib/hra-storage'
+import { clearCalculatorValues, hasSavedCalculatorValues } from '@/lib/income-tax-storage'
+import { clearCalculatorUiState } from '@/lib/income-tax-ui-storage'
 import { clearLoanEmiValues, hasSavedLoanEmiValues } from '@/lib/loan-emi-storage'
 import {
   clearStepUpSipValues,
@@ -17,65 +17,60 @@ import {
   hasSavedTakeHomeValues,
 } from '@/lib/take-home-storage'
 import { clearToolTransfer } from '@/lib/tool-transfer'
+import { TOOL_LABELS, TOOL_ORDER, type ToolId } from '@/tools/registry'
 
 export type ToolStorageEntry = {
-  id: string
+  id: ToolId
   label: string
   hasSaved: () => boolean
   clear: () => void
 }
 
-/** User-facing tool inputs shown in Settings (clear status). */
-export const TOOL_STORAGE_ENTRIES: readonly ToolStorageEntry[] = [
-  {
-    id: 'income-tax',
-    label: 'Income tax',
+const STORAGE_BY_ID: Record<
+  ToolId,
+  { hasSaved: () => boolean; clear: () => void }
+> = {
+  'income-tax': {
     hasSaved: hasSavedCalculatorValues,
     clear: clearCalculatorValues,
   },
-  {
-    id: 'take-home',
-    label: 'Take-home salary',
+  'take-home': {
     hasSaved: hasSavedTakeHomeValues,
     clear: clearTakeHomeValues,
   },
-  {
-    id: 'hra',
-    label: 'HRA exemption',
+  hra: {
     hasSaved: hasSavedHraValues,
     clear: clearHraValues,
   },
-  {
-    id: 'advance-tax',
-    label: 'Advance tax',
+  'advance-tax': {
     hasSaved: hasSavedAdvanceTaxValues,
     clear: clearAdvanceTaxValues,
   },
-  {
-    id: 'capital-gains',
-    label: 'Capital gains',
+  'capital-gains': {
     hasSaved: hasSavedCapitalGainsValues,
     clear: clearCapitalGainsValues,
   },
-  {
-    id: 'fire',
-    label: 'FIRE',
+  fire: {
     hasSaved: hasSavedFireValues,
     clear: clearFireValues,
   },
-  {
-    id: 'step-up-sip',
-    label: 'Step-up SIP',
+  'step-up-sip': {
     hasSaved: hasSavedStepUpSipValues,
     clear: clearStepUpSipValues,
   },
-  {
-    id: 'loan-emi',
-    label: 'Loan EMI',
+  'loan-emi': {
     hasSaved: hasSavedLoanEmiValues,
     clear: clearLoanEmiValues,
   },
-] as const
+}
+
+/** User-facing tool inputs shown in Settings (derived from registry order). */
+export const TOOL_STORAGE_ENTRIES: readonly ToolStorageEntry[] = TOOL_ORDER.map((id) => ({
+  id,
+  label: TOOL_LABELS[id],
+  hasSaved: STORAGE_BY_ID[id].hasSaved,
+  clear: STORAGE_BY_ID[id].clear,
+}))
 
 /** Clear every tool form + UI prefs + pending handoff. */
 export function clearAllToolStorage(): void {
