@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, TrendingUp } from 'lucide-react'
 import {
@@ -29,10 +30,12 @@ export function StepUpSipPage() {
   const [initialValues] = useState(() => loadStepUpSipValues())
   const [values, setValues] = useState<StepUpSipFormValues>(initialValues)
 
+  const saveDebounced = useDebouncedSave(saveStepUpSipValues)
+
   const handleChange = useCallback((next: StepUpSipFormValues) => {
     setValues(next)
-    saveStepUpSipValues(next)
-  }, [])
+    saveDebounced(next)
+  }, [saveDebounced])
 
   const result = useMemo(() => computeStepUpSip(toStepUpSipInput(values)), [values])
   const hasAmounts = values.monthlySip > 0 || values.initialCorpus > 0

@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Banknote } from 'lucide-react'
 import {
@@ -26,10 +27,12 @@ export function LoanEmiPage() {
   const [initialValues] = useState(() => loadLoanEmiValues())
   const [values, setValues] = useState<LoanEmiFormValues>(initialValues)
 
+  const saveDebounced = useDebouncedSave(saveLoanEmiValues)
+
   const handleChange = useCallback((next: LoanEmiFormValues) => {
     setValues(next)
-    saveLoanEmiValues(next)
-  }, [])
+    saveDebounced(next)
+  }, [saveDebounced])
 
   const result = useMemo(() => computeLoanEmi(toLoanEmiInput(values)), [values])
   const months = tenureMonthsFromForm(values)

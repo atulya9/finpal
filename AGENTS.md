@@ -161,7 +161,7 @@ If the user has asked agents to **stop before staging** so they can review first
 
 | Path | Engine folder | Notes |
 |------|----------------|--------|
-| `/tools/income-tax` | `tax-engine`, `itr-recommender` | Old/new regime, Chapter VI-A |
+| `/tools/income-tax` | `tax-engine`, `itr-recommender` · UI `components/income-tax` | Old/new regime, Chapter VI-A |
 | `/tools/take-home` | `take-home` | CTC → in-hand |
 | `/tools/hra` | `hra` | §10(13A) |
 | `/tools/capital-gains` | `capital-gains` | Asset-class CG |

@@ -1,5 +1,5 @@
 import { ToolCard } from '@/components/tools/ToolCard'
-import { taxTools, categoryLabels, type TaxTool } from '@/tools/catalog'
+import { tools, categoryLabels, type TaxTool } from '@/tools/catalog'
 
 const categoryOrder: TaxTool['category'][] = [
   'income',
@@ -22,15 +22,15 @@ export function ToolsIndexPage() {
       </div>
 
       {categoryOrder.map((category) => {
-        const tools = taxTools.filter((t) => t.category === category)
-        if (tools.length === 0) return null
+        const inCategory = tools.filter((t) => t.category === category)
+        if (inCategory.length === 0) return null
         return (
           <section key={category} className="space-y-4">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
               {categoryLabels[category]}
             </h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {tools.map((tool) => (
+              {inCategory.map((tool) => (
                 <ToolCard key={tool.id} tool={tool} />
               ))}
             </div>

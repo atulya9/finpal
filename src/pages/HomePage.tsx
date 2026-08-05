@@ -4,7 +4,7 @@ import { Logo } from '@/components/brand/Logo'
 import { ToolCard } from '@/components/tools/ToolCard'
 import { buttonVariants } from '@/components/ui/button'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { taxTools } from '@/tools/catalog'
+import { tools } from '@/tools/catalog'
 import { cn } from '@/lib/utils'
 
 const features = [
@@ -55,7 +55,7 @@ export function HomePage() {
           <div>
             <h2 className="text-lg font-semibold tracking-tight">Tools</h2>
             <p className="text-sm text-muted-foreground">
-              {taxTools.length} calculators for FY 2026–27. Inputs stay on this device.
+              {tools.length} calculators for FY 2026–27. Inputs stay on this device.
             </p>
           </div>
           <Link to="/tools" className="hidden text-sm font-medium text-primary sm:inline">
@@ -63,7 +63,7 @@ export function HomePage() {
           </Link>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {taxTools.map((tool) => (
+          {tools.map((tool) => (
             <ToolCard key={tool.id} tool={tool} />
           ))}
         </div>

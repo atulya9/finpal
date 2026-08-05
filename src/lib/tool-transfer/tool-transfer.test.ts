@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defaultAdvanceTaxValues } from '@/components/advance-tax/schema'
-import { defaultCalculatorValues } from '@/components/calculator/schema'
+import { defaultCalculatorValues } from '@/components/income-tax/schema'
 import { defaultHraValues } from '@/components/hra/schema'
 import { defaultTakeHomeValues } from '@/components/take-home/schema'
 import {
@@ -19,7 +19,7 @@ import {
   parseToolTransfer,
   TOOL_TRANSFER_STORAGE_KEY,
   writeToolTransfer,
-} from './tool-transfer'
+} from './index'
 import { defaultFireValues } from '@/components/fire/schema'
 import type { CapitalGainsBreakdown } from '@/capital-gains'
 

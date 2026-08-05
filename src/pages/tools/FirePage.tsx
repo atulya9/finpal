@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Flame } from 'lucide-react'
 import { FireChart } from '@/components/fire/FireChart'
@@ -34,10 +35,12 @@ export function FirePage() {
   const [values, setValues] = useState<FireFormValues>(boot.values)
   const [transferNotice, setTransferNotice] = useState<ConsumedTransfer | null>(boot.notice)
 
+  const saveDebounced = useDebouncedSave(saveFireValues)
+
   const handleChange = useCallback((next: FireFormValues) => {
     setValues(next)
-    saveFireValues(next)
-  }, [])
+    saveDebounced(next)
+  }, [saveDebounced])
 
   const result = useMemo(() => computeFire(toFireInput(values)), [values])
   const hasPlan = values.expenses.length > 0 && values.withdrawalRates.length > 0

@@ -22,7 +22,7 @@ export interface TaxTool {
 }
 
 /** Tools currently shipped in Finpal (all available). */
-export const taxTools: TaxTool[] = [
+export const tools: TaxTool[] = [
   {
     id: 'income-tax',
     name: 'Income tax calculator',
@@ -113,8 +113,11 @@ export const taxTools: TaxTool[] = [
   },
 ]
 
+/** @deprecated use `tools` */
+export const taxTools = tools
+
 export function getToolById(id: string): TaxTool | undefined {
-  return taxTools.find((t) => t.id === id)
+  return tools.find((t) => t.id === id)
 }
 
 export const categoryLabels: Record<TaxTool['category'], string> = {

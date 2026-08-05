@@ -22,6 +22,7 @@ import { CurrencyInput } from '@/components/ui/currency-input'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { AddKindMenu } from '@/components/tools/AddKindMenu'
+import { CashflowLineSection } from '@/components/tools/CashflowLineSection'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { cn } from '@/lib/utils'
 import {
@@ -289,7 +290,7 @@ export function LoanEmiInputsCard() {
                 </div>
               </fieldset>
 
-              <PrepaySection
+              <CashflowLineSection
                 title="Recurring"
                 description="Applied after the EMI every N months (e.g. 12 = months 12, 24, …)."
                 empty="No recurring prepayments — add from the menu above."
@@ -334,9 +335,9 @@ export function LoanEmiInputsCard() {
                     </table>
                   </div>
                 )}
-              </PrepaySection>
+              </CashflowLineSection>
 
-              <PrepaySection
+              <CashflowLineSection
                 title="One-time"
                 description="Paid once after that year and month from loan start (year 1 month 6 = 6th instalment)."
                 empty="No one-time prepayments — add from the menu above."
@@ -380,7 +381,7 @@ export function LoanEmiInputsCard() {
                     </table>
                   </div>
                 )}
-              </PrepaySection>
+              </CashflowLineSection>
             </CardContent>
           </Card>
         ) : null}
@@ -389,35 +390,6 @@ export function LoanEmiInputsCard() {
   )
 }
 
-function PrepaySection({
-  title,
-  description,
-  empty,
-  count,
-  children,
-}: {
-  title: string
-  description: string
-  empty: string
-  count: number
-  children: ReactNode
-}) {
-  return (
-    <section className="space-y-3">
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-        <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
-      </div>
-      {count === 0 ? (
-        <p className="rounded-lg border border-dashed bg-muted/20 px-3 py-4 text-center text-xs text-muted-foreground">
-          {empty}
-        </p>
-      ) : (
-        children
-      )}
-    </section>
-  )
-}
 
 type PrepayLineProps = {
   index: number

@@ -5,8 +5,8 @@ import {
   hasSavedCalculatorValues,
   loadCalculatorValues,
   saveCalculatorValues,
-} from './calculator-storage'
-import { defaultCalculatorValues } from '@/components/calculator/schema'
+} from './income-tax-storage'
+import { defaultCalculatorValues } from '@/components/income-tax/schema'
 
 function installMemoryLocalStorage() {
   const store = new Map<string, string>()
@@ -42,7 +42,7 @@ function installMemoryLocalStorage() {
   })
 }
 
-describe('calculator-storage', () => {
+describe('income-tax-storage', () => {
   beforeEach(() => {
     installMemoryLocalStorage()
   })

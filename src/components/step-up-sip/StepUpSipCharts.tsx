@@ -15,8 +15,10 @@ import {
 import type { StepUpSipYearPoint } from '@/step-up-sip'
 import {
   CHART_BORDER,
+  CHART_AMBER,
   CHART_EMERALD,
   CHART_PRIMARY,
+  CHART_TOOLTIP_STYLE,
   compactInr,
 } from '@/lib/chart-format'
 import { formatInr } from '@/lib/format'
@@ -28,7 +30,7 @@ import { cn } from '@/lib/utils'
  */
 const CHART_INVESTED = CHART_PRIMARY
 const CHART_CORPUS = CHART_EMERALD
-const CHART_REAL_CORPUS = '#f59e0b' // amber-500
+const CHART_REAL_CORPUS = CHART_AMBER
 
 interface CompositionDonutProps {
   invested: number
@@ -95,13 +97,7 @@ export function SipCompositionDonut({
               </Pie>
               <Tooltip
                 formatter={(value) => formatInr(Number(value ?? 0))}
-                contentStyle={{
-                  background: 'var(--popover)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 8,
-                  fontSize: 12,
-                  color: 'var(--popover-foreground)',
-                }}
+                contentStyle={CHART_TOOLTIP_STYLE}
               />
             </PieChart>
           </ResponsiveContainer>
@@ -240,13 +236,7 @@ export function SipYearChart({ yearly, showReal, className }: YearChartProps) {
                 SERIES_LABELS[String(name)] ?? String(name),
               ]}
               labelFormatter={(label) => `Year ${label}`}
-              contentStyle={{
-                background: 'var(--popover)',
-                border: '1px solid var(--border)',
-                borderRadius: 8,
-                fontSize: 12,
-                color: 'var(--popover-foreground)',
-              }}
+              contentStyle={CHART_TOOLTIP_STYLE}
             />
             <Legend
               verticalAlign="bottom"

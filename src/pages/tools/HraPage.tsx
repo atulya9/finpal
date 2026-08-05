@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { Link } from 'react-router-dom'
 import { Building2 } from 'lucide-react'
 import { HraFormProvider, HraInputsCard } from '@/components/hra/HraForm'
@@ -26,10 +27,12 @@ export function HraPage() {
   const [initialValues] = useState(() => loadHraValues())
   const [values, setValues] = useState<HraFormValues>(initialValues)
 
+  const saveDebounced = useDebouncedSave(saveHraValues)
+
   const handleChange = useCallback((next: HraFormValues) => {
     setValues(next)
-    saveHraValues(next)
-  }, [])
+    saveDebounced(next)
+  }, [saveDebounced])
 
   const result = useMemo(() => computeHraExemption(toHraInput(values)), [values])
   const hasInputs =

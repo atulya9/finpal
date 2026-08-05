@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { Link } from 'react-router-dom'
 import {
   ArrowDownRight,
@@ -14,24 +15,26 @@ import {
   IncomeTaxFormProvider,
   SalaryExemptionsSection,
   Section80Section,
-} from '@/components/calculator/IncomeTaxForm'
-import { ItrRecommendationCard } from '@/components/calculator/ItrRecommendationCard'
+} from '@/components/income-tax/IncomeTaxForm'
+import { ItrRecommendationCard } from '@/components/income-tax/ItrRecommendationCard'
 import {
   hasAdvancedItrAnswers,
   toTaxEngineInput,
   type CalculatorFormValues,
-} from '@/components/calculator/schema'
-import { RegimeResultCard } from '@/components/calculator/RegimeResultCard'
+} from '@/components/income-tax/schema'
+import { RegimeResultCard } from '@/components/income-tax/RegimeResultCard'
+import { EmptyResult } from '@/components/tools/EmptyResult'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
+import { HeroSurface } from '@/components/tools/HeroSurface'
 import { TransferAppliedBanner } from '@/components/tools/TransferAppliedBanner'
 import {
   loadCalculatorValues,
   saveCalculatorValues,
-} from '@/lib/calculator-storage'
+} from '@/lib/income-tax-storage'
 import {
   loadCalculatorUiState,
   saveCalculatorUiState,
-} from '@/lib/calculator-ui-storage'
+} from '@/lib/income-tax-ui-storage'
 import { formatInr } from '@/lib/format'
 import {
   applyIncomeTaxTransfer,
@@ -63,10 +66,12 @@ export function IncomeTaxPage() {
   const [values, setValues] = useState<CalculatorFormValues>(boot.values)
   const [transferNotice, setTransferNotice] = useState<ConsumedTransfer | null>(boot.notice)
 
+  const saveDebounced = useDebouncedSave(saveCalculatorValues)
+
   const handleChange = useCallback((next: CalculatorFormValues) => {
     setValues(next)
-    saveCalculatorValues(next)
-  }, [])
+    saveDebounced(next)
+  }, [saveDebounced])
 
   const [uiState, setUiState] = useState(() => loadCalculatorUiState())
   const { exemptionsOpen, section80Open, additionalOpen } = uiState
@@ -228,110 +233,99 @@ export function IncomeTaxPage() {
           <SectionLabel step={5} title="Tax estimate" />
 
           {hasIncome ? (
-            <div
-              className={cn(
-                'relative overflow-hidden rounded-2xl border p-5 sm:p-6',
-                'bg-gradient-to-br from-primary/12 via-primary/5 to-transparent',
-                'border-primary/25 shadow-sm',
-              )}
-            >
-              <div className="pointer-events-none absolute -right-8 -top-8 size-40 rounded-full bg-primary/10 blur-2xl" />
-              <div className="relative space-y-5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                    <Sparkles className="size-3" />
-                    Recommendation
-                  </div>
-                  {itrIsProvisional && (
-                    <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                      ITR may change with more details
-                    </span>
-                  )}
+            <HeroSurface>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                  <Sparkles className="size-3" />
+                  Recommendation
                 </div>
-
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-                  <div className="min-w-0 space-y-2">
-                    <p className="text-xl font-semibold tracking-tight sm:text-2xl">
-                      {isTie ? (
-                        <>
-                          <span className="text-primary">{regimeLabel}</span>
-                          {' · file '}
-                          <span className="text-primary">
-                            {FORM_LABELS[itrRecommendation.recommended]}
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          Use the <span className="text-primary">{regimeLabel}</span>
-                          {' · file '}
-                          <span className="text-primary">
-                            {FORM_LABELS[itrRecommendation.recommended]}
-                          </span>
-                        </>
-                      )}
-                    </p>
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                      {isTie && regimeHeadline && (
-                        <span className="font-medium text-foreground">{regimeHeadline}</span>
-                      )}
-                      {savings > 0 && !isTie && (
-                        <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
-                          <TrendingDown className="size-3.5" />
-                          Save {formatInr(savings)} vs the other regime
-                          {usedDeductions && recommended === 'old' ? ' after deductions' : ''}
-                        </span>
-                      )}
-                      <span className="inline-flex items-center gap-1.5">
-                        <FileText className="size-3.5 text-primary" />
-                        {itrIsProvisional
-                          ? 'Likely ITR from current inputs'
-                          : itrRecommendation.summary}
-                      </span>
-                    </div>
-
-                    <a
-                      href={`#${ITR_DETAILS_ID}`}
-                      className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline-offset-4 hover:underline"
-                    >
-                      Why this ITR form?
-                      <ArrowDownRight className="size-3.5" />
-                    </a>
-                  </div>
-
-                  <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[17rem]">
-                    <SummaryChip
-                      label="New regime"
-                      amount={neu.totalTax}
-                      active={isTie || recommended === 'new'}
-                      tie={isTie}
-                    />
-                    <SummaryChip
-                      label="Old regime"
-                      amount={old.totalTax}
-                      active={isTie || recommended === 'old'}
-                      tie={isTie}
-                    />
-                  </div>
-                </div>
-
-                <HandoffCallout
-                  target="advance-tax"
-                  title="Next: plan advance tax"
-                  description={`Send ${formatInr(isTie || recommended === 'new' ? neu.totalTax : old.totalTax)} (recommended regime) — stays on this device`}
-                  buttonLabel="Open advance tax"
-                  buildTransfer={() =>
-                    buildIncomeTaxToAdvanceTaxTransfer(
-                      isTie || recommended === 'new' ? neu.totalTax : old.totalTax,
-                    )
-                  }
-                />
+                {itrIsProvisional && (
+                  <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                    ITR may change with more details
+                  </span>
+                )}
               </div>
-            </div>
+
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div className="min-w-0 space-y-2">
+                  <p className="text-xl font-semibold tracking-tight sm:text-2xl">
+                    {isTie ? (
+                      <>
+                        <span className="text-primary">{regimeLabel}</span>
+                        {' · file '}
+                        <span className="text-primary">
+                          {FORM_LABELS[itrRecommendation.recommended]}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        Use the <span className="text-primary">{regimeLabel}</span>
+                        {' · file '}
+                        <span className="text-primary">
+                          {FORM_LABELS[itrRecommendation.recommended]}
+                        </span>
+                      </>
+                    )}
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                    {isTie && regimeHeadline && (
+                      <span className="font-medium text-foreground">{regimeHeadline}</span>
+                    )}
+                    {savings > 0 && !isTie && (
+                      <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
+                        <TrendingDown className="size-3.5" />
+                        Save {formatInr(savings)} vs the other regime
+                        {usedDeductions && recommended === 'old' ? ' after deductions' : ''}
+                      </span>
+                    )}
+                    <span className="inline-flex items-center gap-1.5">
+                      <FileText className="size-3.5 text-primary" />
+                      {itrIsProvisional
+                        ? 'Likely ITR from current inputs'
+                        : itrRecommendation.summary}
+                    </span>
+                  </div>
+
+                  <a
+                    href={`#${ITR_DETAILS_ID}`}
+                    className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                  >
+                    Why this ITR form?
+                    <ArrowDownRight className="size-3.5" />
+                  </a>
+                </div>
+
+                <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[17rem]">
+                  <SummaryChip
+                    label="New regime"
+                    amount={neu.totalTax}
+                    active={isTie || recommended === 'new'}
+                    tie={isTie}
+                  />
+                  <SummaryChip
+                    label="Old regime"
+                    amount={old.totalTax}
+                    active={isTie || recommended === 'old'}
+                    tie={isTie}
+                  />
+                </div>
+              </div>
+
+              <HandoffCallout
+                target="advance-tax"
+                title="Next: plan advance tax"
+                description={`Send ${formatInr(isTie || recommended === 'new' ? neu.totalTax : old.totalTax)} (recommended regime) — stays on this device`}
+                buttonLabel="Open advance tax"
+                buildTransfer={() =>
+                  buildIncomeTaxToAdvanceTaxTransfer(
+                    isTie || recommended === 'new' ? neu.totalTax : old.totalTax,
+                  )
+                }
+              />
+            </HeroSurface>
           ) : (
-            <div className="rounded-2xl border border-dashed bg-muted/30 px-5 py-8 text-center text-sm text-muted-foreground">
-              Enter income above to see regime and ITR recommendations.
-            </div>
+            <EmptyResult>Enter income above to see regime and ITR recommendations.</EmptyResult>
           )}
 
           <div className="grid gap-4 md:grid-cols-2">

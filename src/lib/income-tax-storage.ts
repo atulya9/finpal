@@ -2,7 +2,7 @@ import {
   calculatorFormSchema,
   defaultCalculatorValues,
   type CalculatorFormValues,
-} from '@/components/calculator/schema'
+} from '@/components/income-tax/schema'
 import { createFormStorage } from '@/lib/form-storage'
 
 export const CALCULATOR_STORAGE_KEY = 'finpal-income-tax-inputs'

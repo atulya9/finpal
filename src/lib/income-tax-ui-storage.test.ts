@@ -5,7 +5,7 @@ import {
   defaultCalculatorUiState,
   loadCalculatorUiState,
   saveCalculatorUiState,
-} from './calculator-ui-storage'
+} from './income-tax-ui-storage'
 
 function installMemoryLocalStorage() {
   const store = new Map<string, string>()
@@ -41,7 +41,7 @@ function installMemoryLocalStorage() {
   })
 }
 
-describe('calculator-ui-storage', () => {
+describe('income-tax-ui-storage', () => {
   beforeEach(() => {
     installMemoryLocalStorage()
   })

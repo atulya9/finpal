@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, TrendingUp } from 'lucide-react'
 import {
@@ -32,10 +33,12 @@ export function CapitalGainsPage() {
   const [initialValues] = useState(() => loadCapitalGainsValues())
   const [values, setValues] = useState<CapitalGainsFormValues>(initialValues)
 
+  const saveDebounced = useDebouncedSave(saveCapitalGainsValues)
+
   const handleChange = useCallback((next: CapitalGainsFormValues) => {
     setValues(next)
-    saveCapitalGainsValues(next)
-  }, [])
+    saveDebounced(next)
+  }, [saveDebounced])
 
   const result = useMemo(() => computeCapitalGains(toCapitalGainsInput(values)), [values])
   const hasActivity =

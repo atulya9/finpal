@@ -16,6 +16,7 @@ import { CurrencyInput } from '@/components/ui/currency-input'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { AddKindMenu } from '@/components/tools/AddKindMenu'
+import { CashflowLineSection } from '@/components/tools/CashflowLineSection'
 import { cn } from '@/lib/utils'
 import {
   defaultFireValues,
@@ -162,7 +163,7 @@ export function FireInputsCard() {
           />
         </CardHeader>
         <CardContent className="space-y-6">
-          <CashflowSection
+          <CashflowLineSection
             title="Recurring"
             description="Paid every N months (1 = monthly, 12 = annual). Optional end date."
             empty="No recurring expenses yet — add from the menu above."
@@ -212,9 +213,9 @@ export function FireInputsCard() {
                 </table>
               </div>
             ) : null}
-          </CashflowSection>
+          </CashflowLineSection>
 
-          <CashflowSection
+          <CashflowLineSection
             title="One-time"
             description="Due-in-years is when the cost leaves the portfolio (today’s rupees)."
             empty="No one-time expenses yet — add from the menu above."
@@ -261,7 +262,7 @@ export function FireInputsCard() {
                 </table>
               </div>
             ) : null}
-          </CashflowSection>
+          </CashflowLineSection>
         </CardContent>
       </Card>
 
@@ -299,7 +300,7 @@ export function FireInputsCard() {
           />
         </CardHeader>
         <CardContent className="space-y-6">
-          <CashflowSection
+          <CashflowLineSection
             title="Recurring"
             description="Contribute every N months. Optional end stops new contributions; corpus keeps growing."
             empty="No recurring investments yet — add from the menu above."
@@ -348,9 +349,9 @@ export function FireInputsCard() {
                 </table>
               </div>
             ) : null}
-          </CashflowSection>
+          </CashflowLineSection>
 
-          <CashflowSection
+          <CashflowLineSection
             title="One-time"
             description="Corpus sits from year 0 and compounds — no contribution end date."
             empty="No one-time investments yet — add from the menu above."
@@ -394,7 +395,7 @@ export function FireInputsCard() {
                 </table>
               </div>
             ) : null}
-          </CashflowSection>
+          </CashflowLineSection>
         </CardContent>
       </Card>
 
@@ -456,35 +457,6 @@ export function FireInputsCard() {
   )
 }
 
-function CashflowSection({
-  title,
-  description,
-  empty,
-  count,
-  children,
-}: {
-  title: string
-  description: string
-  empty: string
-  count: number
-  children: ReactNode
-}) {
-  return (
-    <section className="space-y-3">
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-        <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
-      </div>
-      {count === 0 ? (
-        <p className="rounded-lg border border-dashed bg-muted/20 px-3 py-4 text-center text-xs text-muted-foreground">
-          {empty}
-        </p>
-      ) : (
-        children
-      )}
-    </section>
-  )
-}
 
 type LineProps = {
   index: number

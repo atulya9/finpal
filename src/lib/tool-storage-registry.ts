@@ -1,6 +1,6 @@
 import { clearAdvanceTaxValues, hasSavedAdvanceTaxValues } from '@/lib/advance-tax-storage'
-import { clearCalculatorValues, hasSavedCalculatorValues } from '@/lib/calculator-storage'
-import { clearCalculatorUiState } from '@/lib/calculator-ui-storage'
+import { clearCalculatorValues, hasSavedCalculatorValues } from '@/lib/income-tax-storage'
+import { clearCalculatorUiState } from '@/lib/income-tax-ui-storage'
 import {
   clearCapitalGainsValues,
   hasSavedCapitalGainsValues,

@@ -14,15 +14,17 @@ import {
 } from 'recharts'
 import type { LoanEmiYearRow } from '@/loan-emi'
 import {
+  CHART_AMBER,
   CHART_BORDER,
   CHART_EMERALD,
   CHART_PRIMARY,
+  CHART_TOOLTIP_STYLE,
   compactInr,
 } from '@/lib/chart-format'
 import { formatInr } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-const CHART_INTEREST = '#f59e0b' // amber
+const CHART_INTEREST = CHART_AMBER
 const CHART_PREPAY = CHART_EMERALD
 
 const SERIES_LABELS: Record<string, string> = {
@@ -103,13 +105,7 @@ export function EmiCompositionDonut({
             </Pie>
             <Tooltip
               formatter={(value) => formatInr(Number(value ?? 0))}
-              contentStyle={{
-                background: 'var(--popover)',
-                border: '1px solid var(--border)',
-                borderRadius: 8,
-                fontSize: 12,
-                color: 'var(--popover-foreground)',
-              }}
+              contentStyle={CHART_TOOLTIP_STYLE}
             />
           </PieChart>
         </ResponsiveContainer>
@@ -219,13 +215,7 @@ export function EmiYearChart({ yearly, className }: YearChartProps) {
                 SERIES_LABELS[String(name)] ?? String(name),
               ]}
               labelFormatter={(label) => `Year ${label}`}
-              contentStyle={{
-                background: 'var(--popover)',
-                border: '1px solid var(--border)',
-                borderRadius: 8,
-                fontSize: 12,
-                color: 'var(--popover-foreground)',
-              }}
+              contentStyle={CHART_TOOLTIP_STYLE}
             />
             <Legend
               verticalAlign="bottom"

@@ -21,3 +21,13 @@ export const CHART_PRIMARY = 'var(--primary)'
 export const CHART_MUTED = 'var(--muted-foreground)'
 export const CHART_BORDER = 'var(--border)'
 export const CHART_EMERALD = '#10b981'
+export const CHART_AMBER = '#f59e0b' // amber-500 — interest, real corpus, etc.
+
+/** Shared Recharts tooltip chrome (light/dark). */
+export const CHART_TOOLTIP_STYLE = {
+  background: 'var(--popover)',
+  border: '1px solid var(--border)',
+  borderRadius: 8,
+  fontSize: 12,
+  color: 'var(--popover-foreground)',
+} as const

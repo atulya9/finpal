@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { Link } from 'react-router-dom'
 import { Wallet } from 'lucide-react'
 import {
@@ -25,10 +26,12 @@ export function TakeHomePage() {
   const [initialValues] = useState(() => loadTakeHomeValues())
   const [values, setValues] = useState<TakeHomeFormValues>(initialValues)
 
+  const saveDebounced = useDebouncedSave(saveTakeHomeValues)
+
   const handleChange = useCallback((next: TakeHomeFormValues) => {
     setValues(next)
-    saveTakeHomeValues(next)
-  }, [])
+    saveDebounced(next)
+  }, [saveDebounced])
 
   const result = useMemo(() => computeTakeHome(toTakeHomeInput(values)), [values])
   const hasCtc = values.annualCtc > 0

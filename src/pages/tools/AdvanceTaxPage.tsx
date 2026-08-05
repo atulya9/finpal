@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { Link } from 'react-router-dom'
 import { Landmark } from 'lucide-react'
 import {
@@ -47,10 +48,12 @@ export function AdvanceTaxPage() {
   const [values, setValues] = useState<AdvanceTaxFormValues>(boot.values)
   const [transferNotice, setTransferNotice] = useState<ConsumedTransfer | null>(boot.notice)
 
+  const saveDebounced = useDebouncedSave(saveAdvanceTaxValues)
+
   const handleChange = useCallback((next: AdvanceTaxFormValues) => {
     setValues(next)
-    saveAdvanceTaxValues(next)
-  }, [])
+    saveDebounced(next)
+  }, [saveDebounced])
 
   const result = useMemo(() => computeAdvanceTax(toAdvanceTaxInput(values)), [values])
   const hasTax = values.estimatedTotalTax > 0
