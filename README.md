@@ -71,6 +71,26 @@ npx wrangler deploy
 
 Production builds run TypeScript check + Vite (`npm run build`). Pushes to the production branch trigger redeploys when Git is connected.
 
+## SEO / search discovery
+
+Crawl and social baseline (Phase A):
+
+| Asset | How it is produced |
+|-------|--------------------|
+| `https://finpal.site/robots.txt` | Static file in `public/robots.txt` |
+| `https://finpal.site/sitemap.xml` | Generated at build (and in dev) from `TOOL_META` via the `seoAssetsPlugin` in `vite.config.ts` |
+| Homepage OG / Twitter / canonical | Tags in root `index.html` + `public/og-image.png` |
+
+Constants and builders live in `src/lib/site.ts` and `src/lib/sitemap.ts`. Adding a tool in the registry automatically includes it in the next build’s sitemap.
+
+### After deploy (manual)
+
+1. [Google Search Console](https://search.google.com/search-console) — add the `finpal.site` property if needed, then **Sitemaps** → submit `https://finpal.site/sitemap.xml`.
+2. [Bing Webmaster Tools](https://www.bing.com/webmasters) — same sitemap URL (optional but useful).
+3. Use URL inspection / “Request indexing” for the homepage after the first deploy of these assets.
+
+Per-route meta, prerender, and `llms.txt` are later SEO phases (GitHub issues #49–#52).
+
 ## Cross-tool handoffs
 
 Some tools can pass results into another without re-typing (all on this device):

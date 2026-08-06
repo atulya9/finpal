@@ -1,0 +1,31 @@
+/**
+ * Canonical production origin and default homepage meta for SEO / OG tags.
+ * Per-route titles still live in document-title.ts (Phase B will unify further).
+ */
+
+export const SITE_ORIGIN = 'https://finpal.site' as const
+
+export const SITE_NAME = 'Finpal' as const
+
+/** Default homepage <title> and og:title. */
+export const SITE_TITLE = 'Finpal — Indian finance tools' as const
+
+/**
+ * Default homepage meta description (keep in sync with index.html until Phase B
+ * owns head tags fully).
+ */
+export const SITE_DESCRIPTION =
+  'Private, on-device Indian finance tools: income tax, take-home salary, HRA, capital gains, FIRE, step-up SIP, loan EMI, and advance tax. FY 2026–27 estimates — runs in your browser only.' as const
+
+/** Absolute URL for Open Graph / Twitter card image (1200×630 PNG in public/). */
+export const SITE_OG_IMAGE_PATH = '/og-image.png' as const
+
+export function absoluteUrl(path = '/'): string {
+  if (!path || path === '/') return `${SITE_ORIGIN}/`
+  const normalized = path.startsWith('/') ? path : `/${path}`
+  return `${SITE_ORIGIN}${normalized}`
+}
+
+export function siteOgImageUrl(): string {
+  return absoluteUrl(SITE_OG_IMAGE_PATH)
+}
