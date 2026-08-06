@@ -3,6 +3,7 @@
  */
 
 import type { CapitalGainsBreakdown } from '@/capital-gains'
+import { hraFormToCompact } from '@/components/hra/mapping'
 import type { HraFormValues } from '@/components/hra/schema'
 import type { StepUpSipFormValues } from '@/components/step-up-sip/schema'
 import type { TakeHomeFormValues } from '@/components/take-home/schema'
@@ -33,19 +34,18 @@ export function buildIncomeTaxToAdvanceTaxTransfer(totalTax: number): AdvanceTax
 
 /** Build HRA → income-tax transfer (salary exemption inputs). */
 export function buildHraToIncomeTaxTransfer(values: HraFormValues): IncomeTaxHandoff {
-  const basicAndDa =
-    values.basicAnnual + values.dearnessAllowanceAnnual + values.commissionAnnual
+  const compact = hraFormToCompact(values)
   return {
     version: 1,
     source: 'hra',
     target: 'income-tax',
     createdAt: new Date().toISOString(),
-    summary: `HRA ${formatInr(values.hraReceivedAnnual)}, rent ${formatInr(values.rentPaidAnnual)}`,
+    summary: `HRA ${formatInr(compact.hraReceived)}, rent ${formatInr(compact.rentPaid)}`,
     fields: {
-      hraReceived: values.hraReceivedAnnual,
-      rentPaid: values.rentPaidAnnual,
-      basicAndDa,
-      isMetro: values.cityType === 'metro',
+      hraReceived: compact.hraReceived,
+      rentPaid: compact.rentPaid,
+      basicAndDa: compact.basicAndDa,
+      isMetro: compact.isMetro,
     },
   }
 }

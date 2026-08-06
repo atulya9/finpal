@@ -21,14 +21,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { InfoTooltip } from '@/components/ui/tooltip'
-import { computeHraExemption, DEDUCTION_LIMITS } from '@/tax-engine'
-import { formatInr } from '@/lib/format'
+import { HraExemptionFields } from '@/components/hra/HraExemptionFields'
+import { DEDUCTION_LIMITS } from '@/tax-engine'
 import {
   SECTION_80_INFO,
   type Section80Info,
   type Section80InfoKey,
 } from './section80-info'
-import { HRA_METRO_CITIES_LABEL } from '@/lib/metro-cities'
 import {
   calculatorFormSchema,
   defaultCalculatorValues,
@@ -169,12 +168,12 @@ export function SalaryExemptionsSection() {
     formState: { errors },
   } = useIncomeTaxForm()
 
-  const hraPreview = computeHraExemption({
+  const hraValues = {
     hraReceived: watch('hraReceived'),
     rentPaid: watch('rentPaid'),
     basicAndDa: watch('basicAndDa'),
     isMetro: watch('isMetro'),
-  })
+  }
 
   return (
     <SectionCard
@@ -184,46 +183,18 @@ export function SalaryExemptionsSection() {
       <p className="text-xs text-muted-foreground">
         These reduce taxable salary under the old regime and are ignored under the new regime.
       </p>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <MoneyField
-          control={control}
-          name="hraReceived"
-          label="HRA received (annual)"
-          error={errors.hraReceived?.message}
-        />
-        <MoneyField
-          control={control}
-          name="rentPaid"
-          label="Rent paid (annual)"
-          error={errors.rentPaid?.message}
-        />
-        <MoneyField
-          control={control}
-          name="basicAndDa"
-          label="Basic salary + DA (annual)"
-          hint="Used for the HRA formula"
-          error={errors.basicAndDa?.message}
-        />
-        <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 p-3 sm:self-end">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4 rounded border-input accent-primary"
-            {...register('isMetro')}
-          />
-          <span>
-            <span className="block text-sm font-medium">Metro city</span>
-            <span className="mt-0.5 block text-xs text-muted-foreground">
-              {HRA_METRO_CITIES_LABEL} (50% of basic+DA; else 40%)
-            </span>
-          </span>
-        </label>
-      </div>
-      {hraPreview.exemption > 0 && (
-        <p className="rounded-md bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
-          Estimated HRA exemption:{' '}
-          <span className="font-medium text-foreground">{formatInr(hraPreview.exemption)}</span>
-        </p>
-      )}
+      <HraExemptionFields
+        control={control}
+        register={register}
+        names={{
+          hraReceived: 'hraReceived',
+          rentPaid: 'rentPaid',
+          basicAndDa: 'basicAndDa',
+          isMetro: 'isMetro',
+        }}
+        values={hraValues}
+        errors={errors}
+      />
       <div className="grid gap-5 sm:grid-cols-2">
         <MoneyField
           control={control}

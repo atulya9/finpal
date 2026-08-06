@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { HraInput } from '@/hra'
+import { hraFormToFullEngineInput } from '@/components/hra/mapping'
 import { moneyField } from '@/lib/form-schemas'
 
 export const hraFormSchema = z.object({
@@ -22,13 +23,7 @@ export const defaultHraValues: HraFormValues = {
   cityType: 'metro',
 }
 
+/** Map form values to the full HRA engine (`@/hra`). */
 export function toHraInput(values: HraFormValues): HraInput {
-  return {
-    basicAnnual: values.basicAnnual,
-    dearnessAllowanceAnnual: values.dearnessAllowanceAnnual,
-    commissionAnnual: values.commissionAnnual,
-    hraReceivedAnnual: values.hraReceivedAnnual,
-    rentPaidAnnual: values.rentPaidAnnual,
-    cityType: values.cityType,
-  }
+  return hraFormToFullEngineInput(values)
 }

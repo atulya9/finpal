@@ -1,3 +1,4 @@
+import { computeHraExemption as computeFullHraExemption } from '@/hra'
 import { clampNonNegative, roundRupee } from './math'
 import type { AgeCategory } from './types'
 
@@ -16,35 +17,23 @@ export interface HraResult {
 }
 
 /**
- * HRA exemption u/s 10(13A) — least of:
- * 1) actual HRA received
- * 2) rent paid − 10% of (basic + DA)
- * 3) 50% (metro: 8 cities from FY 2026–27) / 40% (non-metro) of (basic + DA)
+ * HRA exemption u/s 10(13A) / Rule 2A — façade over `@/hra` (sole formula owner).
+ * Compact tax-form input: basic+DA (+ commission) as one field, metro as boolean.
  */
 export function computeHraExemption(input: HraInput): HraResult {
-  const actualHra = clampNonNegative(input.hraReceived ?? 0)
-  const rentPaid = clampNonNegative(input.rentPaid ?? 0)
-  const basicAndDa = clampNonNegative(input.basicAndDa ?? 0)
-  const metroRate = input.isMetro ? 0.5 : 0.4
-
-  if (actualHra === 0 || basicAndDa === 0) {
-    return {
-      exemption: 0,
-      actualHra,
-      rentMinus10Percent: Math.max(0, rentPaid - 0.1 * basicAndDa),
-      percentOfSalary: metroRate * basicAndDa,
-    }
-  }
-
-  const rentMinus10Percent = Math.max(0, rentPaid - 0.1 * basicAndDa)
-  const percentOfSalary = metroRate * basicAndDa
-  const exemption = roundRupee(Math.min(actualHra, rentMinus10Percent, percentOfSalary))
-
+  const full = computeFullHraExemption({
+    basicAnnual: clampNonNegative(input.basicAndDa ?? 0),
+    dearnessAllowanceAnnual: 0,
+    commissionAnnual: 0,
+    hraReceivedAnnual: clampNonNegative(input.hraReceived ?? 0),
+    rentPaidAnnual: clampNonNegative(input.rentPaid ?? 0),
+    cityType: input.isMetro ? 'metro' : 'nonMetro',
+  })
   return {
-    exemption: Math.max(0, exemption),
-    actualHra,
-    rentMinus10Percent: roundRupee(rentMinus10Percent),
-    percentOfSalary: roundRupee(percentOfSalary),
+    exemption: full.exemptHra,
+    actualHra: full.actualHra,
+    rentMinus10Percent: full.rentMinus10PercentSalary,
+    percentOfSalary: full.percentOfSalary,
   }
 }
 

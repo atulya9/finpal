@@ -11,6 +11,7 @@ export {
   computeSection80Ccd2,
   DEDUCTION_LIMITS,
 } from './deductions'
+export type { HraInput as TaxEngineHraInput, HraResult } from './deductions'
 export {
   taxFromSlabs,
   computeSurcharge,

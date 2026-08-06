@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { compactToTaxEngineHra } from '@/components/hra/mapping'
 import type { ResidentialStatus, TaxInput } from '@/tax-engine'
 import { moneyField } from '@/lib/form-schemas'
 
@@ -103,12 +104,12 @@ export function toTaxEngineInput(values: CalculatorFormValues): Omit<TaxInput, '
     ageCategory: values.ageCategory,
     residentialStatus: values.residentialStatus as ResidentialStatus,
     applyStandardDeduction: values.applyStandardDeduction,
-    hra: {
+    hra: compactToTaxEngineHra({
       hraReceived: values.hraReceived,
       rentPaid: values.rentPaid,
       basicAndDa: values.basicAndDa,
       isMetro: values.isMetro,
-    },
+    }),
     ltaExemption: values.ltaExemption,
     professionalTax: values.professionalTax,
     otherSalaryExemptions: values.otherSalaryExemptions,
