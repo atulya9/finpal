@@ -26,6 +26,7 @@ import { RegimeResultCard } from '@/components/income-tax/RegimeResultCard'
 import { EmptyResult } from '@/components/tools/EmptyResult'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { HeroSurface } from '@/components/tools/HeroSurface'
+import { ToolExplainer } from '@/components/tools/ToolExplainer'
 import { TransferAppliedBanner } from '@/components/tools/TransferAppliedBanner'
 import {
   loadCalculatorValues,
@@ -357,9 +358,7 @@ export function IncomeTaxPage() {
           />
         </section>
 
-        <p className="text-xs text-muted-foreground">
-          Estimates and form suggestions only — not tax advice. Your inputs stay on this device.
-        </p>
+        <ToolExplainer toolId="income-tax" />
       </div>
     </IncomeTaxFormProvider>
   )

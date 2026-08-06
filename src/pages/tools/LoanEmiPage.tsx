@@ -17,6 +17,7 @@ import {
 } from '@/components/loan-emi/schema'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { ResultHero } from '@/components/tools/ResultHero'
+import { ToolExplainer } from '@/components/tools/ToolExplainer'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { loadLoanEmiValues, saveLoanEmiValues } from '@/lib/loan-emi-storage'
 import { formatInr, formatMonthsAsYearsMonths } from '@/lib/format'
@@ -316,10 +317,7 @@ export function LoanEmiPage() {
           )}
         </section>
 
-        <p className="text-xs text-muted-foreground">
-          Not lending advice. Banks may charge processing fees, floating rates, and different day-count
-          conventions. Your inputs stay on this device.
-        </p>
+        <ToolExplainer toolId="loan-emi" />
       </div>
     </LoanEmiFormProvider>
   )

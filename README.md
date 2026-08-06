@@ -100,7 +100,9 @@ The share image is designed in `scripts/og-image.html` (logo, title, tagline). R
 2. [Bing Webmaster Tools](https://www.bing.com/webmasters) — same sitemap URL (optional but useful).
 3. Use URL inspection / “Request indexing” for the homepage after the first deploy of these assets.
 
-**Per-route head (Phase B):** after React mounts, `useDocumentSeo` applies title, description, canonical, Open Graph / Twitter tags, and JSON-LD from `TOOL_META.seoTitle` / `seoDescription` (and static routes in `src/lib/seo.ts`). Settings is `noindex`. Prerender and `llms.txt` remain later phases (#51–#52).
+**Per-route head (Phase B):** after React mounts, `useDocumentSeo` applies title, description, canonical, Open Graph / Twitter tags, and JSON-LD from `TOOL_META.seoTitle` / `seoDescription` (and static routes in `src/lib/seo.ts`). Settings is `noindex`.
+
+**Tool explainers (Phase C):** each tool page ends with crawlable about + FAQ copy from `src/tools/content.ts` (`ToolExplainer`). FAQ answers also feed `FAQPage` JSON-LD. Prerender and `llms.txt` remain later phases (#51–#52).
 
 ## Cross-tool handoffs
 

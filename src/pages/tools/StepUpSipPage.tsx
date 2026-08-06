@@ -16,6 +16,7 @@ import {
 } from '@/components/step-up-sip/schema'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { ResultHero } from '@/components/tools/ResultHero'
+import { ToolExplainer } from '@/components/tools/ToolExplainer'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   loadStepUpSipValues,
@@ -292,10 +293,7 @@ export function StepUpSipPage() {
           )}
         </section>
 
-        <p className="text-xs text-muted-foreground">
-          Planning estimate only — not investment advice. Markets and fund returns vary. Your inputs
-          stay on this device.
-        </p>
+        <ToolExplainer toolId="step-up-sip" />
       </div>
     </StepUpSipFormProvider>
   )

@@ -6,6 +6,7 @@ import { FireChart } from '@/components/fire/FireChart'
 import { FireFormProvider, FireInputsCard } from '@/components/fire/FireForm'
 import { toFireInput, type FireFormValues } from '@/components/fire/schema'
 import { ResultHero } from '@/components/tools/ResultHero'
+import { ToolExplainer } from '@/components/tools/ToolExplainer'
 import { TransferAppliedBanner } from '@/components/tools/TransferAppliedBanner'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { loadFireValues, saveFireValues } from '@/lib/fire-storage'
@@ -327,10 +328,7 @@ export function FirePage() {
           )}
         </section>
 
-        <p className="text-xs text-muted-foreground">
-          Estimates only — markets, inflation, and goals can differ a lot from these assumptions.
-          Your inputs stay on this device.
-        </p>
+        <ToolExplainer toolId="fire" />
       </div>
     </FireFormProvider>
   )

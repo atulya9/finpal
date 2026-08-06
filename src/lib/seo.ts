@@ -9,6 +9,7 @@ import {
   getToolMetaByPath,
   type ToolMeta,
 } from '@/tools/registry'
+import { getToolContent } from '@/tools/content'
 import {
   SITE_DESCRIPTION,
   SITE_NAME,
@@ -107,8 +108,7 @@ const STATIC_SEO: Record<string, Omit<RouteSeo, 'path' | 'canonicalUrl'>> = {
 }
 
 function toolJsonLd(tool: ToolMeta): Record<string, unknown> {
-  return {
-    '@context': 'https://schema.org',
+  const app: Record<string, unknown> = {
     '@type': 'WebApplication',
     name: tool.name,
     alternateName: tool.shortName,
@@ -132,6 +132,29 @@ function toolJsonLd(tool: ToolMeta): Record<string, unknown> {
       name: SITE_NAME,
       url: `${SITE_ORIGIN}/`,
     },
+  }
+
+  const { faqs } = getToolContent(tool.id)
+  if (faqs.length === 0) {
+    return { '@context': 'https://schema.org', ...app }
+  }
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      app,
+      {
+        '@type': 'FAQPage',
+        mainEntity: faqs.map((faq) => ({
+          '@type': 'Question',
+          name: faq.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: faq.answer,
+          },
+        })),
+      },
+    ],
   }
 }
 

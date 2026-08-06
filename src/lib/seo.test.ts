@@ -24,11 +24,19 @@ describe('routeSeoForPath', () => {
       expect(seo.description).toBe(meta.seoDescription)
       expect(seo.canonicalUrl).toBe(`${SITE_ORIGIN}${meta.path}`)
       expect(seo.noindex).toBe(false)
-      expect(seo.jsonLd).toMatchObject({
-        '@type': 'WebApplication',
+      const graph = seo.jsonLd as {
+        '@graph'?: Array<Record<string, unknown>>
+      }
+      expect(graph['@graph']).toBeDefined()
+      const app = graph['@graph']?.find((n) => n['@type'] === 'WebApplication')
+      const faq = graph['@graph']?.find((n) => n['@type'] === 'FAQPage')
+      expect(app).toMatchObject({
         name: meta.name,
         url: `${SITE_ORIGIN}${meta.path}`,
       })
+      expect(faq).toBeDefined()
+      const mainEntity = faq?.mainEntity as unknown[]
+      expect(mainEntity.length).toBeGreaterThanOrEqual(3)
       titles.add(seo.title)
       descriptions.add(seo.description)
     }
@@ -95,8 +103,11 @@ describe('applyDocumentSeo', () => {
 
     const jsonLd = document.getElementById('finpal-json-ld') as HTMLScriptElement | null
     expect(jsonLd?.type).toBe('application/ld+json')
-    const parsed = JSON.parse(jsonLd?.textContent ?? '{}') as { name: string }
-    expect(parsed.name).toBe(TOOL_META.hra.name)
+    const parsed = JSON.parse(jsonLd?.textContent ?? '{}') as {
+      '@graph': Array<{ '@type': string; name?: string }>
+    }
+    const app = parsed['@graph']?.find((n) => n['@type'] === 'WebApplication')
+    expect(app?.name).toBe(TOOL_META.hra.name)
   })
 
   it('sets noindex robots on settings', () => {

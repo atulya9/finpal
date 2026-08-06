@@ -9,13 +9,13 @@ import { EmptyResult } from '@/components/tools/EmptyResult'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { ResultHero } from '@/components/tools/ResultHero'
 import { ResultSectionHeader } from '@/components/tools/ResultSectionHeader'
+import { ToolExplainer } from '@/components/tools/ToolExplainer'
 import { ToolPageHeader } from '@/components/tools/ToolPageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { loadHraValues, saveHraValues } from '@/lib/hra-storage'
 import { formatInr } from '@/lib/format'
 import { buildHraToIncomeTaxTransfer } from '@/lib/tool-transfer'
 import { computeHraExemption } from '@/hra'
-import { HRA_METRO_CITIES_LABEL } from '@/lib/metro-cities'
 
 const LIMIT_LABELS = {
   actualHra: 'Actual HRA received',
@@ -158,11 +158,7 @@ export function HraPage() {
           )}
         </section>
 
-        <p className="text-xs text-muted-foreground">
-          Estimates only — not tax advice. For FY 2026–27, metro cities for HRA (50% of salary) are{' '}
-          {HRA_METRO_CITIES_LABEL}. Landlord PAN may be required when annual rent exceeds the
-          statutory threshold. Your inputs stay on this device.
-        </p>
+        <ToolExplainer toolId="hra" />
       </div>
     </HraFormProvider>
   )

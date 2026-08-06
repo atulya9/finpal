@@ -12,6 +12,7 @@ import { EmptyResult } from '@/components/tools/EmptyResult'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { ResultHero } from '@/components/tools/ResultHero'
 import { ResultSectionHeader } from '@/components/tools/ResultSectionHeader'
+import { ToolExplainer } from '@/components/tools/ToolExplainer'
 import { ToolPageHeader } from '@/components/tools/ToolPageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -159,10 +160,7 @@ export function TakeHomePage() {
           )}
         </section>
 
-        <p className="text-xs text-muted-foreground">
-          Estimates only — not payroll or Form 16. Only the new tax regime is supported for TDS.
-          Your inputs stay on this device.
-        </p>
+        <ToolExplainer toolId="take-home" />
       </div>
     </TakeHomeFormProvider>
   )

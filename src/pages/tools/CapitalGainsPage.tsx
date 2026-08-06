@@ -12,6 +12,7 @@ import {
 } from '@/components/capital-gains/schema'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { ResultHero } from '@/components/tools/ResultHero'
+import { ToolExplainer } from '@/components/tools/ToolExplainer'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   loadCapitalGainsValues,
@@ -330,10 +331,7 @@ export function CapitalGainsPage() {
           )}
         </section>
 
-        <p className="text-xs text-muted-foreground">
-          Estimates only — not tax advice. Grandfathering, indexation, and surcharge are out of
-          scope. Your inputs stay on this device.
-        </p>
+        <ToolExplainer toolId="capital-gains" />
       </div>
     </CapitalGainsFormProvider>
   )

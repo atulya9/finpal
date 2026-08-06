@@ -14,6 +14,7 @@ import { DetailRow } from '@/components/tools/DetailRow'
 import { EmptyResult } from '@/components/tools/EmptyResult'
 import { ResultHero } from '@/components/tools/ResultHero'
 import { ResultSectionHeader } from '@/components/tools/ResultSectionHeader'
+import { ToolExplainer } from '@/components/tools/ToolExplainer'
 import { ToolPageHeader } from '@/components/tools/ToolPageHeader'
 import { TransferAppliedBanner } from '@/components/tools/TransferAppliedBanner'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -332,11 +333,7 @@ export function AdvanceTaxPage() {
           )}
         </section>
 
-        <p className="text-xs text-muted-foreground">
-          Planning estimates only — not tax advice. Pay advance tax via the Income Tax portal (ITNS
-          challan). Interest is a simplified 1% per month model; day-count and special exceptions
-          may differ. Your inputs stay on this device.
-        </p>
+        <ToolExplainer toolId="advance-tax" />
       </div>
     </AdvanceTaxFormProvider>
   )
