@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest'
+import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
+import {
+  applySeoToHead,
+  buildPrerenderedHtml,
+  escapeHtml,
+  prerenderBodyHtml,
+  publicPrerenderPaths,
+  replaceMetaByName,
+} from '@/lib/prerender'
+import { SITE_ORIGIN, SITE_TITLE } from '@/lib/site'
+import { routeSeoForPath } from '@/lib/seo-route'
+
+const MINIMAL_TEMPLATE = `<!doctype html>
+<html lang="en-IN">
+  <head>
+    <title>Finpal — Indian finance tools</title>
+    <meta
+      name="description"
+      content="Default description"
+    />
+    <link rel="canonical" href="https://finpal.site/" />
+    <meta property="og:url" content="https://finpal.site/" />
+    <meta property="og:title" content="Finpal — Indian finance tools" />
+    <meta property="og:description" content="Default description" />
+    <meta name="twitter:title" content="Finpal — Indian finance tools" />
+    <meta name="twitter:description" content="Default description" />
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
+`
+
+describe('publicPrerenderPaths', () => {
+  it('matches home, tools index, and every tool', () => {
+    const paths = publicPrerenderPaths()
+    expect(paths).toContain('/')
+    expect(paths).toContain('/tools')
+    for (const id of TOOL_ORDER) {
+      expect(paths).toContain(TOOL_META[id].path)
+    }
+    expect(paths).not.toContain('/settings')
+  })
+})
+
+describe('applySeoToHead', () => {
+  it('rewrites multi-line description and title for a tool route', () => {
+    const seo = routeSeoForPath('/tools/hra')
+    const html = applySeoToHead(MINIMAL_TEMPLATE, seo)
+    expect(html).toContain(`<title>${escapeHtml(seo.title)}</title>`)
+    expect(html).toContain('HRA exemption')
+    expect(html).toContain(`href="${SITE_ORIGIN}/tools/hra"`)
+    expect(html).toContain('application/ld+json')
+    expect(html).toContain('FAQPage')
+    expect(html).not.toContain('Default description')
+  })
+
+
+  it('inserts robots meta when missing', () => {
+    const seo = routeSeoForPath('/')
+    const html = applySeoToHead(MINIMAL_TEMPLATE, seo)
+    expect(html).toMatch(/name="robots"[^>]*content="index, follow"/)
+  })
+})
+
+describe('replaceMetaByName', () => {
+  it('replaces multi-line name=description without touching og/twitter', () => {
+    const out = replaceMetaByName(MINIMAL_TEMPLATE, 'description', 'New desc')
+    expect(out).toContain('<meta name="description" content="New desc" />')
+    expect(out).toContain('property="og:description" content="Default description"')
+    expect(out).toContain('name="twitter:description" content="Default description"')
+  })
+})
+
+
+describe('prerenderBodyHtml', () => {
+  it('includes tool name and FAQ questions without JS', () => {
+    const body = prerenderBodyHtml('/tools/income-tax')
+    expect(body).toContain(TOOL_META['income-tax'].name)
+    expect(body).toContain('About this income tax calculator')
+    expect(body).toContain('Which financial year')
+  })
+
+  it('lists tools on home and tools index', () => {
+    expect(prerenderBodyHtml('/')).toContain('Income tax calculator')
+    expect(prerenderBodyHtml('/tools')).toContain(TOOL_META.fire.path)
+  })
+})
+
+describe('buildPrerenderedHtml', () => {
+  it('produces unique titles per tool in the full shell', () => {
+    const titles = TOOL_ORDER.map((id) => {
+      const html = buildPrerenderedHtml(MINIMAL_TEMPLATE, TOOL_META[id].path)
+      const m = html.match(/<title>([^<]*)<\/title>/)
+      return m?.[1]
+    })
+    expect(new Set(titles).size).toBe(TOOL_ORDER.length)
+  })
+
+  it('keeps homepage title on /', () => {
+    const html = buildPrerenderedHtml(MINIMAL_TEMPLATE, '/')
+    expect(html).toContain(`<title>${SITE_TITLE}</title>`)
+    expect(html).toContain('id="root"')
+    expect(html).toContain('Finance tools that stay on your device')
+  })
+})

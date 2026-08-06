@@ -80,8 +80,9 @@ Crawl and social baseline (Phase A):
 | `https://finpal.site/robots.txt` | Static file in `public/robots.txt` |
 | `https://finpal.site/sitemap.xml` | Generated at build (and in dev) from `TOOL_META` via the `seoAssetsPlugin` in `vite.config.ts` |
 | Homepage OG / Twitter / canonical | Tags in root `index.html` + `public/og-image.png` |
+| Per-route HTML (Phase D) | `seoAssetsPlugin` prerenders home, `/tools`, and each tool into `dist/**/index.html` after Vite build |
 
-Constants and builders live in `src/lib/site.ts` and `src/lib/sitemap.ts`. Adding a tool in the registry automatically includes it in the next build’s sitemap.
+Constants and builders live in `src/lib/site.ts`, `src/lib/sitemap.ts`, `src/lib/seo.ts`, and `src/lib/prerender.ts`. Adding a tool in the registry automatically includes it in the next build’s sitemap **and** prerendered HTML.
 
 The share image is designed in `scripts/og-image.html` (logo, title, tagline). Regenerate the PNG after edits:
 
@@ -102,7 +103,14 @@ The share image is designed in `scripts/og-image.html` (logo, title, tagline). R
 
 **Per-route head (Phase B):** after React mounts, `useDocumentSeo` applies title, description, canonical, Open Graph / Twitter tags, and JSON-LD from `TOOL_META.seoTitle` / `seoDescription` (and static routes in `src/lib/seo.ts`). Settings is `noindex`.
 
-**Tool explainers (Phase C):** each tool page ends with crawlable about + FAQ copy from `src/tools/content.ts` (`ToolExplainer`). FAQ answers also feed `FAQPage` JSON-LD. Prerender and `llms.txt` remain later phases (#51–#52).
+**Tool explainers (Phase C):** each tool page ends with crawlable about + FAQ copy from `src/tools/content.ts` (`ToolExplainer`). FAQ answers also feed `FAQPage` JSON-LD.
+
+**Prerender (Phase D):** `npm run build` writes unique static HTML per public URL under `dist/` (meta + explainer/FAQ in `#root`). The SPA still bootstraps from the same shell; React replaces `#root` on load. Cloudflare serves real files when present and falls back to SPA for other paths. `llms.txt` remains Phase E (#52).
+
+```bash
+# After build, first-byte HTML should name the tool (no JS required):
+grep -o '<title>[^<]*</title>' dist/tools/income-tax/index.html
+```
 
 ## Cross-tool handoffs
 

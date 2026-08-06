@@ -3,8 +3,9 @@
  * Single source for UI and FAQPage JSON-LD; Phase D can reuse for prerender.
  */
 
-import { HRA_METRO_CITIES_LABEL } from '@/lib/metro-cities'
-import { TOOL_IDS, type ToolId } from '@/tools/registry'
+// Relative imports: also loaded from vite.config prerender (no `@/*` alias).
+import { HRA_METRO_CITIES_LABEL } from '../lib/metro-cities'
+import { TOOL_IDS, type ToolId } from './registry'
 
 export type ToolFaq = {
   question: string

@@ -1,0 +1,206 @@
+/**
+ * Build-time prerender helpers: inject unique head tags + crawlable body into
+ * the SPA shell (Phase D). Pure — filesystem write lives in vite.config.
+ *
+ * Calculators still run client-side; React replaces #root on mount.
+ */
+
+// Relative imports: also loaded from vite.config (no `@/*` alias).
+import { getToolContent } from '../tools/content'
+import {
+  TOOL_META,
+  TOOL_ORDER,
+  getToolMetaByPath,
+  type ToolId,
+} from '../tools/registry'
+import { routeSeoForPath, type RouteSeo } from './seo-route'
+import { publicSitemapPaths } from './sitemap'
+import { SITE_DESCRIPTION, SITE_NAME } from './site'
+
+/** Public routes written as static HTML under dist/ (same set as sitemap). */
+export function publicPrerenderPaths(): string[] {
+  return publicSitemapPaths()
+}
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+export function escapeAttr(value: string): string {
+  return escapeHtml(value).replace(/'/g, '&#39;')
+}
+
+function safeJsonLd(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, '\\u003c')
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * Replace a single `<meta name="…">` tag.
+ * Use `[^>]` so the match cannot span multiple tags.
+ */
+export function replaceMetaByName(
+  html: string,
+  name: string,
+  content: string,
+): string {
+  const re = new RegExp(
+    `<meta\\b[^>]*\\bname=["']${escapeRegExp(name)}["'][^>]*>`,
+    'i',
+  )
+  const tag = `<meta name="${name}" content="${escapeAttr(content)}" />`
+  if (re.test(html)) return html.replace(re, tag)
+  return html.replace(/<\/head>/i, `    ${tag}\n  </head>`)
+}
+
+/** Replace a single `<meta property="…">` tag. */
+export function replaceMetaByProperty(
+  html: string,
+  property: string,
+  content: string,
+): string {
+  const re = new RegExp(
+    `<meta\\b[^>]*\\bproperty=["']${escapeRegExp(property)}["'][^>]*>`,
+    'i',
+  )
+  const tag = `<meta property="${property}" content="${escapeAttr(content)}" />`
+  if (re.test(html)) return html.replace(re, tag)
+  return html.replace(/<\/head>/i, `    ${tag}\n  </head>`)
+}
+
+export function applySeoToHead(html: string, seo: RouteSeo): string {
+  let out = html
+
+  out = out.replace(
+    /<title>[^<]*<\/title>/i,
+    `<title>${escapeHtml(seo.title)}</title>`,
+  )
+  out = replaceMetaByName(out, 'description', seo.description)
+  out = replaceMetaByName(
+    out,
+    'robots',
+    seo.noindex ? 'noindex, nofollow' : 'index, follow',
+  )
+
+  const canonical = `<link rel="canonical" href="${escapeAttr(seo.canonicalUrl)}" />`
+  if (/<link\s+[^>]*rel=["']canonical["'][^>]*>/i.test(out)) {
+    out = out.replace(/<link\s+[^>]*rel=["']canonical["'][^>]*>/i, canonical)
+  } else {
+    out = out.replace(/<\/head>/i, `    ${canonical}\n  </head>`)
+  }
+
+  out = replaceMetaByProperty(out, 'og:url', seo.canonicalUrl)
+  out = replaceMetaByProperty(out, 'og:title', seo.title)
+  out = replaceMetaByProperty(out, 'og:description', seo.description)
+  out = replaceMetaByName(out, 'twitter:title', seo.title)
+  out = replaceMetaByName(out, 'twitter:description', seo.description)
+
+  out = out.replace(
+    /<script type="application\/ld\+json" id="finpal-json-ld">[\s\S]*?<\/script>\s*/i,
+    '',
+  )
+  if (seo.jsonLd) {
+    const script = `<script type="application/ld+json" id="finpal-json-ld">${safeJsonLd(seo.jsonLd)}</script>`
+    out = out.replace(/<\/head>/i, `    ${script}\n  </head>`)
+  }
+
+  return out
+}
+
+function listHtml(items: string[]): string {
+  return `<ul>${items.map((item) => `<li>${item}</li>`).join('')}</ul>`
+}
+
+function renderToolBody(toolId: ToolId): string {
+  const meta = TOOL_META[toolId]
+  const content = getToolContent(toolId)
+  const faqHtml = content.faqs
+    .map(
+      (faq) =>
+        `<details><summary>${escapeHtml(faq.question)}</summary><p>${escapeHtml(faq.answer)}</p></details>`,
+    )
+    .join('')
+
+  return `
+<article class="seo-prerender">
+  <p><a href="/tools">All tools</a></p>
+  <h1>${escapeHtml(meta.name)}</h1>
+  <p>${escapeHtml(meta.description)}</p>
+  <p><strong>Interactive calculator loads in your browser.</strong> Inputs stay on this device.</p>
+  <h2>${escapeHtml(content.aboutTitle)}</h2>
+  ${content.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('\n  ')}
+  <h3>What it covers</h3>
+  ${listHtml(content.covers.map(escapeHtml))}
+  <h3>What it does not</h3>
+  ${listHtml(content.doesNotCover.map(escapeHtml))}
+  <h2>Frequently asked questions</h2>
+  ${faqHtml}
+  <p><small>${escapeHtml(content.disclaimer)}</small></p>
+</article>`.trim()
+}
+
+function renderHomeBody(): string {
+  const tools = TOOL_ORDER.map((id) => {
+    const t = TOOL_META[id]
+    return `<a href="${escapeAttr(t.path)}">${escapeHtml(t.name)}</a> — ${escapeHtml(t.description)}`
+  })
+  return `
+<article class="seo-prerender">
+  <h1>Finance tools that stay on your device</h1>
+  <p>${escapeHtml(SITE_DESCRIPTION)}</p>
+  <p>${escapeHtml(SITE_NAME)} runs entirely in your browser. Optional saves use localStorage on this device only.</p>
+  <h2>Tools</h2>
+  ${listHtml(tools)}
+  <p><a href="/tools">Browse all tools</a></p>
+</article>`.trim()
+}
+
+function renderToolsIndexBody(): string {
+  const tools = TOOL_ORDER.map((id) => {
+    const t = TOOL_META[id]
+    return `<a href="${escapeAttr(t.path)}">${escapeHtml(t.name)}</a> — ${escapeHtml(t.seoDescription)}`
+  })
+  return `
+<article class="seo-prerender">
+  <h1>All finance tools</h1>
+  <p>On-device Indian finance calculators for tax, salary, investments, and compliance. FY 2026–27 sketches — not professional advice.</p>
+  ${listHtml(tools)}
+</article>`.trim()
+}
+
+/** Static HTML placed inside #root for crawlers (replaced when React mounts). */
+export function prerenderBodyHtml(pathname: string): string {
+  const pathNorm = pathname.replace(/\/+$/, '') || '/'
+  if (pathNorm === '/') return renderHomeBody()
+  if (pathNorm === '/tools') return renderToolsIndexBody()
+  const tool = getToolMetaByPath(pathNorm)
+  if (tool) return renderToolBody(tool.id)
+  return renderHomeBody()
+}
+
+export function applyBodyPrerender(html: string, pathname: string): string {
+  const body = prerenderBodyHtml(pathname)
+  if (/<div id="root"><\/div>/.test(html)) {
+    return html.replace(
+      '<div id="root"></div>',
+      `<div id="root">${body}</div>`,
+    )
+  }
+  return html.replace(
+    /<div id="root">[\s\S]*?<\/div>/,
+    `<div id="root">${body}</div>`,
+  )
+}
+
+/** Full SPA shell with route-specific head + crawlable body. */
+export function buildPrerenderedHtml(templateHtml: string, pathname: string): string {
+  const seo = routeSeoForPath(pathname)
+  return applyBodyPrerender(applySeoToHead(templateHtml, seo), pathname)
+}

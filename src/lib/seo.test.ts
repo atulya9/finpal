@@ -2,7 +2,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
 import { SITE_DESCRIPTION, SITE_ORIGIN, SITE_TITLE } from '@/lib/site'
-import { applyDocumentSeo, routeSeoForPath } from '@/lib/seo'
+import { applyDocumentSeo } from '@/lib/seo'
+import { routeSeoForPath } from '@/lib/seo-route'
 
 describe('routeSeoForPath', () => {
   it('returns homepage title and description', () => {

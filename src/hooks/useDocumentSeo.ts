@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
-import { applyDocumentSeo, routeSeoForPath } from '@/lib/seo'
+import { applyDocumentSeo } from '@/lib/seo'
+import { routeSeoForPath } from '@/lib/seo-route'
 
 /**
  * Keep document title, meta description, canonical, OG/Twitter, and JSON-LD
