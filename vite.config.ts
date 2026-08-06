@@ -4,6 +4,11 @@ import type { Plugin, ResolvedConfig } from 'vite'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import {
+  buildLlmsFullTxt,
+  buildLlmsTxt,
+  buildToolsJson,
+} from './src/lib/agent-files'
 import { buildSitemapXml } from './src/lib/sitemap'
 import {
   buildPrerenderedHtml,
@@ -40,18 +45,43 @@ function writePrerenderedRoutes(outDir: string): string[] {
   return written
 }
 
+type GeneratedAsset = {
+  fileName: string
+  contentType: string
+  source: () => string
+}
+
 /**
- * Emits sitemap.xml from TOOL_META at build time and serves it in dev.
- * After a production client build, prerenders public routes into the resolved
- * outDir (unique head + crawlable body; React still boots client-side).
- * robots.txt stays static under public/.
+ * Emits sitemap + agent discovery files from TOOL_META at build time and serves
+ * them in dev. After a production client build, prerenders public routes into
+ * the resolved outDir. robots.txt stays static under public/.
  */
 function seoAssetsPlugin(): Plugin {
-  const sitemapFileName = 'sitemap.xml'
-  const sitemapSource = () =>
-    buildSitemapXml({
-      lastmod: new Date().toISOString().slice(0, 10),
-    })
+  const generatedAssets: GeneratedAsset[] = [
+    {
+      fileName: 'sitemap.xml',
+      contentType: 'application/xml; charset=utf-8',
+      source: () =>
+        buildSitemapXml({
+          lastmod: new Date().toISOString().slice(0, 10),
+        }),
+    },
+    {
+      fileName: 'llms.txt',
+      contentType: 'text/plain; charset=utf-8',
+      source: buildLlmsTxt,
+    },
+    {
+      fileName: 'llms-full.txt',
+      contentType: 'text/plain; charset=utf-8',
+      source: buildLlmsFullTxt,
+    },
+    {
+      fileName: 'tools.json',
+      contentType: 'application/json; charset=utf-8',
+      source: buildToolsJson,
+    },
+  ]
 
   let resolvedOutDir = ''
   /** Production `vite build` only — not dev, vitest, or SSR. */
@@ -71,21 +101,24 @@ function seoAssetsPlugin(): Plugin {
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const url = req.url?.split('?')[0]
-        if (url !== `/${sitemapFileName}`) {
+        const url = req.url?.split('?')[0] ?? ''
+        const asset = generatedAssets.find((a) => url === `/${a.fileName}`)
+        if (!asset) {
           next()
           return
         }
-        res.setHeader('Content-Type', 'application/xml; charset=utf-8')
-        res.end(sitemapSource())
+        res.setHeader('Content-Type', asset.contentType)
+        res.end(asset.source())
       })
     },
     generateBundle() {
-      this.emitFile({
-        type: 'asset',
-        fileName: sitemapFileName,
-        source: sitemapSource(),
-      })
+      for (const asset of generatedAssets) {
+        this.emitFile({
+          type: 'asset',
+          fileName: asset.fileName,
+          source: asset.source(),
+        })
+      }
     },
     closeBundle() {
       if (!shouldPrerender) return

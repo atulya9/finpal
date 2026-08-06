@@ -81,8 +81,9 @@ Crawl and social baseline (Phase A):
 | `https://finpal.site/sitemap.xml` | Generated at build (and in dev) from `TOOL_META` via the `seoAssetsPlugin` in `vite.config.ts` |
 | Homepage OG / Twitter / canonical | Tags in root `index.html` + `public/og-image.png` |
 | Per-route HTML (Phase D) | `seoAssetsPlugin` prerenders home, `/tools`, and each tool into `dist/**/index.html` after Vite build |
+| `llms.txt` / `llms-full.txt` / `tools.json` (Phase E) | Generated at build (and in dev) from `TOOL_META` + content via `src/lib/agent-files.ts` |
 
-Constants and builders live in `src/lib/site.ts`, `src/lib/sitemap.ts`, `src/lib/seo.ts`, and `src/lib/prerender.ts`. Adding a tool in the registry automatically includes it in the next build’s sitemap **and** prerendered HTML.
+Constants and builders live in `src/lib/site.ts`, `src/lib/sitemap.ts`, `src/lib/seo*.ts`, `src/lib/prerender.ts`, and `src/lib/agent-files.ts`. Adding a tool in the registry automatically includes it in the next build’s sitemap, prerendered HTML, and agent discovery files.
 
 The share image is designed in `scripts/og-image.html` (logo, title, tagline). Regenerate the PNG after edits:
 
@@ -105,11 +106,21 @@ The share image is designed in `scripts/og-image.html` (logo, title, tagline). R
 
 **Tool explainers (Phase C):** each tool page ends with crawlable about + FAQ copy from `src/tools/content.ts` (`ToolExplainer`). FAQ answers also feed `FAQPage` JSON-LD.
 
-**Prerender (Phase D):** `npm run build` writes unique static HTML per public URL under `dist/` (meta + explainer/FAQ in `#root`). The SPA still bootstraps from the same shell; React replaces `#root` on load. Cloudflare serves real files when present and falls back to SPA for other paths. `llms.txt` remains Phase E (#52).
+**Prerender (Phase D):** `npm run build` writes unique static HTML per public URL under `dist/` (meta + explainer/FAQ in `#root`). The SPA still bootstraps from the same shell; React replaces `#root` on load. Cloudflare serves real files when present and falls back to SPA for other paths.
+
+**Agent discovery (Phase E):** after build, open:
+
+- `https://finpal.site/llms.txt` — short site + tool list
+- `https://finpal.site/llms-full.txt` — longer per-tool notes
+- `https://finpal.site/tools.json` — structured catalog
+
+A quiet “For agents” link in the app footer points at `/llms.txt`.
 
 ```bash
 # After build, first-byte HTML should name the tool (no JS required):
 grep -o '<title>[^<]*</title>' dist/tools/income-tax/index.html
+# Agent files:
+head -20 dist/llms.txt
 ```
 
 ## Cross-tool handoffs

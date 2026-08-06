@@ -79,6 +79,13 @@ export function AppShell() {
 
       <footer className="border-t py-4 text-center text-xs text-muted-foreground">
         Finpal · all tools run on your device. Your data never leaves this browser.
+        {' · '}
+        <a
+          href="/llms.txt"
+          className="underline-offset-2 hover:text-foreground hover:underline"
+        >
+          For agents
+        </a>
       </footer>
     </div>
   )
