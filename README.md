@@ -83,6 +83,17 @@ Crawl and social baseline (Phase A):
 
 Constants and builders live in `src/lib/site.ts` and `src/lib/sitemap.ts`. Adding a tool in the registry automatically includes it in the next build’s sitemap.
 
+The share image is designed in `scripts/og-image.html` (logo, title, tagline). Regenerate the PNG after edits:
+
+```bash
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  --headless=new --disable-gpu --hide-scrollbars \
+  --window-size=1200,630 \
+  --screenshot=public/og-image.png \
+  "file://$(pwd)/scripts/og-image.html"
+```
+
+
 ### After deploy (manual)
 
 1. [Google Search Console](https://search.google.com/search-console) — add the `finpal.site` property if needed, then **Sitemaps** → submit `https://finpal.site/sitemap.xml`.

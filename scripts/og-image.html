@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        font-family:
+          system-ui,
+          -apple-system,
+          'Segoe UI',
+          'Noto Sans',
+          sans-serif;
+        background: linear-gradient(135deg, #0284c7 0%, #0369a1 55%, #0c4a6e 100%);
+        color: #fff;
+      }
+      .card {
+        width: 1200px;
+        height: 630px;
+        padding: 64px 72px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        position: relative;
+      }
+      .card::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 0;
+        bottom: 0;
+        width: 16px;
+        background: #7dd3fc;
+      }
+      .top {
+        display: flex;
+        align-items: center;
+        gap: 22px;
+      }
+      .logo {
+        width: 88px;
+        height: 88px;
+        border-radius: 22px;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
+      }
+      .brand {
+        font-size: 56px;
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: 1;
+      }
+      .mid {
+        max-width: 920px;
+      }
+      .mid h1 {
+        font-size: 52px;
+        font-weight: 650;
+        letter-spacing: -0.03em;
+        line-height: 1.15;
+        margin-bottom: 20px;
+      }
+      .mid p {
+        font-size: 28px;
+        line-height: 1.4;
+        color: rgba(255, 255, 255, 0.9);
+        max-width: 860px;
+      }
+      .bottom {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .pill {
+        font-size: 18px;
+        font-weight: 600;
+        padding: 10px 16px;
+        border-radius: 999px;
+        background: rgba(12, 74, 110, 0.55);
+        border: 1px solid rgba(125, 211, 252, 0.35);
+        color: #e0f2fe;
+      }
+      .url {
+        font-size: 22px;
+        font-weight: 600;
+        color: #bae6fd;
+        letter-spacing: 0.01em;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="top">
+        <img class="logo" src="../public/logo.svg" alt="" />
+        <div class="brand">Finpal</div>
+      </div>
+      <div class="mid">
+        <h1>Private Indian finance tools</h1>
+        <p>
+          Income tax, take-home salary, HRA, capital gains, FIRE, SIP, EMI, and
+          advance tax — calculated on your device.
+        </p>
+      </div>
+      <div class="bottom">
+        <div class="pills">
+          <span class="pill">On-device only</span>
+          <span class="pill">FY 2026–27</span>
+          <span class="pill">No account required</span>
+        </div>
+        <div class="url">finpal.site</div>
+      </div>
+    </div>
+  </body>
+</html>
