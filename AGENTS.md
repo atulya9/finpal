@@ -65,7 +65,7 @@ src/
 1. **Engine** — `src/<domain>/{types,compute,index}.ts` + unit tests in `compute.test.ts`.
 2. **Form + page** — `src/components/<tool>/{schema,Form}.tsx` + `src/pages/tools/<Tool>Page.tsx` (use shared chrome: `ToolPageHeader`, `ResultHero`, `createFormStorage`).
 3. **Storage** — `src/lib/<tool>-storage.ts` via `createFormStorage` (+ `prepare` migrate if needed). Add **migration tests** when `prepare` is non-trivial.
-4. **Register once** — add `ToolId` + meta in `src/tools/registry.ts`, icon in `src/tools/catalog.ts`, lazy page in `src/tools/routes.tsx`, storage clear/has in `src/lib/tool-storage-registry.ts`. Routes, Settings, titles, and catalog derive from the registry. The build-time `sitemap.xml` is generated from `TOOL_META` / `TOOL_ORDER` (see `src/lib/sitemap.ts`); no separate sitemap edit is required.
+4. **Register once** — add `ToolId` + meta in `src/tools/registry.ts` (include `seoTitle` + `seoDescription`), icon in `src/tools/catalog.ts`, lazy page in `src/tools/routes.tsx`, storage clear/has in `src/lib/tool-storage-registry.ts`. Routes, Settings, titles, catalog, and client head tags (`src/lib/seo.ts`) derive from the registry. The build-time `sitemap.xml` is generated from `TOOL_META` / `TOOL_ORDER` (see `src/lib/sitemap.ts`); no separate sitemap edit is required.
 5. **README** — tools table (+ handoffs table if relevant).
 6. **Handoffs** (optional) — builders/apply under `src/lib/tool-transfer/`; use `HandoffCallout` / `TransferAppliedBanner`.
 

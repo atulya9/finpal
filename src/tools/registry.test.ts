@@ -5,13 +5,24 @@ import { tools } from '@/tools/catalog'
 import { TOOL_STORAGE_ENTRIES } from '@/lib/tool-storage-registry'
 
 describe('tool registry consistency', () => {
-  it('has meta, path, page, and storage for every ToolId', () => {
+  it('has meta, path, page, SEO fields, and storage for every ToolId', () => {
     for (const id of TOOL_IDS) {
-      expect(TOOL_META[id]?.id).toBe(id)
+      const meta = TOOL_META[id]
+      expect(meta?.id).toBe(id)
       expect(TOOL_PATHS[id]).toBe(`/tools/${id}`)
       expect(TOOL_PAGES[id]).toBeDefined()
       expect(TOOL_STORAGE_ENTRIES.some((e) => e.id === id)).toBe(true)
+      expect(meta.seoTitle.length).toBeGreaterThan(10)
+      expect(meta.seoTitle).toContain('Finpal')
+      expect(meta.seoDescription.length).toBeGreaterThan(40)
     }
+  })
+
+  it('uses unique seoTitle and seoDescription per tool', () => {
+    const titles = TOOL_ORDER.map((id) => TOOL_META[id].seoTitle)
+    const descriptions = TOOL_ORDER.map((id) => TOOL_META[id].seoDescription)
+    expect(new Set(titles).size).toBe(TOOL_ORDER.length)
+    expect(new Set(descriptions).size).toBe(TOOL_ORDER.length)
   })
 
   it('catalog tools match registry order', () => {

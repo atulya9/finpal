@@ -1,0 +1,108 @@
+/** @vitest-environment happy-dom */
+import { afterEach, describe, expect, it } from 'vitest'
+import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
+import { SITE_DESCRIPTION, SITE_ORIGIN, SITE_TITLE } from '@/lib/site'
+import { applyDocumentSeo, routeSeoForPath } from '@/lib/seo'
+
+describe('routeSeoForPath', () => {
+  it('returns homepage title and description', () => {
+    const seo = routeSeoForPath('/')
+    expect(seo.title).toBe(SITE_TITLE)
+    expect(seo.description).toBe(SITE_DESCRIPTION)
+    expect(seo.canonicalUrl).toBe(`${SITE_ORIGIN}/`)
+    expect(seo.noindex).toBe(false)
+    expect(seo.jsonLd).toBeDefined()
+  })
+
+  it('returns unique SEO for every tool path', () => {
+    const titles = new Set<string>()
+    const descriptions = new Set<string>()
+    for (const id of TOOL_ORDER) {
+      const meta = TOOL_META[id]
+      const seo = routeSeoForPath(meta.path)
+      expect(seo.title).toBe(meta.seoTitle)
+      expect(seo.description).toBe(meta.seoDescription)
+      expect(seo.canonicalUrl).toBe(`${SITE_ORIGIN}${meta.path}`)
+      expect(seo.noindex).toBe(false)
+      expect(seo.jsonLd).toMatchObject({
+        '@type': 'WebApplication',
+        name: meta.name,
+        url: `${SITE_ORIGIN}${meta.path}`,
+      })
+      titles.add(seo.title)
+      descriptions.add(seo.description)
+    }
+    expect(titles.size).toBe(TOOL_ORDER.length)
+    expect(descriptions.size).toBe(TOOL_ORDER.length)
+  })
+
+  it('marks settings as noindex', () => {
+    const seo = routeSeoForPath('/settings')
+    expect(seo.noindex).toBe(true)
+    expect(seo.canonicalUrl).toBe(`${SITE_ORIGIN}/settings`)
+    expect(seo.title).toContain('Settings')
+  })
+
+  it('maps tools index and strips trailing slashes', () => {
+    expect(routeSeoForPath('/tools/').title).toContain('tools')
+    expect(routeSeoForPath('/tools').canonicalUrl).toBe(`${SITE_ORIGIN}/tools`)
+  })
+
+  it('maps legacy /calculator to income tax SEO', () => {
+    const seo = routeSeoForPath('/calculator')
+    expect(seo.title).toBe(TOOL_META['income-tax'].seoTitle)
+    expect(seo.canonicalUrl).toBe(`${SITE_ORIGIN}/tools/income-tax`)
+  })
+})
+
+describe('applyDocumentSeo', () => {
+  afterEach(() => {
+    document.title = ''
+    document
+      .querySelectorAll(
+        'meta[name="description"], meta[name="robots"], meta[name="twitter:title"], meta[property="og:title"], link[rel="canonical"], #finpal-json-ld',
+      )
+      .forEach((el) => el.remove())
+  })
+
+  it('writes title, description, canonical, OG, Twitter, and JSON-LD', () => {
+    const seo = routeSeoForPath('/tools/hra')
+    applyDocumentSeo(seo)
+
+    expect(document.title).toBe(TOOL_META.hra.seoTitle)
+    expect(
+      document.head.querySelector('meta[name="description"]')?.getAttribute('content'),
+    ).toBe(TOOL_META.hra.seoDescription)
+    expect(
+      document.head.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+    ).toBe(`${SITE_ORIGIN}/tools/hra`)
+    expect(
+      document.head.querySelector('meta[property="og:title"]')?.getAttribute('content'),
+    ).toBe(TOOL_META.hra.seoTitle)
+    expect(
+      document.head
+        .querySelector('meta[property="og:url"]')
+        ?.getAttribute('content'),
+    ).toBe(`${SITE_ORIGIN}/tools/hra`)
+    expect(
+      document.head
+        .querySelector('meta[name="twitter:description"]')
+        ?.getAttribute('content'),
+    ).toBe(TOOL_META.hra.seoDescription)
+    expect(
+      document.head.querySelector('meta[name="robots"]')?.getAttribute('content'),
+    ).toBe('index, follow')
+
+    const jsonLd = document.getElementById('finpal-json-ld') as HTMLScriptElement | null
+    expect(jsonLd?.type).toBe('application/ld+json')
+    const parsed = JSON.parse(jsonLd?.textContent ?? '{}') as { name: string }
+    expect(parsed.name).toBe(TOOL_META.hra.name)
+  })
+
+  it('sets noindex robots on settings', () => {
+    applyDocumentSeo(routeSeoForPath('/settings'))
+    expect(
+      document.head.querySelector('meta[name="robots"]')?.getAttribute('content'),
+    ).toBe('noindex, nofollow')
+  })
+})

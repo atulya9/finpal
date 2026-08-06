@@ -1,6 +1,6 @@
 /**
  * Canonical production origin and default homepage meta for SEO / OG tags.
- * Per-route titles still live in document-title.ts (Phase B will unify further).
+ * Per-route titles and descriptions are resolved in `seo.ts` from the registry.
  */
 
 export const SITE_ORIGIN = 'https://finpal.site' as const
@@ -11,8 +11,8 @@ export const SITE_NAME = 'Finpal' as const
 export const SITE_TITLE = 'Finpal — Indian finance tools' as const
 
 /**
- * Default homepage meta description (keep in sync with index.html until Phase B
- * owns head tags fully).
+ * Default homepage meta description (keep in sync with index.html fallback tags;
+ * client navigation overwrites head via `applyDocumentSeo`).
  */
 export const SITE_DESCRIPTION =
   'Private, on-device Indian finance tools: income tax, take-home salary, HRA, capital gains, FIRE, step-up SIP, loan EMI, and advance tax. FY 2026–27 estimates — runs in your browser only.' as const

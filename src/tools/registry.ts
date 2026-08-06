@@ -27,6 +27,10 @@ export type ToolMeta = {
   description: string
   category: ToolCategory
   highlights?: string[]
+  /** Full document / Open Graph title (include · Finpal). */
+  seoTitle: string
+  /** Meta description for search and social (keep ~150–160 chars). */
+  seoDescription: string
 }
 
 export const TOOL_META: Record<ToolId, ToolMeta> = {
@@ -39,6 +43,9 @@ export const TOOL_META: Record<ToolId, ToolMeta> = {
       'Estimate tax under the old and new regimes, compare liability, and get an ITR form suggestion for FY 2026-27.',
     category: 'income',
     highlights: ['Old vs new regime', 'ITR form guide', 'On-device only'],
+    seoTitle: 'Income tax calculator (India) · Finpal',
+    seoDescription:
+      'Estimate Indian income tax under old and new regimes for FY 2026–27. Compare liability, Chapter VI-A sketches, and ITR form tips. Runs on-device — private.',
   },
   'take-home': {
     id: 'take-home',
@@ -49,6 +56,9 @@ export const TOOL_META: Record<ToolId, ToolMeta> = {
       'See monthly in-hand pay after PF, ESI, professional tax, and income tax for different CTC structures.',
     category: 'salary',
     highlights: ['CTC → in-hand', 'PF · ESI · PT', 'New regime TDS'],
+    seoTitle: 'Take-home salary calculator (CTC to in-hand) · Finpal',
+    seoDescription:
+      'Convert CTC to monthly take-home after PF, ESI, professional tax, and new-regime TDS. Private on-device salary calculator for India.',
   },
   hra: {
     id: 'hra',
@@ -59,6 +69,9 @@ export const TOOL_META: Record<ToolId, ToolMeta> = {
       'Calculate house rent allowance exemption under Section 10(13A) for metro and non-metro cities.',
     category: 'salary',
     highlights: ['§10(13A) / Rule 2A', 'Metro · non-metro', 'Old regime'],
+    seoTitle: 'HRA exemption calculator (§10(13A)) · Finpal',
+    seoDescription:
+      'Calculate HRA exemption under Section 10(13A) / Rule 2A for metro and non-metro cities. On-device estimate for Indian salaried taxpayers.',
   },
   'capital-gains': {
     id: 'capital-gains',
@@ -69,6 +82,9 @@ export const TOOL_META: Record<ToolId, ToolMeta> = {
       'Estimate ST/LT capital gains by asset class — equity, MFs, property, gold, and debt funds.',
     category: 'investments',
     highlights: ['§111A · §112A', 'Loss set-off', 'FY 2026–27'],
+    seoTitle: 'Capital gains calculator (India) · Finpal',
+    seoDescription:
+      'Estimate STCG/LTCG by asset class — equity, mutual funds, property, gold, and debt. §111A/§112A sketches and loss set-off. On-device for FY 2026–27.',
   },
   fire: {
     id: 'fire',
@@ -79,6 +95,9 @@ export const TOOL_META: Record<ToolId, ToolMeta> = {
       'Estimate your FIRE number and years to financial independence from corpus, savings, and return assumptions.',
     category: 'investments',
     highlights: ['Multi-line SIPs', 'Goals', 'Multi SWR'],
+    seoTitle: 'FIRE calculator (India) · Finpal',
+    seoDescription:
+      'Estimate your FIRE number and years to financial independence from corpus, SIPs, expenses, and safe withdrawal rates. Private on-device planning sketch.',
   },
   'step-up-sip': {
     id: 'step-up-sip',
@@ -89,6 +108,9 @@ export const TOOL_META: Record<ToolId, ToolMeta> = {
       'Project maturity value when your monthly SIP increases once a year with an assumed return rate.',
     category: 'investments',
     highlights: ['Annual step-up', 'Year-by-year', 'Flat SIP compare'],
+    seoTitle: 'Step-up SIP calculator · Finpal',
+    seoDescription:
+      'Project SIP maturity when monthly investments step up each year. Compare with a flat SIP and see year-by-year growth. Runs fully on-device.',
   },
   'loan-emi': {
     id: 'loan-emi',
@@ -99,6 +121,9 @@ export const TOOL_META: Record<ToolId, ToolMeta> = {
       'Estimate fixed monthly EMI, total interest, and year-wise principal vs interest for a reducing-balance loan.',
     category: 'salary',
     highlights: ['Fixed EMI', 'Amortization', 'Principal vs interest'],
+    seoTitle: 'Loan EMI calculator · Finpal',
+    seoDescription:
+      'Estimate fixed EMI, total interest, amortization, and optional prepayments for a reducing-balance loan. Private calculator — numbers stay on this device.',
   },
   'advance-tax': {
     id: 'advance-tax',
@@ -109,6 +134,9 @@ export const TOOL_META: Record<ToolId, ToolMeta> = {
       'Plan quarterly advance tax instalments so you avoid interest under Sections 234B and 234C.',
     category: 'compliance',
     highlights: ['15% · 45% · 75% · 100%', '§234B · §234C sketch', 'FY 2026–27'],
+    seoTitle: 'Advance tax calculator (234B / 234C) · Finpal',
+    seoDescription:
+      'Plan quarterly advance tax instalments (15% · 45% · 75% · 100%) with a sketch of §234B and §234C interest. FY 2026–27, on-device only.',
   },
 }
 
