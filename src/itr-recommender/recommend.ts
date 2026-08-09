@@ -21,6 +21,15 @@ function n(v: number | undefined): number {
   return v
 }
 
+/** True when a business/profession head is present (profit or loss). */
+export function hasBusinessHead(v: number | undefined): boolean {
+  return v != null && Number.isFinite(v) && v !== 0
+}
+
+function isBusinessLoss(v: number | undefined): boolean {
+  return hasBusinessHead(v) && (v as number) < 0
+}
+
 function estimateTotalIncome(input: ItrProfileInput): number {
   if (input.totalIncomeOverride != null && Number.isFinite(input.totalIncomeOverride)) {
     return Math.max(0, input.totalIncomeOverride)
@@ -41,7 +50,7 @@ function collectDisqualifications(input: ItrProfileInput, totalIncome: number): 
   const d: ItrDisqualification[] = []
   const residency = input.residency ?? 'resident'
   const houseCount = input.housePropertyCount ?? 0
-  const hasBusiness = n(input.businessIncome) > 0
+  const hasBusiness = hasBusinessHead(input.businessIncome)
   const ltcg112A = n(input.ltcg112A)
   const otherCg = n(input.otherCapitalGains)
 
@@ -100,7 +109,8 @@ function collectDisqualifications(input: ItrProfileInput, totalIncome: number): 
   if (hasBusiness) {
     d.push({
       code: 'business_income',
-      message: 'Income from business or profession rules out ITR-1 and ITR-2 (use ITR-3 or ITR-4).',
+      message:
+        'Income or loss from business or profession rules out ITR-1 and ITR-2 (use ITR-3 or ITR-4).',
       blocks: ['ITR-1', 'ITR-2'],
     })
   }
@@ -146,8 +156,16 @@ function collectDisqualifications(input: ItrProfileInput, totalIncome: number): 
     })
   }
 
-  // ITR-4 specific: needs presumptive scheme when there is business income
-  if (hasBusiness && !input.usesPresumptiveTaxation) {
+  // ITR-4 is only for presumptive *profits* u/s 44AD / 44ADA / 44AE.
+  // Portal: cannot use ITR-4 if there is a loss (or loss to be carried forward) under any head.
+  if (isBusinessLoss(input.businessIncome)) {
+    d.push({
+      code: 'business_loss',
+      message:
+        'A loss under business or profession cannot be filed in ITR-4 (Sugam is for presumptive profits only). Use ITR-3.',
+      blocks: ['ITR-4'],
+    })
+  } else if (hasBusiness && !input.usesPresumptiveTaxation) {
     d.push({
       code: 'not_presumptive',
       message:
@@ -170,7 +188,7 @@ function isBlocked(form: ItrForm, disqualifications: ItrDisqualification[]): boo
 export function recommendItr(input: ItrProfileInput): ItrRecommendation {
   const estimatedTotalIncome = estimateTotalIncome(input)
   const disqualifications = collectDisqualifications(input, estimatedTotalIncome)
-  const hasBusiness = n(input.businessIncome) > 0
+  const hasBusiness = hasBusinessHead(input.businessIncome)
   const notes: string[] = [
     'Guidance only for individuals — confirm against the latest ITR instructions on the Income Tax e-filing portal before filing.',
     'Total income for the ₹50 lakh limit is estimated from the amounts you entered (before many deductions).',
@@ -207,7 +225,11 @@ export function recommendItr(input: ItrProfileInput): ItrRecommendation {
   } else {
     recommended = 'ITR-3'
     reasons.push('Income includes business/profession, or simpler forms are not available for this profile.')
-    if (hasBusiness && !input.usesPresumptiveTaxation) {
+    if (isBusinessLoss(input.businessIncome)) {
+      reasons.push(
+        'A business/profession loss is reported in ITR-3; ITR-4 only covers presumptive profits.',
+      )
+    } else if (hasBusiness && !input.usesPresumptiveTaxation) {
       reasons.push('Regular (non-presumptive) business/profession income is reported in ITR-3.')
     }
     const blockers = disqualifications.filter(

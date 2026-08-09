@@ -20,6 +20,7 @@ export type MoneyFieldProps<T extends FieldValues> = {
   ariaLabel?: string
   compact?: boolean
   id?: string
+  allowNegative?: boolean
 }
 
 export function MoneyField<T extends FieldValues>({
@@ -32,6 +33,7 @@ export function MoneyField<T extends FieldValues>({
   ariaLabel,
   compact,
   id,
+  allowNegative,
 }: MoneyFieldProps<T>) {
   const fieldId = id ?? String(name)
 
@@ -51,6 +53,7 @@ export function MoneyField<T extends FieldValues>({
             aria-label={ariaLabel ?? label}
             aria-invalid={Boolean(error)}
             className={cn(compact && 'h-9 text-xs')}
+            allowNegative={allowNegative}
           />
         )}
       />

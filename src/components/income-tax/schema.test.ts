@@ -15,6 +15,16 @@ describe('toTaxEngineInput', () => {
     expect(input.residentialStatus).toBe('rnor')
   })
 
+  it('passes negative house-property and business nets through', () => {
+    const input = toTaxEngineInput({
+      ...defaultCalculatorValues,
+      housePropertyIncome: -200_000,
+      businessIncome: -50_000,
+    })
+    expect(input.housePropertyIncome).toBe(-200_000)
+    expect(input.businessIncome).toBe(-50_000)
+  })
+
   it('keeps capital gains separate from otherIncome', () => {
     const input = toTaxEngineInput({
       ...defaultCalculatorValues,
@@ -63,5 +73,11 @@ describe('hasAdvancedItrAnswers', () => {
       hasAdvancedItrAnswers({ ...defaultCalculatorValues, businessIncome: 1 }),
     ).toBe(true)
     expect(hasAdvancedItrAnswers({ ...defaultCalculatorValues, ltcg112A: 1 })).toBe(true)
+  })
+
+  it('detects a house-property loss', () => {
+    expect(
+      hasAdvancedItrAnswers({ ...defaultCalculatorValues, housePropertyIncome: -200_000 }),
+    ).toBe(true)
   })
 })

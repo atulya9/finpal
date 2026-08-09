@@ -314,6 +314,51 @@ describe('surcharge', () => {
   })
 })
 
+describe('house property and business net (including losses)', () => {
+  it('reduces old-regime taxable income by a net house-property loss', () => {
+    const r = computeTax({
+      regime: 'old',
+      salaryIncome: 1_000_000,
+      housePropertyIncome: -200_000,
+    })
+    expect(r.ordinaryTaxableIncome).toBe(1_000_000 - 50_000 - 200_000)
+    expect(r.grossOrdinaryIncome).toBe(800_000)
+    expect(r.notes.some((n) => n.includes('House property loss'))).toBe(true)
+  })
+
+  it('applies the same net house-property figure under the new regime', () => {
+    const r = computeTax({
+      regime: 'new',
+      salaryIncome: 1_000_000,
+      housePropertyIncome: -200_000,
+    })
+    expect(r.ordinaryTaxableIncome).toBe(1_000_000 - 75_000 - 200_000)
+    expect(r.grossOrdinaryIncome).toBe(800_000)
+  })
+
+  it('leaves positive house-property and business income unchanged', () => {
+    const r = computeTax({
+      regime: 'old',
+      salaryIncome: 1_000_000,
+      housePropertyIncome: 100_000,
+      businessIncome: 50_000,
+      applyStandardDeduction: true,
+    })
+    expect(r.ordinaryTaxableIncome).toBe(1_000_000 + 100_000 + 50_000 - 50_000)
+    expect(r.grossOrdinaryIncome).toBe(1_150_000)
+  })
+
+  it('reduces taxable income by a net business loss', () => {
+    const r = computeTax({
+      regime: 'old',
+      salaryIncome: 800_000,
+      businessIncome: -100_000,
+    })
+    expect(r.ordinaryTaxableIncome).toBe(800_000 - 50_000 - 100_000)
+    expect(r.notes.some((n) => n.includes('Business/profession loss'))).toBe(true)
+  })
+})
+
 describe('compareRegimes', () => {
   it('recommends new regime when no large deductions', () => {
     const c = compareRegimes({

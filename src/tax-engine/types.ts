@@ -75,9 +75,9 @@ export interface TaxInput {
   salaryIncome?: number
   /** Interest, freelancing, etc. (ordinary rates). */
   otherIncome?: number
-  /** Net house property income already computed by user (simplified). */
+  /** Net house property (loss as negative). No 30% / interest / SOP cap applied. */
   housePropertyIncome?: number
-  /** Business / profession net income (simplified / presumptive total). */
+  /** Business / profession net (loss as negative). Simplified / presumptive total. */
   businessIncome?: number
   /** LTCG u/s 112A (listed equity with STT). */
   ltcg112A?: number

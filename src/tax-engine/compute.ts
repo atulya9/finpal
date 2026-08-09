@@ -7,6 +7,7 @@ import { getRules } from './fy2026-27/rules'
 import {
   apply87AMarginalRelief,
   clampNonNegative,
+  finiteOrZero,
   computeCess,
   computeRebate87A,
   computeSurcharge,
@@ -56,19 +57,23 @@ export function computeTax(input: TaxInput): TaxResult {
 
   const salaryIncome = clampNonNegative(input.salaryIncome ?? 0)
   const otherIncome = clampNonNegative(input.otherIncome ?? 0)
-  const housePropertyIncome = clampNonNegative(input.housePropertyIncome ?? 0)
-  const businessIncome = clampNonNegative(input.businessIncome ?? 0)
+  const housePropertyIncome = finiteOrZero(input.housePropertyIncome ?? 0)
+  const businessIncome = finiteOrZero(input.businessIncome ?? 0)
   const ltcg112A = clampNonNegative(input.ltcg112A ?? 0)
   const otherCapitalGains = clampNonNegative(input.otherCapitalGains ?? 0)
 
-  if (housePropertyIncome > 0) {
+  if (housePropertyIncome !== 0) {
     notes.push(
-      'House property income is taken as the net figure you entered (no automatic 30% / interest adjustment).',
+      housePropertyIncome < 0
+        ? 'House property loss is taken as the net figure you entered (no automatic 30% / interest / ₹2 lakh SOP set-off cap).'
+        : 'House property income is taken as the net figure you entered (no automatic 30% / interest adjustment).',
     )
   }
-  if (businessIncome > 0) {
+  if (businessIncome !== 0) {
     notes.push(
-      'Business/profession income is taken as the net taxable figure you entered (simplified).',
+      businessIncome < 0
+        ? 'Business/profession loss is taken as the net figure you entered (simplified — no automatic set-off limits).'
+        : 'Business/profession income is taken as the net taxable figure you entered (simplified).',
     )
   }
 

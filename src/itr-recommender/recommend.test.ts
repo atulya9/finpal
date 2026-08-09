@@ -77,6 +77,33 @@ describe('recommendItr', () => {
     expect(r.recommended).toBe('ITR-3')
   })
 
+  it('does not recommend ITR-1 when salary is paired with a business loss', () => {
+    const r = recommendItr({
+      salaryIncome: 1_200_000,
+      businessIncome: -100_000,
+      usesPresumptiveTaxation: false,
+      residency: 'resident',
+    })
+    expect(r.recommended).toBe('ITR-3')
+    expect(r.disqualifications.some((d) => d.code === 'business_income')).toBe(true)
+    expect(r.eligibleForms).not.toContain('ITR-1')
+  })
+
+  it('recommends ITR-3 for a business loss even if presumptive is ticked', () => {
+    // ITR-4 is only for presumptive profits; portal bars ITR-4 when there is a
+    // loss / loss to be carried forward under any head.
+    const r = recommendItr({
+      salaryIncome: 500_000,
+      businessIncome: -80_000,
+      usesPresumptiveTaxation: true,
+      residency: 'resident',
+    })
+    expect(r.recommended).toBe('ITR-3')
+    expect(r.disqualifications.some((d) => d.code === 'business_loss')).toBe(true)
+    expect(r.eligibleForms).not.toContain('ITR-4')
+    expect(r.eligibleForms).not.toContain('ITR-1')
+  })
+
   it('recommends ITR-3 when director has presumptive income', () => {
     const r = recommendItr({
       businessIncome: 600_000,

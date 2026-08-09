@@ -144,8 +144,8 @@ export function IncomeTaxPage() {
   const hasIncome =
     values.salaryIncome > 0 ||
     values.otherIncome > 0 ||
-    values.housePropertyIncome > 0 ||
-    values.businessIncome > 0 ||
+    values.housePropertyIncome !== 0 ||
+    values.businessIncome !== 0 ||
     values.ltcg112A > 0 ||
     values.otherCapitalGains > 0
 

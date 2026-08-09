@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { compactToTaxEngineHra } from '@/components/hra/mapping'
 import type { ResidentialStatus, TaxInput } from '@/tax-engine'
-import { moneyField } from '@/lib/form-schemas'
+import { moneyField, signedMoneyField } from '@/lib/form-schemas'
 
 const houseCountField = z
   .number({ error: 'Enter a valid count' })
@@ -41,9 +41,9 @@ export const calculatorFormSchema = z.object({
   section80Ttb: moneyField,
   section80Other: moneyField,
 
-  housePropertyIncome: moneyField,
+  housePropertyIncome: signedMoneyField,
   housePropertyCount: houseCountField,
-  businessIncome: moneyField,
+  businessIncome: signedMoneyField,
   usesPresumptiveTaxation: z.boolean(),
   ltcg112A: moneyField,
   otherCapitalGains: moneyField,
@@ -137,9 +137,9 @@ export function toTaxEngineInput(values: CalculatorFormValues): Omit<TaxInput, '
 
 export function hasAdvancedItrAnswers(values: CalculatorFormValues): boolean {
   return (
-    values.housePropertyIncome > 0 ||
+    values.housePropertyIncome !== 0 ||
     values.housePropertyCount > 0 ||
-    values.businessIncome > 0 ||
+    values.businessIncome !== 0 ||
     values.usesPresumptiveTaxation ||
     values.ltcg112A > 0 ||
     values.otherCapitalGains > 0 ||

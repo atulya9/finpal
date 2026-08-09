@@ -15,6 +15,12 @@ export function clampNonNegative(n: number): number {
   return n
 }
 
+/** Finite number including negatives (house-property / business net). Invalid → 0. */
+export function finiteOrZero(n: number): number {
+  if (!Number.isFinite(n)) return 0
+  return n
+}
+
 /** Progressive slab tax on `taxableIncome`. */
 export function taxFromSlabs(
   taxableIncome: number,

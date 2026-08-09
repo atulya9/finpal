@@ -1,4 +1,4 @@
-import { TOTAL_INCOME_LIMIT } from './recommend'
+import { TOTAL_INCOME_LIMIT, hasBusinessHead } from './recommend'
 import type { ItrResidency } from './types'
 
 export interface BasicItrSignals {
@@ -40,12 +40,13 @@ export function getItrAscertainability(input: BasicItrSignals): ItrAscertainabil
     n(input.businessIncome) +
     n(input.ltcg112A) +
     n(input.otherCapitalGains)
-  const hasBusiness = n(input.businessIncome) > 0
+  const hasBusiness = hasBusinessHead(input.businessIncome)
 
   if (hasBusiness) {
     return {
       ascertainable: false,
-      reason: 'Business/profession income needs ITR-3 or ITR-4 depending on presumptive taxation.',
+      reason:
+        'Business/profession (including a loss) needs ITR-3 or ITR-4 depending on presumptive taxation.',
     }
   }
 

@@ -19,6 +19,15 @@ describe('getItrAscertainability', () => {
     expect(r.ascertainable).toBe(false)
   })
 
+  it('is not ascertainable when there is a business loss', () => {
+    const r = getItrAscertainability({
+      residency: 'resident',
+      salaryIncome: 1_200_000,
+      businessIncome: -100_000,
+    })
+    expect(r.ascertainable).toBe(false)
+  })
+
   it('is ascertainable for RNOR without business', () => {
     const r = getItrAscertainability({ residency: 'rnor', salaryIncome: 800_000 })
     expect(r.ascertainable).toBe(true)

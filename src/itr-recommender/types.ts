@@ -15,7 +15,7 @@ export interface ItrProfileInput {
   housePropertyIncome?: number
   /** Number of house properties (self-occupied + let-out). */
   housePropertyCount?: number
-  /** Business / profession income (regular books or presumptive). */
+  /** Business / profession net (profit or loss; regular books or presumptive). */
   businessIncome?: number
   /** Whether business income is under Section 44AD / 44ADA / 44AE (presumptive). */
   usesPresumptiveTaxation?: boolean

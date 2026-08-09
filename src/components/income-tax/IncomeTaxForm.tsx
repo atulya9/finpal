@@ -375,7 +375,8 @@ export function AdditionalInfoSection() {
     >
       <p className="text-xs text-muted-foreground">
         Enter house property and business as <strong className="text-foreground">net taxable</strong>{' '}
-        amounts. Capital gains use special rates (not slab rates).
+        amounts (loss as a negative). No automatic 30% / interest / set-off caps. Capital gains use
+        special rates (not slab rates).
       </p>
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="space-y-2">
@@ -400,16 +401,18 @@ export function AdditionalInfoSection() {
         <MoneyField
           control={control}
           name="housePropertyIncome"
-          label="House property income (net taxable)"
-          hint="No automatic 30% standard deduction or interest relief"
+          label="House property (net taxable)"
+          hint="Loss as negative. Enter net after statutory caps (e.g. ₹2L SOP set-off) — no 30% / interest auto-calc."
           error={errors.housePropertyIncome?.message}
+          allowNegative
         />
         <MoneyField
           control={control}
           name="businessIncome"
           label="Business / profession (net taxable)"
-          hint="Presumptive or book profit already computed"
+          hint="Loss as negative. Presumptive or book profit already computed."
           error={errors.businessIncome?.message}
+          allowNegative
         />
         <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 p-3 sm:self-end">
           <input
@@ -532,6 +535,7 @@ function MoneyField({
   hint,
   error,
   infoKey,
+  allowNegative,
 }: {
   control: Control<CalculatorFormValues>
   name: FieldPath<CalculatorFormValues>
@@ -539,6 +543,7 @@ function MoneyField({
   hint?: string
   error?: string
   infoKey?: Section80InfoKey
+  allowNegative?: boolean
 }) {
   return (
     <div className="space-y-2">
@@ -557,6 +562,7 @@ function MoneyField({
             onBlur={field.onBlur}
             ref={field.ref}
             aria-invalid={Boolean(error)}
+            allowNegative={allowNegative}
           />
         )}
       />
