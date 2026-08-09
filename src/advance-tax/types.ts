@@ -43,14 +43,17 @@ export interface InstalmentRow {
   cumulativePaid: number
   /** Shortfall vs cumulative required on this due date (max 0). */
   cumulativeShortfall: number
-  /** Shortfall used for §234C after first-instalment 12% ease (if any). */
+  /** Shortfall used for §234C after 12% / 36% harbour (if any). */
   shortfallFor234C: number
   /** Months of simple interest applied for §234C on this due date. */
   interestMonths234C: number
   /** §234C interest for this due date: shortfall × 1% × months. */
   interest234C: number
-  /** Whether first-instalment 12% ease waived 234C for June. */
-  firstInstalmentEaseApplied: boolean
+  /**
+   * Harbour percent that waived §234C despite a target shortfall
+   * (12 for June, 36 for September). Null when no harbour applied.
+   */
+  easePercentApplied: number | null
 }
 
 /** Line-level §234B sketch. */

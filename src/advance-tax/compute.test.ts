@@ -135,7 +135,65 @@ describe('computeAdvanceTax', () => {
     const paid12 = computeAdvanceTax(
       base({ estimatedTotalTax: 100_000, paidByJune: 12_000 }),
     )
+    expect(paid12.instalments[0].shortfallFor234C).toBe(0)
+    expect(paid12.instalments[0].easePercentApplied).toBe(12)
+    expect(paid12.instalments[0].interest234C).toBe(0)
     expect(paid12.interest234C).toBeLessThan(unpaid.interest234C)
+  })
+
+  it('eases September 234C when at least 36% paid (even if below 45%)', () => {
+    const r = computeAdvanceTax(
+      base({
+        estimatedTotalTax: 100_000,
+        paidByJune: 15_000,
+        paidBySeptember: 36_000,
+        paidByDecember: 75_000,
+        paidByMarch: 100_000,
+      }),
+    )
+    expect(r.instalments[0].interest234C).toBe(0)
+    expect(r.instalments[1].cumulativeShortfall).toBe(9_000) // vs 45k
+    expect(r.instalments[1].shortfallFor234C).toBe(0)
+    expect(r.instalments[1].easePercentApplied).toBe(36)
+    expect(r.instalments[1].interest234C).toBe(0)
+    expect(r.instalments[2].interest234C).toBe(0)
+    expect(r.instalments[3].interest234C).toBe(0)
+    expect(r.interest234C).toBe(0)
+  })
+
+  it('charges September 234C on shortfall vs 45% when paid is below 36%', () => {
+    const r = computeAdvanceTax(
+      base({
+        estimatedTotalTax: 100_000,
+        paidByJune: 15_000,
+        paidBySeptember: 35_000,
+        paidByDecember: 75_000,
+        paidByMarch: 100_000,
+      }),
+    )
+    expect(r.instalments[1].easePercentApplied).toBeNull()
+    expect(r.instalments[1].shortfallFor234C).toBe(10_000) // 45k − 35k
+    expect(r.instalments[1].interestMonths234C).toBe(3)
+    expect(r.instalments[1].interest234C).toBe(300)
+    expect(r.interest234C).toBe(300)
+  })
+
+  it('matches ITD-style Sep harbour: 36%+ paid, below 45%, no second-instalment 234C', () => {
+    // Tax ₹45,500; 36% = ₹16,380; 45% = ₹20,475. Paid ₹19,000 by 15 Sep.
+    const r = computeAdvanceTax(
+      base({
+        estimatedTotalTax: 45_500,
+        paidByJune: 6_825, // 15%
+        paidBySeptember: 19_000,
+        paidByDecember: 34_125, // 75%
+        paidByMarch: 45_500,
+      }),
+    )
+    expect(r.instalments[1].cumulativeRequired).toBe(20_475)
+    expect(r.instalments[1].cumulativePaid).toBe(19_000)
+    expect(r.instalments[1].shortfallFor234C).toBe(0)
+    expect(r.instalments[1].easePercentApplied).toBe(36)
+    expect(r.instalments[1].interest234C).toBe(0)
   })
 
   it('estimates 234B when less than 90% paid by year end', () => {
@@ -157,7 +215,6 @@ describe('computeAdvanceTax', () => {
     )
     expect(r.interest234B).toBe(0)
   })
-})
 
   it('shows per-instalment 234C for missed Q1 with full Q2 catch-up', () => {
     // 1L tax: 0 by Jun, then on track from Sep (45k / 75k / 100k cumulative).
@@ -193,3 +250,4 @@ describe('computeAdvanceTax', () => {
     expect(r.interest234BDetail.interest).toBe(r.interest234B)
     expect(r.totalInterest).toBe(r.interest234C + r.interest234B)
   })
+})

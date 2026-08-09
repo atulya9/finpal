@@ -11,6 +11,12 @@ export const ADVANCE_TAX_THRESHOLD = 10_000
 /** Cumulative % of net tax to be paid by each instalment (non-company). */
 export const INSTALMENT_CUMULATIVE_PERCENTS = [15, 45, 75, 100] as const
 
+/**
+ * §234C is not charged if cumulative paid meets these lower harbours
+ * (targets remain 15% / 45%). Dec / Mar have no extra harbour.
+ */
+export const EASE_234C_PERCENTS = [12, 36, null, null] as const
+
 /** §234C / §234B simple interest rate per month. */
 export const INTEREST_RATE_PER_MONTH = 0.01
 
@@ -61,7 +67,8 @@ export function cumulativePaidByDueDate(paidWindows: number[]): number[] {
  * (and other non-company assessees) for FY 2026–27.
  *
  * §234C per due date: shortfall × 1% × months (3 / 3 / 3 / 1).
- * First instalment: no 234C if paid ≥ 12% of tax (statutory ease vs 15% target).
+ * No 234C if paid ≥ 12% by 15 Jun (vs 15% target) or ≥ 36% by 15 Sep (vs 45%).
+ * When interest applies, shortfall is still vs the 15% / 45% / 75% / 100% target.
  * §234B: if year-end advance paid &lt; 90% of net tax, unpaid × 1% × 3 months (sketch).
  */
 export function computeAdvanceTax(input: AdvanceTaxInput): AdvanceTaxBreakdown {
@@ -108,13 +115,14 @@ export function computeAdvanceTax(input: AdvanceTaxInput): AdvanceTaxBreakdown {
     const cumulativeShortfall = Math.max(0, cumulativeRequired - cumulativePaid)
 
     let shortfallFor234C = cumulativeShortfall
-    let firstInstalmentEaseApplied = false
-    if (i === 0 && advanceTaxBase > 0) {
-      const easeThreshold = roundRupee(advanceTaxBase * 0.12)
+    let easePercentApplied: number | null = null
+    const easePercent = EASE_234C_PERCENTS[i]
+    if (easePercent != null && advanceTaxBase > 0) {
+      const easeThreshold = roundRupee((advanceTaxBase * easePercent) / 100)
       if (cumulativePaid >= easeThreshold) {
         shortfallFor234C = 0
         if (cumulativeShortfall > 0) {
-          firstInstalmentEaseApplied = true
+          easePercentApplied = easePercent
         }
       }
     }
@@ -138,7 +146,7 @@ export function computeAdvanceTax(input: AdvanceTaxInput): AdvanceTaxBreakdown {
       shortfallFor234C,
       interestMonths234C: due.months234C,
       interest234C: lineInterest,
-      firstInstalmentEaseApplied,
+      easePercentApplied,
     })
 
     priorCumulativeRequired = cumulativeRequired
@@ -184,7 +192,7 @@ export function computeAdvanceTax(input: AdvanceTaxInput): AdvanceTaxBreakdown {
     'Instalments: 15% by 15 Jun, 45% by 15 Sep, 75% by 15 Dec, 100% by 15 Mar (non-company).',
   )
   notes.push(
-    '§234C per due date: shortfall × 1% × months (3 months for Jun/Sep/Dec, 1 month for Mar). First instalment waived if ≥12% paid by 15 Jun.',
+    '§234C per due date: shortfall × 1% × months (3 months for Jun/Sep/Dec, 1 month for Mar). No 234C if ≥12% paid by 15 Jun or ≥36% by 15 Sep (shortfall still vs 15% / 45% when interest applies).',
   )
   notes.push(
     'Enter total paid on or before each due date. Paying more early reduces later “still due” (succeeding quarters only).',

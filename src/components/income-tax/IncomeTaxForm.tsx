@@ -22,6 +22,7 @@ import { Label } from '@/components/ui/label'
 import { Select } from '@/components/ui/select'
 import { InfoTooltip } from '@/components/ui/tooltip'
 import { HraExemptionFields } from '@/components/hra/HraExemptionFields'
+import { formatPercent } from '@/lib/format'
 import { DEDUCTION_LIMITS } from '@/tax-engine'
 import {
   SECTION_80_INFO,
@@ -265,7 +266,7 @@ export function Section80Section() {
           control={control}
           name="section80Ccd2"
           label="Section 80CCD(2) employer NPS"
-          hint={`Private: ${Math.round(DEDUCTION_LIMITS.section80Ccd2PctOldPrivate * 100)}% old / ${Math.round(DEDUCTION_LIMITS.section80Ccd2PctNew * 100)}% new of basic+DA; government ${Math.round(DEDUCTION_LIMITS.section80Ccd2PctGovernment * 100)}% either regime`}
+          hint={`Private: ${formatPercent(DEDUCTION_LIMITS.section80Ccd2PctOldPrivate)} old / ${formatPercent(DEDUCTION_LIMITS.section80Ccd2PctNew)} new of basic+DA; government ${formatPercent(DEDUCTION_LIMITS.section80Ccd2PctGovernment)} either regime`}
           error={errors.section80Ccd2?.message}
           infoKey="section80Ccd2"
         />
