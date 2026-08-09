@@ -33,18 +33,25 @@ describe('cumulativePaidByDueDate', () => {
 })
 
 describe('computeAdvanceTax', () => {
-  it('does not require advance tax when net liability ≤ threshold', () => {
+  it('does not require advance tax when net liability is below ₹10,000', () => {
     const r = computeAdvanceTax(
-      base({ estimatedTotalTax: ADVANCE_TAX_THRESHOLD, tdsTcsCredit: 0 }),
+      base({ estimatedTotalTax: ADVANCE_TAX_THRESHOLD - 1, tdsTcsCredit: 0 }),
     )
     expect(r.advanceTaxRequired).toBe(false)
     expect(r.advanceTaxBase).toBe(0)
     expect(r.instalments.every((i) => i.instalmentRequired === 0)).toBe(true)
+    expect(r.interest234C).toBe(0)
+    expect(r.interest234B).toBe(0)
   })
 
-  it('requires advance tax above threshold', () => {
-    const r = computeAdvanceTax(base({ estimatedTotalTax: ADVANCE_TAX_THRESHOLD + 1 }))
+  it('requires advance tax when net liability is exactly ₹10,000', () => {
+    const r = computeAdvanceTax(
+      base({ estimatedTotalTax: ADVANCE_TAX_THRESHOLD, tdsTcsCredit: 0 }),
+    )
     expect(r.advanceTaxRequired).toBe(true)
+    expect(r.advanceTaxBase).toBe(10_000)
+    expect(r.instalments[0].instalmentRequired).toBe(1_500)
+    expect(r.instalments[3].cumulativeRequired).toBe(10_000)
   })
 
   it('schedules 15/45/75/100 cumulative percents', () => {

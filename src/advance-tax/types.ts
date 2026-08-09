@@ -80,7 +80,7 @@ export interface AdvanceTaxBreakdown {
   otherTaxCredit: number
   /** max(0, estimatedTotalTax − credits). */
   netTaxLiability: number
-  /** Whether advance tax is required (net liability > ₹10,000). */
+  /** Whether advance tax is required (net liability ≥ ₹10,000, Section 208). */
   advanceTaxRequired: boolean
   /** Same as netTaxLiability when required; else 0 for schedule purposes. */
   advanceTaxBase: number

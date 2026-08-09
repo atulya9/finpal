@@ -108,7 +108,7 @@ export function AdvanceTaxPage() {
                 subtitle={
                   result.advanceTaxRequired
                     ? `Remaining ${formatInr(result.totalRemaining)} · paid ${formatInr(result.totalPaid)} · interest ~ ${formatInr(result.totalInterest)}`
-                    : `Tax after TDS ≤ ${formatInr(ADVANCE_TAX_THRESHOLD)} (Section 208)`
+                    : `Tax after TDS < ${formatInr(ADVANCE_TAX_THRESHOLD)} (Section 208)`
                 }
                 stats={[
                   { label: 'Est. tax', value: formatInr(result.estimatedTotalTax) },

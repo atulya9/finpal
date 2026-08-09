@@ -357,7 +357,7 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
     id: 'advance-tax',
     aboutTitle: 'About this advance tax calculator',
     paragraphs: [
-      'If estimated tax for the year exceeds the statutory threshold, individuals generally pay income tax in instalments (advance tax) rather than only at filing. This tool spreads an estimated annual tax across the usual 15% · 45% · 75% · 100% checkpoints and sketches interest under Sections 234B and 234C when instalments look short.',
+      'If estimated tax for the year is ₹10,000 or more after TDS/TCS, individuals generally pay income tax in instalments (advance tax) rather than only at filing. This tool spreads an estimated annual tax across the usual 15% · 45% · 75% · 100% checkpoints and sketches interest under Sections 234B and 234C when instalments look short.',
       'Feed total tax from the income tax calculator via the on-device Next step handoff, or type an estimate yourself. Due dates follow the FY 2026–27 sketch embedded in the engine.',
       'Pay actual advance tax on the Income Tax portal (ITNS challan). This page does not file or pay on your behalf.',
     ],
@@ -377,7 +377,7 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
       {
         question: 'When do I need to pay advance tax?',
         answer:
-          'When estimated tax liability for the year exceeds the threshold used in the ruleset (shown in the tool). Farmers and some cases have exceptions — confirm official criteria.',
+          'When estimated tax after TDS/TCS is ₹10,000 or more (Section 208). Farmers and some cases have exceptions — confirm official criteria.',
       },
       {
         question: 'What are the usual instalment percentages?',

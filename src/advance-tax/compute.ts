@@ -5,7 +5,7 @@ import type {
   Interest234BDetail,
 } from './types'
 
-/** Advance tax not required if tax after TDS ≤ this (Section 208). */
+/** Advance tax required when tax after TDS/TCS is this amount or more (Section 208). */
 export const ADVANCE_TAX_THRESHOLD = 10_000
 
 /** Cumulative % of net tax to be paid by each instalment (non-company). */
@@ -87,12 +87,12 @@ export function computeAdvanceTax(input: AdvanceTaxInput): AdvanceTaxBreakdown {
   const paidByDate = cumulativePaidByDueDate(paidWindows)
 
   const netTaxLiability = Math.max(0, estimatedTotalTax - tdsTcsCredit - otherTaxCredit)
-  const advanceTaxRequired = netTaxLiability > ADVANCE_TAX_THRESHOLD
+  const advanceTaxRequired = netTaxLiability >= ADVANCE_TAX_THRESHOLD
   const advanceTaxBase = advanceTaxRequired ? netTaxLiability : 0
 
   if (!advanceTaxRequired) {
     notes.push(
-      `Advance tax is not required when tax after TDS/TCS is ₹${ADVANCE_TAX_THRESHOLD.toLocaleString('en-IN')} or less (Section 208).`,
+      `Advance tax is not required when tax after TDS/TCS is less than ₹${ADVANCE_TAX_THRESHOLD.toLocaleString('en-IN')} (Section 208).`,
     )
   }
 
