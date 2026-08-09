@@ -164,7 +164,7 @@ export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreak
   const totalTax = taxBeforeCess + cess
 
   notes.push(
-    'Holding periods: listed equity / equity MF — 12 months; unlisted shares, property, gold/bonds/other — 24 months.',
+    'Holding periods: listed equity / equity MF — more than 12 months for LTCG; unlisted shares, property, gold/bonds/other — more than 24 months. Exactly 12/24 months is still short-term.',
   )
   notes.push(
     'Equity (STT) rates: STCG 20% (§111A); LTCG 12.5% above ₹1.25 lakh (§112A). Non-equity: simplified STCG 20% / LTCG 12.5% (no 112A exemption).',
@@ -254,7 +254,8 @@ export function suggestedTerm(
   const m = clampNonNeg(holdingMonths)
   const need = longTermMonthsFor(assetClass)
   if (need == null) return 'short'
-  return m >= need ? 'long' : 'short'
+  // s.2(42A): long-term only if held for more than N months (exactly N is still short).
+  return m > need ? 'long' : 'short'
 }
 
 function parseIsoDate(iso: string | null | undefined): Date | null {
@@ -282,7 +283,8 @@ export function isLongTermByDates(
   if (!buy || !sell || sell < buy) return null
   const threshold = new Date(buy)
   threshold.setMonth(threshold.getMonth() + need)
-  return sell.getTime() >= threshold.getTime()
+  // Exactly N months is still short-term; long-term starts the day after the anniversary.
+  return sell.getTime() > threshold.getTime()
 }
 
 export function resolveHoldingTerm(input: {

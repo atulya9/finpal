@@ -354,29 +354,37 @@ describe('computeCapitalGains', () => {
 })
 
 describe('suggestedTerm', () => {
-  it('uses 12 months for listed equity and equity MF', () => {
+  it('uses more than 12 months for listed equity and equity MF', () => {
     expect(suggestedTerm('listedEquityStt', 11)).toBe('short')
-    expect(suggestedTerm('listedEquityStt', 12)).toBe('long')
-    expect(suggestedTerm('equityOrientedMf', 12)).toBe('long')
+    expect(suggestedTerm('listedEquityStt', 12)).toBe('short')
+    expect(suggestedTerm('listedEquityStt', 13)).toBe('long')
+    expect(suggestedTerm('equityOrientedMf', 12)).toBe('short')
+    expect(suggestedTerm('equityOrientedMf', 13)).toBe('long')
   })
-  it('uses 24 months for unlisted, property, gold, and legacy debt MF', () => {
+  it('uses more than 24 months for unlisted, property, gold, and legacy debt MF', () => {
     expect(suggestedTerm('unlistedShares', 23)).toBe('short')
-    expect(suggestedTerm('unlistedShares', 24)).toBe('long')
-    expect(suggestedTerm('immovableProperty', 24)).toBe('long')
-    expect(suggestedTerm('goldBondsOther', 24)).toBe('long')
-    expect(suggestedTerm('debtMf', 24)).toBe('long')
+    expect(suggestedTerm('unlistedShares', 24)).toBe('short')
+    expect(suggestedTerm('unlistedShares', 25)).toBe('long')
+    expect(suggestedTerm('immovableProperty', 24)).toBe('short')
+    expect(suggestedTerm('immovableProperty', 25)).toBe('long')
+    expect(suggestedTerm('goldBondsOther', 24)).toBe('short')
+    expect(suggestedTerm('goldBondsOther', 25)).toBe('long')
+    expect(suggestedTerm('debtMf', 24)).toBe('short')
+    expect(suggestedTerm('debtMf', 25)).toBe('long')
   })
 })
 
 describe('resolveHoldingTerm / dates', () => {
-  it('marks equity as long when held ≥ 12 months by calendar', () => {
-    expect(isLongTermByDates('listedEquityStt', '2024-01-15', '2025-01-15')).toBe(true)
+  it('marks equity as short on the 12-month anniversary and long the day after', () => {
+    expect(isLongTermByDates('listedEquityStt', '2024-01-15', '2025-01-15')).toBe(false)
+    expect(isLongTermByDates('listedEquityStt', '2024-01-15', '2025-01-16')).toBe(true)
     expect(isLongTermByDates('listedEquityStt', '2024-01-15', '2025-01-14')).toBe(false)
   })
 
-  it('marks property as long only after 24 months', () => {
+  it('marks property as short on the 24-month anniversary and long the day after', () => {
     expect(isLongTermByDates('immovableProperty', '2023-01-15', '2024-01-15')).toBe(false)
-    expect(isLongTermByDates('immovableProperty', '2023-01-15', '2025-01-15')).toBe(true)
+    expect(isLongTermByDates('immovableProperty', '2023-01-15', '2025-01-15')).toBe(false)
+    expect(isLongTermByDates('immovableProperty', '2023-01-15', '2025-01-16')).toBe(true)
   })
 
   it('uses dates over manual when termMode is dates', () => {
@@ -403,6 +411,27 @@ describe('resolveHoldingTerm / dates', () => {
     expect(r.term).toBe('short')
     expect(r.forcedShort).toBe(true)
     expect(r.fromDates).toBe(false)
+  })
+
+  it('taxes equity as STCG on the exact 12-month anniversary', () => {
+    const r = computeCapitalGains({
+      lines: [
+        line({
+          id: '1',
+          assetClass: 'listedEquityStt',
+          term: 'long',
+          termMode: 'dates',
+          buyDate: '2024-01-15',
+          sellDate: '2025-01-15',
+          saleValue: 200_000,
+          costOfAcquisition: 100_000,
+        }),
+      ],
+      otherEquityLtcgThisYear: 0,
+    })
+    expect(r.lines[0].term).toBe('short')
+    expect(r.equityStcg).toBe(100_000)
+    expect(r.equityLtcg).toBe(0)
   })
 
   it('taxes equity as STCG when dates imply short hold', () => {

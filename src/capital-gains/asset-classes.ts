@@ -19,7 +19,8 @@ export const ASSET_CLASS_META: Record<CapitalAssetClass, AssetClassMeta> = {
     label: 'Equity-oriented mutual fund (STT)',
     longTermMonths: 12,
     isEquity112A: true,
-    description: 'Equity-oriented funds with STT — same 12-month / 111A–112A path as listed equity.',
+    description:
+      'Equity-oriented funds with STT — LTCG if held > 12 months (same 111A–112A path as listed equity).',
   },
   unlistedShares: {
     id: 'unlistedShares',
@@ -52,7 +53,7 @@ export const ASSET_CLASS_META: Record<CapitalAssetClass, AssetClassMeta> = {
     longTermMonths: 24,
     isEquity112A: false,
     description:
-      'Debt/non-equity funds — units acquired on/after 1 Apr 2023 are always short-term; older units use 24 months.',
+      'Debt/non-equity funds — units acquired on/after 1 Apr 2023 are always short-term; older units are LTCG if held > 24 months.',
   },
 }
 

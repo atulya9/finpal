@@ -64,9 +64,9 @@ export function CapitalGainsPage() {
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Capital gains</h1>
           <p className="mt-1.5 max-w-2xl text-muted-foreground">
             Estimate tax on disposals for FY {result.financialYear} (AY {result.assessmentYear}).
-            Choose the asset class so holding periods match the law: 12 months for listed equity /
-            equity MF, 24 months for unlisted shares, property, and gold/bonds; debt MF bought
-            on/after 1 Apr 2023 is always short-term. Equity bought before 1 Feb 2018 may need tax
+            Choose the asset class so holding periods match the law: more than 12 months for listed
+            equity / equity MF, more than 24 months for unlisted shares, property, and gold/bonds;
+            debt MF bought on/after 1 Apr 2023 is always short-term. Equity bought before 1 Feb 2018 may need tax
             COA (grandfathering) in Cost — see per-sale hints. For full return tax (incl. salary),
             use the{' '}
             <Link

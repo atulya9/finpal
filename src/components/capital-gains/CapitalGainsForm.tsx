@@ -108,8 +108,9 @@ export function CapitalGainsInputsCard() {
           role="note"
           className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200/90"
         >
-          Listed equity / equity MF: long-term after 12 months. Unlisted shares, property,
-          gold/bonds: 24 months. Debt funds bought on or after 1 Apr 2023 are always short-term.
+          Listed equity / equity MF: long-term if held more than 12 months. Unlisted shares,
+          property, gold/bonds: more than 24 months. Debt funds bought on or after 1 Apr 2023 are
+          always short-term.
           Enter both dates to auto-lock short/long. On older equity, a tip may ask you to use the
           grandfathering cost in Cost.
         </div>
