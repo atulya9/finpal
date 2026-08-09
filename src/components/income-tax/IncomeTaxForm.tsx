@@ -256,12 +256,34 @@ export function Section80Section() {
         />
         <MoneyField
           control={control}
+          name="npsBasicAndDa"
+          label="Basic + DA for 80CCD(2)"
+          hint="Basic + retirement DA only — not HRA commission or other allowances"
+          error={errors.npsBasicAndDa?.message}
+        />
+        <MoneyField
+          control={control}
           name="section80Ccd2"
           label="Section 80CCD(2) employer NPS"
-          hint={`Allowed under both regimes; capped at ${DEDUCTION_LIMITS.section80Ccd2Pct * 100}% of salary here`}
+          hint={`Private: ${Math.round(DEDUCTION_LIMITS.section80Ccd2PctOldPrivate * 100)}% old / ${Math.round(DEDUCTION_LIMITS.section80Ccd2PctNew * 100)}% new of basic+DA; government ${Math.round(DEDUCTION_LIMITS.section80Ccd2PctGovernment * 100)}% either regime`}
           error={errors.section80Ccd2?.message}
           infoKey="section80Ccd2"
         />
+      </div>
+      <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 p-3">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 rounded border-input accent-primary"
+          {...register('isGovernmentEmployer')}
+        />
+        <span>
+          <span className="block text-sm font-medium">Government employee</span>
+          <span className="mt-0.5 block text-xs text-muted-foreground">
+            14% of basic+DA u/s 80CCD(2) under both regimes (Central/State).
+          </span>
+        </span>
+      </label>
+      <div className="grid gap-5 sm:grid-cols-2">
         <MoneyField
           control={control}
           name="section80DSelf"

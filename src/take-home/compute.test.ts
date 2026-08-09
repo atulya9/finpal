@@ -65,6 +65,25 @@ describe('computeTakeHome', () => {
     expect(withIncome.otherIncomeMonthly).toBe(10_000)
   })
 
+  it('allows new-regime 80CCD(2) up to 14% of basic, not 10% of cash gross', () => {
+    // High basic share: 14% of basic (₹2.52L) exceeds 10% of cash gross (~₹1.93L).
+    const common = {
+      annualCtc: 2_400_000,
+      monthlyBasic: 150_000,
+      employeePfMonthly: 18_000,
+      employerPfMonthly: 18_000,
+      employerNpsMonthly: 21_000,
+      esiEnabled: false as const,
+      professionalTaxAnnual: 0,
+    }
+    const full14 = computeTakeHome(base({ ...common, employerNpsAnnual: 252_000 }))
+    const clippedToOld10PctOfCash = computeTakeHome(
+      base({ ...common, employerNpsAnnual: 193_000 }),
+    )
+    expect(full14.annualIncomeTax).toBeLessThan(clippedToOld10PctOfCash.annualIncomeTax)
+    expect(full14.annualIncomeTax).toBeGreaterThan(0)
+  })
+
   it('subtracts employer NPS from cash gross from CTC', () => {
     const without = computeTakeHome(
       base({

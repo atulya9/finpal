@@ -210,8 +210,22 @@ describe('tool-transfer', () => {
       expect(next.hraReceived).toBe(300_000)
       expect(next.rentPaid).toBe(360_000)
       expect(next.basicAndDa).toBe(750_000)
+      expect(next.npsBasicAndDa).toBe(750_000)
       expect(next.isMetro).toBe(false)
       expect(next.salaryIncome).toBe(defaultCalculatorValues.salaryIncome)
+    })
+
+    it('keeps HRA Rule 2A salary (with commission) off the 80CCD(2) base', () => {
+      const transfer = buildHraToIncomeTaxTransfer({
+        ...defaultHraValues,
+        basicAnnual: 600_000,
+        dearnessAllowanceAnnual: 0,
+        commissionAnnual: 100_000,
+        cityType: 'metro',
+      })
+      const next = applyIncomeTaxTransfer(defaultCalculatorValues, transfer)
+      expect(next.basicAndDa).toBe(700_000)
+      expect(next.npsBasicAndDa).toBe(600_000)
     })
   })
 
@@ -238,7 +252,9 @@ describe('tool-transfer', () => {
         professionalTax: 2_500,
         section80Ccd2: 50_000,
         ageCategory: 'senior',
+        npsBasicAndDa: defaultTakeHomeValues.basicAnnual,
       })
+      expect(transfer.fields.basicAndDa).toBeUndefined()
     })
   })
 

@@ -28,6 +28,10 @@ export const calculatorFormSchema = z.object({
   section80C: moneyField,
   section80Ccd1b: moneyField,
   section80Ccd2: moneyField,
+  /** Basic + DA only for the 80CCD(2) cap — not HRA Rule 2A salary (no commission). */
+  npsBasicAndDa: moneyField,
+  /** Central/State government employer — 14% 80CCD(2) even under the old regime. */
+  isGovernmentEmployer: z.boolean(),
   section80DSelf: moneyField,
   section80DParents: moneyField,
   section80DParentsSenior: z.boolean(),
@@ -69,6 +73,8 @@ export const defaultCalculatorValues: CalculatorFormValues = {
   section80C: 0,
   section80Ccd1b: 0,
   section80Ccd2: 0,
+  npsBasicAndDa: 0,
+  isGovernmentEmployer: false,
   section80DSelf: 0,
   section80DParents: 0,
   section80DParentsSenior: false,
@@ -116,6 +122,8 @@ export function toTaxEngineInput(values: CalculatorFormValues): Omit<TaxInput, '
     section80C: values.section80C,
     section80Ccd1b: values.section80Ccd1b,
     section80Ccd2: values.section80Ccd2,
+    salaryFor80Ccd2: values.npsBasicAndDa,
+    employerKind: values.isGovernmentEmployer ? 'government' : 'private',
     section80DSelf: values.section80DSelf,
     section80DParents: values.section80DParents,
     section80DParentsSenior: values.section80DParentsSenior,

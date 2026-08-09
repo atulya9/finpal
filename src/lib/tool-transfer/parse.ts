@@ -126,6 +126,7 @@ export function parseToolTransfer(raw: unknown): ToolTransfer | null {
     }
     if (isNonNegNumber(f.professionalTax)) fields.professionalTax = f.professionalTax
     if (isNonNegNumber(f.section80Ccd2)) fields.section80Ccd2 = f.section80Ccd2
+    if (isNonNegNumber(f.npsBasicAndDa)) fields.npsBasicAndDa = f.npsBasicAndDa
     if (isNonNegNumber(f.hraReceived)) fields.hraReceived = f.hraReceived
     if (isNonNegNumber(f.rentPaid)) fields.rentPaid = f.rentPaid
     if (isNonNegNumber(f.basicAndDa)) fields.basicAndDa = f.basicAndDa

@@ -91,6 +91,8 @@ describe('income-tax-storage', () => {
     const loaded = loadCalculatorValues()
     expect(loaded.salaryIncome).toBe(900_000)
     expect(loaded.section80Ccd2).toBe(defaultCalculatorValues.section80Ccd2)
+    expect(loaded.npsBasicAndDa).toBe(0)
+    expect(loaded.isGovernmentEmployer).toBe(false)
     expect(loaded.applyStandardDeduction).toBe(true)
   })
 })

@@ -59,6 +59,18 @@ export function hraFormToCompact(values: HraFormSlice): HraExemptionCompact {
 }
 
 /**
+ * Basic + DA only for §80CCD(2). Excludes turnover commission
+ * (commission is part of Rule 2A HRA salary, not NPS salary).
+ */
+export function hraFormToNpsBasicAndDa(values: HraFormSlice): number {
+  const basic = Number.isFinite(values.basicAnnual) ? Math.max(0, values.basicAnnual) : 0
+  const da = Number.isFinite(values.dearnessAllowanceAnnual)
+    ? Math.max(0, values.dearnessAllowanceAnnual)
+    : 0
+  return basic + da
+}
+
+/**
  * Compact slice → tax-engine HRA input shape.
  * Type adapter only; field names and values match (required → optional).
  * Tax-engine `computeHraExemption` maps compact → `@/hra` internally.

@@ -29,7 +29,7 @@ export const HANDOFF_PATHS: ReadonlyArray<{ source: ToolId; target: ToolId; what
   {
     source: 'hra',
     target: 'income-tax',
-    what: 'HRA / rent / basic → salary exemption fields',
+    what: 'HRA / rent / Rule 2A salary → exemptions; basic+DA → 80CCD(2) base',
   },
   {
     source: 'capital-gains',
@@ -64,6 +64,7 @@ export type IncomeTaxTransferFields = Partial<
     | 'ageCategory'
     | 'professionalTax'
     | 'section80Ccd2'
+    | 'npsBasicAndDa'
     | 'hraReceived'
     | 'rentPaid'
     | 'basicAndDa'

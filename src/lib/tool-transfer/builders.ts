@@ -3,7 +3,7 @@
  */
 
 import type { CapitalGainsBreakdown } from '@/capital-gains'
-import { hraFormToCompact } from '@/components/hra/mapping'
+import { hraFormToCompact, hraFormToNpsBasicAndDa } from '@/components/hra/mapping'
 import type { HraFormValues } from '@/components/hra/schema'
 import type { StepUpSipFormValues } from '@/components/step-up-sip/schema'
 import type { TakeHomeFormValues } from '@/components/take-home/schema'
@@ -45,6 +45,7 @@ export function buildHraToIncomeTaxTransfer(values: HraFormValues): IncomeTaxHan
       hraReceived: compact.hraReceived,
       rentPaid: compact.rentPaid,
       basicAndDa: compact.basicAndDa,
+      npsBasicAndDa: hraFormToNpsBasicAndDa(values),
       isMetro: compact.isMetro,
     },
   }
@@ -89,6 +90,7 @@ export function buildTakeHomeToIncomeTaxTransfer(values: TakeHomeFormValues): In
       ageCategory: values.ageCategory,
       professionalTax: values.professionalTaxAnnual,
       section80Ccd2: values.employerNpsAnnual,
+      npsBasicAndDa: values.basicAnnual,
     },
   }
 }

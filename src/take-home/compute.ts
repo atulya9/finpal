@@ -122,6 +122,8 @@ export function computeTakeHome(input: TakeHomeInput): TakeHomeBreakdown {
     applyStandardDeduction: input.applyStandardDeduction,
     professionalTax: 0,
     section80Ccd2: employerNpsAnnual,
+    salaryFor80Ccd2: roundRupee(monthlyBasic * 12),
+    employerKind: 'private',
   })
 
   const annualIncomeTax = tax.totalTax

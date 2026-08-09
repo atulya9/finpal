@@ -221,27 +221,81 @@ describe('capital gains special rates', () => {
 })
 
 describe('80CCD(2) employer NPS', () => {
-  it('applies under both old and new regimes', () => {
+  it('applies under both old and new regimes using basic+DA', () => {
     const base = {
       salaryIncome: 1_000_000,
+      salaryFor80Ccd2: 1_000_000,
       section80Ccd2: 100_000,
       applyStandardDeduction: true,
     }
     const old = computeTax({ ...base, regime: 'old' })
     const neu = computeTax({ ...base, regime: 'new' })
-    expect(old.section80Ccd2Applied).toBe(100_000) // 10% of 10L
-    expect(neu.section80Ccd2Applied).toBe(100_000)
+    expect(old.section80Ccd2Applied).toBe(100_000) // 10% of 10L basic+DA
+    expect(neu.section80Ccd2Applied).toBe(100_000) // within 14% of 10L
     expect(old.ordinaryTaxableIncome).toBe(1_000_000 - 50_000 - 100_000)
     expect(neu.ordinaryTaxableIncome).toBe(1_000_000 - 75_000 - 100_000)
   })
 
-  it('caps 80CCD(2) at 10% of salary', () => {
+  it('caps new-regime 80CCD(2) at 14% of basic+DA, not 10% of gross', () => {
     const r = computeTax({
       regime: 'new',
       salaryIncome: 1_000_000,
+      salaryFor80Ccd2: 600_000,
       section80Ccd2: 200_000,
     })
-    expect(r.section80Ccd2Applied).toBe(100_000)
+    expect(r.section80Ccd2Applied).toBe(84_000) // 14% of 6L
+  })
+
+  it('caps old-regime private 80CCD(2) at 10% of basic+DA', () => {
+    const r = computeTax({
+      regime: 'old',
+      salaryIncome: 1_000_000,
+      salaryFor80Ccd2: 600_000,
+      section80Ccd2: 200_000,
+    })
+    expect(r.section80Ccd2Applied).toBe(60_000) // 10% of 6L
+  })
+
+  it('uses 14% of basic+DA for government employers under the old regime', () => {
+    const r = computeTax({
+      regime: 'old',
+      salaryIncome: 1_000_000,
+      salaryFor80Ccd2: 600_000,
+      section80Ccd2: 200_000,
+      employerKind: 'government',
+    })
+    expect(r.section80Ccd2Applied).toBe(84_000)
+  })
+
+  it('does not use hra.basicAndDa (may include commission) as the 80CCD(2) base', () => {
+    const r = computeTax({
+      regime: 'new',
+      salaryIncome: 1_500_000,
+      hra: { basicAndDa: 700_000 }, // e.g. 6L basic+DA + 1L commission
+      salaryFor80Ccd2: 600_000,
+      section80Ccd2: 200_000,
+    })
+    expect(r.section80Ccd2Applied).toBe(84_000) // 14% of 6L, not 98k of 7L
+  })
+
+  it('ignores HRA salary when salaryFor80Ccd2 is omitted', () => {
+    const r = computeTax({
+      regime: 'new',
+      salaryIncome: 1_500_000,
+      hra: { basicAndDa: 500_000 },
+      section80Ccd2: 100_000,
+    })
+    expect(r.section80Ccd2Applied).toBe(0)
+  })
+
+  it('applies no 80CCD(2) when basic+DA is missing', () => {
+    const r = computeTax({
+      regime: 'new',
+      salaryIncome: 1_000_000,
+      section80Ccd2: 80_000,
+    })
+    expect(r.section80Ccd2Applied).toBe(0)
+    expect(r.notes.some((n) => n.includes('basic + DA'))).toBe(true)
   })
 })
 

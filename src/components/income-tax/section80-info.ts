@@ -49,9 +49,10 @@ export const SECTION_80_INFO = {
     summary:
       'Deduction for the employer’s contribution to your NPS account. Available under both old and new tax regimes.',
     limit:
-      'Generally up to 10% of salary (basic + DA) for most employers, or up to 14% for Central/State government employers. This tool uses a simplified 10% of gross salary cap.',
+      'Up to 14% of basic + DA under the new regime (all employers). Under the old regime: 10% of basic + DA for private employers, 14% for Central/State government employees. Tick “Government employee” for the 14% old-regime cap.',
     eligible: ['Employer contribution credited to NPS Tier-I'],
     notes: [
+      '“Salary” here means basic pay plus dearness allowance that forms part of retirement benefits — not HRA, special allowance, or turnover commission (HRA Rule 2A salary is a different figure).',
       'Does not reduce the employee’s 80C / 80CCD(1B) limits.',
       'One of the few Chapter VI-A deductions that remains useful under the new regime.',
     ],

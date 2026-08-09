@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { computeChapterVia, computeHraExemption, computeTax } from './index'
+import {
+  computeChapterVia,
+  computeHraExemption,
+  computeSection80Ccd2,
+  computeTax,
+  section80Ccd2CapRate,
+} from './index'
 
 describe('computeHraExemption', () => {
   it('takes the least of three amounts (metro)', () => {
@@ -33,6 +39,36 @@ describe('computeHraExemption', () => {
     })
     // rent - 10% basic = 40k - 50k < 0 → 0
     expect(r.exemption).toBe(0)
+  })
+})
+
+describe('computeSection80Ccd2', () => {
+  it('uses 10% old private and 14% new / government', () => {
+    expect(section80Ccd2CapRate('old', 'private')).toBe(0.1)
+    expect(section80Ccd2CapRate('new', 'private')).toBe(0.14)
+    expect(section80Ccd2CapRate('old', 'government')).toBe(0.14)
+    expect(section80Ccd2CapRate('new', 'government')).toBe(0.14)
+  })
+
+  it('caps at 14% of basic+DA under the new regime', () => {
+    const r = computeSection80Ccd2(200_000, 600_000, { regime: 'new' })
+    expect(r.amount).toBe(84_000)
+    expect(r.cap).toBe(84_000)
+    expect(r.rate).toBe(0.14)
+    expect(r.notes[0]).toMatch(/14% of basic \+ DA/)
+  })
+
+  it('caps at 10% of basic+DA under the old regime (private)', () => {
+    const r = computeSection80Ccd2(200_000, 600_000, { regime: 'old' })
+    expect(r.amount).toBe(60_000)
+    expect(r.notes[0]).toMatch(/10% of basic \+ DA/)
+  })
+
+  it('does not apply when basic+DA is missing', () => {
+    const r = computeSection80Ccd2(80_000, 0, { regime: 'new' })
+    expect(r.amount).toBe(0)
+    expect(r.cap).toBe(0)
+    expect(r.notes[0]).toMatch(/basic \+ DA/)
   })
 })
 

@@ -1,6 +1,13 @@
 /** Tax regime under Indian income tax. New regime (115BAC) is default. */
 export type TaxRegime = 'old' | 'new'
 
+/**
+ * Employer type for §80CCD(2) cap.
+ * Government (Central/State) is 14% of basic+DA under both regimes.
+ * Private / other defaults to 10% old / 14% new.
+ */
+export type EmployerKind = 'private' | 'government'
+
 /** Age category — affects old-regime basic exemption only. */
 export type AgeCategory = 'below60' | 'senior' | 'superSenior'
 
@@ -86,6 +93,13 @@ export interface TaxInput {
   section80Ccd1b?: number
   /** Employer NPS contribution u/s 80CCD(2) — allowed under both regimes. */
   section80Ccd2?: number
+  /**
+   * Basic + DA for the §80CCD(2) cap (not gross salary, not HRA Rule 2A salary).
+   * Do not pass `hra.basicAndDa` — that compact field can include turnover commission.
+   */
+  salaryFor80Ccd2?: number
+  /** Default `'private'`. Government employers get 14% even under the old regime. */
+  employerKind?: EmployerKind
   section80DSelf?: number
   section80DParents?: number
   section80DParentsSenior?: boolean

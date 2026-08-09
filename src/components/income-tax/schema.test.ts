@@ -31,12 +31,25 @@ describe('toTaxEngineInput', () => {
     expect(input.housePropertyIncome).toBe(20_000)
   })
 
-  it('passes section80Ccd2', () => {
+  it('passes section80Ccd2 with NPS basic+DA, not HRA salary', () => {
     const input = toTaxEngineInput({
       ...defaultCalculatorValues,
       section80Ccd2: 80_000,
+      basicAndDa: 700_000,
+      npsBasicAndDa: 500_000,
     })
     expect(input.section80Ccd2).toBe(80_000)
+    expect(input.salaryFor80Ccd2).toBe(500_000)
+    expect(input.hra?.basicAndDa).toBe(700_000)
+    expect(input.employerKind).toBe('private')
+  })
+
+  it('maps government employee checkbox to employerKind', () => {
+    const input = toTaxEngineInput({
+      ...defaultCalculatorValues,
+      isGovernmentEmployer: true,
+    })
+    expect(input.employerKind).toBe('government')
   })
 })
 

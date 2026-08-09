@@ -93,7 +93,11 @@ export function computeTax(input: TaxInput): TaxResult {
     ageCategory,
   })
 
-  const ccd2 = computeSection80Ccd2(input.section80Ccd2, salaryIncome)
+  const salaryFor80Ccd2 = clampNonNegative(input.salaryFor80Ccd2 ?? 0)
+  const ccd2 = computeSection80Ccd2(input.section80Ccd2, salaryFor80Ccd2, {
+    regime,
+    employerKind: input.employerKind ?? 'private',
+  })
 
   let salaryExemptionsApplied = 0
   let hraExemption = 0

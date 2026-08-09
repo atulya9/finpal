@@ -9,6 +9,7 @@ export {
   computeSalaryExemptions,
   computeChapterVia,
   computeSection80Ccd2,
+  section80Ccd2CapRate,
   DEDUCTION_LIMITS,
 } from './deductions'
 export type { HraInput as TaxEngineHraInput, HraResult } from './deductions'
@@ -25,6 +26,7 @@ export { FY_2026_27, getRules, SUPPORTED_FINANCIAL_YEARS } from './fy2026-27/rul
 export type { SupportedFinancialYear } from './fy2026-27/rules'
 export type {
   AgeCategory,
+  EmployerKind,
   FinancialYearRules,
   HraFields,
   RegimeComparison,

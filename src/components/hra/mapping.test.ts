@@ -4,6 +4,7 @@ import {
   compactToTaxEngineHra,
   hraFormToCompact,
   hraFormToFullEngineInput,
+  hraFormToNpsBasicAndDa,
 } from '@/components/hra/mapping'
 import { computeHraExemption as computeFullHra } from '@/hra'
 import { computeHraExemption as computeTaxHra } from '@/tax-engine'
@@ -52,6 +53,7 @@ describe('HRA form mapping', () => {
     }
     const compact = hraFormToCompact(values)
     expect(compact.basicAndDa).toBe(575_000)
+    expect(hraFormToNpsBasicAndDa(values)).toBe(550_000)
 
     const full = computeFullHra(hraFormToFullEngineInput(values))
     const tax = computeTaxHra(compactToTaxEngineHra(compact))

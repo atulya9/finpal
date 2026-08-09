@@ -1,6 +1,6 @@
 import { computeHraExemption as computeFullHraExemption } from '@/hra'
 import { clampNonNegative, roundRupee } from './math'
-import type { AgeCategory } from './types'
+import type { AgeCategory, EmployerKind, TaxRegime } from './types'
 
 export interface HraInput {
   hraReceived?: number
@@ -53,8 +53,11 @@ export interface SalaryExemptionResult {
 }
 
 const PROFESSIONAL_TAX_CAP = 5_000
-/** Simplified employer NPS cap (non-government 10% of salary). */
-const LIMIT_80CCD2_PCT = 0.1
+/** Old regime, private / other employers — 10% of basic + DA. */
+const LIMIT_80CCD2_PCT_OLD_PRIVATE = 0.1
+/** New regime (all employers) and government employers (either regime) — 14% of basic + DA. */
+const LIMIT_80CCD2_PCT_NEW = 0.14
+const LIMIT_80CCD2_PCT_GOVERNMENT = 0.14
 
 export function computeSalaryExemptions(input: SalaryExemptionInput): SalaryExemptionResult {
   const hra = computeHraExemption(input.hra ?? {}).exemption
@@ -174,25 +177,61 @@ export function computeChapterVia(input: ChapterViaInput): ChapterViaResult {
   }
 }
 
+/** Statutory §80CCD(2) cap rate: 14% new regime / government; 10% old regime private. */
+export function section80Ccd2CapRate(
+  regime: TaxRegime,
+  employerKind: EmployerKind = 'private',
+): number {
+  if (employerKind === 'government') return LIMIT_80CCD2_PCT_GOVERNMENT
+  return regime === 'new' ? LIMIT_80CCD2_PCT_NEW : LIMIT_80CCD2_PCT_OLD_PRIVATE
+}
+
+export interface Section80Ccd2Result {
+  amount: number
+  notes: string[]
+  /** Statutory ceiling (₹); 0 when basic+DA is missing. */
+  cap: number
+  rate: number
+}
+
 /**
  * Employer contribution to NPS u/s 80CCD(2) — allowed under old and new regimes.
- * Simplified cap: 10% of gross salary (non-government employer).
+ * Cap is a % of basic + DA (not gross salary). Private default; government is 14% either regime.
  */
 export function computeSection80Ccd2(
   claimed: number | undefined,
-  salaryIncome: number,
-): { amount: number; notes: string[] } {
+  salaryForCcd2: number,
+  options: { regime: TaxRegime; employerKind?: EmployerKind },
+): Section80Ccd2Result {
   const notes: string[] = []
+  const employerKind = options.employerKind ?? 'private'
+  const rate = section80Ccd2CapRate(options.regime, employerKind)
   const raw = clampNonNegative(claimed ?? 0)
-  if (raw === 0) return { amount: 0, notes }
-  const cap = roundRupee(clampNonNegative(salaryIncome) * LIMIT_80CCD2_PCT)
+  if (raw === 0) return { amount: 0, notes, cap: 0, rate }
+
+  const base = clampNonNegative(salaryForCcd2)
+  if (base <= 0) {
+    notes.push(
+      'Section 80CCD(2) needs basic + DA to apply the statutory cap; enter that amount or the employer NPS deduction cannot be applied.',
+    )
+    return { amount: 0, notes, cap: 0, rate }
+  }
+
+  const cap = roundRupee(base * rate)
   const amount = Math.min(raw, cap)
   if (raw > cap) {
+    const pct = Math.round(rate * 100)
+    const kindLabel =
+      employerKind === 'government'
+        ? 'government employer'
+        : options.regime === 'new'
+          ? 'new regime'
+          : 'old regime (private employer)'
     notes.push(
-      `Section 80CCD(2) capped at 10% of salary (₹${cap.toLocaleString('en-IN')}) in this simplified model.`,
+      `Section 80CCD(2) capped at ${pct}% of basic + DA (₹${cap.toLocaleString('en-IN')}) under the ${kindLabel}.`,
     )
   }
-  return { amount, notes }
+  return { amount, notes, cap, rate }
 }
 
 export const DEDUCTION_LIMITS = {
@@ -203,5 +242,7 @@ export const DEDUCTION_LIMITS = {
   section80Tta: LIMIT_80TTA,
   section80Ttb: LIMIT_80TTB,
   professionalTax: PROFESSIONAL_TAX_CAP,
-  section80Ccd2Pct: LIMIT_80CCD2_PCT,
+  section80Ccd2PctOldPrivate: LIMIT_80CCD2_PCT_OLD_PRIVATE,
+  section80Ccd2PctNew: LIMIT_80CCD2_PCT_NEW,
+  section80Ccd2PctGovernment: LIMIT_80CCD2_PCT_GOVERNMENT,
 } as const
