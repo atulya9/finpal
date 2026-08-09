@@ -401,6 +401,7 @@ function simulate(input: {
     }
   }
 
+  // floor(yearsFromNow): 0 (including [0, 1)) is paid at t=0; k≥1 at end of year k.
   const expensesByYearEnd = new Map<number, FireExpenseLine[]>()
   for (const e of oneTimeExpenses) {
     const y = Math.max(0, Math.min(maxYears, Math.floor(clampNonNeg(e.yearsFromNow))))
@@ -435,28 +436,36 @@ function simulate(input: {
     }
   }
 
+  const payDueAt = (yearKey: number): number => {
+    let goalsPaid = 0
+    for (const e of expensesByYearEnd.get(yearKey) ?? []) {
+      const cost = expenseCostReal(
+        e.amount,
+        e.yearsFromNow,
+        clampNonNeg(e.inflationPercent) / 100,
+      )
+      goalsPaid += cost
+      withdrawProRata(buckets, cost)
+    }
+    return goalsPaid
+  }
+
+  // Due now (yearsFromNow < 1): leave the portfolio before year-0 FIRE check / chart.
+  const goalsPaid0 = payDueAt(0)
   const spend0 = recurringSpendRealAtYear(expenses, 0)
   const needed0 = fireNeededMap(0)
-  const startCorpus = (() => {
-    let s = 0
-    for (const line of investments) {
-      if (line.frequency === 'once') s += clampNonNeg(line.amount)
-    }
-    return roundRupee(s)
-  })()
+  const startCorpus = roundRupee(Math.max(0, totalCorpus()))
   markTargets(0, startCorpus, needed0)
 
   const year0Point: FireYearPoint = {
     year: 0,
     corpusReal: startCorpus,
-    goalsPaidReal: 0,
+    goalsPaidReal: roundRupee(goalsPaid0),
     annualSpendReal: spend0,
     fireNeededByTargetId: needed0,
   }
 
   for (let year = 0; year < maxYears; year++) {
-    let goalsPaid = 0
-
     for (let month = 0; month < 12; month++) {
       for (const b of buckets) {
         b.corpus = b.corpus * (1 + b.monthlyReturn)
@@ -476,17 +485,7 @@ function simulate(input: {
     }
 
     const yearEnd = year + 1
-    const due = expensesByYearEnd.get(yearEnd) ?? []
-    for (const e of due) {
-      const cost = expenseCostReal(
-        e.amount,
-        e.yearsFromNow,
-        clampNonNeg(e.inflationPercent) / 100,
-      )
-      goalsPaid += cost
-      withdrawProRata(buckets, cost)
-    }
-
+    const goalsPaid = payDueAt(yearEnd)
     const total = totalCorpus()
     const spend = recurringSpendRealAtYear(expenses, yearEnd)
     const needed = fireNeededMap(yearEnd)

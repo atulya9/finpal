@@ -333,4 +333,54 @@ describe('computeFire', () => {
     expect(y5With.goalsPaidReal).toBeCloseTo(5_000_000 * Math.pow(1.08, 5), 0)
     expect(y5With.corpusReal).toBeLessThan(y5Without.corpusReal)
   })
+
+  it('draws one-time expenses due now (yearsFromNow 0) at year 0', () => {
+    const r = computeFire({
+      currentAge: 30,
+      fireAge: 50,
+      expectedLife: null,
+      investments: [inv({ amount: 20_000_000, frequency: 'once', returnPercent: 0 })],
+      expenses: [
+        exp({ amount: 600_000, frequency: 'every', everyMonths: 12, inflationPercent: 0 }),
+        exp({
+          id: 'now',
+          amount: 5_000_000,
+          frequency: 'once',
+          yearsFromNow: 0,
+          inflationPercent: 8,
+        }),
+      ],
+      withdrawalRates: [{ id: 'w', label: '', ratePercent: 4 }],
+      maxYears: 5,
+    })
+    const y0 = r.projection.find((p) => p.year === 0)!
+    const y1 = r.projection.find((p) => p.year === 1)!
+    expect(y0.goalsPaidReal).toBe(5_000_000)
+    expect(y0.corpusReal).toBe(15_000_000)
+    expect(y1.goalsPaidReal).toBe(0)
+    expect(y1.corpusReal).toBe(15_000_000)
+  })
+
+  it('treats yearsFromNow in [0, 1) as due at t=0', () => {
+    const r = computeFire({
+      currentAge: 30,
+      fireAge: 50,
+      expectedLife: null,
+      investments: [inv({ amount: 10_000_000, frequency: 'once', returnPercent: 0 })],
+      expenses: [
+        exp({
+          id: 'soon',
+          amount: 2_000_000,
+          frequency: 'once',
+          yearsFromNow: 0.4,
+          inflationPercent: 0,
+        }),
+      ],
+      withdrawalRates: [{ id: 'w', label: '', ratePercent: 4 }],
+      maxYears: 3,
+    })
+    const y0 = r.projection.find((p) => p.year === 0)!
+    expect(y0.goalsPaidReal).toBe(2_000_000)
+    expect(y0.corpusReal).toBe(8_000_000)
+  })
 })
