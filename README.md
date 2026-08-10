@@ -40,7 +40,9 @@ CI (GitHub Actions) runs `lint`, `test`, and `build` on pull requests and pushes
 No custom domain required — you get a free `*.pages.dev` / workers.dev URL. **Private GitHub repos work.**
 
 Config lives in `wrangler.toml`: static assets from `./dist`, with
-`not_found_handling = "single-page-application"` so React Router paths work on refresh.
+`not_found_handling = "single-page-application"` so React Router paths work on refresh,
+and `html_handling = "drop-trailing-slash"` so prerendered `/tools/foo` URLs match
+the sitemap and canonicals (no 307 to `/tools/foo/`).
 
 ### Option A — Dashboard (Git)
 
@@ -58,6 +60,7 @@ If the project is treated as a **Worker** with assets, ensure `wrangler.toml` ha
 [assets]
 directory = "./dist"
 not_found_handling = "single-page-application"
+html_handling = "drop-trailing-slash"
 ```
 
 ### Option B — CLI

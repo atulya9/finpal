@@ -13,9 +13,10 @@ export const SITE_TITLE = 'Finpal — Indian finance tools' as const
 /**
  * Default homepage meta description (keep in sync with index.html fallback tags;
  * client navigation overwrites head via `applyDocumentSeo`).
+ * Stay at or under 160 characters so Bing/Google snippets are not truncated.
  */
 export const SITE_DESCRIPTION =
-  'Private, on-device Indian finance tools: income tax, take-home salary, HRA, capital gains, FIRE, step-up SIP, loan EMI, and advance tax. FY 2026–27 estimates — runs in your browser only.' as const
+  'Private, on-device Indian finance tools for tax, salary, HRA, capital gains, FIRE, SIP, EMI, and advance tax. FY 2026–27 estimates in your browser.' as const
 
 /** Absolute URL for Open Graph / Twitter card image (1200×630 PNG in public/). */
 export const SITE_OG_IMAGE_PATH = '/og-image.png' as const
