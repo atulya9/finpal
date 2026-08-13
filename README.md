@@ -17,24 +17,33 @@ Private, **on-device** finance toolkit for Indian taxpayers. Calculations run in
 
 ## Stack
 
-- Vite + React 19 + TypeScript
-- Tailwind CSS v4 + shadcn-style UI
-- React Router, Zustand, React Hook Form + Zod
-- Recharts for interactive charts (FIRE, step-up SIP)
-- Pure calculation modules (`tax-engine`, `itr-recommender`, `capital-gains`, etc.)
+- **Website** (`/`): Vite + React 19 + TypeScript, Tailwind CSS v4, React Router, calculators on Cloudflare Pages
+- **Mobile** (`mobile/`): Expo (React Native) — blank app for now; expense tracker will be built here, not as a WebView of the site
+- Pure calculation engines under `src/*` (shared with mobile later)
 
 ## Scripts
 
+Website (repo root):
+
 ```bash
 npm install
-npm run dev      # local app
+npm run dev      # local website
 npm run build    # typecheck + production build
 npm run test     # vitest
 npm run lint     # oxlint
 ```
 
-CI (GitHub Actions) runs `lint`, `test`, and `build` on pull requests and pushes to `main`.
+Mobile (real simulators — **not** Expo Go):
 
+```bash
+cd mobile
+npm install
+npm run ios       # build + install on iOS Simulator
+npm run android   # build + install on Android emulator (use JDK 21)
+```
+
+See [`mobile/README.md`](mobile/README.md).
+CI (GitHub Actions) runs website `lint`, `test`, and `build` on pull requests and pushes to `main`.
 ## Deploy (Cloudflare)
 
 No custom domain required — you get a free `*.pages.dev` / workers.dev URL. **Private GitHub repos work.**

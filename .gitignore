@@ -30,3 +30,16 @@ dist-ssr
 .env
 .env.*
 !.env.example
+
+# Expo / React Native (mobile/)
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+mobile/android/
+mobile/ios/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*

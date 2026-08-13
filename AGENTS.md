@@ -6,43 +6,57 @@ Guidance for coding agents (and humans) working in this repository.
 
 **Finpal** is a private, **on-device** finance toolkit for Indian taxpayers and planners.
 
-- Calculations run **in the browser only**. No backend for user financial data.
-- Optional persistence is **localStorage on this device** — never invent a server API for tax/loan/FIRE inputs.
+- **Website** (`finpal.site`): planning calculators only. No SMS/ledger UI on the web.
+- **Mobile** (`mobile/`): Expo React Native app — tracker-first product surface (blank scaffold today).
+- Calculations and (eventually) the ledger stay on the user’s device. No backend for user financial data.
+- Optional website persistence is **localStorage on this device** — never invent a server API for tax/loan/FIRE inputs.
 - Estimates only — not tax, legal, or lending advice. UI copy should stay modest (planning sketches, not bank quotes).
 - Tax rules and examples are aimed at **FY 2026–27** (assessment year 2027–28) unless the task says otherwise.
-- Production: **https://finpal.site** (Cloudflare Pages / Workers static SPA via `wrangler.toml`).
+- Production website: **https://finpal.site** (Cloudflare Pages / Workers static SPA via `wrangler.toml`).
 
 ## Stack
 
 | Layer | Choice |
 |--------|--------|
-| App | Vite 8, React 19, TypeScript |
-| Routing | React Router (`BrowserRouter` in `src/App.tsx`) |
-| UI | Tailwind CSS v4, shadcn-style primitives under `src/components/ui/` |
+| Website | Vite 8, React 19, TypeScript |
+| Mobile | Expo (React Native) under `mobile/` — blank for now |
+| Website routing | React Router (`BrowserRouter` in `src/App.tsx`) |
+| Website UI | Tailwind CSS v4, shadcn-style primitives under `src/components/ui/` |
 | Forms | React Hook Form + Zod (`@hookform/resolvers`) |
 | State | Zustand for UI prefs; tool inputs usually RHF + localStorage |
 | Charts | Recharts (FIRE, step-up SIP, loan EMI, …) |
-| Lint / test | `oxlint`, `vitest` |
-| Path alias | `@/*` → `src/*` |
+| Lint / test | `oxlint`, `vitest` (website) |
+| Path alias | `@/*` → `src/*` (website) |
+
+Do **not** wrap the website in Capacitor/WebView. Mobile UI is a separate app; share pure TS engines later.
 
 ### Commands
 
+Website (repo root):
+
 ```bash
 npm install
-npm run dev       # local app
+npm run dev       # local website
 npm run build     # tsc -b && vite build (required before deploy)
 npm run test      # vitest run
 npm run lint      # oxlint
 npm run preview   # serve dist
 ```
 
+Mobile (native simulators, not Expo Go):
+
+```bash
+cd mobile && npm install
+npm run ios       # expo run:ios
+npm run android   # expo run:android (JAVA_HOME = JDK 21)
+```
 Prefer `npm run test -- --run <path>` while iterating on a module.
 
 ## Repository layout
 
 ```
-src/
-  <domain>/              # Pure calculation engines (no React)
+src/                     # Website + pure calculation engines
+  <domain>/              # Pure engines (no React) — share with mobile later
     compute.ts
     compute.test.ts
     types.ts
@@ -55,9 +69,9 @@ src/
   pages/tools/           # Route pages that wire form ↔ compute ↔ storage
   lib/                   # format, storage, tool-transfer, chart-format
   tools/catalog.ts       # Tool index metadata
-  App.tsx                # Routes
+  App.tsx                # Website routes
+mobile/                  # Expo React Native app (blank scaffold)
 ```
-
 **Rule of thumb:** business math lives in `src/<domain>/`, not in page components. Pages compose UI, call `compute*`, and persist form values.
 
 ### Adding a new tool (checklist)
