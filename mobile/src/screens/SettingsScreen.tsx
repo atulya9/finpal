@@ -1,0 +1,202 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { Ionicons } from '@expo/vector-icons'
+import { LabelsScreen } from './LabelsScreen'
+import { loadSettings, saveSettings, type AppSettings } from '../storage'
+import { colors, font, space, touchMin } from '../theme'
+import type { StartupView } from '../types'
+
+type Props = {
+  onStartupViewChange?: () => void
+}
+
+export function SettingsScreen({ onStartupViewChange }: Props) {
+  const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [showLabels, setShowLabels] = useState(false)
+
+  useEffect(() => {
+    void loadSettings().then(setSettings)
+  }, [])
+
+  const setStartup = useCallback(
+    async (startupView: StartupView) => {
+      const next = { startupView }
+      setSettings(next)
+      await saveSettings(next)
+      onStartupViewChange?.()
+    },
+    [onStartupViewChange],
+  )
+
+  if (showLabels) {
+    return <LabelsScreen onBack={() => setShowLabels(false)} />
+  }
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <View style={styles.header}>
+        <Text style={styles.heading}>Settings</Text>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Default startup view</Text>
+          <Text style={styles.cardBody}>
+            Choose what opens when you launch Finpal.
+          </Text>
+          <View style={styles.segment}>
+            <Pressable
+              onPress={() => void setStartup('entry')}
+              style={[
+                styles.segmentBtn,
+                settings?.startupView === 'entry' && styles.segmentOn,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.segmentText,
+                  settings?.startupView === 'entry' && styles.segmentTextOn,
+                ]}
+              >
+                Add expense
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void setStartup('activity')}
+              style={[
+                styles.segmentBtn,
+                settings?.startupView === 'activity' && styles.segmentOn,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.segmentText,
+                  settings?.startupView === 'activity' &&
+                    styles.segmentTextOn,
+                ]}
+              >
+                Activity
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
+        <Pressable
+          onPress={() => setShowLabels(true)}
+          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Manage labels"
+        >
+          <View style={styles.linkRow}>
+            <View style={styles.linkCopy}>
+              <Text style={styles.cardTitle}>Labels</Text>
+              <Text style={styles.cardBody}>
+                Create, rename, or delete labels used on the entry screen.
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={colors.textMuted}
+            />
+          </View>
+        </Pressable>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Privacy</Text>
+          <Text style={styles.cardBody}>
+            Manual transactions stay on this phone. Amounts are stored as
+            integer paise. Nothing is uploaded. SMS access will be opt-in later.
+          </Text>
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>About</Text>
+          <Text style={styles.cardBody}>
+            Finpal mobile — tracker-first. Website calculators: finpal.site
+          </Text>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  )
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  header: {
+    paddingHorizontal: space.lg,
+    paddingVertical: space.lg,
+    backgroundColor: colors.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
+  heading: {
+    fontSize: font.title,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  scroll: {
+    paddingBottom: space.xl,
+  },
+  card: {
+    marginHorizontal: space.lg,
+    marginTop: space.lg,
+    padding: space.lg,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    gap: space.sm,
+  },
+  cardPressed: {
+    opacity: 0.92,
+  },
+  cardTitle: {
+    fontSize: font.body,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  cardBody: {
+    fontSize: font.small,
+    lineHeight: 20,
+    color: colors.textMuted,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  linkCopy: {
+    flex: 1,
+    gap: space.xs,
+  },
+  segment: {
+    flexDirection: 'row',
+    marginTop: space.sm,
+    backgroundColor: colors.border,
+    borderRadius: 12,
+    padding: 3,
+  },
+  segmentBtn: {
+    flex: 1,
+    minHeight: touchMin - 4,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentOn: {
+    backgroundColor: colors.surface,
+  },
+  segmentText: {
+    fontSize: font.small,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  segmentTextOn: {
+    color: colors.text,
+  },
+})

@@ -1,36 +1,120 @@
+import { useCallback, useEffect, useState } from 'react'
+import { NavigationContainer, DefaultTheme } from '@react-navigation/native'
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { StatusBar } from 'expo-status-bar'
-import { StyleSheet, Text, View } from 'react-native'
+import { Ionicons } from '@expo/vector-icons'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { ScrollableTabBar } from './src/components/ScrollableTabBar'
+import { ActivityScreen } from './src/screens/ActivityScreen'
+import { EntryScreen } from './src/screens/EntryScreen'
+import { SettingsScreen } from './src/screens/SettingsScreen'
+import { loadSettings } from './src/storage'
+import { colors } from './src/theme'
 
-/**
- * Blank Expo shell. Tracker, SMS ingest, and calculators will be built here —
- * not as a WebView of finpal.site.
- */
-export default function App() {
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Finpal</Text>
-      <Text style={styles.subtitle}>Mobile app scaffold</Text>
-      <StatusBar style="auto" />
-    </View>
-  )
+const Tab = createBottomTabNavigator()
+
+const navTheme = {
+  ...DefaultTheme,
+  colors: {
+    ...DefaultTheme.colors,
+    background: colors.background,
+    card: colors.surface,
+    text: colors.text,
+    border: colors.border,
+    primary: colors.primary,
+  },
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-  },
-  subtitle: {
-    marginTop: 8,
-    fontSize: 16,
-    color: '#64748b',
-  },
-})
+export default function App() {
+  const [initialRoute, setInitialRoute] = useState<
+    'Add' | 'Activity' | null
+  >(null)
+  const [activityRefresh, setActivityRefresh] = useState(0)
+  const [entryFocus, setEntryFocus] = useState(0)
+
+  useEffect(() => {
+    void loadSettings().then((s) => {
+      setInitialRoute(s.startupView === 'activity' ? 'Activity' : 'Add')
+    })
+  }, [])
+
+  const onStartupViewChange = useCallback(() => {
+    void loadSettings().then((s) => {
+      setInitialRoute(s.startupView === 'activity' ? 'Activity' : 'Add')
+    })
+  }, [])
+
+  if (initialRoute === null) {
+    return (
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+      </SafeAreaProvider>
+    )
+  }
+
+  return (
+    <SafeAreaProvider>
+      <NavigationContainer theme={navTheme}>
+        <StatusBar style="dark" />
+        <Tab.Navigator
+          key={initialRoute}
+          initialRouteName={initialRoute}
+          tabBar={(props) => <ScrollableTabBar {...props} />}
+          screenOptions={{
+            headerShown: false,
+          }}
+          screenListeners={{
+            state: (e) => {
+              const route = e.data.state?.routes[e.data.state.index]
+              if (route?.name === 'Add') {
+                setEntryFocus((n) => n + 1)
+              }
+              if (route?.name === 'Activity') {
+                setActivityRefresh((n) => n + 1)
+              }
+            },
+          }}
+        >
+          <Tab.Screen
+            name="Add"
+            options={{
+              title: 'Add',
+              tabBarIcon: ({ color, size }) => (
+                <Ionicons name="add-circle-outline" size={size} color={color} />
+              ),
+            }}
+          >
+            {() => (
+              <EntryScreen
+                focusKey={entryFocus}
+                onSaved={() => setActivityRefresh((n) => n + 1)}
+              />
+            )}
+          </Tab.Screen>
+          <Tab.Screen
+            name="Activity"
+            options={{
+              tabBarIcon: ({ color, size }) => (
+                <Ionicons name="list" size={size} color={color} />
+              ),
+            }}
+          >
+            {() => <ActivityScreen refreshKey={activityRefresh} />}
+          </Tab.Screen>
+          <Tab.Screen
+            name="Settings"
+            options={{
+              tabBarIcon: ({ color, size }) => (
+                <Ionicons name="settings-outline" size={size} color={color} />
+              ),
+            }}
+          >
+            {() => (
+              <SettingsScreen onStartupViewChange={onStartupViewChange} />
+            )}
+          </Tab.Screen>
+        </Tab.Navigator>
+      </NavigationContainer>
+    </SafeAreaProvider>
+  )
+}
