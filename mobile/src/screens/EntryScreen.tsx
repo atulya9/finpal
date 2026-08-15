@@ -21,18 +21,20 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context'
-import { formatPaiseAsInr, parseRupeesToPaise } from '../format'
+import { formatCategoryLabel, formatPaiseAsInr } from '../format'
 import {
-  filterLabels,
-  normalizeLabel,
+  filterCategories,
+  namesMatch,
+  normalizeName,
+  parseCategoryToken,
   parseEntryInput,
 } from '../parseEntry'
 import {
-  loadLabels,
-  loadTransactions,
+  insertTransaction,
+  loadCategoryRecords,
   newId,
-  saveTransactions,
-  touchLabels,
+  touchCategories,
+  type CategoryRecord,
 } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
 import type { ManualTransaction, TxDirection } from '../types'
@@ -50,12 +52,36 @@ const CHIP_SLOT_HEIGHT =
 const CHIP_FADE_HEIGHT = CHIP_ROW_HEIGHT
 /**
  * Stronger stepped opacities for a soft edge fade (no native gradient module).
- * Starts nearly solid so clipped chips dissolve over ~one label height.
+ * Starts nearly solid so clipped chips dissolve over ~one chip height.
  */
 const FADE_STEPS_DOWN = [0.15, 0.28, 0.42, 0.55, 0.68, 0.8, 0.9, 0.97] as const
 const FADE_STEPS_UP = [...FADE_STEPS_DOWN].reverse()
 
-type ChipItem = { key: string; label: string; isNew?: boolean }
+type ChipItem = {
+  key: string
+  name: string
+  emoji?: string | null
+  isNew?: boolean
+}
+
+/** Replace the last `.category` token. Null if the field has none yet. */
+function replaceLastCategoryToken(
+  input: string,
+  token: string,
+): string | null {
+  const re = /\S+/g
+  let last: { start: number; end: number } | null = null
+  let match: RegExpExecArray | null
+  while ((match = re.exec(input))) {
+    if (match[0].startsWith('.')) {
+      last = { start: match.index, end: match.index + match[0].length }
+    }
+  }
+  if (!last) return null
+  const after = input.slice(last.end)
+  if (after.trim() === '') return `${input.slice(0, last.start)}${token} `
+  return `${input.slice(0, last.start)}${token}${after}`
+}
 
 function ChipEdgeFade({
   edge,
@@ -82,7 +108,7 @@ function ChipEdgeFade({
 }
 
 /**
- * Landing entry: free-form field, 3-row label chip cloud, datetime,
+ * Landing entry: free-form field, 3-row category chip cloud, datetime,
  * Save (Expense | Income) fixed at the bottom of the screen.
  */
 export function EntryScreen({ focusKey = 0, onSaved }: Props) {
@@ -90,7 +116,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const insets = useSafeAreaInsets()
 
   const [text, setText] = useState('')
-  const [allLabels, setAllLabels] = useState<string[]>([])
+  const [allCategories, setAllCategories] = useState<CategoryRecord[]>([])
   const [when, setWhen] = useState(() => new Date())
   const [iosPickerOpen, setIosPickerOpen] = useState(false)
   /** Show edge fades only when content overflows the 3-row slot. */
@@ -109,13 +135,13 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
     setChipCanScrollDown(overflow && y + viewH < contentH - 2)
   }, [])
 
-  const reloadLabels = useCallback(async () => {
-    setAllLabels(await loadLabels())
+  const reloadCategories = useCallback(async () => {
+    setAllCategories(await loadCategoryRecords())
   }, [])
 
   useEffect(() => {
-    void reloadLabels()
-  }, [reloadLabels, focusKey])
+    void reloadCategories()
+  }, [reloadCategories, focusKey])
 
   useEffect(() => {
     const t = setTimeout(() => inputRef.current?.focus(), 300)
@@ -124,74 +150,87 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
 
   const parsed = useMemo(() => parseEntryInput(text), [text])
   const amountPaise = parsed.amountPaise
-  const entryLabels = parsed.labelTokens
+  const entryCategory = parsed.category
   const showPreview = amountPaise !== null && amountPaise > 0
 
-  const visibleLabels = useMemo(
-    () => filterLabels(allLabels, text),
-    [allLabels, text],
+  const categoryNames = useMemo(
+    () => allCategories.map((c) => c.name),
+    [allCategories],
+  )
+  const emojiByName = useMemo(() => {
+    const map = new Map<string, string | null>()
+    for (const c of allCategories) map.set(c.name, c.emoji)
+    return map
+  }, [allCategories])
+
+  const visibleCategories = useMemo(
+    () => filterCategories(categoryNames, text),
+    [categoryNames, text],
   )
 
-  const canCreateLabel = useMemo(() => {
+  const canCreateCategory = useMemo(() => {
     if (text === '' || text.endsWith(' ')) return false
     const trailing = text.match(/(\S+)$/)
     if (!trailing) return false
-    const last = trailing[1]!
-    if (parseRupeesToPaise(last) !== null) return false
-    const key = normalizeLabel(last)
-    return key.length > 0 && !allLabels.includes(key)
-  }, [allLabels, text])
+    const key = parseCategoryToken(trailing[1]!)
+    return (
+      key !== null && !categoryNames.some((n) => namesMatch(n, key))
+    )
+  }, [categoryNames, text])
 
-  const createLabelKey = useMemo(() => {
-    if (!canCreateLabel) return ''
+  const createCategoryKey = useMemo(() => {
+    if (!canCreateCategory) return ''
     const trailing = text.match(/(\S+)$/)
-    return trailing ? normalizeLabel(trailing[1]!) : ''
-  }, [canCreateLabel, text])
+    return trailing ? (parseCategoryToken(trailing[1]!) ?? '') : ''
+  }, [canCreateCategory, text])
 
   const chipItems = useMemo(() => {
     const items: ChipItem[] = []
-    if (canCreateLabel) {
+    if (canCreateCategory) {
       items.push({
-        key: `new:${createLabelKey}`,
-        label: createLabelKey,
+        key: `new:${createCategoryKey}`,
+        name: createCategoryKey,
         isNew: true,
       })
     }
-    for (const label of visibleLabels) {
-      items.push({ key: label, label })
+    for (const name of visibleCategories) {
+      items.push({ key: name, name, emoji: emojiByName.get(name) })
     }
     return items
-  }, [canCreateLabel, createLabelKey, visibleLabels])
+  }, [canCreateCategory, createCategoryKey, emojiByName, visibleCategories])
 
-  function applyChip(label: string) {
-    const key = normalizeLabel(label)
+  function applyChip(name: string) {
+    const key = normalizeName(name)
     if (!key) return
-
-    if (text === '' || text.endsWith(' ')) {
-      setText(`${text}${key} `)
-      return
-    }
+    const token = `.${key}`
 
     const trailing = text.match(/(\S+)$/)
     const last = trailing?.[1]
-    if (last && parseRupeesToPaise(last) === null) {
-      setText(`${text.slice(0, text.length - last.length)}${key} `)
-    } else {
-      setText(`${text.trimEnd()} ${key} `)
+    if (last?.startsWith('.')) {
+      setText(`${text.slice(0, text.length - last.length)}${token} `)
+      return
     }
+
+    const replaced = replaceLastCategoryToken(text, token)
+    if (replaced !== null) {
+      setText(replaced)
+      return
+    }
+
+    const base = text.trimEnd()
+    setText(base === '' ? `${token} ` : `${base} ${token} `)
   }
 
   async function save(direction: TxDirection) {
     if (amountPaise === null || amountPaise <= 0) {
       Alert.alert(
         'Amount',
-        'Include a positive amount, e.g. 500 travel or shopping 12.50',
+        'Include a positive amount, e.g. 500 coffee .food',
       )
       return
     }
-    const labels = [...new Set(entryLabels.map(normalizeLabel).filter(Boolean))]
-    if (labels.length === 0) {
-      Alert.alert('Labels', 'Add at least one label, e.g. 500 travel')
+    if (!entryCategory) {
+      Alert.alert('Category', 'Add a category with a period, e.g. 500 coffee .food')
       return
     }
 
@@ -199,14 +238,15 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       id: newId(),
       amountPaise,
       direction,
-      note: '',
-      labels,
+      note: parsed.noteTokens.join(' '),
+      category: entryCategory,
+      categoryEmoji: emojiByName.get(entryCategory) ?? null,
       createdAt: when.toISOString(),
     }
 
-    const existing = await loadTransactions()
-    await saveTransactions([row, ...existing])
-    setAllLabels(await touchLabels(labels))
+    await insertTransaction(row)
+    await touchCategories([entryCategory])
+    setAllCategories(await loadCategoryRecords())
     setText('')
     setWhen(new Date())
     Keyboard.dismiss()
@@ -277,7 +317,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             ref={inputRef}
             value={text}
             onChangeText={setText}
-            placeholder="500 travel"
+            placeholder="500 coffee .food"
             placeholderTextColor={colors.textMuted}
             style={styles.input}
             keyboardType={
@@ -328,11 +368,14 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
               }}
             >
               {chipItems.map((item) => {
-                const on = !item.isNew && entryLabels.includes(item.label)
+                const on =
+                  !item.isNew &&
+                  entryCategory !== null &&
+                  namesMatch(entryCategory, item.name)
                 return (
                   <Pressable
                     key={item.key}
-                    onPress={() => applyChip(item.label)}
+                    onPress={() => applyChip(item.name)}
                     style={[
                       styles.chip,
                       on && styles.chipOn,
@@ -340,7 +383,9 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
                     ]}
                   >
                     <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                      {item.isNew ? `${item.label} (new)` : item.label}
+                      {item.isNew
+                        ? `${item.name} (new)`
+                        : formatCategoryLabel(item.name, item.emoji)}
                     </Text>
                   </Pressable>
                 )

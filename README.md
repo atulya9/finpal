@@ -43,7 +43,8 @@ npm run android   # build + install on Android emulator (use JDK 21)
 ```
 
 See [`mobile/README.md`](mobile/README.md).
-CI (GitHub Actions) runs website `lint`, `test`, and `build` on pull requests and pushes to `main`.
+CI (GitHub Actions) runs website `lint`, `test`, and `build` when website files change, and mobile tests/typecheck when `mobile/` changes.
+
 ## Deploy (Cloudflare)
 
 No custom domain required — you get a free `*.pages.dev` / workers.dev URL. **Private GitHub repos work.**
@@ -62,6 +63,13 @@ the sitemap and canonicals (no 307 to `/tools/foo/`).
    - **Build output directory:** `dist`
    - **Root directory:** `/`
 4. Deploy. You should get a URL like `https://finpal.pages.dev`.
+
+Workers Git integration builds on every push by default, including mobile-only commits. To skip those, in the **finpal** Worker go to **Settings → Build → Build watch paths**:
+
+- **Include:** `*`
+- **Exclude:** `mobile/*`
+
+That is a dashboard setting (not `ci.yml`). GitHub Actions already skip the website job when only `mobile/` changes.
 
 If the project is treated as a **Worker** with assets, ensure `wrangler.toml` has:
 

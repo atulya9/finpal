@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import { LabelsScreen } from './LabelsScreen'
+import { BudgetsScreen } from './BudgetsScreen'
+import { CategoriesScreen } from './CategoriesScreen'
 import { loadSettings, saveSettings, type AppSettings } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
 import type { StartupView } from '../types'
@@ -13,7 +14,8 @@ type Props = {
 
 export function SettingsScreen({ onStartupViewChange }: Props) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
-  const [showLabels, setShowLabels] = useState(false)
+  const [showCategories, setShowCategories] = useState(false)
+  const [showBudgets, setShowBudgets] = useState(false)
 
   useEffect(() => {
     void loadSettings().then(setSettings)
@@ -29,8 +31,12 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
     [onStartupViewChange],
   )
 
-  if (showLabels) {
-    return <LabelsScreen onBack={() => setShowLabels(false)} />
+  if (showCategories) {
+    return <CategoriesScreen onBack={() => setShowCategories(false)} />
+  }
+
+  if (showBudgets) {
+    return <BudgetsScreen onBack={() => setShowBudgets(false)} />
   }
 
   return (
@@ -83,16 +89,37 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
         </View>
 
         <Pressable
-          onPress={() => setShowLabels(true)}
+          onPress={() => setShowCategories(true)}
           style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
           accessibilityRole="button"
-          accessibilityLabel="Manage labels"
+          accessibilityLabel="Manage categories"
         >
           <View style={styles.linkRow}>
             <View style={styles.linkCopy}>
-              <Text style={styles.cardTitle}>Labels</Text>
+              <Text style={styles.cardTitle}>Categories</Text>
               <Text style={styles.cardBody}>
-                Create, rename, or delete labels used on the entry screen.
+                Create, rename, or delete categories used on the entry screen.
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={colors.textMuted}
+            />
+          </View>
+        </Pressable>
+
+        <Pressable
+          onPress={() => setShowBudgets(true)}
+          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Manage budgets"
+        >
+          <View style={styles.linkRow}>
+            <View style={styles.linkCopy}>
+              <Text style={styles.cardTitle}>Budgets</Text>
+              <Text style={styles.cardBody}>
+                Set monthly or overall spend caps by category.
               </Text>
             </View>
             <Ionicons

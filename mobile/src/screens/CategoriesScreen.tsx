@@ -1,0 +1,439 @@
+import { useCallback, useEffect, useState } from 'react'
+import {
+  Alert,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { Ionicons } from '@expo/vector-icons'
+import { CategoryEditorScreen } from './CategoryEditorScreen'
+import { formatCategoryLabel } from '../format'
+import {
+  deleteCategory,
+  deleteCategories,
+  loadCategoryRecords,
+  type CategoryRecord,
+} from '../storage'
+import { colors, font, space, touchMin } from '../theme'
+
+type Props = {
+  onBack: () => void
+}
+
+type Editor =
+  | { kind: 'closed' }
+  | { kind: 'create' }
+  | { kind: 'edit'; category: CategoryRecord }
+
+/**
+ * Create / edit / delete categories. Multi-select only swaps row actions
+ * and the footer button — list chrome stays put.
+ */
+export function CategoriesScreen({ onBack }: Props) {
+  const [categories, setCategories] = useState<CategoryRecord[] | null>(null)
+  const [editor, setEditor] = useState<Editor>({ kind: 'closed' })
+  const [selecting, setSelecting] = useState(false)
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
+
+  const reload = useCallback(async () => {
+    setCategories(await loadCategoryRecords())
+  }, [])
+
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
+  const selectedCount = selected.size
+
+  function exitSelectMode() {
+    setSelecting(false)
+    setSelected(new Set())
+  }
+
+  function enterSelectMode(initial?: string) {
+    setSelecting(true)
+    setSelected(initial ? new Set([initial]) : new Set())
+  }
+
+  function toggleSelected(name: string) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(name)) next.delete(name)
+      else next.add(name)
+      return next
+    })
+  }
+
+  function confirmDelete(item: CategoryRecord) {
+    Alert.alert(
+      'Delete category?',
+      `"${formatCategoryLabel(item.name, item.emoji)}" will be removed from the list and cleared on past transactions. This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void deleteCategory(item.name).then(async () => {
+              setCategories(await loadCategoryRecords())
+            })
+          },
+        },
+      ],
+    )
+  }
+
+  function confirmDeleteSelected() {
+    const list = [...selected]
+    if (list.length === 0) return
+    const preview =
+      list.length <= 3
+        ? list.map((n) => `"${n}"`).join(', ')
+        : `${list.length} categories`
+    Alert.alert(
+      list.length === 1
+        ? 'Delete category?'
+        : `Delete ${list.length} categories?`,
+      `${preview} will be removed and cleared on past transactions. This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void deleteCategories(list).then(async () => {
+              setCategories(await loadCategoryRecords())
+              exitSelectMode()
+            })
+          },
+        },
+      ],
+    )
+  }
+
+  if (editor.kind !== 'closed') {
+    return (
+      <CategoryEditorScreen
+        mode={
+          editor.kind === 'edit'
+            ? { kind: 'edit', category: editor.category }
+            : { kind: 'create' }
+        }
+        existing={categories ?? []}
+        onBack={() => setEditor({ kind: 'closed' })}
+        onSaved={(next) => {
+          setCategories(next)
+          setEditor({ kind: 'closed' })
+        }}
+      />
+    )
+  }
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <View style={styles.header}>
+        <View style={styles.headerTop}>
+          <Pressable
+            onPress={onBack}
+            style={styles.backBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Back to settings"
+          >
+            <Ionicons name="chevron-back" size={22} color={colors.primary} />
+            <Text style={styles.backText}>Settings</Text>
+          </Pressable>
+          {categories && categories.length > 0 ? (
+            <Pressable
+              onPress={() =>
+                selecting ? exitSelectMode() : enterSelectMode()
+              }
+              style={styles.selectToggle}
+              accessibilityRole="button"
+              accessibilityLabel={
+                selecting ? 'Cancel selection' : 'Select categories'
+              }
+            >
+              <Text style={styles.selectToggleText}>
+                {selecting ? 'Cancel' : 'Select'}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+        <Text style={styles.heading}>Categories</Text>
+        <Text style={styles.subheading}>
+          Create, edit, or delete. Long-press a category to multi-select.
+        </Text>
+      </View>
+
+      <FlatList
+        data={categories ?? []}
+        keyExtractor={(item) => item.id}
+        contentContainerStyle={
+          categories && categories.length === 0
+            ? styles.listEmpty
+            : styles.list
+        }
+        ListEmptyComponent={
+          categories === null ? null : (
+            <View style={styles.empty}>
+              <Text style={styles.emptyTitle}>No categories yet</Text>
+              <Text style={styles.emptyBody}>
+                Add one to use on the entry screen.
+              </Text>
+            </View>
+          )
+        }
+        renderItem={({ item }) => {
+          const isOn = selected.has(item.name)
+          return (
+            <Pressable
+              onPress={() => {
+                if (selecting) toggleSelected(item.name)
+                else setEditor({ kind: 'edit', category: item })
+              }}
+              onLongPress={() => {
+                if (!selecting) enterSelectMode(item.name)
+                else toggleSelected(item.name)
+              }}
+              delayLongPress={280}
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              accessibilityRole={selecting ? 'checkbox' : 'button'}
+              accessibilityState={selecting ? { checked: isOn } : undefined}
+              accessibilityLabel={item.name}
+              accessibilityHint={
+                selecting ? undefined : 'Opens the category editor'
+              }
+            >
+              <Text style={styles.rowTitle} numberOfLines={1}>
+                {formatCategoryLabel(item.name, item.emoji)}
+              </Text>
+              <View
+                style={[
+                  styles.rowActions,
+                  selecting && styles.rowActionsSelect,
+                ]}
+              >
+                {selecting ? (
+                  <View style={[styles.checkbox, isOn && styles.checkboxOn]}>
+                    {isOn ? (
+                      <Ionicons name="checkmark" size={16} color="#fff" />
+                    ) : null}
+                  </View>
+                ) : (
+                  <Pressable
+                    onPress={() => confirmDelete(item)}
+                    style={styles.iconBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete ${item.name}`}
+                  >
+                    <Ionicons
+                      name="trash-outline"
+                      size={20}
+                      color={colors.danger}
+                    />
+                  </Pressable>
+                )}
+              </View>
+            </Pressable>
+          )
+        }}
+      />
+
+      <View style={styles.footer}>
+        {selecting ? (
+          <Pressable
+            onPress={confirmDeleteSelected}
+            disabled={selectedCount === 0}
+            style={({ pressed }) => [
+              styles.deleteBtn,
+              selectedCount === 0 && styles.btnDisabled,
+              pressed && selectedCount > 0 && styles.pressed,
+            ]}
+          >
+            <Ionicons name="trash-outline" size={20} color="#fff" />
+            <Text style={styles.deleteBtnText}>Delete selected</Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={() => setEditor({ kind: 'create' })}
+            style={({ pressed }) => [styles.addBtn, pressed && styles.pressed]}
+          >
+            <Ionicons name="add" size={22} color="#fff" />
+            <Text style={styles.addBtnText}>New category</Text>
+          </Pressable>
+        )}
+      </View>
+    </SafeAreaView>
+  )
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  header: {
+    paddingHorizontal: space.lg,
+    paddingTop: space.sm,
+    paddingBottom: space.lg,
+    backgroundColor: colors.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+    gap: space.xs,
+  },
+  headerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    minHeight: touchMin - 8,
+    marginLeft: -space.sm,
+    paddingRight: space.sm,
+  },
+  backText: {
+    fontSize: font.body,
+    color: colors.primary,
+    fontWeight: '600',
+  },
+  selectToggle: {
+    minHeight: touchMin - 8,
+    justifyContent: 'center',
+    paddingHorizontal: space.sm,
+  },
+  selectToggleText: {
+    fontSize: font.body,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  heading: {
+    fontSize: font.title,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  subheading: {
+    fontSize: font.small,
+    color: colors.textMuted,
+    lineHeight: 18,
+  },
+  list: {
+    paddingVertical: space.sm,
+    paddingBottom: space.xl,
+  },
+  listEmpty: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    padding: space.xl,
+  },
+  empty: {
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  emptyTitle: {
+    fontSize: font.body,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  emptyBody: {
+    fontSize: font.small,
+    color: colors.textMuted,
+    textAlign: 'center',
+  },
+  row: {
+    minHeight: touchMin + 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    backgroundColor: colors.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+    gap: space.md,
+  },
+  rowPressed: {
+    opacity: 0.92,
+  },
+  rowTitle: {
+    flex: 1,
+    fontSize: font.body,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  rowActions: {
+    width: touchMin,
+    minHeight: touchMin,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  rowActionsSelect: {
+    justifyContent: 'center',
+  },
+  iconBtn: {
+    minWidth: touchMin,
+    minHeight: touchMin,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+  },
+  checkboxOn: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  footer: {
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  addBtn: {
+    minHeight: touchMin + 4,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
+  },
+  addBtnText: {
+    color: '#fff',
+    fontSize: font.body,
+    fontWeight: '700',
+  },
+  deleteBtn: {
+    minHeight: touchMin + 4,
+    borderRadius: 12,
+    backgroundColor: colors.danger,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
+  },
+  deleteBtnText: {
+    color: '#fff',
+    fontSize: font.body,
+    fontWeight: '700',
+  },
+  btnDisabled: {
+    opacity: 0.45,
+  },
+  pressed: {
+    opacity: 0.88,
+  },
+})

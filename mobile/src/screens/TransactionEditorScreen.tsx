@@ -1,0 +1,439 @@
+import { useCallback, useEffect, useState } from 'react'
+import {
+  Alert,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native'
+import DateTimePicker, {
+  DateTimePickerAndroid,
+  type DateTimePickerChangeEvent,
+} from '@react-native-community/datetimepicker'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { Ionicons } from '@expo/vector-icons'
+import {
+  formatCategoryLabel,
+  formatPaiseForInput,
+  parseRupeesToPaise,
+} from '../format'
+import {
+  loadCategoryRecords,
+  updateTransaction,
+  type CategoryRecord,
+} from '../storage'
+import { colors, font, space, touchMin } from '../theme'
+import type { ManualTransaction, TxDirection } from '../types'
+
+type Props = {
+  transaction: ManualTransaction
+  onBack: () => void
+  onSaved: () => void
+}
+
+export function TransactionEditorScreen({
+  transaction,
+  onBack,
+  onSaved,
+}: Props) {
+  const [amountText, setAmountText] = useState(
+    formatPaiseForInput(transaction.amountPaise),
+  )
+  const [note, setNote] = useState(transaction.note)
+  const [category, setCategory] = useState(transaction.category)
+  const [direction, setDirection] = useState<TxDirection>(
+    transaction.direction,
+  )
+  const [when, setWhen] = useState(() => new Date(transaction.createdAt))
+  const [iosPickerOpen, setIosPickerOpen] = useState(false)
+  const [categories, setCategories] = useState<CategoryRecord[]>([])
+
+  useEffect(() => {
+    void loadCategoryRecords().then(setCategories)
+  }, [])
+
+  const openAndroidDateTime = useCallback(() => {
+    DateTimePickerAndroid.open({
+      value: when,
+      mode: 'date',
+      display: 'default',
+      onValueChange: (_event, selectedDate) => {
+        const withDate = new Date(when)
+        withDate.setFullYear(
+          selectedDate.getFullYear(),
+          selectedDate.getMonth(),
+          selectedDate.getDate(),
+        )
+        setWhen(withDate)
+        DateTimePickerAndroid.open({
+          value: withDate,
+          mode: 'time',
+          display: 'default',
+          is24Hour: false,
+          onValueChange: (_e, selectedTime) => {
+            const next = new Date(withDate)
+            next.setHours(
+              selectedTime.getHours(),
+              selectedTime.getMinutes(),
+              0,
+              0,
+            )
+            setWhen(next)
+          },
+        })
+      },
+    })
+  }, [when])
+
+  function openDateTime() {
+    Keyboard.dismiss()
+    if (Platform.OS === 'android') {
+      openAndroidDateTime()
+    } else {
+      setIosPickerOpen(true)
+    }
+  }
+
+  function onIosValueChange(_event: DateTimePickerChangeEvent, date: Date) {
+    setWhen(date)
+  }
+
+  async function save() {
+    const amountPaise = parseRupeesToPaise(amountText)
+    if (amountPaise === null || amountPaise <= 0) {
+      Alert.alert('Amount', 'Enter a positive amount.')
+      return
+    }
+    if (!category) {
+      Alert.alert('Category', 'Pick a category.')
+      return
+    }
+    const picked = categories.find((c) => c.name === category)
+    await updateTransaction({
+      ...transaction,
+      amountPaise,
+      direction,
+      note: note.trim(),
+      category,
+      categoryEmoji: picked?.emoji ?? transaction.categoryEmoji,
+      createdAt: when.toISOString(),
+    })
+    onSaved()
+  }
+
+  return (
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <View style={styles.header}>
+        <Pressable
+          onPress={onBack}
+          style={styles.backBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Back to activity"
+        >
+          <Ionicons name="chevron-back" size={22} color={colors.primary} />
+          <Text style={styles.backText}>Activity</Text>
+        </Pressable>
+        <Text style={styles.heading}>Edit transaction</Text>
+      </View>
+
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.field}>
+            <Text style={styles.label}>Amount</Text>
+            <TextInput
+              value={amountText}
+              onChangeText={setAmountText}
+              keyboardType={
+                Platform.OS === 'ios' ? 'decimal-pad' : 'numeric'
+              }
+              style={styles.input}
+              autoCorrect={false}
+            />
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Note</Text>
+            <TextInput
+              value={note}
+              onChangeText={setNote}
+              placeholder="optional"
+              placeholderTextColor={colors.textMuted}
+              style={styles.input}
+            />
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Category</Text>
+            <View style={styles.chipCloud}>
+              {categories.map((item) => {
+                const on = category === item.name
+                return (
+                  <Pressable
+                    key={item.id}
+                    onPress={() => setCategory(item.name)}
+                    style={[styles.chip, on && styles.chipOn]}
+                  >
+                    <Text
+                      style={[styles.chipText, on && styles.chipTextOn]}
+                    >
+                      {formatCategoryLabel(item.name, item.emoji)}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Type</Text>
+            <View style={styles.segment}>
+              <Pressable
+                onPress={() => setDirection('debit')}
+                style={[
+                  styles.segmentBtn,
+                  direction === 'debit' && styles.segmentOn,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    direction === 'debit' && styles.segmentTextOn,
+                  ]}
+                >
+                  Expense
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setDirection('credit')}
+                style={[
+                  styles.segmentBtn,
+                  direction === 'credit' && styles.segmentOn,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    direction === 'credit' && styles.segmentTextOn,
+                  ]}
+                >
+                  Income
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>When</Text>
+            <Pressable onPress={openDateTime} style={styles.dateBtn}>
+              <Text style={styles.dateBtnText}>
+                {when.toLocaleString('en-IN', {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </Text>
+            </Pressable>
+            {Platform.OS === 'ios' && iosPickerOpen ? (
+              <View style={styles.iosPickerWrap}>
+                <DateTimePicker
+                  value={when}
+                  mode="datetime"
+                  display="spinner"
+                  onValueChange={onIosValueChange}
+                />
+                <Pressable
+                  onPress={() => setIosPickerOpen(false)}
+                  style={styles.dateDone}
+                >
+                  <Text style={styles.dateDoneText}>Done</Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <Pressable
+            onPress={() => void save()}
+            style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}
+          >
+            <Text style={styles.saveBtnText}>Save</Text>
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  )
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  flex: {
+    flex: 1,
+  },
+  header: {
+    paddingHorizontal: space.lg,
+    paddingTop: space.sm,
+    paddingBottom: space.lg,
+    backgroundColor: colors.surface,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+    gap: space.xs,
+  },
+  backBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    minHeight: touchMin - 8,
+    marginLeft: -space.sm,
+    paddingRight: space.sm,
+  },
+  backText: {
+    fontSize: font.body,
+    color: colors.primary,
+    fontWeight: '600',
+  },
+  heading: {
+    fontSize: font.title,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  scroll: {
+    padding: space.lg,
+    paddingBottom: space.xl,
+    gap: space.lg,
+  },
+  field: {
+    gap: space.sm,
+  },
+  label: {
+    fontSize: font.body,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  input: {
+    minHeight: touchMin,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: space.md,
+    fontSize: font.body,
+    color: colors.text,
+    backgroundColor: colors.surface,
+  },
+  chipCloud: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.sm,
+  },
+  chip: {
+    minHeight: touchMin - 4,
+    paddingHorizontal: space.md,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipOn: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primaryMuted,
+  },
+  chipText: {
+    fontSize: font.small,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  chipTextOn: {
+    color: colors.primary,
+  },
+  segment: {
+    flexDirection: 'row',
+    backgroundColor: colors.border,
+    borderRadius: 12,
+    padding: 3,
+  },
+  segmentBtn: {
+    flex: 1,
+    minHeight: touchMin - 4,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentOn: {
+    backgroundColor: colors.surface,
+  },
+  segmentText: {
+    fontSize: font.small,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  segmentTextOn: {
+    color: colors.text,
+  },
+  dateBtn: {
+    minHeight: touchMin,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: space.md,
+    backgroundColor: colors.surface,
+    justifyContent: 'center',
+  },
+  dateBtnText: {
+    fontSize: font.body,
+    color: colors.text,
+    fontWeight: '500',
+  },
+  iosPickerWrap: {
+    alignItems: 'center',
+  },
+  dateDone: {
+    minHeight: touchMin,
+    paddingHorizontal: space.sm,
+    justifyContent: 'center',
+  },
+  dateDoneText: {
+    color: colors.primary,
+    fontWeight: '600',
+    fontSize: font.body,
+  },
+  footer: {
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  saveBtn: {
+    minHeight: touchMin + 4,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: {
+    opacity: 0.88,
+  },
+  saveBtnText: {
+    color: '#fff',
+    fontSize: font.body,
+    fontWeight: '700',
+  },
+})

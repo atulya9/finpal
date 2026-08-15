@@ -1,0 +1,118 @@
+import type { ManualTransaction } from '../types'
+import { ensureCategoryId } from './categories'
+import { getDb } from './client'
+import { nowIso } from './util'
+
+type TxListRow = {
+  id: string
+  amount_paise: number
+  direction: ManualTransaction['direction']
+  note: string | null
+  received_at: string
+  category: string | null
+  category_emoji: string | null
+}
+
+export async function loadTransactions(): Promise<ManualTransaction[]> {
+  const db = await getDb()
+  const rows = await db.getAllAsync<TxListRow>(
+    `SELECT t.id, t.amount_paise, t.direction, t.note, t.received_at,
+            c.name AS category, c.emoji AS category_emoji
+     FROM transactions t
+     LEFT JOIN categories c ON c.id = t.category_id
+     WHERE t.ignored_at IS NULL
+     ORDER BY t.received_at DESC`,
+  )
+
+  return rows.map((r) => ({
+    id: r.id,
+    amountPaise: r.amount_paise,
+    direction: r.direction,
+    note: r.note ?? '',
+    category: r.category ?? '',
+    categoryEmoji: r.category_emoji,
+    createdAt: r.received_at,
+  }))
+}
+
+export async function insertTransaction(
+  row: ManualTransaction,
+): Promise<void> {
+  const db = await getDb()
+  const now = nowIso()
+  const kind = row.direction === 'debit' ? 'spend' : 'income'
+  const categoryId = await ensureCategoryId(db, row.category)
+
+  await db.runAsync(
+    `INSERT INTO transactions (
+       id, amount_paise, direction, kind, origin, origin_ref,
+       received_at, created_at, updated_at,
+       account_id, counterparty_account_id, category_id,
+       merchant, note, instrument, upi_ref, account_last4,
+       balance_after_paise, confidence, confirmed_at, ignored_at
+     ) VALUES (
+       ?, ?, ?, ?, 'manual', NULL,
+       ?, ?, ?,
+       NULL, NULL, ?,
+       NULL, ?, NULL, NULL, NULL,
+       NULL, 'high', ?, NULL
+     )`,
+    row.id,
+    row.amountPaise,
+    row.direction,
+    kind,
+    row.createdAt,
+    now,
+    now,
+    categoryId,
+    row.note || null,
+    now,
+  )
+}
+
+export async function updateTransaction(row: ManualTransaction): Promise<void> {
+  const db = await getDb()
+  const now = nowIso()
+  const kind = row.direction === 'debit' ? 'spend' : 'income'
+  const categoryId = await ensureCategoryId(db, row.category)
+  await db.runAsync(
+    `UPDATE transactions
+     SET amount_paise = ?,
+         direction = ?,
+         kind = ?,
+         note = ?,
+         category_id = ?,
+         received_at = ?,
+         updated_at = ?
+     WHERE id = ?`,
+    row.amountPaise,
+    row.direction,
+    kind,
+    row.note || null,
+    categoryId,
+    row.createdAt,
+    now,
+    row.id,
+  )
+}
+
+/** Soft-hide. Row stays in SQLite; Activity and totals skip it. */
+export async function ignoreTransaction(id: string): Promise<void> {
+  await ignoreTransactions([id])
+}
+
+export async function ignoreTransactions(ids: string[]): Promise<void> {
+  if (ids.length === 0) return
+  const db = await getDb()
+  const now = nowIso()
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    for (const id of ids) {
+      await txn.runAsync(
+        'UPDATE transactions SET ignored_at = ?, updated_at = ? WHERE id = ?',
+        now,
+        now,
+        id,
+      )
+    }
+  })
+}

@@ -2,19 +2,26 @@ import { parseRupeesToPaise } from './format'
 
 /**
  * Parse free-form entry like:
- *   "500 travel" | "shopping 453.15" | "drinks 1000 food"
- * Amount = first token that looks like money; remaining tokens = label words.
+ *   "500 coffee" | "shopping 453.15" | "500 coffee .food" | ".travel 200"
+ * Amount = first token that looks like money.
+ * Note = remaining tokens that do not start with `.`.
+ * Category = last token that starts with `.` (leading `.` is only the trigger).
+ *   ".food" → food
+ *   ".food.delivery" → food.delivery
+ *   ".food." → food.
+ *   "." alone is not a category yet.
  */
 export function parseEntryInput(raw: string): {
   amountPaise: number | null
-  labelTokens: string[]
+  category: string | null
+  noteTokens: string[]
 } {
   const tokens = raw
     .trim()
     .split(/\s+/)
     .filter(Boolean)
   if (tokens.length === 0) {
-    return { amountPaise: null, labelTokens: [] }
+    return { amountPaise: null, category: null, noteTokens: [] }
   }
 
   let amountIndex = -1
@@ -28,33 +35,61 @@ export function parseEntryInput(raw: string): {
     }
   }
 
-  const labelTokens = tokens
-    .filter((_, i) => i !== amountIndex)
-    .map((t) => normalizeLabel(t))
-    .filter(Boolean)
+  let category: string | null = null
+  const noteTokens: string[] = []
+  for (let i = 0; i < tokens.length; i++) {
+    if (i === amountIndex) continue
+    const token = tokens[i]!
+    if (token.startsWith('.')) {
+      const name = parseCategoryToken(token)
+      if (name) category = name
+      continue
+    }
+    noteTokens.push(token)
+  }
 
-  return { amountPaise, labelTokens }
-}
-
-/** Lowercase, trim, collapse internal spaces for label keys. */
-export function normalizeLabel(raw: string): string {
-  return raw.trim().toLowerCase().replace(/\s+/g, ' ')
+  return { amountPaise, category, noteTokens }
 }
 
 /**
- * Filter label chips by the last non-amount word the user is typing.
- * Empty / ends with space → show all labels.
+ * Category draft: token starts with `.`.
+ * Strips exactly one leading `.`; later dots stay in the name.
  */
-export function filterLabels(allLabels: string[], input: string): string[] {
-  if (input === '' || input.endsWith(' ')) return allLabels
+export function parseCategoryToken(raw: string): string | null {
+  if (!raw.startsWith('.')) return null
+  const name = normalizeName(raw.slice(1))
+  return name.length > 0 ? name : null
+}
+
+/** Trim and collapse internal spaces. Case is preserved. */
+export function normalizeName(raw: string): string {
+  return raw.trim().replace(/\s+/g, ' ')
+}
+
+export function namesMatch(a: string, b: string): boolean {
+  return a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0
+}
+
+/**
+ * Filter chips only while the trailing token starts with `.`.
+ * `.` or empty/space → all categories. Otherwise match the name after `.`.
+ */
+export function filterCategories(
+  allCategories: string[],
+  input: string,
+): string[] {
+  if (input === '' || input.endsWith(' ')) return allCategories
 
   const trailing = input.match(/(\S+)$/)
-  if (!trailing) return allLabels
+  if (!trailing) return allCategories
 
   const last = trailing[1]!
-  if (parseRupeesToPaise(last) !== null) return allLabels
+  if (!last.startsWith('.')) return allCategories
 
-  const needle = normalizeLabel(last)
-  if (!needle) return allLabels
-  return allLabels.filter((label) => label.includes(needle))
+  const needle = normalizeName(last.slice(1))
+  if (!needle) return allCategories
+  const lower = needle.toLocaleLowerCase()
+  return allCategories.filter((name) =>
+    name.toLocaleLowerCase().includes(lower),
+  )
 }

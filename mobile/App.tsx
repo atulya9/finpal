@@ -8,7 +8,7 @@ import { ScrollableTabBar } from './src/components/ScrollableTabBar'
 import { ActivityScreen } from './src/screens/ActivityScreen'
 import { EntryScreen } from './src/screens/EntryScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
-import { loadSettings } from './src/storage'
+import { loadSettings, readyLedger } from './src/storage'
 import { colors } from './src/theme'
 
 const Tab = createBottomTabNavigator()
@@ -33,9 +33,10 @@ export default function App() {
   const [entryFocus, setEntryFocus] = useState(0)
 
   useEffect(() => {
-    void loadSettings().then((s) => {
+    void (async () => {
+      const [s] = await Promise.all([loadSettings(), readyLedger()])
       setInitialRoute(s.startupView === 'activity' ? 'Activity' : 'Add')
-    })
+    })()
   }, [])
 
   const onStartupViewChange = useCallback(() => {

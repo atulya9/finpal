@@ -1,5 +1,6 @@
 /**
- * Manual tracker row (v0).
+ * UI projection of a visible ledger row (Add / Activity).
+ * Full SQLite shape: `TransactionRow` in `src/db/types.ts`.
  * Money is always integer **paise** (1 rupee = 100 paise).
  */
 export type TxDirection = 'debit' | 'credit'
@@ -9,22 +10,13 @@ export type ManualTransaction = {
   /** Amount in paise (non-negative integer). */
   amountPaise: number
   direction: TxDirection
-  /** Free-text note (optional remainder after amount/labels). */
+  /** Free-text note (optional remainder after amount/category). */
   note: string
-  /** One or more labels (e.g. travel, shopping). */
-  labels: string[]
+  /** Single category name (e.g. travel). Empty if unset. */
+  category: string
+  categoryEmoji: string | null
   /** ISO-8601 */
   createdAt: string
 }
-
-/** Seed labels shown until the user builds their own recents. */
-export const DEFAULT_LABELS = [
-  'shopping',
-  'groceries',
-  'travel',
-  'food',
-  'bills',
-  'other',
-] as const
 
 export type StartupView = 'entry' | 'activity'

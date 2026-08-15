@@ -5,7 +5,7 @@ Expo (React Native) app — **tracker-first**, not a WebView of finpal.site.
 Current shell (#85):
 
 - Bottom tabs (**horizontally scrollable**): **Add** · **Activity** · **Settings**
-- **Add:** one free-form field (`500 travel` / `shopping 12.50`); label chips; date-time; Expense | Income; iOS keyboard opens on numbers/punctuation (switch to letters); Android uses default
+- **Add:** one free-form field (`500 travel` / `shopping 12.50`); category chips; date-time; Expense | Income; iOS keyboard opens on numbers/punctuation (switch to letters); Android uses default
 - Amounts as **integer paise**; Settings chooses default startup (Add vs Activity)
 - Long-press a row in Activity to delete
 - Tools calculators stay on the website for now (not in the app shell)
