@@ -3,7 +3,6 @@ import {
   Controller,
   useFieldArray,
   useForm,
-  useWatch,
   type Control,
   type FieldPath,
   type UseFormReturn,
@@ -17,6 +16,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { AddKindMenu } from '@/components/tools/AddKindMenu'
 import { CashflowLineSection } from '@/components/tools/CashflowLineSection'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { cn } from '@/lib/utils'
 import {
   defaultFireValues,
@@ -86,21 +86,27 @@ function indicesOfKind(
 }
 
 export function FireInputsCard() {
-  const { control, register, reset } = useFireForm()
+  const { control, register, reset, getValues } = useFireForm()
   const investments = useFieldArray({ control, name: 'investments' })
   const expenses = useFieldArray({ control, name: 'expenses' })
   const rates = useFieldArray({ control, name: 'withdrawalRates' })
+  const removeExpense = (index: number) => {
+    expenses.replace(getValues('expenses').filter((_, i) => i !== index))
+  }
+  const removeInvestment = (index: number) => {
+    investments.replace(getValues('investments').filter((_, i) => i !== index))
+  }
 
-  const expenseLines = useWatch({ control, name: 'expenses' })
-  const investmentLines = useWatch({ control, name: 'investments' })
-
-  const recurringExpenseIdx = indicesOfKind(expenseLines, 'every')
-  const onceExpenseIdx = indicesOfKind(expenseLines, 'once')
-  const recurringInvIdx = indicesOfKind(investmentLines, 'every')
-  const onceInvIdx = indicesOfKind(investmentLines, 'once')
+  const recurringExpenseIdx = indicesOfKind(expenses.fields, 'every')
+  const onceExpenseIdx = indicesOfKind(expenses.fields, 'once')
+  const recurringInvIdx = indicesOfKind(investments.fields, 'every')
+  const onceInvIdx = indicesOfKind(investments.fields, 'once')
 
   const canRemoveExpense = expenses.fields.length > 1
   const canRemoveInvestment = investments.fields.length > 1
+  // Only mount one field tree — dual mobile+desktop trees register the same
+  // paths twice and make remove() drop `frequency` instead of the row.
+  const isLg = useMediaQuery('(min-width: 1024px)')
 
   return (
     <div className="space-y-4">
@@ -169,20 +175,21 @@ export function FireInputsCard() {
             empty="No recurring expenses yet — add from the menu above."
             count={recurringExpenseIdx.length}
           >
-            <div className="space-y-3 lg:hidden">
-              {recurringExpenseIdx.map((index) => (
-                <ExpenseRecurringCard
-                  key={expenses.fields[index]?.id ?? index}
-                  index={index}
-                  control={control}
-                  register={register}
-                  canRemove={canRemoveExpense}
-                  onRemove={() => expenses.remove(index)}
-                />
-              ))}
-            </div>
-            {recurringExpenseIdx.length > 0 ? (
-              <div className="hidden overflow-x-auto rounded-lg border lg:block">
+            {!isLg ? (
+              <div className="space-y-3">
+                {recurringExpenseIdx.map((index) => (
+                  <ExpenseRecurringCard
+                    key={expenses.fields[index]?.id ?? index}
+                    index={index}
+                    control={control}
+                    register={register}
+                    canRemove={canRemoveExpense}
+                    onRemove={() => removeExpense(index)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border">
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -206,13 +213,13 @@ export function FireInputsCard() {
                         control={control}
                         register={register}
                         canRemove={canRemoveExpense}
-                        onRemove={() => expenses.remove(index)}
+                        onRemove={() => removeExpense(index)}
                       />
                     ))}
                   </tbody>
                 </table>
               </div>
-            ) : null}
+            )}
           </CashflowLineSection>
 
           <CashflowLineSection
@@ -221,20 +228,21 @@ export function FireInputsCard() {
             empty="No one-time expenses yet — add from the menu above."
             count={onceExpenseIdx.length}
           >
-            <div className="space-y-3 lg:hidden">
-              {onceExpenseIdx.map((index) => (
-                <ExpenseOnceCard
-                  key={expenses.fields[index]?.id ?? index}
-                  index={index}
-                  control={control}
-                  register={register}
-                  canRemove={canRemoveExpense}
-                  onRemove={() => expenses.remove(index)}
-                />
-              ))}
-            </div>
-            {onceExpenseIdx.length > 0 ? (
-              <div className="hidden overflow-x-auto rounded-lg border lg:block">
+            {!isLg ? (
+              <div className="space-y-3">
+                {onceExpenseIdx.map((index) => (
+                  <ExpenseOnceCard
+                    key={expenses.fields[index]?.id ?? index}
+                    index={index}
+                    control={control}
+                    register={register}
+                    canRemove={canRemoveExpense}
+                    onRemove={() => removeExpense(index)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border">
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -255,13 +263,13 @@ export function FireInputsCard() {
                         control={control}
                         register={register}
                         canRemove={canRemoveExpense}
-                        onRemove={() => expenses.remove(index)}
+                        onRemove={() => removeExpense(index)}
                       />
                     ))}
                   </tbody>
                 </table>
               </div>
-            ) : null}
+            )}
           </CashflowLineSection>
         </CardContent>
       </Card>
@@ -306,20 +314,21 @@ export function FireInputsCard() {
             empty="No recurring investments yet — add from the menu above."
             count={recurringInvIdx.length}
           >
-            <div className="space-y-3 lg:hidden">
-              {recurringInvIdx.map((index) => (
-                <InvestmentRecurringCard
-                  key={investments.fields[index]?.id ?? index}
-                  index={index}
-                  control={control}
-                  register={register}
-                  canRemove={canRemoveInvestment}
-                  onRemove={() => investments.remove(index)}
-                />
-              ))}
-            </div>
-            {recurringInvIdx.length > 0 ? (
-              <div className="hidden overflow-x-auto rounded-lg border lg:block">
+            {!isLg ? (
+              <div className="space-y-3">
+                {recurringInvIdx.map((index) => (
+                  <InvestmentRecurringCard
+                    key={investments.fields[index]?.id ?? index}
+                    index={index}
+                    control={control}
+                    register={register}
+                    canRemove={canRemoveInvestment}
+                    onRemove={() => removeInvestment(index)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border">
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -342,13 +351,13 @@ export function FireInputsCard() {
                         control={control}
                         register={register}
                         canRemove={canRemoveInvestment}
-                        onRemove={() => investments.remove(index)}
+                        onRemove={() => removeInvestment(index)}
                       />
                     ))}
                   </tbody>
                 </table>
               </div>
-            ) : null}
+            )}
           </CashflowLineSection>
 
           <CashflowLineSection
@@ -357,20 +366,21 @@ export function FireInputsCard() {
             empty="No one-time investments yet — add from the menu above."
             count={onceInvIdx.length}
           >
-            <div className="space-y-3 lg:hidden">
-              {onceInvIdx.map((index) => (
-                <InvestmentOnceCard
-                  key={investments.fields[index]?.id ?? index}
-                  index={index}
-                  control={control}
-                  register={register}
-                  canRemove={canRemoveInvestment}
-                  onRemove={() => investments.remove(index)}
-                />
-              ))}
-            </div>
-            {onceInvIdx.length > 0 ? (
-              <div className="hidden overflow-x-auto rounded-lg border lg:block">
+            {!isLg ? (
+              <div className="space-y-3">
+                {onceInvIdx.map((index) => (
+                  <InvestmentOnceCard
+                    key={investments.fields[index]?.id ?? index}
+                    index={index}
+                    control={control}
+                    register={register}
+                    canRemove={canRemoveInvestment}
+                    onRemove={() => removeInvestment(index)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border">
                 <table className="w-full border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -388,13 +398,13 @@ export function FireInputsCard() {
                         control={control}
                         register={register}
                         canRemove={canRemoveInvestment}
-                        onRemove={() => investments.remove(index)}
+                        onRemove={() => removeInvestment(index)}
                       />
                     ))}
                   </tbody>
                 </table>
               </div>
-            ) : null}
+            )}
           </CashflowLineSection>
         </CardContent>
       </Card>
@@ -466,9 +476,40 @@ type LineProps = {
   onRemove: () => void
 }
 
+function ExpenseMetaInputs({
+  register,
+  index,
+}: {
+  register: UseFormReturn<FireFormValues>['register']
+  index: number
+}) {
+  return (
+    <>
+      <input type="hidden" {...register(`expenses.${index}.id`)} />
+      <input type="hidden" {...register(`expenses.${index}.frequency`)} />
+    </>
+  )
+}
+
+function InvestmentMetaInputs({
+  register,
+  index,
+}: {
+  register: UseFormReturn<FireFormValues>['register']
+  index: number
+}) {
+  return (
+    <>
+      <input type="hidden" {...register(`investments.${index}.id`)} />
+      <input type="hidden" {...register(`investments.${index}.frequency`)} />
+    </>
+  )
+}
+
 function ExpenseRecurringCard({ index, control, register, canRemove, onRemove }: LineProps) {
   return (
     <div className="space-y-3 rounded-xl border bg-muted/10 p-3">
+      <ExpenseMetaInputs register={register} index={index} />
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold">Recurring expense</p>
         {canRemove ? (
@@ -505,6 +546,7 @@ function ExpenseRecurringRow({ index, control, register, canRemove, onRemove }: 
   return (
     <tr className="border-b border-border/70 last:border-0 align-middle">
       <td className="px-2 py-2">
+        <ExpenseMetaInputs register={register} index={index} />
         <Input
           className="h-9 w-full text-xs"
           placeholder="Living costs"
@@ -540,6 +582,7 @@ function ExpenseRecurringRow({ index, control, register, canRemove, onRemove }: 
 function ExpenseOnceCard({ index, control, register, canRemove, onRemove }: LineProps) {
   return (
     <div className="space-y-3 rounded-xl border bg-muted/10 p-3">
+      <ExpenseMetaInputs register={register} index={index} />
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold">One-time expense</p>
         {canRemove ? (
@@ -568,6 +611,7 @@ function ExpenseOnceRow({ index, control, register, canRemove, onRemove }: LineP
   return (
     <tr className="border-b border-border/70 last:border-0 align-middle">
       <td className="px-2 py-2">
+        <ExpenseMetaInputs register={register} index={index} />
         <Input
           className="h-9 w-full text-xs"
           placeholder="Child education"
@@ -593,6 +637,7 @@ function ExpenseOnceRow({ index, control, register, canRemove, onRemove }: LineP
 function InvestmentRecurringCard({ index, control, register, canRemove, onRemove }: LineProps) {
   return (
     <div className="space-y-3 rounded-xl border bg-muted/10 p-3">
+      <InvestmentMetaInputs register={register} index={index} />
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold">Recurring investment</p>
         {canRemove ? (
@@ -632,6 +677,7 @@ function InvestmentRecurringRow({ index, control, register, canRemove, onRemove 
   return (
     <tr className="border-b border-border/70 last:border-0 align-middle">
       <td className="px-2 py-2">
+        <InvestmentMetaInputs register={register} index={index} />
         <Input
           className="h-9 w-full text-xs"
           placeholder="Equity SIP"
@@ -674,6 +720,7 @@ function InvestmentRecurringRow({ index, control, register, canRemove, onRemove 
 function InvestmentOnceCard({ index, control, register, canRemove, onRemove }: LineProps) {
   return (
     <div className="space-y-3 rounded-xl border bg-muted/10 p-3">
+      <InvestmentMetaInputs register={register} index={index} />
       <div className="flex items-center justify-between">
         <p className="text-sm font-semibold">One-time investment</p>
         {canRemove ? (
@@ -699,6 +746,7 @@ function InvestmentOnceRow({ index, control, register, canRemove, onRemove }: Li
   return (
     <tr className="border-b border-border/70 last:border-0 align-middle">
       <td className="px-2 py-2">
+        <InvestmentMetaInputs register={register} index={index} />
         <Input
           className="h-9 w-full text-xs"
           placeholder="Existing corpus"

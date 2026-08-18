@@ -24,6 +24,10 @@ import { Label } from '@/components/ui/label'
 import { AddKindMenu } from '@/components/tools/AddKindMenu'
 import { CashflowLineSection } from '@/components/tools/CashflowLineSection'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
+import {
+  loadLoanEmiUiState,
+  saveLoanEmiUiState,
+} from '@/lib/loan-emi-ui-storage'
 import { cn } from '@/lib/utils'
 import {
   defaultLoanEmiValues,
@@ -97,17 +101,28 @@ export function LoanEmiInputsCard() {
     control,
     register,
     reset,
+    getValues,
     formState: { errors },
   } = useLoanEmiForm()
 
   const prepayments = useFieldArray({ control, name: 'prepayments' })
-  const [prepayOpen, setPrepayOpen] = useState(false)
+  const removePrepay = (index: number) => {
+    prepayments.replace(getValues('prepayments').filter((_, i) => i !== index))
+  }
+  const [prepayOpen, setPrepayOpen] = useState(
+    () => loadLoanEmiUiState().prepaymentsOpen,
+  )
+  const persistPrepayOpen = (open: boolean) => {
+    setPrepayOpen(open)
+    saveLoanEmiUiState({ prepaymentsOpen: open })
+  }
   const prepaymentAmounts = useWatch({ control, name: 'prepayments' })
   const configuredPrepayCount = (prepaymentAmounts ?? []).filter(
     (p) => (p?.amount ?? 0) > 0,
   ).length
-  const recurringIdx = prepayIndicesOfKind(prepaymentAmounts, 'every')
-  const onceIdx = prepayIndicesOfKind(prepaymentAmounts, 'after')
+  // Classify from field-array defaults (`schedule` is not a visible input).
+  const recurringIdx = prepayIndicesOfKind(prepayments.fields, 'every')
+  const onceIdx = prepayIndicesOfKind(prepayments.fields, 'after')
   // Only mount one prepayment UI — dual mobile+desktop trees register the same
   // fields twice and break controls on narrow viewports.
   const isLg = useMediaQuery('(min-width: 1024px)')
@@ -117,7 +132,7 @@ export function LoanEmiInputsCard() {
 
   const appendPrepay = (kind: PrepayKind) => {
     prepayments.append(newPrepaymentLine({ schedule: kind }))
-    setPrepayOpen(true)
+    persistPrepayOpen(true)
   }
 
   return (
@@ -136,7 +151,7 @@ export function LoanEmiInputsCard() {
             size="sm"
             onClick={() => {
               reset(defaultLoanEmiValues)
-              setPrepayOpen(false)
+              persistPrepayOpen(false)
             }}
           >
             <RotateCcw className="size-3.5" />
@@ -198,7 +213,7 @@ export function LoanEmiInputsCard() {
       <section className="space-y-3">
         <button
           type="button"
-          onClick={() => setPrepayOpen((o) => !o)}
+          onClick={() => persistPrepayOpen(!prepayOpen)}
           aria-expanded={prepayOpen}
           className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg text-left transition-colors hover:opacity-90"
         >
@@ -304,7 +319,7 @@ export function LoanEmiInputsCard() {
                         index={index}
                         control={control}
                         register={register}
-                        onRemove={() => prepayments.remove(index)}
+                        onRemove={() => removePrepay(index)}
                       />
                     ))}
                   </div>
@@ -328,7 +343,7 @@ export function LoanEmiInputsCard() {
                             index={index}
                             control={control}
                             register={register}
-                            onRemove={() => prepayments.remove(index)}
+                            onRemove={() => removePrepay(index)}
                           />
                         ))}
                       </tbody>
@@ -351,7 +366,7 @@ export function LoanEmiInputsCard() {
                         index={index}
                         control={control}
                         register={register}
-                        onRemove={() => prepayments.remove(index)}
+                        onRemove={() => removePrepay(index)}
                       />
                     ))}
                   </div>
@@ -374,7 +389,7 @@ export function LoanEmiInputsCard() {
                             index={index}
                             control={control}
                             register={register}
-                            onRemove={() => prepayments.remove(index)}
+                            onRemove={() => removePrepay(index)}
                           />
                         ))}
                       </tbody>
@@ -398,9 +413,25 @@ type PrepayLineProps = {
   onRemove: () => void
 }
 
+function PrepayMetaInputs({
+  register,
+  index,
+}: {
+  register: UseFormReturn<LoanEmiFormValues>['register']
+  index: number
+}) {
+  return (
+    <>
+      <input type="hidden" {...register(`prepayments.${index}.id`)} />
+      <input type="hidden" {...register(`prepayments.${index}.schedule`)} />
+    </>
+  )
+}
+
 function PrepaymentRecurringCard({ index, control, register, onRemove }: PrepayLineProps) {
   return (
     <div className="min-w-0 space-y-3 overflow-visible rounded-xl border bg-muted/10 p-3">
+      <PrepayMetaInputs register={register} index={index} />
       <div className="flex items-center justify-between gap-2">
         <p className="min-w-0 text-sm font-semibold">Recurring prepayment</p>
         <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label="Remove">
@@ -432,6 +463,7 @@ function PrepaymentRecurringRow({ index, control, register, onRemove }: PrepayLi
   return (
     <tr className="border-b border-border/70 last:border-0 align-middle">
       <td className="px-2 py-2">
+        <PrepayMetaInputs register={register} index={index} />
         <Input
           className="h-9 w-full text-xs"
           placeholder="Annual bonus"
@@ -470,6 +502,7 @@ function PrepaymentRecurringRow({ index, control, register, onRemove }: PrepayLi
 function PrepaymentOnceCard({ index, control, register, onRemove }: PrepayLineProps) {
   return (
     <div className="min-w-0 space-y-3 overflow-visible rounded-xl border bg-muted/10 p-3">
+      <PrepayMetaInputs register={register} index={index} />
       <div className="flex items-center justify-between gap-2">
         <p className="min-w-0 text-sm font-semibold">One-time prepayment</p>
         <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label="Remove">
@@ -514,6 +547,7 @@ function PrepaymentOnceRow({ index, control, register, onRemove }: PrepayLinePro
   return (
     <tr className="border-b border-border/70 last:border-0 align-middle">
       <td className="px-2 py-2">
+        <PrepayMetaInputs register={register} index={index} />
         <Input
           className="h-9 w-full text-xs"
           placeholder="Bonus prepay"

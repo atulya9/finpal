@@ -3,6 +3,8 @@
  * the SPA shell (Phase D). Pure — filesystem write lives in vite.config.
  *
  * Calculators still run client-side; React replaces #root on mount.
+ * Users never see the snapshot: index.html adds `js` on <html> before paint
+ * and hides `.seo-prerender`. Crawlers that skip JS still get the article.
  */
 
 // Relative imports: also loaded from vite.config (no `@/*` alias).

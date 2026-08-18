@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import indexHtml from '../../index.html?raw'
 import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
 import {
   applySeoToHead,
@@ -103,5 +104,14 @@ describe('buildPrerenderedHtml', () => {
     expect(html).toContain(`<title>${SITE_TITLE}</title>`)
     expect(html).toContain('id="root"')
     expect(html).toContain('Finance tools that stay on your device')
+  })
+
+  it('keeps the crawlable article when built from the real shell', () => {
+    const html = buildPrerenderedHtml(indexHtml, '/tools/fire')
+    expect(html).toContain('class="seo-prerender"')
+    expect(html).toContain('FIRE calculator')
+    expect(html).toMatch(/html\.js\s+\.seo-prerender/)
+    expect(html).toContain("classList.add('js')")
+    expect(html).not.toMatch(/<html\b[^>]*\bclass=["'][^"']*\bjs\b/)
   })
 })

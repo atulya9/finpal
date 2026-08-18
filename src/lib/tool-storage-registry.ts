@@ -8,6 +8,7 @@ import { clearHraValues, hasSavedHraValues } from '@/lib/hra-storage'
 import { clearCalculatorValues, hasSavedCalculatorValues } from '@/lib/income-tax-storage'
 import { clearCalculatorUiState } from '@/lib/income-tax-ui-storage'
 import { clearLoanEmiValues, hasSavedLoanEmiValues } from '@/lib/loan-emi-storage'
+import { clearLoanEmiUiState } from '@/lib/loan-emi-ui-storage'
 import {
   clearStepUpSipValues,
   hasSavedStepUpSipValues,
@@ -78,6 +79,7 @@ export function clearAllToolStorage(): void {
     entry.clear()
   }
   clearCalculatorUiState()
+  clearLoanEmiUiState()
   clearToolTransfer()
 }
 

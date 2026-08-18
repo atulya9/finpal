@@ -39,8 +39,15 @@
     <meta name="twitter:image" content="https://finpal.site/og-image.png" />
     <meta name="twitter:image:alt" content="Finpal — private Indian finance tools" />
 
+    <!-- `js` is script-only so non-JS crawlers still see .seo-prerender. -->
+    <style>
+      html.js .seo-prerender {
+        display: none;
+      }
+    </style>
     <script>
       (function () {
+        document.documentElement.classList.add('js')
         try {
           var raw = localStorage.getItem('finpal-ui')
           if (!raw) raw = localStorage.getItem('taxpal-ui')
