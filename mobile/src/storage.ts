@@ -3,6 +3,7 @@ import { getDb } from './db/client'
 import type { StartupView } from './types'
 
 export { getDb, newId } from './db/client'
+export { localMonthRange } from './db/util'
 export {
   addCategory,
   createCategory,

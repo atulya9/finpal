@@ -3,6 +3,11 @@ import { ensureCategoryId } from './categories'
 import { getDb } from './client'
 import { nowIso } from './util'
 
+export type TransactionRange = {
+  from: Date
+  to: Date
+}
+
 type TxListRow = {
   id: string
   amount_paise: number
@@ -13,15 +18,24 @@ type TxListRow = {
   category_emoji: string | null
 }
 
-export async function loadTransactions(): Promise<ManualTransaction[]> {
+export async function loadTransactions(
+  range?: TransactionRange,
+): Promise<ManualTransaction[]> {
   const db = await getDb()
+  const params: string[] = []
+  let where = 't.ignored_at IS NULL'
+  if (range) {
+    where += ' AND t.received_at >= ? AND t.received_at < ?'
+    params.push(range.from.toISOString(), range.to.toISOString())
+  }
   const rows = await db.getAllAsync<TxListRow>(
     `SELECT t.id, t.amount_paise, t.direction, t.note, t.received_at,
             c.name AS category, c.emoji AS category_emoji
      FROM transactions t
      LEFT JOIN categories c ON c.id = t.category_id
-     WHERE t.ignored_at IS NULL
+     WHERE ${where}
      ORDER BY t.received_at DESC`,
+    ...params,
   )
 
   return rows.map((r) => ({

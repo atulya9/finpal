@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
   Keyboard,
@@ -52,10 +52,19 @@ export function TransactionEditorScreen({
   const [when, setWhen] = useState(() => new Date(transaction.createdAt))
   const [iosPickerOpen, setIosPickerOpen] = useState(false)
   const [categories, setCategories] = useState<CategoryRecord[]>([])
+  const scrollRef = useRef<ScrollView>(null)
 
   useEffect(() => {
     void loadCategoryRecords().then(setCategories)
   }, [])
+
+  useEffect(() => {
+    if (!iosPickerOpen) return
+    const t = setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated: true })
+    }, 80)
+    return () => clearTimeout(t)
+  }, [iosPickerOpen])
 
   const openAndroidDateTime = useCallback(() => {
     DateTimePickerAndroid.open({
@@ -146,6 +155,7 @@ export function TransactionEditorScreen({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
         >
@@ -247,7 +257,12 @@ export function TransactionEditorScreen({
               </Text>
             </Pressable>
             {Platform.OS === 'ios' && iosPickerOpen ? (
-              <View style={styles.iosPickerWrap}>
+              <View
+                style={styles.iosPickerWrap}
+                onLayout={() => {
+                  scrollRef.current?.scrollToEnd({ animated: true })
+                }}
+              >
                 <DateTimePicker
                   value={when}
                   mode="datetime"

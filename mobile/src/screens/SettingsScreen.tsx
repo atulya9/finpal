@@ -42,7 +42,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Text style={styles.heading}>Settings</Text>
+        <Text style={styles.heading}>Customize</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>

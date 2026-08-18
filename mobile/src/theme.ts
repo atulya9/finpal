@@ -8,7 +8,11 @@ export const colors = {
   primary: '#0369a1',
   primaryMuted: '#e0f2fe',
   debit: '#b91c1c',
+  debitMuted: '#fee2e2',
+  debitMutedBorder: '#fecaca',
   credit: '#15803d',
+  creditMuted: '#dcfce7',
+  creditMutedBorder: '#bbf7d0',
   danger: '#dc2626',
   tabInactive: '#94a3b8',
 } as const

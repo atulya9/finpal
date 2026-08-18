@@ -140,10 +140,10 @@ export function CategoriesScreen({ onBack }: Props) {
             onPress={onBack}
             style={styles.backBtn}
             accessibilityRole="button"
-            accessibilityLabel="Back to settings"
+            accessibilityLabel="Back to customize"
           >
             <Ionicons name="chevron-back" size={22} color={colors.primary} />
-            <Text style={styles.backText}>Settings</Text>
+            <Text style={styles.backText}>Customize</Text>
           </Pressable>
           {categories && categories.length > 0 ? (
             <Pressable

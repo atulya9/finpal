@@ -6,6 +6,14 @@ export function nowIso(): string {
   return new Date().toISOString()
 }
 
+/** Inclusive local start and exclusive local end of the calendar month. */
+export function localMonthRange(now = new Date()): { from: Date; to: Date } {
+  return {
+    from: new Date(now.getFullYear(), now.getMonth(), 1),
+    to: new Date(now.getFullYear(), now.getMonth() + 1, 1),
+  }
+}
+
 /** Split into user-perceived characters (emoji-safe). */
 export function graphemes(raw: string): string[] {
   try {

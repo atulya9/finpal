@@ -23,6 +23,7 @@ import {
   ignoreTransactions,
   loadDisplayedBudgetProgress,
   loadTransactions,
+  localMonthRange,
   type BudgetProgress,
 } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
@@ -60,7 +61,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
 
   const reload = useCallback(async () => {
     const [txns, progress] = await Promise.all([
-      loadTransactions(),
+      loadTransactions(localMonthRange()),
       loadDisplayedBudgetProgress(),
     ])
     setRows(txns)
@@ -75,12 +76,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
     let spend = 0
     let income = 0
     if (rows) {
-      const now = new Date()
-      const y = now.getFullYear()
-      const m = now.getMonth()
       for (const t of rows) {
-        const d = new Date(t.createdAt)
-        if (d.getFullYear() !== y || d.getMonth() !== m) continue
         if (t.direction === 'debit') spend += t.amountPaise
         else income += t.amountPaise
       }
@@ -268,7 +264,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
         }
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No transactions yet</Text>
+            <Text style={styles.emptyTitle}>No transactions this month</Text>
             <Text style={styles.emptyBody}>
               Open the Add tab and save an expense or income.
             </Text>

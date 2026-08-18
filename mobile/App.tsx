@@ -105,6 +105,7 @@ export default function App() {
           <Tab.Screen
             name="Settings"
             options={{
+              title: 'Customize',
               tabBarIcon: ({ color, size }) => (
                 <Ionicons name="settings-outline" size={size} color={color} />
               ),

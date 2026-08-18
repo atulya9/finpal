@@ -17,10 +17,7 @@ import DateTimePicker, {
   DateTimePickerAndroid,
   type DateTimePickerChangeEvent,
 } from '@react-native-community/datetimepicker'
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from 'react-native-safe-area-context'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { formatCategoryLabel, formatPaiseAsInr } from '../format'
 import {
   filterCategories,
@@ -56,6 +53,9 @@ const CHIP_FADE_HEIGHT = CHIP_ROW_HEIGHT
  */
 const FADE_STEPS_DOWN = [0.15, 0.28, 0.42, 0.55, 0.68, 0.8, 0.9, 0.97] as const
 const FADE_STEPS_UP = [...FADE_STEPS_DOWN].reverse()
+const FORMAT_HINT_PARTS = ['amount', 'note', '.category'] as const
+/** After the first save this session, do not steal focus back. */
+let suppressEntryAutoFocus = false
 
 type ChipItem = {
   key: string
@@ -108,14 +108,15 @@ function ChipEdgeFade({
 }
 
 /**
- * Landing entry: free-form field, 3-row category chip cloud, datetime,
- * Save (Expense | Income) fixed at the bottom of the screen.
+ * Landing entry: Expense | Income segment grouped with the free-form field,
+ * 3-row category chip cloud, datetime. Submit via the keyboard action key.
  */
 export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const inputRef = useRef<TextInput>(null)
-  const insets = useSafeAreaInsets()
+  const savingRef = useRef(false)
 
   const [text, setText] = useState('')
+  const [direction, setDirection] = useState<TxDirection>('debit')
   const [allCategories, setAllCategories] = useState<CategoryRecord[]>([])
   const [when, setWhen] = useState(() => new Date())
   const [iosPickerOpen, setIosPickerOpen] = useState(false)
@@ -144,6 +145,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   }, [reloadCategories, focusKey])
 
   useEffect(() => {
+    if (suppressEntryAutoFocus) return
     const t = setTimeout(() => inputRef.current?.focus(), 300)
     return () => clearTimeout(t)
   }, [focusKey])
@@ -151,7 +153,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const parsed = useMemo(() => parseEntryInput(text), [text])
   const amountPaise = parsed.amountPaise
   const entryCategory = parsed.category
-  const showPreview = amountPaise !== null && amountPaise > 0
+  const entryNote = parsed.noteTokens.join(' ')
 
   const categoryNames = useMemo(
     () => allCategories.map((c) => c.name),
@@ -162,6 +164,21 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
     for (const c of allCategories) map.set(c.name, c.emoji)
     return map
   }, [allCategories])
+
+  const previewParts = useMemo(() => {
+    const parts: string[] = []
+    if (amountPaise !== null && amountPaise > 0) {
+      parts.push(formatPaiseAsInr(amountPaise))
+    }
+    if (entryNote) parts.push(entryNote)
+    if (entryCategory) {
+      parts.push(
+        formatCategoryLabel(entryCategory, emojiByName.get(entryCategory)),
+      )
+    }
+    return parts
+  }, [amountPaise, entryNote, entryCategory, emojiByName])
+  const showPreview = previewParts.length > 0
 
   const visibleCategories = useMemo(
     () => filterCategories(categoryNames, text),
@@ -221,7 +238,13 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
     setText(base === '' ? `${token} ` : `${base} ${token} `)
   }
 
-  async function save(direction: TxDirection) {
+  function pickDirection(next: TxDirection) {
+    setDirection(next)
+    inputRef.current?.focus()
+  }
+
+  async function save() {
+    if (savingRef.current) return
     if (amountPaise === null || amountPaise <= 0) {
       Alert.alert(
         'Amount',
@@ -244,14 +267,20 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       createdAt: when.toISOString(),
     }
 
-    await insertTransaction(row)
-    await touchCategories([entryCategory])
-    setAllCategories(await loadCategoryRecords())
-    setText('')
-    setWhen(new Date())
-    Keyboard.dismiss()
-    setTimeout(() => inputRef.current?.focus(), 80)
-    onSaved?.()
+    savingRef.current = true
+    try {
+      await insertTransaction(row)
+      await touchCategories([entryCategory])
+      setAllCategories(await loadCategoryRecords())
+      setText('')
+      setWhen(new Date())
+      suppressEntryAutoFocus = true
+      inputRef.current?.blur()
+      Keyboard.dismiss()
+      onSaved?.()
+    } finally {
+      savingRef.current = false
+    }
   }
 
   function openAndroidDateTime() {
@@ -309,10 +338,60 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.screen}>
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.screenContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="none"
+        scrollEnabled={false}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.spacerTop} />
 
         <View style={styles.formCluster}>
+          <View style={styles.typeBar}>
+            <View style={styles.segment} accessibilityRole="tablist">
+              <Pressable
+                onPress={() => pickDirection('debit')}
+                style={[
+                  styles.segmentBtn,
+                  direction === 'debit' && styles.segmentOnExpense,
+                ]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: direction === 'debit' }}
+                accessibilityLabel="Expense"
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    direction === 'debit' && styles.segmentTextExpense,
+                  ]}
+                >
+                  Expense
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => pickDirection('credit')}
+                style={[
+                  styles.segmentBtn,
+                  direction === 'credit' && styles.segmentOnIncome,
+                ]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: direction === 'credit' }}
+                accessibilityLabel="Income"
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    direction === 'credit' && styles.segmentTextIncome,
+                  ]}
+                >
+                  Income
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+
           <TextInput
             ref={inputRef}
             value={text}
@@ -323,21 +402,38 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             keyboardType={
               Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'
             }
-            autoFocus
+            autoFocus={!suppressEntryAutoFocus}
             showSoftInputOnFocus
             autoCorrect={false}
             autoCapitalize="none"
-            returnKeyType="done"
+            returnKeyType="go"
+            enablesReturnKeyAutomatically
             blurOnSubmit={false}
+            onSubmitEditing={() => void save()}
           />
 
-          <View style={styles.previewSlot} accessibilityLiveRegion="polite">
-            <Text
-              style={[styles.preview, !showPreview && styles.previewHidden]}
-              numberOfLines={1}
-            >
-              {showPreview ? formatPaiseAsInr(amountPaise) : ' '}
-            </Text>
+          <View
+            style={styles.previewSlot}
+            accessibilityLiveRegion="polite"
+            accessibilityLabel={
+              showPreview
+                ? previewParts.join(', ')
+                : FORMAT_HINT_PARTS.join(', ')
+            }
+          >
+            <View style={styles.previewRow}>
+              {(showPreview ? previewParts : FORMAT_HINT_PARTS).map(
+                (part, i) => (
+                  <Text
+                    key={`${i}:${part}`}
+                    style={showPreview ? styles.preview : styles.formatHint}
+                    numberOfLines={1}
+                  >
+                    {part}
+                  </Text>
+                ),
+              )}
+            </View>
           </View>
 
           {/*
@@ -434,38 +530,34 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
 
         <View style={styles.spacerBottom} />
 
-        {/* Always fixed at bottom of the screen */}
-        <View
-          style={[
-            styles.saveBar,
-            { paddingBottom: Math.max(insets.bottom, space.md) },
-          ]}
-        >
-          <Text style={styles.saveAs}>Save as</Text>
-          <View style={styles.saveRow}>
-            <Pressable
-              onPress={() => void save('debit')}
-              style={({ pressed }) => [
-                styles.saveBtn,
-                styles.expenseBtn,
-                pressed && styles.pressed,
+        <View style={styles.addBar}>
+          <Pressable
+            onPress={() => void save()}
+            style={({ pressed }) => [
+              styles.addBtn,
+              direction === 'debit'
+                ? styles.addBtnExpense
+                : styles.addBtnIncome,
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              direction === 'debit' ? 'Add expense' : 'Add income'
+            }
+          >
+            <Text
+              style={[
+                styles.addBtnText,
+                direction === 'debit'
+                  ? styles.addBtnTextExpense
+                  : styles.addBtnTextIncome,
               ]}
             >
-              <Text style={styles.saveBtnText}>Expense</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => void save('credit')}
-              style={({ pressed }) => [
-                styles.saveBtn,
-                styles.incomeBtn,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.saveBtnText}>Income</Text>
-            </Pressable>
-          </View>
+              {direction === 'debit' ? 'Add expense' : 'Add income'}
+            </Text>
+          </Pressable>
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   )
 }
@@ -479,12 +571,51 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: space.lg,
   },
+  screenContent: {
+    flexGrow: 1,
+  },
+  typeBar: {
+    alignItems: 'center',
+  },
+  segment: {
+    flexDirection: 'row',
+    alignSelf: 'center',
+    width: '72%',
+    maxWidth: 280,
+    backgroundColor: colors.border,
+    borderRadius: 999,
+    padding: 3,
+  },
+  segmentBtn: {
+    flex: 1,
+    minHeight: touchMin,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentOnExpense: {
+    backgroundColor: colors.debitMuted,
+  },
+  segmentOnIncome: {
+    backgroundColor: colors.creditMuted,
+  },
+  segmentText: {
+    fontSize: font.body,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  segmentTextExpense: {
+    color: colors.debit,
+  },
+  segmentTextIncome: {
+    color: colors.credit,
+  },
   spacerTop: {
     flex: 1,
     minHeight: space.md,
   },
   spacerBottom: {
-    flex: 1.15,
+    flex: 1,
     minHeight: space.md,
   },
   formCluster: {
@@ -506,15 +637,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: -space.sm,
   },
+  previewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xl,
+  },
   preview: {
-    textAlign: 'left',
+    flexShrink: 1,
     fontSize: font.small,
     color: colors.primary,
     fontWeight: '600',
     lineHeight: 18,
   },
-  previewHidden: {
-    opacity: 0,
+  formatHint: {
+    flexShrink: 1,
+    fontSize: font.small,
+    color: colors.textMuted,
+    fontWeight: '500',
+    lineHeight: 18,
   },
   chipSlot: {
     height: CHIP_SLOT_HEIGHT,
@@ -600,38 +740,36 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: font.body,
   },
-  saveBar: {
+  addBar: {
     paddingTop: space.sm,
-    gap: space.sm,
+    paddingBottom: space.md,
   },
-  saveAs: {
-    textAlign: 'center',
-    fontSize: font.small,
-    color: colors.textMuted,
-  },
-  saveRow: {
-    flexDirection: 'row',
-    gap: space.md,
-  },
-  saveBtn: {
-    flex: 1,
+  addBtn: {
     minHeight: touchMin + 8,
     borderRadius: 14,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  expenseBtn: {
-    backgroundColor: colors.debit,
+  addBtnExpense: {
+    backgroundColor: colors.debitMuted,
+    borderColor: colors.debitMutedBorder,
   },
-  incomeBtn: {
-    backgroundColor: colors.credit,
+  addBtnIncome: {
+    backgroundColor: colors.creditMuted,
+    borderColor: colors.creditMutedBorder,
+  },
+  addBtnText: {
+    fontSize: font.body,
+    fontWeight: '700',
+  },
+  addBtnTextExpense: {
+    color: colors.debit,
+  },
+  addBtnTextIncome: {
+    color: colors.credit,
   },
   pressed: {
     opacity: 0.88,
-  },
-  saveBtnText: {
-    color: '#fff',
-    fontSize: font.body,
-    fontWeight: '700',
   },
 })
