@@ -1,0 +1,215 @@
+import { useEffect, useRef, useState } from 'react'
+import {
+  Keyboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native'
+import { Ionicons } from '@expo/vector-icons'
+import { colors, font, space, touchMin } from '../theme'
+
+type Props = {
+  value: string
+  onChangeText: (value: string) => void
+  filterCount?: number
+  onFilterPress: () => void
+}
+
+/** Space so the last list row can scroll above the floating controls. */
+export const ACTIVITY_SEARCH_INSET = touchMin + space.sm * 2 + space.lg
+
+export function ActivitySearchBar({
+  value,
+  onChangeText,
+  filterCount = 0,
+  onFilterPress,
+}: Props) {
+  const wrapRef = useRef<View>(null)
+  const liftRef = useRef(0)
+  const [keyboardLift, setKeyboardLift] = useState(0)
+
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow'
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide'
+
+    function applyLift(next: number) {
+      liftRef.current = next
+      setKeyboardLift(next)
+    }
+
+    function liftToKeyboard(kbY: number) {
+      wrapRef.current?.measureInWindow((_x, y, _w, h) => {
+        applyLift(Math.max(0, y + h + liftRef.current - kbY))
+      })
+    }
+
+    const show = Keyboard.addListener(showEvt, (e) => {
+      const kbY = e.endCoordinates.screenY
+      if (Platform.OS === 'ios') {
+        liftToKeyboard(kbY)
+        return
+      }
+      requestAnimationFrame(() => liftToKeyboard(kbY))
+    })
+    const hide = Keyboard.addListener(hideEvt, () => applyLift(0))
+    return () => {
+      show.remove()
+      hide.remove()
+    }
+  }, [])
+
+  const filled = value.length > 0
+
+  return (
+    <View
+      ref={wrapRef}
+      collapsable={false}
+      pointerEvents="box-none"
+      style={[styles.wrap, { bottom: keyboardLift }]}
+    >
+      <View style={styles.field}>
+        <Ionicons
+          name="search"
+          size={18}
+          color={colors.textMuted}
+          style={styles.searchIcon}
+        />
+        <TextInput
+          value={value}
+          onChangeText={onChangeText}
+          placeholder="Search"
+          placeholderTextColor={colors.textMuted}
+          style={styles.input}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          onSubmitEditing={() => Keyboard.dismiss()}
+          accessibilityLabel="Search notes, categories, labels, and amounts"
+        />
+        {filled ? (
+          <Pressable
+            onPress={() => onChangeText('')}
+            style={styles.clearBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            hitSlop={8}
+          >
+            <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+          </Pressable>
+        ) : null}
+      </View>
+      <Pressable
+        onPress={onFilterPress}
+        style={({ pressed }) => [
+          styles.filterBtn,
+          pressed && styles.filterPressed,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={
+          filterCount > 0
+            ? `Filter activity, ${filterCount} active`
+            : 'Filter activity'
+        }
+      >
+        <Ionicons name="options-outline" size={20} color="#fff" />
+        {filterCount > 0 ? (
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>
+              {filterCount > 9 ? '9+' : String(filterCount)}
+            </Text>
+          </View>
+        ) : null}
+      </Pressable>
+    </View>
+  )
+}
+
+const floatShadow = Platform.select({
+  ios: {
+    shadowColor: '#000',
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+  },
+  default: {
+    elevation: 5,
+  },
+})
+
+const styles = StyleSheet.create({
+  wrap: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.lg,
+    paddingTop: space.sm,
+    paddingBottom: space.sm,
+  },
+  field: {
+    flex: 1,
+    minHeight: touchMin,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: space.md,
+    paddingRight: space.sm,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    ...floatShadow,
+  },
+  searchIcon: {
+    marginRight: space.sm,
+  },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: space.sm,
+    fontSize: font.body,
+    color: colors.text,
+  },
+  clearBtn: {
+    minWidth: touchMin - 8,
+    minHeight: touchMin - 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  filterBtn: {
+    width: touchMin,
+    height: touchMin,
+    borderRadius: touchMin / 2,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...floatShadow,
+  },
+  filterPressed: {
+    opacity: 0.88,
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: colors.text,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.surface,
+  },
+  badgeText: {
+    color: '#fff',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+})

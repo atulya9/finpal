@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Keyboard,
   Pressable,
   StyleSheet,
   Text,
@@ -11,6 +12,20 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { ActivityBudgets } from '../components/ActivityBudgets'
+import { ActivityFilterSheet } from '../components/ActivityFilterSheet'
+import {
+  ACTIVITY_SEARCH_INSET,
+  ActivitySearchBar,
+} from '../components/ActivitySearchBar'
+import {
+  activeFilterCount,
+  defaultFilters,
+  filterRange,
+  rangeCaption,
+  transactionMatchesFilters,
+  type ActivityFilters,
+} from '../activityFilters'
+import { transactionMatchesSearch } from '../activitySearch'
 import { TransactionEditorScreen } from './TransactionEditorScreen'
 import {
   formatCategoryLabel,
@@ -21,10 +36,14 @@ import {
 import {
   ignoreTransaction,
   ignoreTransactions,
-  loadDisplayedBudgetProgress,
+  loadAllBudgetProgress,
+  loadCategoryRecords,
+  loadLabelRecords,
   loadTransactions,
-  localMonthRange,
   type BudgetProgress,
+  type BudgetRecord,
+  type CategoryRecord,
+  type LabelRecord,
 } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
 import type { ManualTransaction } from '../types'
@@ -54,35 +73,55 @@ function activityMark(
 
 export function ActivityScreen({ refreshKey = 0 }: Props) {
   const [rows, setRows] = useState<ManualTransaction[] | null>(null)
-  const [budgetItems, setBudgetItems] = useState<BudgetProgress[]>([])
+  const [budgetActive, setBudgetActive] = useState<BudgetProgress[]>([])
+  const [budgetInactive, setBudgetInactive] = useState<BudgetRecord[]>([])
+  const [budgetsExpanded, setBudgetsExpanded] = useState(false)
+  const [query, setQuery] = useState('')
+  const [filters, setFilters] = useState<ActivityFilters>(() =>
+    defaultFilters(),
+  )
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [categories, setCategories] = useState<CategoryRecord[]>([])
+  const [labels, setLabels] = useState<LabelRecord[]>([])
   const [editing, setEditing] = useState<ManualTransaction | null>(null)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
 
+  const range = useMemo(() => filterRange(filters), [filters])
+  const rangeFrom = range.from.getTime()
+  const rangeTo = range.to.getTime()
+
   const reload = useCallback(async () => {
-    const [txns, progress] = await Promise.all([
-      loadTransactions(localMonthRange()),
-      loadDisplayedBudgetProgress(),
+    const [txns, budgets, nextCategories, nextLabels] = await Promise.all([
+      loadTransactions({
+        from: new Date(rangeFrom),
+        to: new Date(rangeTo),
+      }),
+      loadAllBudgetProgress(),
+      loadCategoryRecords(),
+      loadLabelRecords(),
     ])
     setRows(txns)
-    setBudgetItems(progress)
+    setBudgetActive(budgets.active)
+    setBudgetInactive(budgets.inactive)
+    setCategories(nextCategories)
+    setLabels(nextLabels)
+  }, [rangeFrom, rangeTo])
+
+  const refreshBudgets = useCallback(async () => {
+    const budgets = await loadAllBudgetProgress()
+    setBudgetActive(budgets.active)
+    setBudgetInactive(budgets.inactive)
   }, [])
 
   useEffect(() => {
     void reload()
   }, [reload, refreshKey])
 
-  const monthTotals = useMemo(() => {
-    let spend = 0
-    let income = 0
-    if (rows) {
-      for (const t of rows) {
-        if (t.direction === 'debit') spend += t.amountPaise
-        else income += t.amountPaise
-      }
-    }
-    return { spend, income, net: income - spend }
-  }, [rows])
+  const budgetRecords = useMemo(
+    () => [...budgetActive.map((item) => item.budget), ...budgetInactive],
+    [budgetActive, budgetInactive],
+  )
 
   const sorted = useMemo(() => {
     if (!rows) return []
@@ -92,7 +131,46 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
     )
   }, [rows])
 
+  const filtered = useMemo(
+    () =>
+      sorted.filter((item) =>
+        transactionMatchesFilters(item, filters, budgetRecords),
+      ),
+    [sorted, filters, budgetRecords],
+  )
+
+  const visible = useMemo(
+    () => filtered.filter((item) => transactionMatchesSearch(item, query)),
+    [filtered, query],
+  )
+
+  const monthTotals = useMemo(() => {
+    let spend = 0
+    let income = 0
+    for (const t of filtered) {
+      if (t.direction === 'debit') spend += t.amountPaise
+      else income += t.amountPaise
+    }
+    return { spend, income, net: income - spend }
+  }, [filtered])
+
+  const searching = query.trim().length > 0
+  const filterCount = activeFilterCount(filters)
+  const periodLabel = rangeCaption(filters)
+
   const selectedCount = selected.size
+  const shownBudgetActive = useMemo(() => {
+    if (filters.budgetIds.length === 0) return budgetActive
+    const picked = new Set(filters.budgetIds)
+    return budgetActive.filter((item) => picked.has(item.budget.id))
+  }, [budgetActive, filters.budgetIds])
+  const shownBudgetInactive = useMemo(() => {
+    if (filters.budgetIds.length === 0) return budgetInactive
+    const picked = new Set(filters.budgetIds)
+    return budgetInactive.filter((item) => picked.has(item.id))
+  }, [budgetInactive, filters.budgetIds])
+  const showBudgetChrome =
+    shownBudgetActive.length > 0 || shownBudgetInactive.length > 0
 
   function exitSelectMode() {
     setSelecting(false)
@@ -100,6 +178,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
   }
 
   function enterSelectMode(initial?: string) {
+    Keyboard.dismiss()
     setSelecting(true)
     setSelected(initial ? new Set([initial]) : new Set())
   }
@@ -132,7 +211,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
               setRows((curr) =>
                 (curr ?? []).filter((t) => t.id !== item.id),
               )
-              setBudgetItems(await loadDisplayedBudgetProgress())
+              await refreshBudgets()
             })()
           },
         },
@@ -160,7 +239,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
               setRows((curr) =>
                 (curr ?? []).filter((t) => !gone.has(t.id)),
               )
-              setBudgetItems(await loadDisplayedBudgetProgress())
+              await refreshBudgets()
               exitSelectMode()
             })()
           },
@@ -197,7 +276,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <Text style={styles.heading}>Activity</Text>
-          {sorted.length > 0 ? (
+          {visible.length > 0 ? (
             <Pressable
               onPress={() =>
                 selecting ? exitSelectMode() : enterSelectMode()
@@ -214,7 +293,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
             </Pressable>
           ) : null}
         </View>
-        <Text style={styles.subheading}>This month</Text>
+        <Text style={styles.subheading}>{periodLabel}</Text>
         <View style={styles.summaryRow}>
           <View style={styles.summaryItem}>
             <Text
@@ -247,26 +326,48 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
       </View>
 
       <FlatList
-        data={sorted}
+        data={visible}
         keyExtractor={(item) => item.id}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentContainerStyle={
-          sorted.length === 0
-            ? styles.listEmpty
+          visible.length === 0 && !showBudgetChrome
+            ? [styles.listEmpty, !selecting && styles.listSearchPad]
             : [
                 styles.list,
-                budgetItems.length === 0 && styles.listSpaced,
+                !showBudgetChrome && styles.listSpaced,
+                !selecting && styles.listSearchPad,
               ]
         }
         ListHeaderComponent={
-          budgetItems.length > 0 ? (
-            <ActivityBudgets items={budgetItems} />
-          ) : null
+          <ActivityBudgets
+            active={shownBudgetActive}
+            inactive={shownBudgetInactive}
+            expanded={budgetsExpanded}
+            fillCollapsed={filters.budgetIds.length > 0}
+            onToggle={() => setBudgetsExpanded((open) => !open)}
+          />
         }
         ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No transactions this month</Text>
+          <View
+            style={[
+              styles.empty,
+              showBudgetChrome && styles.emptyUnderHeader,
+            ]}
+          >
+            <Text style={styles.emptyTitle}>
+              {sorted.length === 0
+                ? filters.datePreset === 'month'
+                  ? 'No transactions this month'
+                  : 'No transactions in this period'
+                : 'No matching transactions'}
+            </Text>
             <Text style={styles.emptyBody}>
-              Open the Add tab and save an expense or income.
+              {sorted.length === 0
+                ? 'Open the Add tab and save an expense or income.'
+                : searching
+                  ? 'Try a note, category, label, or amount.'
+                  : 'Try different filters.'}
             </Text>
           </View>
         }
@@ -387,7 +488,26 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
             <Text style={styles.deleteBtnText}>Delete selected</Text>
           </Pressable>
         </View>
-      ) : null}
+      ) : (
+        <ActivitySearchBar
+          value={query}
+          onChangeText={setQuery}
+          filterCount={filterCount}
+          onFilterPress={() => {
+            Keyboard.dismiss()
+            setFilterOpen(true)
+          }}
+        />
+      )}
+      <ActivityFilterSheet
+        visible={filterOpen}
+        value={filters}
+        categories={categories}
+        labels={labels}
+        budgets={budgetRecords}
+        onApply={setFilters}
+        onClose={() => setFilterOpen(false)}
+      />
     </SafeAreaView>
   )
 }
@@ -473,6 +593,9 @@ const styles = StyleSheet.create({
   list: {
     paddingBottom: space.xl,
   },
+  listSearchPad: {
+    paddingBottom: ACTIVITY_SEARCH_INSET,
+  },
   listSpaced: {
     paddingTop: space.sm,
   },
@@ -484,6 +607,10 @@ const styles = StyleSheet.create({
   empty: {
     alignItems: 'center',
     gap: space.sm,
+  },
+  emptyUnderHeader: {
+    paddingHorizontal: space.xl,
+    paddingVertical: space.xl,
   },
   emptyTitle: {
     fontSize: font.body,

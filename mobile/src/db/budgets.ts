@@ -176,17 +176,12 @@ async function replaceBudgetLabels(
   }
 }
 
-/** Pinned Activity budgets (display_order 1–3) that have a live window. */
-export async function loadDisplayedBudgetProgress(
-  now = new Date(),
+async function progressFor(
+  records: BudgetRecord[],
+  now: Date,
 ): Promise<BudgetProgress[]> {
-  const records = await loadBudgetRecords()
-  const shown = records
-    .filter((b) => b.displayOrder !== null)
-    .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0))
-
   const items: BudgetProgress[] = []
-  for (const budget of shown) {
+  for (const budget of records) {
     const window = currentBudgetWindow(budget, now)
     if (!window) continue
     const spentPaise = await sumSpendInWindow(
@@ -202,6 +197,19 @@ export async function loadDisplayedBudgetProgress(
     })
   }
   return items
+}
+
+/** Every budget: live-window progress first, then those outside a window. */
+export async function loadAllBudgetProgress(
+  now = new Date(),
+): Promise<{ active: BudgetProgress[]; inactive: BudgetRecord[] }> {
+  const records = await loadBudgetRecords()
+  const active = await progressFor(records, now)
+  const liveIds = new Set(active.map((item) => item.budget.id))
+  return {
+    active,
+    inactive: records.filter((record) => !liveIds.has(record.id)),
+  }
 }
 
 async function sumSpendInWindow(

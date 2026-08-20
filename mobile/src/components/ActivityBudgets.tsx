@@ -1,66 +1,98 @@
-import { StyleSheet, Text, View } from 'react-native'
-import { formatBudgetScope, formatPaiseCompact } from '../format'
-import type { BudgetProgress } from '../storage'
-import { colors, font, space } from '../theme'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Ionicons } from '@expo/vector-icons'
+import { BudgetProgressBar } from './BudgetProgressBar'
+import { budgetGlance } from '../activityFilters'
+import { formatBudgetScope, formatPaiseAsInr } from '../format'
+import type { BudgetProgress, BudgetRecord } from '../storage'
+import { colors, font, space, touchMin } from '../theme'
 
 type Props = {
-  items: BudgetProgress[]
+  active: BudgetProgress[]
+  inactive: BudgetRecord[]
+  expanded: boolean
+  /** Fill leftover glance slots with unpinned / selected budgets. */
+  fillCollapsed?: boolean
+  onToggle: () => void
 }
 
-export function ActivityBudgets({ items }: Props) {
-  if (items.length === 0) return null
+export function ActivityBudgets({
+  active,
+  inactive,
+  expanded,
+  fillCollapsed = false,
+  onToggle,
+}: Props) {
+  const pinned = active.filter((item) => item.budget.displayOrder !== null)
+  const more = active.filter((item) => item.budget.displayOrder === null)
+  const glance = budgetGlance(pinned, more, inactive, fillCollapsed)
+  const visible = expanded ? active : glance.active
+  const visibleInactive = expanded ? inactive : glance.inactive
+  const extra = glance.extra
+  const totalCount = active.length + inactive.length
+
+  if (totalCount === 0) return null
 
   return (
     <View style={styles.block}>
-      {items.map((item) => (
-        <BudgetBar key={item.budget.id} item={item} />
+      {visible.map((item) => (
+        <BudgetProgressBar key={item.budget.id} item={item} />
       ))}
+      {visibleInactive.length > 0 ? (
+        <View style={styles.inactiveSection}>
+          <Text style={styles.sectionTitle}>Not in a current period</Text>
+          {visibleInactive.map((item) => (
+            <InactiveRow key={item.id} item={item} />
+          ))}
+        </View>
+      ) : null}
+      {extra ? (
+        <Pressable
+          onPress={onToggle}
+          style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          accessibilityLabel={toggleLabel(expanded, totalCount)}
+        >
+          <Text style={styles.toggleText}>
+            {toggleLabel(expanded, totalCount)}
+          </Text>
+          <Ionicons
+            name={expanded ? 'chevron-up' : 'chevron-down'}
+            size={18}
+            color={colors.primary}
+          />
+        </Pressable>
+      ) : null}
     </View>
   )
 }
 
-function BudgetBar({ item }: { item: BudgetProgress }) {
-  const title = budgetTitle(item)
-  const remaining = formatPaiseCompact(Math.abs(item.remainingPaise))
-  const hero = item.over ? `over by ${remaining}` : `${remaining} left`
-  const caption = `${formatPaiseCompact(item.spentPaise)} / ${formatPaiseCompact(item.budget.amountPaise)} · ${item.window.label}`
-
+function InactiveRow({ item }: { item: BudgetRecord }) {
+  const title = formatBudgetScope(item)
   return (
     <View
-      style={styles.item}
-      accessibilityRole="summary"
-      accessibilityLabel={`${title}, ${hero}, ${caption}`}
+      style={styles.inactiveRow}
+      accessibilityRole="text"
+      accessibilityLabel={`${title}, not in a current period`}
     >
-      <View style={styles.top}>
-        <View style={[styles.dot, { backgroundColor: item.budget.color }]} />
-        <Text style={styles.name} numberOfLines={1}>
+      <View style={[styles.dot, { backgroundColor: item.color }]} />
+      <View style={styles.inactiveMain}>
+        <Text style={styles.inactiveTitle} numberOfLines={1}>
           {title}
         </Text>
-        <Text
-          style={[styles.hero, item.over && styles.heroOver]}
-          numberOfLines={1}
-        >
-          {hero}
-        </Text>
+        <Text style={styles.inactiveMeta}>Not in a current period</Text>
       </View>
-      <View style={styles.track}>
-        <View
-          style={[
-            styles.fill,
-            {
-              width: `${Math.round(item.ratio * 100)}%`,
-              backgroundColor: item.budget.color,
-            },
-          ]}
-        />
-      </View>
-      <Text style={styles.caption}>{caption}</Text>
+      <Text style={styles.inactiveAmount}>
+        {formatPaiseAsInr(item.amountPaise)}
+      </Text>
     </View>
   )
 }
 
-function budgetTitle(item: BudgetProgress): string {
-  return formatBudgetScope(item.budget)
+function toggleLabel(expanded: boolean, totalCount: number): string {
+  if (expanded) return 'Show less'
+  if (totalCount === 1) return 'See budget'
+  return `See all ${totalCount} budgets`
 }
 
 const styles = StyleSheet.create({
@@ -73,12 +105,24 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     gap: space.md,
   },
-  item: {
-    gap: 6,
+  inactiveSection: {
+    gap: space.sm,
+    marginHorizontal: -space.lg,
   },
-  top: {
+  sectionTitle: {
+    paddingHorizontal: space.lg,
+    paddingTop: space.sm,
+    fontSize: font.small,
+    fontWeight: '700',
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  inactiveRow: {
+    minHeight: touchMin,
     flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: space.lg,
     gap: space.sm,
   },
   dot: {
@@ -86,34 +130,39 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 5,
   },
-  name: {
+  inactiveMain: {
     flex: 1,
     minWidth: 0,
+  },
+  inactiveTitle: {
     fontSize: font.body,
     fontWeight: '600',
     color: colors.text,
   },
-  hero: {
-    flexShrink: 0,
-    fontSize: font.body,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  heroOver: {
-    color: colors.debit,
-  },
-  track: {
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: colors.border,
-    overflow: 'hidden',
-  },
-  fill: {
-    height: 6,
-    borderRadius: 3,
-  },
-  caption: {
+  inactiveMeta: {
+    marginTop: 2,
     fontSize: font.caption,
     color: colors.textMuted,
+  },
+  inactiveAmount: {
+    fontSize: font.body,
+    fontWeight: '700',
+    color: colors.textMuted,
+  },
+  toggle: {
+    minHeight: touchMin,
+    marginHorizontal: -space.sm,
+    paddingHorizontal: space.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  toggleText: {
+    fontSize: font.body,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  pressed: {
+    opacity: 0.88,
   },
 })
