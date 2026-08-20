@@ -15,6 +15,8 @@ export type ManualTransaction = {
   /** Single category name (e.g. travel). Empty if unset. */
   category: string
   categoryEmoji: string | null
+  /** Extra names from the labels catalog. */
+  labels: string[]
   /** ISO-8601 */
   createdAt: string
 }

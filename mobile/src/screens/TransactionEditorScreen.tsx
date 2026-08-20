@@ -24,8 +24,10 @@ import {
 } from '../format'
 import {
   loadCategoryRecords,
+  loadLabelRecords,
   updateTransaction,
   type CategoryRecord,
+  type LabelRecord,
 } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
 import type { ManualTransaction, TxDirection } from '../types'
@@ -52,10 +54,19 @@ export function TransactionEditorScreen({
   const [when, setWhen] = useState(() => new Date(transaction.createdAt))
   const [iosPickerOpen, setIosPickerOpen] = useState(false)
   const [categories, setCategories] = useState<CategoryRecord[]>([])
+  const [catalog, setCatalog] = useState<LabelRecord[]>([])
+  const [pickedLabels, setPickedLabels] = useState<Set<string>>(
+    () => new Set(transaction.labels),
+  )
   const scrollRef = useRef<ScrollView>(null)
 
   useEffect(() => {
-    void loadCategoryRecords().then(setCategories)
+    void Promise.all([loadCategoryRecords(), loadLabelRecords()]).then(
+      ([nextCategories, nextLabels]) => {
+        setCategories(nextCategories)
+        setCatalog(nextLabels)
+      },
+    )
   }, [])
 
   useEffect(() => {
@@ -130,6 +141,7 @@ export function TransactionEditorScreen({
       note: note.trim(),
       category,
       categoryEmoji: picked?.emoji ?? transaction.categoryEmoji,
+      labels: [...pickedLabels],
       createdAt: when.toISOString(),
     })
     onSaved()
@@ -203,6 +215,44 @@ export function TransactionEditorScreen({
                 )
               })}
             </View>
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Labels</Text>
+            {catalog.length === 0 ? (
+              <Text style={styles.hint}>
+                No labels yet. Create them in Customize.
+              </Text>
+            ) : (
+              <View style={styles.chipCloud}>
+                {catalog.map((item) => {
+                  const on = pickedLabels.has(item.name)
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => {
+                        setPickedLabels((prev) => {
+                          const next = new Set(prev)
+                          if (next.has(item.name)) next.delete(item.name)
+                          else next.add(item.name)
+                          return next
+                        })
+                      }}
+                      style={[styles.chip, on && styles.chipOn]}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      accessibilityLabel={item.name}
+                    >
+                      <Text
+                        style={[styles.chipText, on && styles.chipTextOn]}
+                      >
+                        {item.name}
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+            )}
           </View>
 
           <View style={styles.field}>
@@ -377,6 +427,11 @@ const styles = StyleSheet.create({
   },
   chipTextOn: {
     color: colors.primary,
+  },
+  hint: {
+    fontSize: font.small,
+    color: colors.textMuted,
+    lineHeight: 18,
   },
   segment: {
     flexDirection: 'row',

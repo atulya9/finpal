@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   Alert,
   type LayoutChangeEvent,
@@ -25,13 +32,16 @@ import {
   normalizeName,
   parseCategoryToken,
   parseEntryInput,
+  stripCategoryTokens,
 } from '../parseEntry'
 import {
   insertTransaction,
   loadCategoryRecords,
+  loadLabelRecords,
   newId,
   touchCategories,
   type CategoryRecord,
+  type LabelRecord,
 } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
 import type { ManualTransaction, TxDirection } from '../types'
@@ -53,7 +63,6 @@ const CHIP_FADE_HEIGHT = CHIP_ROW_HEIGHT
  */
 const FADE_STEPS_DOWN = [0.15, 0.28, 0.42, 0.55, 0.68, 0.8, 0.9, 0.97] as const
 const FADE_STEPS_UP = [...FADE_STEPS_DOWN].reverse()
-const FORMAT_HINT_PARTS = ['amount', 'note', '.category'] as const
 /** After the first save this session, do not steal focus back. */
 let suppressEntryAutoFocus = false
 
@@ -62,25 +71,6 @@ type ChipItem = {
   name: string
   emoji?: string | null
   isNew?: boolean
-}
-
-/** Replace the last `.category` token. Null if the field has none yet. */
-function replaceLastCategoryToken(
-  input: string,
-  token: string,
-): string | null {
-  const re = /\S+/g
-  let last: { start: number; end: number } | null = null
-  let match: RegExpExecArray | null
-  while ((match = re.exec(input))) {
-    if (match[0].startsWith('.')) {
-      last = { start: match.index, end: match.index + match[0].length }
-    }
-  }
-  if (!last) return null
-  const after = input.slice(last.end)
-  if (after.trim() === '') return `${input.slice(0, last.start)}${token} `
-  return `${input.slice(0, last.start)}${token}${after}`
 }
 
 function ChipEdgeFade({
@@ -107,9 +97,65 @@ function ChipEdgeFade({
   )
 }
 
+function ChipCloud({ children }: { children: ReactNode }) {
+  const [slotHeight, setSlotHeight] = useState(0)
+  const [scrollable, setScrollable] = useState(false)
+  const [canScrollUp, setCanScrollUp] = useState(false)
+  const [canScrollDown, setCanScrollDown] = useState(false)
+  const viewportH = useRef(0)
+  const contentH = useRef(0)
+  const scrollY = useRef(0)
+
+  const updateFades = useCallback(() => {
+    const viewH = viewportH.current
+    const nextH = contentH.current
+    const y = scrollY.current
+    const overflow = nextH > viewH + 2
+    setCanScrollUp(overflow && y > 2)
+    setCanScrollDown(overflow && y + viewH < nextH - 2)
+  }, [])
+
+  return (
+    <View
+      style={[styles.chipSlot, slotHeight > 0 && { height: slotHeight }]}
+      onLayout={(e: LayoutChangeEvent) => {
+        viewportH.current = e.nativeEvent.layout.height
+        updateFades()
+      }}
+    >
+      <ScrollView
+        showsHorizontalScrollIndicator={false}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        scrollEnabled={scrollable}
+        contentContainerStyle={styles.chipCloud}
+        scrollEventThrottle={16}
+        onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
+          scrollY.current = e.nativeEvent.contentOffset.y
+          updateFades()
+        }}
+        onContentSizeChange={(_w, h) => {
+          contentH.current = h
+          setSlotHeight(Math.min(h, CHIP_SLOT_HEIGHT))
+          setScrollable(h > CHIP_SLOT_HEIGHT + 2)
+          updateFades()
+        }}
+      >
+        {children}
+      </ScrollView>
+      {canScrollUp ? (
+        <ChipEdgeFade edge="top" style={styles.chipFadeTop} />
+      ) : null}
+      {canScrollDown ? (
+        <ChipEdgeFade edge="bottom" style={styles.chipFadeBottom} />
+      ) : null}
+    </View>
+  )
+}
+
 /**
- * Landing entry: Expense | Income segment grouped with the free-form field,
- * 3-row category chip cloud, datetime. Submit via the keyboard action key.
+ * Landing entry: Expense | Income, amount + note, category/label chips, datetime.
+ * Submit via the keyboard action key or the Add button.
  */
 export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const inputRef = useRef<TextInput>(null)
@@ -118,31 +164,26 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const [text, setText] = useState('')
   const [direction, setDirection] = useState<TxDirection>('debit')
   const [allCategories, setAllCategories] = useState<CategoryRecord[]>([])
+  const [labelCatalog, setLabelCatalog] = useState<LabelRecord[]>([])
+  const [pickedCategory, setPickedCategory] = useState<string | null>(null)
+  const [pickedLabels, setPickedLabels] = useState<Set<string>>(
+    () => new Set(),
+  )
   const [when, setWhen] = useState(() => new Date())
   const [iosPickerOpen, setIosPickerOpen] = useState(false)
-  /** Show edge fades only when content overflows the 3-row slot. */
-  const [chipCanScrollUp, setChipCanScrollUp] = useState(false)
-  const [chipCanScrollDown, setChipCanScrollDown] = useState(false)
-  const chipViewportH = useRef(CHIP_SLOT_HEIGHT)
-  const chipContentH = useRef(0)
-  const chipScrollY = useRef(0)
 
-  const updateChipFades = useCallback(() => {
-    const viewH = chipViewportH.current
-    const contentH = chipContentH.current
-    const y = chipScrollY.current
-    const overflow = contentH > viewH + 2
-    setChipCanScrollUp(overflow && y > 2)
-    setChipCanScrollDown(overflow && y + viewH < contentH - 2)
-  }, [])
-
-  const reloadCategories = useCallback(async () => {
-    setAllCategories(await loadCategoryRecords())
+  const reloadCatalogs = useCallback(async () => {
+    const [categories, labels] = await Promise.all([
+      loadCategoryRecords(),
+      loadLabelRecords(),
+    ])
+    setAllCategories(categories)
+    setLabelCatalog(labels)
   }, [])
 
   useEffect(() => {
-    void reloadCategories()
-  }, [reloadCategories, focusKey])
+    void reloadCatalogs()
+  }, [reloadCatalogs, focusKey])
 
   useEffect(() => {
     if (suppressEntryAutoFocus) return
@@ -152,8 +193,9 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
 
   const parsed = useMemo(() => parseEntryInput(text), [text])
   const amountPaise = parsed.amountPaise
-  const entryCategory = parsed.category
+  const entryCategory = parsed.category ?? pickedCategory
   const entryNote = parsed.noteTokens.join(' ')
+  const entryLabels = useMemo(() => [...pickedLabels], [pickedLabels])
 
   const categoryNames = useMemo(
     () => allCategories.map((c) => c.name),
@@ -176,8 +218,9 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
         formatCategoryLabel(entryCategory, emojiByName.get(entryCategory)),
       )
     }
+    for (const name of entryLabels) parts.push(name)
     return parts
-  }, [amountPaise, entryNote, entryCategory, emojiByName])
+  }, [amountPaise, entryNote, entryCategory, entryLabels, emojiByName])
   const showPreview = previewParts.length > 0
 
   const visibleCategories = useMemo(
@@ -219,23 +262,22 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   function applyChip(name: string) {
     const key = normalizeName(name)
     if (!key) return
-    const token = `.${key}`
+    const already =
+      entryCategory !== null && namesMatch(entryCategory, key)
+    const kept = stripCategoryTokens(text)
+    setText(kept === '' ? '' : `${kept} `)
+    setPickedCategory(already ? null : key)
+    inputRef.current?.focus()
+  }
 
-    const trailing = text.match(/(\S+)$/)
-    const last = trailing?.[1]
-    if (last?.startsWith('.')) {
-      setText(`${text.slice(0, text.length - last.length)}${token} `)
-      return
-    }
-
-    const replaced = replaceLastCategoryToken(text, token)
-    if (replaced !== null) {
-      setText(replaced)
-      return
-    }
-
-    const base = text.trimEnd()
-    setText(base === '' ? `${token} ` : `${base} ${token} `)
+  function toggleLabel(name: string) {
+    setPickedLabels((prev) => {
+      const next = new Set(prev)
+      if (next.has(name)) next.delete(name)
+      else next.add(name)
+      return next
+    })
+    inputRef.current?.focus()
   }
 
   function pickDirection(next: TxDirection) {
@@ -246,14 +288,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   async function save() {
     if (savingRef.current) return
     if (amountPaise === null || amountPaise <= 0) {
-      Alert.alert(
-        'Amount',
-        'Include a positive amount, e.g. 500 coffee .food',
-      )
-      return
-    }
-    if (!entryCategory) {
-      Alert.alert('Category', 'Add a category with a period, e.g. 500 coffee .food')
+      Alert.alert('Amount', 'Include a positive amount, e.g. 500 coffee')
       return
     }
 
@@ -262,17 +297,24 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       amountPaise,
       direction,
       note: parsed.noteTokens.join(' '),
-      category: entryCategory,
-      categoryEmoji: emojiByName.get(entryCategory) ?? null,
+      category: entryCategory ?? '',
+      categoryEmoji: entryCategory
+        ? (emojiByName.get(entryCategory) ?? null)
+        : null,
+      labels: entryLabels,
       createdAt: when.toISOString(),
     }
 
     savingRef.current = true
     try {
       await insertTransaction(row)
-      await touchCategories([entryCategory])
-      setAllCategories(await loadCategoryRecords())
+      if (entryCategory) {
+        await touchCategories([entryCategory])
+        setAllCategories(await loadCategoryRecords())
+      }
       setText('')
+      setPickedCategory(null)
+      setPickedLabels(new Set())
       setWhen(new Date())
       suppressEntryAutoFocus = true
       inputRef.current?.blur()
@@ -396,12 +438,10 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             ref={inputRef}
             value={text}
             onChangeText={setText}
-            placeholder="500 coffee .food"
+            placeholder="500 coffee"
             placeholderTextColor={colors.textMuted}
             style={styles.input}
-            keyboardType={
-              Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'
-            }
+            keyboardType="default"
             autoFocus={!suppressEntryAutoFocus}
             showSoftInputOnFocus
             autoCorrect={false}
@@ -412,57 +452,30 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             onSubmitEditing={() => void save()}
           />
 
-          <View
-            style={styles.previewSlot}
-            accessibilityLiveRegion="polite"
-            accessibilityLabel={
-              showPreview
-                ? previewParts.join(', ')
-                : FORMAT_HINT_PARTS.join(', ')
-            }
-          >
-            <View style={styles.previewRow}>
-              {(showPreview ? previewParts : FORMAT_HINT_PARTS).map(
-                (part, i) => (
+          {showPreview ? (
+            <View
+              style={styles.previewSlot}
+              accessibilityLiveRegion="polite"
+              accessibilityLabel={previewParts.join(', ')}
+            >
+              <View style={styles.previewRow}>
+                {previewParts.map((part, i) => (
                   <Text
                     key={`${i}:${part}`}
-                    style={showPreview ? styles.preview : styles.formatHint}
+                    style={styles.preview}
                     numberOfLines={1}
                   >
                     {part}
                   </Text>
-                ),
-              )}
+                ))}
+              </View>
             </View>
-          </View>
+          ) : null}
 
-          {/*
-            Row-wrap chip cloud (left→right, then down), centered.
-            Fixed 3-row height; overflow scrolls vertically (no scrollbar).
-            Soft gradient fades mark scroll edges when content overflows.
-          */}
-          <View
-            style={styles.chipSlot}
-            onLayout={(e: LayoutChangeEvent) => {
-              chipViewportH.current = e.nativeEvent.layout.height
-              updateChipFades()
-            }}
-          >
-            <ScrollView
-              showsHorizontalScrollIndicator={false}
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-              contentContainerStyle={styles.chipCloud}
-              scrollEventThrottle={16}
-              onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
-                chipScrollY.current = e.nativeEvent.contentOffset.y
-                updateChipFades()
-              }}
-              onContentSizeChange={(_w, h) => {
-                chipContentH.current = h
-                updateChipFades()
-              }}
-            >
+          {chipItems.length > 0 ? (
+          <View style={styles.chipGroup}>
+            <Text style={styles.groupLabel}>Categories</Text>
+            <ChipCloud>
               {chipItems.map((item) => {
                 const on =
                   !item.isNew &&
@@ -486,14 +499,34 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
                   </Pressable>
                 )
               })}
-            </ScrollView>
-            {chipCanScrollUp ? (
-              <ChipEdgeFade edge="top" style={styles.chipFadeTop} />
-            ) : null}
-            {chipCanScrollDown ? (
-              <ChipEdgeFade edge="bottom" style={styles.chipFadeBottom} />
-            ) : null}
+            </ChipCloud>
           </View>
+          ) : null}
+
+          {labelCatalog.length > 0 ? (
+            <View style={styles.chipGroup}>
+              <Text style={styles.groupLabel}>Labels</Text>
+              <ChipCloud>
+                {labelCatalog.map((item) => {
+                  const on = pickedLabels.has(item.name)
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => toggleLabel(item.name)}
+                      style={[styles.chip, on && styles.chipOn]}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      accessibilityLabel={item.name}
+                    >
+                      <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                        {item.name}
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+              </ChipCloud>
+            </View>
+          ) : null}
 
           <Pressable onPress={openDateTime} style={styles.dateBtn}>
             <Text style={styles.dateBtnText}>
@@ -649,25 +682,24 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     lineHeight: 18,
   },
-  formatHint: {
-    flexShrink: 1,
+  chipGroup: {
+    gap: space.xs,
+  },
+  groupLabel: {
     fontSize: font.small,
-    color: colors.textMuted,
     fontWeight: '500',
-    lineHeight: 18,
+    color: colors.textMuted,
   },
   chipSlot: {
-    height: CHIP_SLOT_HEIGHT,
+    maxHeight: CHIP_SLOT_HEIGHT,
     overflow: 'hidden',
   },
-  /** Full-width wrap; min height fills the slot when few chips. */
   chipCloud: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
-    alignContent: 'center',
+    alignContent: 'flex-start',
     gap: space.sm,
-    minHeight: CHIP_SLOT_HEIGHT,
     width: '100%',
   },
   chipFadeTop: {

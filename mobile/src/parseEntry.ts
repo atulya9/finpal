@@ -5,7 +5,7 @@ import { parseRupeesToPaise } from './format'
  *   "500 coffee" | "shopping 453.15" | "500 coffee .food" | ".travel 200"
  * Amount = first token that looks like money.
  * Note = remaining tokens that do not start with `.`.
- * Category = last token that starts with `.` (leading `.` is only the trigger).
+ * Category = last token that starts with `.` (optional shortcut; chips are primary).
  *   ".food" → food
  *   ".food.delivery" → food.delivery
  *   ".food." → food.
@@ -59,6 +59,15 @@ export function parseCategoryToken(raw: string): string | null {
   if (!raw.startsWith('.')) return null
   const name = normalizeName(raw.slice(1))
   return name.length > 0 ? name : null
+}
+
+/** Drop `.category` tokens so the field can stay amount + note. */
+export function stripCategoryTokens(input: string): string {
+  return input
+    .trim()
+    .split(/\s+/)
+    .filter((token) => token.length > 0 && !token.startsWith('.'))
+    .join(' ')
 }
 
 /** Trim and collapse internal spaces. Case is preserved. */

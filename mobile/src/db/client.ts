@@ -1,5 +1,6 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite'
 import {
+  BUDGET_LABELS_TABLE_SQL,
   BUDGETS_TABLE_SQL,
   DB_NAME,
   SCHEMA_SQL,
@@ -17,7 +18,11 @@ let openedForVersion = 0
 export function getDb(): Promise<SQLiteDatabase> {
   if (!dbPromise || openedForVersion !== SCHEMA_VERSION) {
     openedForVersion = SCHEMA_VERSION
-    dbPromise = openAndMigrate()
+    dbPromise = openAndMigrate().catch((err) => {
+      dbPromise = null
+      openedForVersion = 0
+      throw err
+    })
   }
   return dbPromise
 }
@@ -51,7 +56,23 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
     await recreateBudgetsTable(db)
   }
 
+  if (await tableMissing(db, 'budget_labels')) {
+    await db.execAsync(BUDGET_LABELS_TABLE_SQL)
+  }
+
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`)
+}
+
+async function tableMissing(
+  db: SQLiteDatabase,
+  name: string,
+): Promise<boolean> {
+  const row = await db.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM sqlite_master
+     WHERE type = 'table' AND name = ?`,
+    name,
+  )
+  return (row?.n ?? 0) === 0
 }
 
 async function budgetsTableNeedsRebuild(
@@ -68,8 +89,10 @@ async function budgetsTableNeedsRebuild(
 /** Testing: drop and recreate `budgets` when the shape is stale. */
 async function recreateBudgetsTable(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('PRAGMA foreign_keys = OFF')
+  await db.execAsync('DROP TABLE IF EXISTS budget_labels')
   await db.execAsync('DROP TABLE IF EXISTS budgets')
   await db.execAsync(BUDGETS_TABLE_SQL)
+  await db.execAsync(BUDGET_LABELS_TABLE_SQL)
   await db.execAsync('PRAGMA foreign_keys = ON')
 }
 

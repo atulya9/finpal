@@ -1,6 +1,10 @@
 import type { ManualTransaction } from '../types'
 import { ensureCategoryId } from './categories'
 import { getDb } from './client'
+import {
+  loadLabelsForTransactions,
+  replaceTransactionLabels,
+} from './labels'
 import { nowIso } from './util'
 
 export type TransactionRange = {
@@ -38,6 +42,7 @@ export async function loadTransactions(
     ...params,
   )
 
+  const labelsByTxn = await loadLabelsForTransactions(rows.map((r) => r.id))
   return rows.map((r) => ({
     id: r.id,
     amountPaise: r.amount_paise,
@@ -45,6 +50,7 @@ export async function loadTransactions(
     note: r.note ?? '',
     category: r.category ?? '',
     categoryEmoji: r.category_emoji,
+    labels: labelsByTxn.get(r.id) ?? [],
     createdAt: r.received_at,
   }))
 }
@@ -82,6 +88,10 @@ export async function insertTransaction(
     row.note || null,
     now,
   )
+
+  if (row.labels.length > 0) {
+    await replaceTransactionLabels(db, row.id, row.labels)
+  }
 }
 
 export async function updateTransaction(row: ManualTransaction): Promise<void> {
@@ -89,25 +99,28 @@ export async function updateTransaction(row: ManualTransaction): Promise<void> {
   const now = nowIso()
   const kind = row.direction === 'debit' ? 'spend' : 'income'
   const categoryId = await ensureCategoryId(db, row.category)
-  await db.runAsync(
-    `UPDATE transactions
-     SET amount_paise = ?,
-         direction = ?,
-         kind = ?,
-         note = ?,
-         category_id = ?,
-         received_at = ?,
-         updated_at = ?
-     WHERE id = ?`,
-    row.amountPaise,
-    row.direction,
-    kind,
-    row.note || null,
-    categoryId,
-    row.createdAt,
-    now,
-    row.id,
-  )
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await txn.runAsync(
+      `UPDATE transactions
+       SET amount_paise = ?,
+           direction = ?,
+           kind = ?,
+           note = ?,
+           category_id = ?,
+           received_at = ?,
+           updated_at = ?
+       WHERE id = ?`,
+      row.amountPaise,
+      row.direction,
+      kind,
+      row.note || null,
+      categoryId,
+      row.createdAt,
+      now,
+      row.id,
+    )
+    await replaceTransactionLabels(txn, row.id, row.labels)
+  })
 }
 
 /** Soft-hide. Row stays in SQLite; Activity and totals skip it. */

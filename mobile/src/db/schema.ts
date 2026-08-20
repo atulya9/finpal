@@ -1,5 +1,5 @@
 export const DB_NAME = 'finpal.db'
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 export const SEED_CATEGORIES: {
   id: string
@@ -38,6 +38,14 @@ CREATE TABLE budgets (
 );
 CREATE UNIQUE INDEX budgets_display_order
   ON budgets (display_order) WHERE display_order IS NOT NULL;
+`
+
+export const BUDGET_LABELS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS budget_labels (
+  budget_id TEXT NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+  label_id  TEXT NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+  PRIMARY KEY (budget_id, label_id)
+);
 `
 
 export const SCHEMA_SQL = `
@@ -125,6 +133,12 @@ CREATE TABLE IF NOT EXISTS budgets (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS budgets_display_order
   ON budgets (display_order) WHERE display_order IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS budget_labels (
+  budget_id TEXT NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
+  label_id  TEXT NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+  PRIMARY KEY (budget_id, label_id)
+);
 
 CREATE INDEX IF NOT EXISTS transactions_received_at
   ON transactions (received_at DESC);

@@ -29,6 +29,11 @@ export type BudgetProgress = SpendProgress & {
   window: BudgetWindow
 }
 
+export type BudgetLabel = {
+  id: string
+  name: string
+}
+
 export type BudgetRecord = {
   id: string
   amountPaise: number
@@ -40,6 +45,7 @@ export type BudgetRecord = {
   categoryId: string | null
   categoryName: string | null
   categoryEmoji: string | null
+  labels: BudgetLabel[]
 }
 
 export type BudgetInput = {
@@ -50,6 +56,7 @@ export type BudgetInput = {
   color: string
   displayOrder: number | null
   categoryId: string | null
+  labelIds: string[]
 }
 
 type BudgetSqlRow = {
@@ -95,6 +102,7 @@ function toRecord(row: BudgetSqlRow): BudgetRecord {
     categoryId: row.category_id,
     categoryName: row.category_name,
     categoryEmoji: row.category_emoji,
+    labels: [],
   }
 }
 
@@ -113,7 +121,59 @@ const SELECT_SQL = `
 export async function loadBudgetRecords(): Promise<BudgetRecord[]> {
   const db = await getDb()
   const rows = await db.getAllAsync<BudgetSqlRow>(SELECT_SQL)
-  return rows.map(toRecord)
+  const records = rows.map(toRecord)
+  const labelsByBudget = await loadLabelsForBudgets(records.map((b) => b.id))
+  return records.map((b) => ({
+    ...b,
+    labels: labelsByBudget.get(b.id) ?? [],
+  }))
+}
+
+async function loadLabelsForBudgets(
+  ids: string[],
+): Promise<Map<string, BudgetLabel[]>> {
+  const map = new Map<string, BudgetLabel[]>()
+  if (ids.length === 0) return map
+  const db = await getDb()
+  const placeholders = ids.map(() => '?').join(', ')
+  const rows = await db.getAllAsync<{
+    budget_id: string
+    id: string
+    name: string
+  }>(
+    `SELECT bl.budget_id, l.id, l.name
+     FROM budget_labels bl
+     JOIN labels l ON l.id = bl.label_id
+     WHERE bl.budget_id IN (${placeholders})
+     ORDER BY l.sort_order ASC, l.name ASC`,
+    ...ids,
+  )
+  for (const row of rows) {
+    const list = map.get(row.budget_id)
+    const item = { id: row.id, name: row.name }
+    if (list) list.push(item)
+    else map.set(row.budget_id, [item])
+  }
+  return map
+}
+
+async function replaceBudgetLabels(
+  db: Awaited<ReturnType<typeof getDb>>,
+  budgetId: string,
+  labelIds: string[],
+): Promise<void> {
+  await db.runAsync('DELETE FROM budget_labels WHERE budget_id = ?', budgetId)
+  const seen = new Set<string>()
+  for (const id of labelIds) {
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    await db.runAsync(
+      `INSERT OR IGNORE INTO budget_labels (budget_id, label_id)
+       VALUES (?, ?)`,
+      budgetId,
+      id,
+    )
+  }
 }
 
 /** Pinned Activity budgets (display_order 1–3) that have a live window. */
@@ -133,6 +193,7 @@ export async function loadDisplayedBudgetProgress(
       window.from.toISOString(),
       window.to.toISOString(),
       budget.categoryId,
+      budget.labels.map((l) => l.id),
     )
     items.push({
       budget,
@@ -147,31 +208,36 @@ async function sumSpendInWindow(
   fromIso: string,
   toIso: string,
   categoryId: string | null,
+  labelIds: string[],
 ): Promise<number> {
   const db = await getDb()
-  const row = categoryId
-    ? await db.getFirstAsync<{ spent: number }>(
-        `SELECT COALESCE(SUM(amount_paise), 0) AS spent
-         FROM transactions
-         WHERE ignored_at IS NULL
-           AND direction = 'debit'
-           AND received_at >= ?
-           AND received_at < ?
-           AND category_id = ?`,
-        fromIso,
-        toIso,
-        categoryId,
-      )
-    : await db.getFirstAsync<{ spent: number }>(
-        `SELECT COALESCE(SUM(amount_paise), 0) AS spent
-         FROM transactions
-         WHERE ignored_at IS NULL
-           AND direction = 'debit'
-           AND received_at >= ?
-           AND received_at < ?`,
-        fromIso,
-        toIso,
-      )
+  const conds = [
+    'ignored_at IS NULL',
+    "direction = 'debit'",
+    'received_at >= ?',
+    'received_at < ?',
+  ]
+  const params: string[] = [fromIso, toIso]
+  if (categoryId) {
+    conds.push('category_id = ?')
+    params.push(categoryId)
+  }
+  if (labelIds.length > 0) {
+    const placeholders = labelIds.map(() => '?').join(', ')
+    conds.push(
+      `id IN (
+        SELECT transaction_id FROM transaction_labels
+        WHERE label_id IN (${placeholders})
+      )`,
+    )
+    params.push(...labelIds)
+  }
+  const row = await db.getFirstAsync<{ spent: number }>(
+    `SELECT COALESCE(SUM(amount_paise), 0) AS spent
+     FROM transactions
+     WHERE ${conds.join(' AND ')}`,
+    ...params,
+  )
   return Math.trunc(row?.spent ?? 0)
 }
 
@@ -204,6 +270,7 @@ export async function createBudget(
   const existing = await loadBudgetRecords()
   const color = input.color || pickUnusedBudgetColor(existing.map((b) => b.color))
   const displayOrder = parseDisplayOrder(input.displayOrder)
+  const id = newId()
   await db.withExclusiveTransactionAsync(async (txn) => {
     await claimDisplayOrder(txn, displayOrder)
     await txn.runAsync(
@@ -211,7 +278,7 @@ export async function createBudget(
         (id, category_id, amount_paise, repeat, starts_at, ends_at,
          color, display_order, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      newId(),
+      id,
       input.categoryId,
       input.amountPaise,
       input.repeat,
@@ -222,6 +289,7 @@ export async function createBudget(
       now,
       now,
     )
+    await replaceBudgetLabels(txn, id, input.labelIds)
   })
   return loadBudgetRecords()
 }
@@ -251,6 +319,7 @@ export async function updateBudget(
       now,
       id,
     )
+    await replaceBudgetLabels(txn, id, input.labelIds)
   })
   return loadBudgetRecords()
 }

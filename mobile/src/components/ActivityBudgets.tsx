@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native'
-import { formatCategoryLabel, formatPaiseCompact } from '../format'
+import { formatBudgetScope, formatPaiseCompact } from '../format'
 import type { BudgetProgress } from '../storage'
 import { colors, font, space } from '../theme'
 
@@ -60,13 +60,7 @@ function BudgetBar({ item }: { item: BudgetProgress }) {
 }
 
 function budgetTitle(item: BudgetProgress): string {
-  if (item.budget.categoryName) {
-    return formatCategoryLabel(
-      item.budget.categoryName,
-      item.budget.categoryEmoji,
-    )
-  }
-  return 'Overall'
+  return formatBudgetScope(item.budget)
 }
 
 const styles = StyleSheet.create({

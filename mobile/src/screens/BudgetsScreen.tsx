@@ -16,7 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons, MaterialIcons } from '@expo/vector-icons'
 import { BudgetEditorScreen } from './BudgetEditorScreen'
-import { formatCategoryLabel, formatPaiseAsInr } from '../format'
+import { formatBudgetScope, formatPaiseAsInr } from '../format'
 import {
   deleteBudget,
   deleteBudgets,
@@ -662,10 +662,7 @@ function moveRow(list: RowItem[], from: number, to: number): RowItem[] {
 }
 
 function budgetTitle(item: BudgetRecord): string {
-  if (item.categoryName) {
-    return formatCategoryLabel(item.categoryName, item.categoryEmoji)
-  }
-  return 'Overall'
+  return formatBudgetScope(item)
 }
 
 function budgetMeta(item: BudgetRecord): string {

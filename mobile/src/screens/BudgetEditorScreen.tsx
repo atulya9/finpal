@@ -28,11 +28,13 @@ import {
   createBudget,
   loadBudgetRecords,
   loadCategoryRecords,
+  loadLabelRecords,
   pickUnusedBudgetColor,
   updateBudget,
   type BudgetRepeat,
   type BudgetRecord,
   type CategoryRecord,
+  type LabelRecord,
 } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
 
@@ -69,11 +71,20 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
   )
   const [iosField, setIosField] = useState<'start' | 'end' | null>(null)
   const [categories, setCategories] = useState<CategoryRecord[]>([])
+  const [catalog, setCatalog] = useState<LabelRecord[]>([])
+  const [labelIds, setLabelIds] = useState<Set<string>>(
+    () => new Set(editing?.labels.map((l) => l.id) ?? []),
+  )
   const [color, setColor] = useState(editing?.color ?? BUDGET_COLORS[0])
   const displayOrder = editing?.displayOrder ?? null
 
   useEffect(() => {
-    void loadCategoryRecords().then(setCategories)
+    void Promise.all([loadCategoryRecords(), loadLabelRecords()]).then(
+      ([nextCategories, nextLabels]) => {
+        setCategories(nextCategories)
+        setCatalog(nextLabels)
+      },
+    )
     if (!editing) {
       void loadBudgetRecords().then((rows) => {
         setColor(pickUnusedBudgetColor(rows.map((b) => b.color)))
@@ -136,6 +147,7 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
       amountPaise,
       repeat: presetToRepeat(preset),
       categoryId,
+      labelIds: [...labelIds],
       startsAt: startsAt.toISOString(),
       endsAt: endsAt ? endsAt.toISOString() : null,
       color,
@@ -197,7 +209,7 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
           <View style={styles.field}>
             <Text style={styles.label}>Category</Text>
             <Text style={styles.hint}>
-              Optional. Overall applies to all spend.
+              Optional. Overall applies to all spend unless you pick labels.
             </Text>
             <View style={styles.chipCloud}>
               <Pressable
@@ -228,6 +240,47 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
                 )
               })}
             </View>
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Labels</Text>
+            <Text style={styles.hint}>
+              Optional. Counts spend tagged with any of these.
+            </Text>
+            {catalog.length === 0 ? (
+              <Text style={styles.hint}>
+                No labels yet. Create them in Customize.
+              </Text>
+            ) : (
+              <View style={styles.chipCloud}>
+                {catalog.map((item) => {
+                  const on = labelIds.has(item.id)
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => {
+                        setLabelIds((prev) => {
+                          const next = new Set(prev)
+                          if (next.has(item.id)) next.delete(item.id)
+                          else next.add(item.id)
+                          return next
+                        })
+                      }}
+                      style={[styles.chip, on && styles.chipOn]}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      accessibilityLabel={item.name}
+                    >
+                      <Text
+                        style={[styles.chipText, on && styles.chipTextOn]}
+                      >
+                        {item.name}
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+            )}
           </View>
 
           <View style={styles.field}>

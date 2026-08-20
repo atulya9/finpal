@@ -106,6 +106,22 @@ export function formatCategoryLabel(
   return emoji ? `${emoji}  ${trimmed}` : trimmed
 }
 
+/** Overall, a category, labels, or "category · label, label". */
+export function formatBudgetScope(budget: {
+  categoryName: string | null
+  categoryEmoji: string | null
+  labels: { name: string }[]
+}): string {
+  const category = budget.categoryName
+    ? formatCategoryLabel(budget.categoryName, budget.categoryEmoji)
+    : null
+  const tags = budget.labels.map((l) => l.name).filter(Boolean).join(', ')
+  if (category && tags) return `${category} · ${tags}`
+  if (category) return category
+  if (tags) return tags
+  return 'Overall'
+}
+
 export function formatWhen(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso

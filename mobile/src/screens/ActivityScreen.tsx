@@ -319,6 +319,17 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
                 <Text style={styles.rowMeta}>
                   {formatWhenRelative(item.createdAt)}
                 </Text>
+                {item.labels.length > 0 ? (
+                  <View style={styles.rowLabelCloud}>
+                    {item.labels.map((name) => (
+                      <View key={name} style={styles.rowLabelChip}>
+                        <Text style={styles.rowLabelChipText} numberOfLines={1}>
+                          {name}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
               </View>
               <Text
                 style={[
@@ -522,6 +533,25 @@ const styles = StyleSheet.create({
   rowMeta: {
     marginTop: 2,
     fontSize: font.caption,
+    color: colors.textMuted,
+  },
+  rowLabelCloud: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginTop: 4,
+  },
+  rowLabelChip: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    backgroundColor: colors.background,
+  },
+  rowLabelChipText: {
+    fontSize: font.caption,
+    fontWeight: '600',
     color: colors.textMuted,
   },
   rowAmount: {

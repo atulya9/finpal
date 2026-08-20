@@ -5,6 +5,14 @@ import type { StartupView } from './types'
 export { getDb, newId } from './db/client'
 export { localMonthRange } from './db/util'
 export {
+  createLabel,
+  deleteLabel,
+  deleteLabels,
+  loadLabelRecords,
+  updateLabel,
+  type LabelRecord,
+} from './db/labels'
+export {
   addCategory,
   createCategory,
   deleteCategory,

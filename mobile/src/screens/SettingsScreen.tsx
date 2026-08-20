@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { BudgetsScreen } from './BudgetsScreen'
 import { CategoriesScreen } from './CategoriesScreen'
+import { LabelsScreen } from './LabelsScreen'
 import { loadSettings, saveSettings, type AppSettings } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
 import type { StartupView } from '../types'
@@ -16,6 +17,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [showCategories, setShowCategories] = useState(false)
   const [showBudgets, setShowBudgets] = useState(false)
+  const [showLabels, setShowLabels] = useState(false)
 
   useEffect(() => {
     void loadSettings().then(setSettings)
@@ -37,6 +39,10 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
 
   if (showBudgets) {
     return <BudgetsScreen onBack={() => setShowBudgets(false)} />
+  }
+
+  if (showLabels) {
+    return <LabelsScreen onBack={() => setShowLabels(false)} />
   }
 
   return (
@@ -120,6 +126,27 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
               <Text style={styles.cardTitle}>Budgets</Text>
               <Text style={styles.cardBody}>
                 Set monthly or overall spend caps by category.
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={colors.textMuted}
+            />
+          </View>
+        </Pressable>
+
+        <Pressable
+          onPress={() => setShowLabels(true)}
+          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Manage labels"
+        >
+          <View style={styles.linkRow}>
+            <View style={styles.linkCopy}>
+              <Text style={styles.cardTitle}>Labels</Text>
+              <Text style={styles.cardBody}>
+                Extra names on a transaction. Create, rename, or delete.
               </Text>
             </View>
             <Ionicons
