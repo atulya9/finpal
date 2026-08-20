@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { StatusBar } from 'expo-status-bar'
+import * as SplashScreen from 'expo-splash-screen'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { ScrollableTabBar } from './src/components/ScrollableTabBar'
@@ -10,6 +11,8 @@ import { EntryScreen } from './src/screens/EntryScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
 import { loadSettings, readyLedger } from './src/storage'
 import { colors } from './src/theme'
+
+void SplashScreen.preventAutoHideAsync()
 
 const Tab = createBottomTabNavigator()
 
@@ -34,8 +37,12 @@ export default function App() {
 
   useEffect(() => {
     void (async () => {
-      const [s] = await Promise.all([loadSettings(), readyLedger()])
-      setInitialRoute(s.startupView === 'activity' ? 'Activity' : 'Add')
+      try {
+        const [s] = await Promise.all([loadSettings(), readyLedger()])
+        setInitialRoute(s.startupView === 'activity' ? 'Activity' : 'Add')
+      } finally {
+        await SplashScreen.hideAsync()
+      }
     })()
   }, [])
 
