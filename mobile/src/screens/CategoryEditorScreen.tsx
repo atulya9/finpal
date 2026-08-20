@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import {
   Alert,
   KeyboardAvoidingView,
@@ -21,6 +21,7 @@ import {
   type CategoryRecord,
 } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
+import { useAndroidBackPress } from '../useAndroidBackPress'
 
 const KIND_OPTIONS: { value: CategoryKind; label: string }[] = [
   { value: 'spend', label: 'Spend' },
@@ -69,6 +70,13 @@ export function CategoryEditorScreen({
   const [kind, setKind] = useState<CategoryKind>(editing?.kind ?? 'either')
 
   const title = editing ? 'Edit category' : 'New category'
+
+  useAndroidBackPress(
+    useCallback(() => {
+      onBack()
+      return true
+    }, [onBack]),
+  )
 
   const otherNames = useMemo(() => {
     const skip = editing?.name

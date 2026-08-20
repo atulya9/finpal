@@ -47,6 +47,7 @@ import {
 } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
 import type { ManualTransaction } from '../types'
+import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
   /** Bump when a new txn is saved so the list reloads. */
@@ -176,6 +177,21 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
     setSelecting(false)
     setSelected(new Set())
   }
+
+  useAndroidBackPress(
+    useCallback(() => {
+      if (editing) {
+        setEditing(null)
+        return true
+      }
+      if (selecting) {
+        setSelecting(false)
+        setSelected(new Set())
+        return true
+      }
+      return false
+    }, [editing, selecting]),
+  )
 
   function enterSelectMode(initial?: string) {
     Keyboard.dismiss()

@@ -26,6 +26,7 @@ import {
   type BudgetRepeat,
 } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
+import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
   onBack: () => void
@@ -195,6 +196,19 @@ export function BudgetsScreen({ onBack }: Props) {
     setSelecting(false)
     setSelected(new Set())
   }
+
+  useAndroidBackPress(
+    useCallback(() => {
+      if (editor.kind !== 'closed') return false
+      if (selecting) {
+        setSelecting(false)
+        setSelected(new Set())
+        return true
+      }
+      onBack()
+      return true
+    }, [editor.kind, onBack, selecting]),
+  )
 
   function enterSelectMode(initial?: string) {
     setSelecting(true)

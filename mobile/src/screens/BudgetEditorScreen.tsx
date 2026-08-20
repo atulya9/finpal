@@ -37,6 +37,7 @@ import {
   type LabelRecord,
 } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
+import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Preset = 'monthly' | 'yearly' | 'custom'
 
@@ -77,6 +78,13 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
   )
   const [color, setColor] = useState(editing?.color ?? BUDGET_COLORS[0])
   const displayOrder = editing?.displayOrder ?? null
+
+  useAndroidBackPress(
+    useCallback(() => {
+      onBack()
+      return true
+    }, [onBack]),
+  )
 
   useEffect(() => {
     void Promise.all([loadCategoryRecords(), loadLabelRecords()]).then(

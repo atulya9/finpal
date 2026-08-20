@@ -31,6 +31,7 @@ import {
 } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
 import type { ManualTransaction, TxDirection } from '../types'
+import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
   transaction: ManualTransaction
@@ -59,6 +60,13 @@ export function TransactionEditorScreen({
     () => new Set(transaction.labels),
   )
   const scrollRef = useRef<ScrollView>(null)
+
+  useAndroidBackPress(
+    useCallback(() => {
+      onBack()
+      return true
+    }, [onBack]),
+  )
 
   useEffect(() => {
     void Promise.all([loadCategoryRecords(), loadLabelRecords()]).then(

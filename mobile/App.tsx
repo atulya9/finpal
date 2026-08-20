@@ -9,12 +9,13 @@ import { ScrollableTabBar } from './src/components/ScrollableTabBar'
 import { ActivityScreen } from './src/screens/ActivityScreen'
 import { EntryScreen } from './src/screens/EntryScreen'
 import { SettingsScreen } from './src/screens/SettingsScreen'
+import type { TabParamList } from './src/navigation'
 import { loadSettings, readyLedger } from './src/storage'
 import { colors } from './src/theme'
 
 void SplashScreen.preventAutoHideAsync()
 
-const Tab = createBottomTabNavigator()
+const Tab = createBottomTabNavigator<TabParamList>()
 
 const navTheme = {
   ...DefaultTheme,
@@ -68,6 +69,7 @@ export default function App() {
           key={initialRoute}
           initialRouteName={initialRoute}
           tabBar={(props) => <ScrollableTabBar {...props} />}
+          backBehavior="none"
           screenOptions={{
             headerShown: false,
           }}

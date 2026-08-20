@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
-  BackHandler,
   FlatList,
   Keyboard,
   Modal,
@@ -24,6 +23,7 @@ import {
   type LabelRecord,
 } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
+import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
   onBack: () => void
@@ -81,16 +81,24 @@ export function LabelsScreen({ onBack }: Props) {
     }
   }, [])
 
-  useEffect(() => {
-    if (editor.kind === 'closed' || Platform.OS !== 'android') return
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      Keyboard.dismiss()
-      setEditor({ kind: 'closed' })
-      setDraft('')
+  useAndroidBackPress(
+    useCallback(() => {
+      if (editor.kind !== 'closed') {
+        Keyboard.dismiss()
+        setEditor({ kind: 'closed' })
+        setDraft('')
+        setAndroidLift(0)
+        return true
+      }
+      if (selecting) {
+        setSelecting(false)
+        setSelected(new Set())
+        return true
+      }
+      onBack()
       return true
-    })
-    return () => sub.remove()
-  }, [editor.kind])
+    }, [editor.kind, onBack, selecting]),
+  )
 
   const selectedCount = selected.size
 

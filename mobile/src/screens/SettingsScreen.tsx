@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { useNavigation } from '@react-navigation/native'
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs'
 import { Ionicons } from '@expo/vector-icons'
 import { BudgetsScreen } from './BudgetsScreen'
 import { CategoriesScreen } from './CategoriesScreen'
 import { LabelsScreen } from './LabelsScreen'
+import type { TabParamList } from '../navigation'
 import { loadSettings, saveSettings, type AppSettings } from '../storage'
 import { colors, font, space, touchMin } from '../theme'
 import type { StartupView } from '../types'
+import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
   onStartupViewChange?: () => void
 }
 
 export function SettingsScreen({ onStartupViewChange }: Props) {
+  const navigation =
+    useNavigation<BottomTabNavigationProp<TabParamList, 'Settings'>>()
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [showCategories, setShowCategories] = useState(false)
   const [showBudgets, setShowBudgets] = useState(false)
@@ -22,6 +28,14 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   useEffect(() => {
     void loadSettings().then(setSettings)
   }, [])
+
+  useAndroidBackPress(
+    useCallback(() => {
+      if (showCategories || showBudgets || showLabels) return false
+      navigation.navigate('Activity')
+      return true
+    }, [navigation, showBudgets, showCategories, showLabels]),
+  )
 
   const setStartup = useCallback(
     async (startupView: StartupView) => {
