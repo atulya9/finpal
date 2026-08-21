@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { useNavigation } from '@react-navigation/native'
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs'
 import { Ionicons } from '@expo/vector-icons'
+import { AccountsScreen } from './AccountsScreen'
 import { BudgetsScreen } from './BudgetsScreen'
 import { CategoriesScreen } from './CategoriesScreen'
 import { LabelsScreen } from './LabelsScreen'
@@ -22,6 +23,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
     useNavigation<BottomTabNavigationProp<TabParamList, 'Settings'>>()
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [showCategories, setShowCategories] = useState(false)
+  const [showAccounts, setShowAccounts] = useState(false)
   const [showBudgets, setShowBudgets] = useState(false)
   const [showLabels, setShowLabels] = useState(false)
 
@@ -31,10 +33,12 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
 
   useAndroidBackPress(
     useCallback(() => {
-      if (showCategories || showBudgets || showLabels) return false
+      if (showCategories || showAccounts || showBudgets || showLabels) {
+        return false
+      }
       navigation.navigate('Activity')
       return true
-    }, [navigation, showBudgets, showCategories, showLabels]),
+    }, [navigation, showAccounts, showBudgets, showCategories, showLabels]),
   )
 
   const setStartup = useCallback(
@@ -49,6 +53,10 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
 
   if (showCategories) {
     return <CategoriesScreen onBack={() => setShowCategories(false)} />
+  }
+
+  if (showAccounts) {
+    return <AccountsScreen onBack={() => setShowAccounts(false)} />
   }
 
   if (showBudgets) {
@@ -119,6 +127,27 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
               <Text style={styles.cardTitle}>Categories</Text>
               <Text style={styles.cardBody}>
                 Create, rename, or delete categories used on the entry screen.
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={colors.textMuted}
+            />
+          </View>
+        </Pressable>
+
+        <Pressable
+          onPress={() => setShowAccounts(true)}
+          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Manage accounts"
+        >
+          <View style={styles.linkRow}>
+            <View style={styles.linkCopy}>
+              <Text style={styles.cardTitle}>Accounts</Text>
+              <Text style={styles.cardBody}>
+                Banks, cards, wallets, and cash. Create, rename, or delete.
               </Text>
             </View>
             <Ionicons

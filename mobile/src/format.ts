@@ -7,6 +7,8 @@ import {
   isYesterday,
 } from 'date-fns'
 import { enIN } from 'date-fns/locale'
+import { findCatalogItem } from './accountCatalog'
+import { isAccountIconKey, type AccountType } from './db/types'
 
 /**
  * Money helpers: store integer paise, display rupees.paise.
@@ -104,6 +106,144 @@ export function formatCategoryLabel(
   const trimmed = name.trim()
   if (!trimmed) return ''
   return emoji ? `${emoji}  ${trimmed}` : trimmed
+}
+
+export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
+  cash: 'Cash',
+  bank: 'Bank',
+  credit_card: 'Card',
+  wallet: 'Wallet',
+  other: 'Other',
+}
+
+const ACCOUNT_TYPE_EMOJI: Record<AccountType, string> = {
+  cash: '💵',
+  bank: '🏦',
+  credit_card: '💳',
+  wallet: '📱',
+  other: '💼',
+}
+
+const ACCOUNT_ICON_EMOJI: Record<string, string> = {
+  cash: '💵',
+  hdfc: '🏦',
+  sbi: '🏦',
+  icici: '🏦',
+  axis: '🏦',
+  gpay: '📱',
+  phonepe: '📱',
+}
+
+/** Emoji to show for an account: custom, then shipped icon, then type. */
+export function accountDisplayEmoji(account: {
+  emoji?: string | null
+  icon_key?: string | null
+  type: AccountType
+}): string {
+  if (account.emoji) return account.emoji
+  if (account.icon_key && isAccountIconKey(account.icon_key)) {
+    return ACCOUNT_ICON_EMOJI[account.icon_key] ?? ACCOUNT_TYPE_EMOJI[account.type]
+  }
+  return ACCOUNT_TYPE_EMOJI[account.type]
+}
+
+/** Display name with emoji, e.g. "💵  Cash". */
+export function formatAccountLabel(
+  name: string,
+  emoji?: string | null,
+): string {
+  return formatCategoryLabel(name, emoji)
+}
+
+/** Type · institution · last4. Skip institution when the name already says it. */
+export function formatAccountSubtitle(account: {
+  name: string
+  type: AccountType
+  institution: string | null
+  last4: string | null
+}): string {
+  const parts: string[] = [ACCOUNT_TYPE_LABELS[account.type]]
+  const institution = account.institution?.trim() ?? ''
+  if (institution && !nameIncludesInstitution(account.name, institution)) {
+    parts.push(institution)
+  }
+  if (account.last4) parts.push(`••••${account.last4}`)
+  return parts.join(' · ')
+}
+
+/**
+ * Compact account caption next to the icon:
+ * 1. custom label, when it is not just the bank/catalog name
+ * 2. last 4 digits
+ * 3. bank name, when `fallback` is `'bank'`
+ * 4. nothing (icon only)
+ */
+export function formatTxnAccount(
+  item: {
+    name: string
+    institution: string | null
+    last4: string | null
+    type?: AccountType | null
+    iconKey?: string | null
+  },
+  opts?: { fallback?: 'none' | 'bank' },
+): string | null {
+  if (isDistinctAccountLabel(item)) return item.name.trim()
+  const digits = item.last4?.trim() ?? ''
+  if (digits) return digits
+  if (opts?.fallback === 'bank') return bankDisplayName(item)
+  return null
+}
+
+function bankDisplayName(item: {
+  name: string
+  institution: string | null
+  type?: AccountType | null
+  iconKey?: string | null
+}): string | null {
+  const catalog =
+    item.type && item.iconKey
+      ? findCatalogItem(item.type, item.iconKey)
+      : null
+  const fromCatalog = catalog?.institution?.trim() || catalog?.name.trim()
+  if (fromCatalog) return fromCatalog
+  const institution = item.institution?.trim()
+  if (institution) return institution
+  const name = item.name.trim()
+  return name || null
+}
+
+function isDistinctAccountLabel(item: {
+  name: string
+  institution: string | null
+  type?: AccountType | null
+  iconKey?: string | null
+}): boolean {
+  const name = item.name.trim()
+  if (!name) return false
+  const catalog =
+    item.type && item.iconKey
+      ? findCatalogItem(item.type, item.iconKey)
+      : null
+  if (catalog) {
+    if (labelsMatch(name, catalog.name)) return false
+    if (labelsMatch(name, catalog.institution)) return false
+    return true
+  }
+  const institution = item.institution?.trim() ?? ''
+  if (!institution) return true
+  return !labelsMatch(name, institution)
+}
+
+function labelsMatch(a: string, b: string): boolean {
+  return a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0
+}
+
+function nameIncludesInstitution(name: string, institution: string): boolean {
+  const foldedName = name.trim().toLocaleLowerCase()
+  const foldedInst = institution.trim().toLocaleLowerCase()
+  if (!foldedInst) return true
+  return foldedName.includes(foldedInst)
 }
 
 /** Overall, a category, labels, or "category · label, label". */

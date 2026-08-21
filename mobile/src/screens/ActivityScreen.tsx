@@ -11,6 +11,7 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
+import { AccountIcon } from '../components/AccountIcon'
 import { ActivityBudgets } from '../components/ActivityBudgets'
 import { ActivityFilterSheet } from '../components/ActivityFilterSheet'
 import {
@@ -31,15 +32,18 @@ import {
   formatCategoryLabel,
   formatPaiseAsInr,
   formatPaiseCompact,
+  formatTxnAccount,
   formatWhenRelative,
 } from '../format'
 import {
   ignoreTransaction,
   ignoreTransactions,
+  loadAccountRecords,
   loadAllBudgetProgress,
   loadCategoryRecords,
   loadLabelRecords,
   loadTransactions,
+  type AccountRecord,
   type BudgetProgress,
   type BudgetRecord,
   type CategoryRecord,
@@ -84,6 +88,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
   const [filterOpen, setFilterOpen] = useState(false)
   const [categories, setCategories] = useState<CategoryRecord[]>([])
   const [labels, setLabels] = useState<LabelRecord[]>([])
+  const [accounts, setAccounts] = useState<AccountRecord[]>([])
   const [editing, setEditing] = useState<ManualTransaction | null>(null)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
@@ -93,20 +98,23 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
   const rangeTo = range.to.getTime()
 
   const reload = useCallback(async () => {
-    const [txns, budgets, nextCategories, nextLabels] = await Promise.all([
-      loadTransactions({
-        from: new Date(rangeFrom),
-        to: new Date(rangeTo),
-      }),
-      loadAllBudgetProgress(),
-      loadCategoryRecords(),
-      loadLabelRecords(),
-    ])
+    const [txns, budgets, nextCategories, nextLabels, nextAccounts] =
+      await Promise.all([
+        loadTransactions({
+          from: new Date(rangeFrom),
+          to: new Date(rangeTo),
+        }),
+        loadAllBudgetProgress(),
+        loadCategoryRecords(),
+        loadLabelRecords(),
+        loadAccountRecords(),
+      ])
     setRows(txns)
     setBudgetActive(budgets.active)
     setBudgetInactive(budgets.inactive)
     setCategories(nextCategories)
     setLabels(nextLabels)
+    setAccounts(nextAccounts)
   }, [rangeFrom, rangeTo])
 
   const refreshBudgets = useCallback(async () => {
@@ -382,7 +390,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
               {sorted.length === 0
                 ? 'Open the Add tab and save an expense or income.'
                 : searching
-                  ? 'Try a note, category, label, or amount.'
+                  ? 'Try a note, category, account, label, or amount.'
                   : 'Try different filters.'}
             </Text>
           </View>
@@ -391,6 +399,14 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
           const isOn = selected.has(item.id)
           const title = activityTitle(item)
           const mark = activityMark(item)
+          const accountCaption = formatTxnAccount({
+            name: item.accountName,
+            institution: item.accountInstitution,
+            last4: item.accountLast4,
+            type: item.accountType,
+            iconKey: item.accountIconKey,
+          })
+          const showAccount = Boolean(item.accountId || item.accountName)
           return (
             <Pressable
               onPress={() => {
@@ -433,9 +449,25 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
                 >
                   {title}
                 </Text>
-                <Text style={styles.rowMeta}>
-                  {formatWhenRelative(item.createdAt)}
-                </Text>
+                <View style={styles.rowMeta}>
+                  <Text style={styles.rowMetaText} numberOfLines={1}>
+                    {formatWhenRelative(item.createdAt)}
+                  </Text>
+                  {showAccount ? (
+                    <>
+                      <Text style={styles.rowMetaText}> · </Text>
+                      <AccountIcon
+                        iconKey={item.accountIconKey}
+                        type={item.accountType ?? 'other'}
+                        name={item.accountName}
+                        size={16}
+                      />
+                      {accountCaption ? (
+                        <Text style={styles.rowMetaText}> {accountCaption}</Text>
+                      ) : null}
+                    </>
+                  ) : null}
+                </View>
                 {item.labels.length > 0 ? (
                   <View style={styles.rowLabelCloud}>
                     {item.labels.map((name) => (
@@ -521,6 +553,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
         categories={categories}
         labels={labels}
         budgets={budgetRecords}
+        accounts={accounts}
         onApply={setFilters}
         onClose={() => setFilterOpen(false)}
       />
@@ -675,6 +708,11 @@ const styles = StyleSheet.create({
   },
   rowMeta: {
     marginTop: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    minWidth: 0,
+  },
+  rowMetaText: {
     fontSize: font.caption,
     color: colors.textMuted,
   },

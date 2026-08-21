@@ -9,18 +9,46 @@ export type AccountType = 'cash' | 'bank' | 'credit_card' | 'wallet' | 'other'
 /** How a budget window recurs. `none` is a single custom start–end range. */
 export type BudgetRepeat = 'none' | 'monthly' | 'yearly'
 
-/** Shipped logo keys. Unknown / custom accounts use `emoji` instead. */
+/** Shipped institution marks. Unknown / custom accounts use `emoji` instead. */
 export const ACCOUNT_ICON_KEYS = [
   'cash',
   'hdfc',
   'sbi',
   'icici',
   'axis',
+  'kotak',
+  'yesbank',
+  'idfc',
+  'indusind',
+  'bob',
+  'pnb',
+  'canara',
+  'union',
+  'boi',
+  'indianbank',
+  'federal',
+  'hsbc',
+  'stanchart',
+  'citi',
+  'dbs',
+  'rbl',
+  'amex',
+  'onecard',
   'gpay',
   'phonepe',
+  'paytm',
+  'amazonpay',
+  'cred',
+  'bhim',
+  'mobikwik',
+  'whatsapp',
 ] as const
 
 export type AccountIconKey = (typeof ACCOUNT_ICON_KEYS)[number]
+
+export function isAccountIconKey(value: string): value is AccountIconKey {
+  return (ACCOUNT_ICON_KEYS as readonly string[]).includes(value)
+}
 
 export type TransactionRow = {
   id: string

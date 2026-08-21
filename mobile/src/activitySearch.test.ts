@@ -10,6 +10,12 @@ function tx(
     id: 't1',
     direction: 'debit',
     categoryEmoji: null,
+    accountId: null,
+    accountName: '',
+    accountInstitution: null,
+    accountIconKey: null,
+    accountLast4: null,
+    accountType: null,
     createdAt: '2026-08-15T10:00:00.000Z',
     ...partial,
   }
@@ -66,5 +72,20 @@ describe('transactionMatchesSearch', () => {
     expect(transactionMatchesSearch(coffee, 'coffee dining')).toBe(true)
     expect(transactionMatchesSearch(coffee, 'coffee 50000')).toBe(true)
     expect(transactionMatchesSearch(coffee, 'coffee fuel')).toBe(false)
+  })
+
+  it('matches the account alias or the bank name', () => {
+    const hdfc = tx({
+      note: 'lunch',
+      category: 'Dining',
+      labels: [],
+      amountPaise: 400_00,
+      accountId: 'a1',
+      accountName: 'Salary',
+      accountInstitution: 'HDFC',
+    })
+    expect(transactionMatchesSearch(hdfc, 'salary')).toBe(true)
+    expect(transactionMatchesSearch(hdfc, 'hdfc')).toBe(true)
+    expect(transactionMatchesSearch(hdfc, 'sbi')).toBe(false)
   })
 })

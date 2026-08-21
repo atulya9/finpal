@@ -25,7 +25,12 @@ import DateTimePicker, {
   type DateTimePickerChangeEvent,
 } from '@react-native-community/datetimepicker'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { formatCategoryLabel, formatPaiseAsInr } from '../format'
+import { AccountIcon } from '../components/AccountIcon'
+import {
+  formatCategoryLabel,
+  formatPaiseAsInr,
+  formatTxnAccount,
+} from '../format'
 import {
   filterCategories,
   namesMatch,
@@ -36,10 +41,12 @@ import {
 } from '../parseEntry'
 import {
   insertTransaction,
+  loadAccountRecords,
   loadCategoryRecords,
   loadLabelRecords,
   newId,
   touchCategories,
+  type AccountRecord,
   type CategoryRecord,
   type LabelRecord,
 } from '../storage'
@@ -165,7 +172,9 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const [direction, setDirection] = useState<TxDirection>('debit')
   const [allCategories, setAllCategories] = useState<CategoryRecord[]>([])
   const [labelCatalog, setLabelCatalog] = useState<LabelRecord[]>([])
+  const [accounts, setAccounts] = useState<AccountRecord[]>([])
   const [pickedCategory, setPickedCategory] = useState<string | null>(null)
+  const [pickedAccountId, setPickedAccountId] = useState<string | null>(null)
   const [pickedLabels, setPickedLabels] = useState<Set<string>>(
     () => new Set(),
   )
@@ -173,12 +182,14 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const [iosPickerOpen, setIosPickerOpen] = useState(false)
 
   const reloadCatalogs = useCallback(async () => {
-    const [categories, labels] = await Promise.all([
+    const [categories, labels, nextAccounts] = await Promise.all([
       loadCategoryRecords(),
       loadLabelRecords(),
+      loadAccountRecords(),
     ])
     setAllCategories(categories)
     setLabelCatalog(labels)
+    setAccounts(nextAccounts)
   }, [])
 
   useEffect(() => {
@@ -196,6 +207,26 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const entryCategory = parsed.category ?? pickedCategory
   const entryNote = parsed.noteTokens.join(' ')
   const entryLabels = useMemo(() => [...pickedLabels], [pickedLabels])
+  const entryAccount = useMemo(
+    () => accounts.find((a) => a.id === pickedAccountId) ?? null,
+    [accounts, pickedAccountId],
+  )
+  const entryAccountCaption = useMemo(
+    () =>
+      entryAccount
+        ? formatTxnAccount(
+            {
+              name: entryAccount.name,
+              institution: entryAccount.institution,
+              last4: entryAccount.last4,
+              type: entryAccount.type,
+              iconKey: entryAccount.icon_key,
+            },
+            { fallback: 'bank' },
+          )
+        : null,
+    [entryAccount],
+  )
 
   const categoryNames = useMemo(
     () => allCategories.map((c) => c.name),
@@ -218,9 +249,20 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
         formatCategoryLabel(entryCategory, emojiByName.get(entryCategory)),
       )
     }
+    if (entryAccount) {
+      parts.push(entryAccountCaption ?? entryAccount.name)
+    }
     for (const name of entryLabels) parts.push(name)
     return parts
-  }, [amountPaise, entryNote, entryCategory, entryLabels, emojiByName])
+  }, [
+    amountPaise,
+    entryNote,
+    entryCategory,
+    entryAccount,
+    entryAccountCaption,
+    entryLabels,
+    emojiByName,
+  ])
   const showPreview = previewParts.length > 0
 
   const visibleCategories = useMemo(
@@ -270,6 +312,11 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
     inputRef.current?.focus()
   }
 
+  function pickAccount(id: string) {
+    setPickedAccountId((prev) => (prev === id ? null : id))
+    inputRef.current?.focus()
+  }
+
   function toggleLabel(name: string) {
     setPickedLabels((prev) => {
       const next = new Set(prev)
@@ -302,6 +349,12 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
         ? (emojiByName.get(entryCategory) ?? null)
         : null,
       labels: entryLabels,
+      accountId: entryAccount?.id ?? null,
+      accountName: entryAccount?.name ?? '',
+      accountInstitution: entryAccount?.institution ?? null,
+      accountIconKey: entryAccount?.icon_key ?? null,
+      accountLast4: entryAccount?.last4 ?? null,
+      accountType: entryAccount?.type ?? null,
       createdAt: when.toISOString(),
     }
 
@@ -314,6 +367,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       }
       setText('')
       setPickedCategory(null)
+      setPickedAccountId(null)
       setPickedLabels(new Set())
       setWhen(new Date())
       suppressEntryAutoFocus = true
@@ -501,6 +555,55 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
               })}
             </ChipCloud>
           </View>
+          ) : null}
+
+          {accounts.length > 0 ? (
+            <View style={styles.chipGroup}>
+              <Text style={styles.groupLabel}>Accounts</Text>
+              <ChipCloud>
+                {accounts.map((item) => {
+                  const on = pickedAccountId === item.id
+                  const caption = formatTxnAccount(
+                    {
+                      name: item.name,
+                      institution: item.institution,
+                      last4: item.last4,
+                      type: item.type,
+                      iconKey: item.icon_key,
+                    },
+                    { fallback: 'bank' },
+                  )
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => pickAccount(item.id)}
+                      style={[
+                        styles.chip,
+                        styles.chipAccount,
+                        on && styles.chipOn,
+                      ]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={item.name}
+                    >
+                      <AccountIcon
+                        iconKey={item.icon_key}
+                        type={item.type}
+                        name={item.name}
+                        size={18}
+                      />
+                      {caption ? (
+                        <Text
+                          style={[styles.chipText, on && styles.chipTextOn]}
+                        >
+                          {caption}
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                  )
+                })}
+              </ChipCloud>
+            </View>
           ) : null}
 
           {labelCatalog.length > 0 ? (
@@ -727,6 +830,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  chipAccount: {
+    flexDirection: 'row',
+    gap: space.sm,
   },
   chipOn: {
     borderColor: colors.primary,

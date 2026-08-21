@@ -30,13 +30,17 @@ function tokenMatches(item: ManualTransaction, token: string): boolean {
   const needle = token.toLocaleLowerCase('en-IN')
   if (includesFold(item.note, needle)) return true
   if (includesFold(item.category, needle)) return true
+  if (includesFold(item.accountName, needle)) return true
+  if (item.accountInstitution && includesFold(item.accountInstitution, needle)) {
+    return true
+  }
   for (const label of item.labels) {
     if (includesFold(label, needle)) return true
   }
   return amountMatches(item.amountPaise, token)
 }
 
-/** True when every whitespace token hits note, category, a label, or amount. */
+/** True when every whitespace token hits note, category, account, a label, or amount. */
 export function transactionMatchesSearch(
   item: ManualTransaction,
   query: string,

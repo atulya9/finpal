@@ -14,6 +14,7 @@ export type ActivityFilters = {
   categoryNames: string[]
   labelNames: string[]
   budgetIds: string[]
+  accountIds: string[]
   /** Empty means both directions. */
   directions: TxDirection[]
 }
@@ -49,6 +50,7 @@ export function defaultFilters(now = new Date()): ActivityFilters {
     categoryNames: [],
     labelNames: [],
     budgetIds: [],
+    accountIds: [],
     directions: [],
   }
 }
@@ -115,6 +117,7 @@ export function activeFilterCount(filters: ActivityFilters): number {
   if (filters.categoryNames.length > 0) n += 1
   if (filters.labelNames.length > 0) n += 1
   if (filters.budgetIds.length > 0) n += 1
+  if (filters.accountIds.length > 0) n += 1
   if (filters.directions.length === 1) n += 1
   return n
 }
@@ -140,7 +143,7 @@ export function transactionMatchesBudget(
   return true
 }
 
-/** Category, label, budget, and direction. Date is applied when loading. */
+/** Category, label, budget, account, and direction. Date is applied when loading. */
 export function transactionMatchesFilters(
   item: ManualTransaction,
   filters: ActivityFilters,
@@ -148,6 +151,11 @@ export function transactionMatchesFilters(
 ): boolean {
   if (filters.directions.length === 1) {
     if (item.direction !== filters.directions[0]) return false
+  }
+  if (filters.accountIds.length > 0) {
+    if (!item.accountId || !filters.accountIds.includes(item.accountId)) {
+      return false
+    }
   }
   if (filters.categoryNames.length > 0) {
     const hit = filters.categoryNames.some((name) =>

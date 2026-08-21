@@ -29,6 +29,12 @@ function tx(
     category: '',
     categoryEmoji: null,
     labels: [],
+    accountId: null,
+    accountName: '',
+    accountInstitution: null,
+    accountIconKey: null,
+    accountLast4: null,
+    accountType: null,
     createdAt: '2026-08-15T10:00:00.000Z',
     ...partial,
   }
@@ -232,6 +238,19 @@ describe('transactionMatchesBudget', () => {
     expect(
       transactionMatchesFilters(tx({ category: 'Fuel' }), filters, list),
     ).toBe(false)
+  })
+
+  it('restricts to selected accounts', () => {
+    const hdfc = tx({ accountId: 'acct-hdfc', accountName: 'Salary' })
+    const cash = tx({ accountId: 'acct-cash', accountName: 'Cash' })
+    const none = tx({})
+    const filters = {
+      ...defaultFilters(now),
+      accountIds: ['acct-hdfc'],
+    }
+    expect(transactionMatchesFilters(hdfc, filters, [])).toBe(true)
+    expect(transactionMatchesFilters(cash, filters, [])).toBe(false)
+    expect(transactionMatchesFilters(none, filters, [])).toBe(false)
   })
 })
 

@@ -17,15 +17,19 @@ import DateTimePicker, {
 } from '@react-native-community/datetimepicker'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
+import { AccountIcon } from '../components/AccountIcon'
 import {
   formatCategoryLabel,
   formatPaiseForInput,
+  formatTxnAccount,
   parseRupeesToPaise,
 } from '../format'
 import {
+  loadAccountRecords,
   loadCategoryRecords,
   loadLabelRecords,
   updateTransaction,
+  type AccountRecord,
   type CategoryRecord,
   type LabelRecord,
 } from '../storage'
@@ -56,6 +60,10 @@ export function TransactionEditorScreen({
   const [iosPickerOpen, setIosPickerOpen] = useState(false)
   const [categories, setCategories] = useState<CategoryRecord[]>([])
   const [catalog, setCatalog] = useState<LabelRecord[]>([])
+  const [accounts, setAccounts] = useState<AccountRecord[]>([])
+  const [accountId, setAccountId] = useState<string | null>(
+    transaction.accountId,
+  )
   const [pickedLabels, setPickedLabels] = useState<Set<string>>(
     () => new Set(transaction.labels),
   )
@@ -69,12 +77,15 @@ export function TransactionEditorScreen({
   )
 
   useEffect(() => {
-    void Promise.all([loadCategoryRecords(), loadLabelRecords()]).then(
-      ([nextCategories, nextLabels]) => {
-        setCategories(nextCategories)
-        setCatalog(nextLabels)
-      },
-    )
+    void Promise.all([
+      loadCategoryRecords(),
+      loadLabelRecords(),
+      loadAccountRecords(),
+    ]).then(([nextCategories, nextLabels, nextAccounts]) => {
+      setCategories(nextCategories)
+      setCatalog(nextLabels)
+      setAccounts(nextAccounts)
+    })
   }, [])
 
   useEffect(() => {
@@ -142,6 +153,7 @@ export function TransactionEditorScreen({
       return
     }
     const picked = categories.find((c) => c.name === category)
+    const account = accounts.find((a) => a.id === accountId) ?? null
     await updateTransaction({
       ...transaction,
       amountPaise,
@@ -150,6 +162,12 @@ export function TransactionEditorScreen({
       category,
       categoryEmoji: picked?.emoji ?? transaction.categoryEmoji,
       labels: [...pickedLabels],
+      accountId: account?.id ?? null,
+      accountName: account?.name ?? '',
+      accountInstitution: account?.institution ?? null,
+      accountIconKey: account?.icon_key ?? null,
+      accountLast4: account?.last4 ?? null,
+      accountType: account?.type ?? null,
       createdAt: when.toISOString(),
     })
     onSaved()
@@ -223,6 +241,56 @@ export function TransactionEditorScreen({
                 )
               })}
             </View>
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Account</Text>
+            {accounts.length === 0 ? (
+              <Text style={styles.hint}>
+                No accounts yet. Create them in Customize.
+              </Text>
+            ) : (
+              <View style={styles.chipCloud}>
+                {accounts.map((item) => {
+                  const on = accountId === item.id
+                  const caption = formatTxnAccount({
+                    name: item.name,
+                    institution: item.institution,
+                    last4: item.last4,
+                    type: item.type,
+                    iconKey: item.icon_key,
+                  })
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() =>
+                        setAccountId((prev) =>
+                          prev === item.id ? null : item.id,
+                        )
+                      }
+                      style={[styles.chip, on && styles.chipOn]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={item.name}
+                    >
+                      <AccountIcon
+                        iconKey={item.icon_key}
+                        type={item.type}
+                        name={item.name}
+                        size={22}
+                      />
+                      {caption ? (
+                        <Text
+                          style={[styles.chipText, on && styles.chipTextOn]}
+                        >
+                          {caption}
+                        </Text>
+                      ) : null}
+                    </Pressable>
+                  )
+                })}
+              </View>
+            )}
           </View>
 
           <View style={styles.field}>
@@ -421,8 +489,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: space.sm,
   },
   chipOn: {
     borderColor: colors.primary,

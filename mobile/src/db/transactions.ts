@@ -1,4 +1,5 @@
 import type { ManualTransaction } from '../types'
+import { isAccountType } from './accountFields'
 import { ensureCategoryId } from './categories'
 import { getDb } from './client'
 import {
@@ -20,6 +21,12 @@ type TxListRow = {
   received_at: string
   category: string | null
   category_emoji: string | null
+  account_id: string | null
+  account_name: string | null
+  account_institution: string | null
+  account_icon_key: string | null
+  account_last4: string | null
+  account_type: string | null
 }
 
 export async function loadTransactions(
@@ -34,9 +41,16 @@ export async function loadTransactions(
   }
   const rows = await db.getAllAsync<TxListRow>(
     `SELECT t.id, t.amount_paise, t.direction, t.note, t.received_at,
-            c.name AS category, c.emoji AS category_emoji
+            c.name AS category, c.emoji AS category_emoji,
+            t.account_id,
+            a.name AS account_name,
+            a.institution AS account_institution,
+            a.icon_key AS account_icon_key,
+            a.last4 AS account_last4,
+            a.type AS account_type
      FROM transactions t
      LEFT JOIN categories c ON c.id = t.category_id
+     LEFT JOIN accounts a ON a.id = t.account_id
      WHERE ${where}
      ORDER BY t.received_at DESC`,
     ...params,
@@ -51,6 +65,13 @@ export async function loadTransactions(
     category: r.category ?? '',
     categoryEmoji: r.category_emoji,
     labels: labelsByTxn.get(r.id) ?? [],
+    accountId: r.account_id,
+    accountName: r.account_name ?? '',
+    accountInstitution: r.account_institution,
+    accountIconKey: r.account_icon_key,
+    accountLast4: r.account_last4,
+    accountType:
+      r.account_type && isAccountType(r.account_type) ? r.account_type : null,
     createdAt: r.received_at,
   }))
 }
@@ -73,7 +94,7 @@ export async function insertTransaction(
      ) VALUES (
        ?, ?, ?, ?, 'manual', NULL,
        ?, ?, ?,
-       NULL, NULL, ?,
+       ?, NULL, ?,
        NULL, ?, NULL, NULL, NULL,
        NULL, 'high', ?, NULL
      )`,
@@ -84,6 +105,7 @@ export async function insertTransaction(
     row.createdAt,
     now,
     now,
+    row.accountId,
     categoryId,
     row.note || null,
     now,
@@ -107,6 +129,7 @@ export async function updateTransaction(row: ManualTransaction): Promise<void> {
            kind = ?,
            note = ?,
            category_id = ?,
+           account_id = ?,
            received_at = ?,
            updated_at = ?
        WHERE id = ?`,
@@ -115,6 +138,7 @@ export async function updateTransaction(row: ManualTransaction): Promise<void> {
       kind,
       row.note || null,
       categoryId,
+      row.accountId,
       row.createdAt,
       now,
       row.id,

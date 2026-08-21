@@ -40,7 +40,16 @@ export {
   type BudgetProgress,
   type BudgetRecord,
 } from './db/budgets'
-export type { BudgetRepeat, CategoryKind } from './db/types'
+export {
+  createAccount,
+  deleteAccount,
+  deleteAccounts,
+  loadAccountRecords,
+  updateAccount,
+  type AccountInput,
+  type AccountRecord,
+} from './db/accounts'
+export type { AccountType, BudgetRepeat, CategoryKind } from './db/types'
 export {
   ignoreTransaction,
   ignoreTransactions,

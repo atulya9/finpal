@@ -1,3 +1,5 @@
+import type { AccountType } from './db/types'
+
 /**
  * UI projection of a visible ledger row (Add / Activity).
  * Full SQLite shape: `TransactionRow` in `src/db/types.ts`.
@@ -17,6 +19,13 @@ export type ManualTransaction = {
   categoryEmoji: string | null
   /** Extra names from the labels catalog. */
   labels: string[]
+  /** Ledger account this txn was paid from / into. */
+  accountId: string | null
+  accountName: string
+  accountInstitution: string | null
+  accountIconKey: string | null
+  accountLast4: string | null
+  accountType: AccountType | null
   /** ISO-8601 */
   createdAt: string
 }

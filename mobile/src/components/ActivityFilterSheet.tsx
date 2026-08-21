@@ -21,8 +21,18 @@ import {
   type ActivityFilters,
   type DatePreset,
 } from '../activityFilters'
-import { formatBudgetScope, formatCategoryLabel } from '../format'
-import type { BudgetRecord, CategoryRecord, LabelRecord } from '../storage'
+import { AccountIcon } from './AccountIcon'
+import {
+  formatBudgetScope,
+  formatCategoryLabel,
+  formatTxnAccount,
+} from '../format'
+import type {
+  AccountRecord,
+  BudgetRecord,
+  CategoryRecord,
+  LabelRecord,
+} from '../storage'
 import { colors, font, space, touchMin } from '../theme'
 
 type Props = {
@@ -31,6 +41,7 @@ type Props = {
   categories: CategoryRecord[]
   labels: LabelRecord[]
   budgets: BudgetRecord[]
+  accounts: AccountRecord[]
   onApply: (next: ActivityFilters) => void
   onClose: () => void
 }
@@ -48,6 +59,7 @@ export function ActivityFilterSheet({
   categories,
   labels,
   budgets,
+  accounts,
   onApply,
   onClose,
 }: Props) {
@@ -214,6 +226,46 @@ export function ActivityFilterSheet({
               </View>
             </Section>
 
+            <Section title="Accounts">
+              {accounts.length === 0 ? (
+                <Text style={styles.hint}>None yet. Add some in Customize.</Text>
+              ) : (
+                <View style={styles.chipCloud}>
+                  {accounts.map((item) => {
+                    const caption = formatTxnAccount({
+                      name: item.name,
+                      institution: item.institution,
+                      last4: item.last4,
+                      type: item.type,
+                      iconKey: item.icon_key,
+                    })
+                    return (
+                      <Chip
+                        key={item.id}
+                        label={caption ?? ''}
+                        accessibilityLabel={item.name}
+                        icon={
+                          <AccountIcon
+                            iconKey={item.icon_key}
+                            type={item.type}
+                            name={item.name}
+                            size={18}
+                          />
+                        }
+                        on={draft.accountIds.includes(item.id)}
+                        onPress={() =>
+                          setDraft((prev) => ({
+                            ...prev,
+                            accountIds: toggleString(prev.accountIds, item.id),
+                          }))
+                        }
+                      />
+                    )
+                  })}
+                </View>
+              )}
+            </Section>
+
             <Section title="Categories">
               {categories.length === 0 ? (
                 <Text style={styles.hint}>None yet. Add some in Customize.</Text>
@@ -310,11 +362,15 @@ function Chip({
   on,
   onPress,
   color,
+  icon,
+  accessibilityLabel,
 }: {
   label: string
   on: boolean
   onPress: () => void
   color?: string
+  icon?: ReactNode
+  accessibilityLabel?: string
 }) {
   return (
     <Pressable
@@ -322,12 +378,15 @@ function Chip({
       style={[styles.chip, on && styles.chipOn]}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: on }}
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
     >
+      {icon}
       {color ? (
         <View style={[styles.dot, { backgroundColor: color }]} />
       ) : null}
-      <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
+      {label ? (
+        <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
+      ) : null}
     </Pressable>
   )
 }
