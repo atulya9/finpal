@@ -67,6 +67,7 @@ export function TransactionEditorScreen({
   const [pickedLabels, setPickedLabels] = useState<Set<string>>(
     () => new Set(transaction.labels),
   )
+  const [ignored, setIgnored] = useState(transaction.ignored)
   const scrollRef = useRef<ScrollView>(null)
 
   useAndroidBackPress(
@@ -168,6 +169,7 @@ export function TransactionEditorScreen({
       accountIconKey: account?.icon_key ?? null,
       accountLast4: account?.last4 ?? null,
       accountType: account?.type ?? null,
+      ignored,
       createdAt: when.toISOString(),
     })
     onSaved()
@@ -367,6 +369,45 @@ export function TransactionEditorScreen({
                 </Text>
               </Pressable>
             </View>
+          </View>
+
+          <View style={styles.field}>
+            <Text style={styles.label}>Ignored</Text>
+            <View style={styles.segment}>
+              <Pressable
+                onPress={() => setIgnored(true)}
+                style={[styles.segmentBtn, ignored && styles.segmentOn]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: ignored }}
+                accessibilityLabel="Ignored, yes"
+              >
+                <Text
+                  style={[styles.segmentText, ignored && styles.segmentTextOn]}
+                >
+                  Yes
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setIgnored(false)}
+                style={[styles.segmentBtn, !ignored && styles.segmentOn]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: !ignored }}
+                accessibilityLabel="Ignored, no"
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    !ignored && styles.segmentTextOn,
+                  ]}
+                >
+                  No
+                </Text>
+              </Pressable>
+            </View>
+            <Text style={styles.hint}>
+              Ignored transactions stay in Activity but do not count toward
+              spend, income, or budgets.
+            </Text>
           </View>
 
           <View style={styles.field}>

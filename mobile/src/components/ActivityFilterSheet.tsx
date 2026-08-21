@@ -17,6 +17,7 @@ import {
   defaultFilters,
   normalizeCustomRange,
   toggleDirection,
+  toggleIgnoreStatus,
   toggleString,
   type ActivityFilters,
   type DatePreset,
@@ -220,6 +221,31 @@ export function ActivityFilterSheet({
                     setDraft((prev) => ({
                       ...prev,
                       directions: toggleDirection(prev.directions, 'credit'),
+                    }))
+                  }
+                />
+              </View>
+            </Section>
+
+            <Section title="Status">
+              <View style={styles.chipCloud}>
+                <Chip
+                  label="Active"
+                  on={draft.ignored.includes('active')}
+                  onPress={() =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      ignored: toggleIgnoreStatus(prev.ignored, 'active'),
+                    }))
+                  }
+                />
+                <Chip
+                  label="Ignored"
+                  on={draft.ignored.includes('ignored')}
+                  onPress={() =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      ignored: toggleIgnoreStatus(prev.ignored, 'ignored'),
                     }))
                   }
                 />

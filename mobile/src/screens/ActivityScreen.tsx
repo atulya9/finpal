@@ -36,8 +36,8 @@ import {
   formatWhenRelative,
 } from '../format'
 import {
-  ignoreTransaction,
-  ignoreTransactions,
+  deleteTransaction,
+  deleteTransactions,
   loadAccountRecords,
   loadAllBudgetProgress,
   loadCategoryRecords,
@@ -157,6 +157,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
     let spend = 0
     let income = 0
     for (const t of filtered) {
+      if (t.ignored) continue
       if (t.direction === 'debit') spend += t.amountPaise
       else income += t.amountPaise
     }
@@ -223,7 +224,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
         item.category
           ? ` · ${formatCategoryLabel(item.category, item.categoryEmoji)}`
           : ''
-      }`,
+      } will be permanently deleted.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -231,7 +232,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
           style: 'destructive',
           onPress: () => {
             void (async () => {
-              await ignoreTransaction(item.id)
+              await deleteTransaction(item.id)
               setRows((curr) =>
                 (curr ?? []).filter((t) => t.id !== item.id),
               )
@@ -250,7 +251,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
       ids.length === 1
         ? 'Delete transaction?'
         : `Delete ${ids.length} transactions?`,
-      'They will be hidden from Activity. This cannot be undone.',
+      'They will be permanently deleted. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -258,7 +259,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
           style: 'destructive',
           onPress: () => {
             void (async () => {
-              await ignoreTransactions(ids)
+              await deleteTransactions(ids)
               const gone = new Set(ids)
               setRows((curr) =>
                 (curr ?? []).filter((t) => !gone.has(t.id)),
@@ -418,10 +419,16 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
                 else toggleSelected(item.id)
               }}
               delayLongPress={280}
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              style={({ pressed }) => [
+                styles.row,
+                item.ignored && styles.rowIgnored,
+                pressed && styles.rowPressed,
+              ]}
               accessibilityRole={selecting ? 'checkbox' : 'button'}
               accessibilityState={selecting ? { checked: isOn } : undefined}
-              accessibilityLabel={title}
+              accessibilityLabel={
+                item.ignored ? `${title}, ignored` : title
+              }
               accessibilityHint={
                 selecting ? undefined : 'Opens the transaction editor'
               }
@@ -443,7 +450,10 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
               </View>
               <View style={styles.rowMain}>
                 <Text
-                  style={styles.rowTitle}
+                  style={[
+                    styles.rowTitle,
+                    item.ignored && styles.rowTitleIgnored,
+                  ]}
                   numberOfLines={1}
                   ellipsizeMode="tail"
                 >
@@ -451,6 +461,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
                 </Text>
                 <View style={styles.rowMeta}>
                   <Text style={styles.rowMetaText} numberOfLines={1}>
+                    {item.ignored ? 'Ignored · ' : ''}
                     {formatWhenRelative(item.createdAt)}
                   </Text>
                   {showAccount ? (
@@ -483,7 +494,11 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
               <Text
                 style={[
                   styles.rowAmount,
-                  item.direction === 'debit' ? styles.debit : styles.credit,
+                  item.ignored
+                    ? styles.amountIgnored
+                    : item.direction === 'debit'
+                      ? styles.debit
+                      : styles.credit,
                 ]}
               >
                 {item.direction === 'debit' ? '−' : '+'}
@@ -686,6 +701,12 @@ const styles = StyleSheet.create({
   rowPressed: {
     opacity: 0.92,
   },
+  rowIgnored: {
+    backgroundColor: '#f1f5f9',
+  },
+  amountIgnored: {
+    color: colors.textMuted,
+  },
   rowEmoji: {
     width: 32,
     height: 28,
@@ -705,6 +726,9 @@ const styles = StyleSheet.create({
     fontSize: font.body,
     fontWeight: '600',
     color: colors.text,
+  },
+  rowTitleIgnored: {
+    color: colors.textMuted,
   },
   rowMeta: {
     marginTop: 2,

@@ -5,6 +5,8 @@ import type { ManualTransaction, TxDirection } from './types'
 
 export type DatePreset = 'month' | 'lastMonth' | 'year' | 'custom'
 
+export type IgnoreStatus = 'active' | 'ignored'
+
 export type ActivityFilters = {
   datePreset: DatePreset
   /** Inclusive local start (used when datePreset is custom). */
@@ -17,6 +19,8 @@ export type ActivityFilters = {
   accountIds: string[]
   /** Empty means both directions. */
   directions: TxDirection[]
+  /** Empty means both active and ignored. */
+  ignored: IgnoreStatus[]
 }
 
 export function startOfLocalDay(d: Date): Date {
@@ -52,6 +56,7 @@ export function defaultFilters(now = new Date()): ActivityFilters {
     budgetIds: [],
     accountIds: [],
     directions: [],
+    ignored: [],
   }
 }
 
@@ -119,6 +124,7 @@ export function activeFilterCount(filters: ActivityFilters): number {
   if (filters.budgetIds.length > 0) n += 1
   if (filters.accountIds.length > 0) n += 1
   if (filters.directions.length === 1) n += 1
+  if (filters.ignored.length === 1) n += 1
   return n
 }
 
@@ -126,6 +132,7 @@ export function transactionMatchesBudget(
   item: ManualTransaction,
   budget: BudgetRecord,
 ): boolean {
+  if (item.ignored) return false
   if (item.direction !== 'debit') return false
   if (
     budget.categoryName &&
@@ -151,6 +158,10 @@ export function transactionMatchesFilters(
 ): boolean {
   if (filters.directions.length === 1) {
     if (item.direction !== filters.directions[0]) return false
+  }
+  if (filters.ignored.length === 1) {
+    const wantIgnored = filters.ignored[0] === 'ignored'
+    if (item.ignored !== wantIgnored) return false
   }
   if (filters.accountIds.length > 0) {
     if (!item.accountId || !filters.accountIds.includes(item.accountId)) {
@@ -218,6 +229,14 @@ export function toggleDirection(
   list: TxDirection[],
   value: TxDirection,
 ): TxDirection[] {
+  if (list.includes(value)) return list.filter((item) => item !== value)
+  return [...list, value]
+}
+
+export function toggleIgnoreStatus(
+  list: IgnoreStatus[],
+  value: IgnoreStatus,
+): IgnoreStatus[] {
   if (list.includes(value)) return list.filter((item) => item !== value)
   return [...list, value]
 }

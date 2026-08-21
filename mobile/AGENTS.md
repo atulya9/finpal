@@ -7,6 +7,7 @@ Tracker-first React Native app. Root [`AGENTS.md`](../AGENTS.md) has product rul
 - Shell: scrollable bottom tabs in `App.tsx` (Add · Activity · Settings); screens under `src/screens/`.
 - Ledger is **SQLite** (`src/db/`, `expo-sqlite`, `finpal.db`). Amounts are **integer paise**.
 - Entry/Activity use **categories** (at most one per transaction; optional on Add). Labels (many per transaction) are picked on Add/edit and shown on Activity. **Accounts** (at most one) are picked on Add and Activity edit, shown on the list, and available in search/filters. Manage categories, labels, and accounts in Customize.
+- **Ignored** transactions stay in the Activity list (muted) and are toggled on edit; they are excluded from spend, income, and budgets. Filter Status: Active / Ignored. Trash **permanently deletes** the row.
 - Settings stay in AsyncStorage. First launch one-shots the old `finpal.manual-transactions.v3` key into SQLite.
 - Android date/time: use imperative `DateTimePickerAndroid.open` (date then time).
 - Schema is still in flux; append migrations in `src/db/client.ts` rather than rewriting history later.

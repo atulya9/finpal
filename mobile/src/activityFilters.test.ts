@@ -35,6 +35,7 @@ function tx(
     accountIconKey: null,
     accountLast4: null,
     accountType: null,
+    ignored: false,
     createdAt: '2026-08-15T10:00:00.000Z',
     ...partial,
   }
@@ -199,6 +200,15 @@ describe('transactionMatchesBudget', () => {
     labels: [{ id: 'l1', name: 'weekend' }],
   })
 
+  it('does not count ignored spend toward a budget', () => {
+    expect(
+      transactionMatchesBudget(
+        tx({ category: 'Dining', ignored: true }),
+        dining,
+      ),
+    ).toBe(false)
+  })
+
   it('counts only spend toward a budget', () => {
     expect(
       transactionMatchesBudget(tx({ direction: 'credit' }), overall),
@@ -251,6 +261,23 @@ describe('transactionMatchesBudget', () => {
     expect(transactionMatchesFilters(hdfc, filters, [])).toBe(true)
     expect(transactionMatchesFilters(cash, filters, [])).toBe(false)
     expect(transactionMatchesFilters(none, filters, [])).toBe(false)
+  })
+
+  it('can restrict to ignored or active rows', () => {
+    const live = tx({ note: 'coffee' })
+    const hidden = tx({ note: 'spam', ignored: true })
+    const onlyIgnored = {
+      ...defaultFilters(now),
+      ignored: ['ignored' as const],
+    }
+    const onlyActive = {
+      ...defaultFilters(now),
+      ignored: ['active' as const],
+    }
+    expect(transactionMatchesFilters(live, onlyIgnored, [])).toBe(false)
+    expect(transactionMatchesFilters(hidden, onlyIgnored, [])).toBe(true)
+    expect(transactionMatchesFilters(live, onlyActive, [])).toBe(true)
+    expect(transactionMatchesFilters(hidden, onlyActive, [])).toBe(false)
   })
 })
 

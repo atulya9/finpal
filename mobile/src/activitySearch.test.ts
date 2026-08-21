@@ -16,6 +16,7 @@ function tx(
     accountIconKey: null,
     accountLast4: null,
     accountType: null,
+    ignored: false,
     createdAt: '2026-08-15T10:00:00.000Z',
     ...partial,
   }

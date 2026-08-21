@@ -355,6 +355,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       accountIconKey: entryAccount?.icon_key ?? null,
       accountLast4: entryAccount?.last4 ?? null,
       accountType: entryAccount?.type ?? null,
+      ignored: false,
       createdAt: when.toISOString(),
     }
 

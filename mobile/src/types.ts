@@ -26,6 +26,8 @@ export type ManualTransaction = {
   accountIconKey: string | null
   accountLast4: string | null
   accountType: AccountType | null
+  /** Soft-hidden from totals; still listed when the filter allows it. */
+  ignored: boolean
   /** ISO-8601 */
   createdAt: string
 }

@@ -51,8 +51,8 @@ export {
 } from './db/accounts'
 export type { AccountType, BudgetRepeat, CategoryKind } from './db/types'
 export {
-  ignoreTransaction,
-  ignoreTransactions,
+  deleteTransaction,
+  deleteTransactions,
   insertTransaction,
   loadTransactions,
   updateTransaction,

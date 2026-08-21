@@ -27,6 +27,7 @@ type TxListRow = {
   account_icon_key: string | null
   account_last4: string | null
   account_type: string | null
+  ignored_at: string | null
 }
 
 export async function loadTransactions(
@@ -34,7 +35,7 @@ export async function loadTransactions(
 ): Promise<ManualTransaction[]> {
   const db = await getDb()
   const params: string[] = []
-  let where = 't.ignored_at IS NULL'
+  let where = '1 = 1'
   if (range) {
     where += ' AND t.received_at >= ? AND t.received_at < ?'
     params.push(range.from.toISOString(), range.to.toISOString())
@@ -47,7 +48,8 @@ export async function loadTransactions(
             a.institution AS account_institution,
             a.icon_key AS account_icon_key,
             a.last4 AS account_last4,
-            a.type AS account_type
+            a.type AS account_type,
+            t.ignored_at
      FROM transactions t
      LEFT JOIN categories c ON c.id = t.category_id
      LEFT JOIN accounts a ON a.id = t.account_id
@@ -72,6 +74,7 @@ export async function loadTransactions(
     accountLast4: r.account_last4,
     accountType:
       r.account_type && isAccountType(r.account_type) ? r.account_type : null,
+    ignored: r.ignored_at != null,
     createdAt: r.received_at,
   }))
 }
@@ -131,6 +134,7 @@ export async function updateTransaction(row: ManualTransaction): Promise<void> {
            category_id = ?,
            account_id = ?,
            received_at = ?,
+           ignored_at = ?,
            updated_at = ?
        WHERE id = ?`,
       row.amountPaise,
@@ -140,6 +144,7 @@ export async function updateTransaction(row: ManualTransaction): Promise<void> {
       categoryId,
       row.accountId,
       row.createdAt,
+      row.ignored ? now : null,
       now,
       row.id,
     )
@@ -147,23 +152,17 @@ export async function updateTransaction(row: ManualTransaction): Promise<void> {
   })
 }
 
-/** Soft-hide. Row stays in SQLite; Activity and totals skip it. */
-export async function ignoreTransaction(id: string): Promise<void> {
-  await ignoreTransactions([id])
+/** Permanent delete. Label links cascade. */
+export async function deleteTransaction(id: string): Promise<void> {
+  await deleteTransactions([id])
 }
 
-export async function ignoreTransactions(ids: string[]): Promise<void> {
+export async function deleteTransactions(ids: string[]): Promise<void> {
   if (ids.length === 0) return
   const db = await getDb()
-  const now = nowIso()
   await db.withExclusiveTransactionAsync(async (txn) => {
     for (const id of ids) {
-      await txn.runAsync(
-        'UPDATE transactions SET ignored_at = ?, updated_at = ? WHERE id = ?',
-        now,
-        now,
-        id,
-      )
+      await txn.runAsync('DELETE FROM transactions WHERE id = ?', id)
     }
   })
 }
