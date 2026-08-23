@@ -34,6 +34,13 @@ function tokenMatches(item: ManualTransaction, token: string): boolean {
   if (item.accountInstitution && includesFold(item.accountInstitution, needle)) {
     return true
   }
+  if (includesFold(item.counterpartyAccountName, needle)) return true
+  if (
+    item.counterpartyAccountInstitution &&
+    includesFold(item.counterpartyAccountInstitution, needle)
+  ) {
+    return true
+  }
   for (const label of item.labels) {
     if (includesFold(label, needle)) return true
   }

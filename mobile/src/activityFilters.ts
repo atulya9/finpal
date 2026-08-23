@@ -1,7 +1,8 @@
 import { localMonthRange } from './db/util'
 import { namesMatch } from './parseEntry'
 import type { BudgetRecord } from './db/budgets'
-import type { ManualTransaction, TxDirection } from './types'
+import type { ManualTransaction, TxPurpose } from './types'
+import { purposeOf } from './txnKind'
 
 export type DatePreset = 'month' | 'lastMonth' | 'year' | 'custom'
 
@@ -17,8 +18,8 @@ export type ActivityFilters = {
   labelNames: string[]
   budgetIds: string[]
   accountIds: string[]
-  /** Empty means both directions. */
-  directions: TxDirection[]
+  /** Empty means every purpose. */
+  kinds: TxPurpose[]
   /** Empty means both active and ignored. */
   ignored: IgnoreStatus[]
 }
@@ -55,7 +56,7 @@ export function defaultFilters(now = new Date()): ActivityFilters {
     labelNames: [],
     budgetIds: [],
     accountIds: [],
-    directions: [],
+    kinds: [],
     ignored: [],
   }
 }
@@ -123,7 +124,7 @@ export function activeFilterCount(filters: ActivityFilters): number {
   if (filters.labelNames.length > 0) n += 1
   if (filters.budgetIds.length > 0) n += 1
   if (filters.accountIds.length > 0) n += 1
-  if (filters.directions.length === 1) n += 1
+  if (filters.kinds.length > 0) n += 1
   if (filters.ignored.length === 1) n += 1
   return n
 }
@@ -133,7 +134,7 @@ export function transactionMatchesBudget(
   budget: BudgetRecord,
 ): boolean {
   if (item.ignored) return false
-  if (item.direction !== 'debit') return false
+  if (purposeOf(item) !== 'spend') return false
   if (
     budget.categoryName &&
     !namesMatch(item.category, budget.categoryName)
@@ -156,17 +157,19 @@ export function transactionMatchesFilters(
   filters: ActivityFilters,
   budgets: BudgetRecord[],
 ): boolean {
-  if (filters.directions.length === 1) {
-    if (item.direction !== filters.directions[0]) return false
+  if (filters.kinds.length > 0) {
+    if (!filters.kinds.includes(purposeOf(item))) return false
   }
   if (filters.ignored.length === 1) {
     const wantIgnored = filters.ignored[0] === 'ignored'
     if (item.ignored !== wantIgnored) return false
   }
   if (filters.accountIds.length > 0) {
-    if (!item.accountId || !filters.accountIds.includes(item.accountId)) {
-      return false
-    }
+    const hit =
+      (item.accountId != null && filters.accountIds.includes(item.accountId)) ||
+      (item.counterpartyAccountId != null &&
+        filters.accountIds.includes(item.counterpartyAccountId))
+    if (!hit) return false
   }
   if (filters.categoryNames.length > 0) {
     const hit = filters.categoryNames.some((name) =>
@@ -225,10 +228,10 @@ export function toggleString(list: string[], value: string): string[] {
   return [...list, value]
 }
 
-export function toggleDirection(
-  list: TxDirection[],
-  value: TxDirection,
-): TxDirection[] {
+export function togglePurpose(
+  list: TxPurpose[],
+  value: TxPurpose,
+): TxPurpose[] {
   if (list.includes(value)) return list.filter((item) => item !== value)
   return [...list, value]
 }

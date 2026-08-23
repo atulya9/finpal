@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { currentBudgetWindow, progressFromSpend } from './budgetProgress'
+import {
+  currentBudgetWindow,
+  monthBudgetWindow,
+  progressFromSpend,
+} from './budgetProgress'
 
 const now = new Date(2026, 7, 15, 14, 30, 0) // 15 Aug 2026, local
 
@@ -147,6 +151,91 @@ describe('currentBudgetWindow', () => {
     expect(
       currentBudgetWindow(
         { repeat: 'monthly', startsAt: 'not-a-date', endsAt: null },
+        now,
+      ),
+    ).toBeNull()
+  })
+})
+
+describe('monthBudgetWindow', () => {
+  const august = new Date(2026, 7, 1)
+
+  it('uses the calendar month for a monthly budget', () => {
+    const window = monthBudgetWindow(
+      { repeat: 'monthly', startsAt: iso(2026, 0, 1), endsAt: null },
+      august,
+      now,
+    )
+    expect(window?.from).toEqual(new Date(2026, 7, 1))
+    expect(window?.to).toEqual(new Date(2026, 8, 1))
+    expect(window?.label).toBe('This month')
+  })
+
+  it('names a past month instead of saying this month', () => {
+    const window = monthBudgetWindow(
+      { repeat: 'monthly', startsAt: iso(2026, 0, 1), endsAt: null },
+      new Date(2026, 6, 1),
+      now,
+    )
+    expect(window?.from).toEqual(new Date(2026, 6, 1))
+    expect(window?.to).toEqual(new Date(2026, 7, 1))
+    expect(window?.label).toBe('Jul 2026')
+  })
+
+  it('omits a monthly budget that starts after the month', () => {
+    expect(
+      monthBudgetWindow(
+        { repeat: 'monthly', startsAt: iso(2026, 8, 1), endsAt: null },
+        august,
+        now,
+      ),
+    ).toBeNull()
+  })
+
+  it('clips a mid-month start', () => {
+    const window = monthBudgetWindow(
+      { repeat: 'monthly', startsAt: iso(2026, 7, 12), endsAt: null },
+      august,
+      now,
+    )
+    expect(window?.from).toEqual(new Date(2026, 7, 12))
+    expect(window?.to).toEqual(new Date(2026, 8, 1))
+  })
+
+  it('includes a yearly budget as year-to-date through that month', () => {
+    const window = monthBudgetWindow(
+      { repeat: 'yearly', startsAt: iso(2026, 0, 1), endsAt: null },
+      august,
+      now,
+    )
+    expect(window?.from).toEqual(new Date(2026, 0, 1))
+    expect(window?.to).toEqual(new Date(2026, 8, 1))
+    expect(window?.label).toBe('1 Jan – 31 Aug')
+  })
+
+  it('includes a custom range that overlaps the month', () => {
+    const window = monthBudgetWindow(
+      {
+        repeat: 'none',
+        startsAt: iso(2026, 6, 15),
+        endsAt: iso(2026, 8, 10),
+      },
+      august,
+      now,
+    )
+    expect(window?.from).toEqual(new Date(2026, 7, 1))
+    expect(window?.to).toEqual(new Date(2026, 8, 1))
+  })
+
+  it('omits a custom range that ended before the month', () => {
+    expect(
+      monthBudgetWindow(
+        {
+          repeat: 'none',
+          startsAt: iso(2026, 5, 1),
+          endsAt: iso(2026, 6, 31),
+        },
+        august,
         now,
       ),
     ).toBeNull()

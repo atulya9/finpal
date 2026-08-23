@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   accountMark,
+  catalogAllowsCustom,
+  catalogCustomLabel,
+  catalogCustomPlaceholder,
   catalogForType,
   catalogPickerTitle,
   findCatalogItem,
@@ -49,5 +52,28 @@ describe('catalogPickerTitle', () => {
     expect(catalogPickerTitle('bank')).toBe('Bank')
     expect(catalogPickerTitle('credit_card')).toBe('Card')
     expect(catalogPickerTitle('wallet')).toBe('Wallet')
+  })
+})
+
+describe('catalog custom option', () => {
+  it('is available on bank, card, and wallet lists only', () => {
+    expect(catalogAllowsCustom('bank')).toBe(true)
+    expect(catalogAllowsCustom('credit_card')).toBe(true)
+    expect(catalogAllowsCustom('wallet')).toBe(true)
+    expect(catalogAllowsCustom('cash')).toBe(false)
+    expect(catalogAllowsCustom('other')).toBe(false)
+  })
+
+  it('names the fallback after the type', () => {
+    expect(catalogCustomLabel('bank')).toBe('Other bank')
+    expect(catalogCustomLabel('credit_card')).toBe('Other card')
+    expect(catalogCustomLabel('wallet')).toBe('Other wallet')
+  })
+
+  it('suggests a name for an unlisted institution', () => {
+    expect(catalogCustomPlaceholder('bank')).toBe('e.g. Bandhan Bank')
+    expect(catalogCustomPlaceholder('credit_card')).toBe('e.g. Slice')
+    expect(catalogCustomPlaceholder('wallet')).toBe('e.g. Jupiter')
+    expect(catalogCustomPlaceholder('other')).toBe('e.g. Office cash box')
   })
 })

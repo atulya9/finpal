@@ -17,17 +17,11 @@ import { namesMatch, normalizeName } from '../parseEntry'
 import {
   createCategory,
   updateCategory,
-  type CategoryKind,
   type CategoryRecord,
 } from '../storage'
-import { colors, font, space, touchMin } from '../theme'
+import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
-
-const KIND_OPTIONS: { value: CategoryKind; label: string }[] = [
-  { value: 'spend', label: 'Spend' },
-  { value: 'income', label: 'Income' },
-  { value: 'either', label: 'Either' },
-]
 
 /** Keep a single grapheme. Appending replaces the current one (new pick). */
 function constrainEmoji(next: string, prev: string): string {
@@ -64,10 +58,10 @@ export function CategoryEditorScreen({
   onBack,
   onSaved,
 }: Props) {
+  const { colors, styles } = useThemedStyles(makeStyles)
   const editing = mode.kind === 'edit' ? mode.category : null
   const [name, setName] = useState(editing?.name ?? '')
   const [emoji, setEmoji] = useState(editing?.emoji ?? '')
-  const [kind, setKind] = useState<CategoryKind>(editing?.kind ?? 'either')
 
   const title = editing ? 'Edit category' : 'New category'
 
@@ -95,7 +89,7 @@ export function CategoryEditorScreen({
     const input = {
       name: key,
       emoji: emoji.trim() ? emoji : null,
-      kind,
+      kind: editing?.kind ?? ('either' as const),
     }
 
     if (!editing) {
@@ -195,30 +189,6 @@ export function CategoryEditorScreen({
             />
           </View>
 
-          <View style={styles.field}>
-            <Text style={styles.label}>Used for</Text>
-            <Text style={styles.hint}>
-              Spend and income pickers can share a category when this is Either.
-            </Text>
-            <View style={styles.segment}>
-              {KIND_OPTIONS.map((opt) => {
-                const on = kind === opt.value
-                return (
-                  <Pressable
-                    key={opt.value}
-                    onPress={() => setKind(opt.value)}
-                    style={[styles.segmentBtn, on && styles.segmentOn]}
-                  >
-                    <Text
-                      style={[styles.segmentText, on && styles.segmentTextOn]}
-                    >
-                      {opt.label}
-                    </Text>
-                  </Pressable>
-                )
-              })}
-            </View>
-          </View>
         </ScrollView>
 
         <View style={styles.footer}>
@@ -236,7 +206,8 @@ export function CategoryEditorScreen({
   )
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -293,7 +264,7 @@ const styles = StyleSheet.create({
     minHeight: touchMin,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     paddingHorizontal: space.md,
     fontSize: font.body,
     color: colors.text,
@@ -304,7 +275,7 @@ const styles = StyleSheet.create({
     width: 72,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     textAlign: 'center',
     fontSize: 24,
     color: colors.text,
@@ -318,7 +289,7 @@ const styles = StyleSheet.create({
   emojiChip: {
     minWidth: touchMin,
     minHeight: touchMin,
-    borderRadius: 10,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -332,30 +303,6 @@ const styles = StyleSheet.create({
   emojiChipText: {
     fontSize: 20,
   },
-  segment: {
-    flexDirection: 'row',
-    backgroundColor: colors.border,
-    borderRadius: 12,
-    padding: 3,
-  },
-  segmentBtn: {
-    flex: 1,
-    minHeight: touchMin - 4,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentOn: {
-    backgroundColor: colors.surface,
-  },
-  segmentText: {
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  segmentTextOn: {
-    color: colors.text,
-  },
   footer: {
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
@@ -365,7 +312,7 @@ const styles = StyleSheet.create({
   },
   saveBtn: {
     minHeight: touchMin + 4,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -374,8 +321,9 @@ const styles = StyleSheet.create({
     opacity: 0.88,
   },
   saveBtnText: {
-    color: '#fff',
+    color: colors.onPrimary,
     fontSize: font.body,
     fontWeight: '700',
   },
 })
+}

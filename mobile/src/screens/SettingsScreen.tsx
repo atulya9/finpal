@@ -2,15 +2,20 @@ import { useCallback, useEffect, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useNavigation } from '@react-navigation/native'
-import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs'
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { Ionicons } from '@expo/vector-icons'
-import { AccountsScreen } from './AccountsScreen'
-import { BudgetsScreen } from './BudgetsScreen'
-import { CategoriesScreen } from './CategoriesScreen'
-import { LabelsScreen } from './LabelsScreen'
-import type { TabParamList } from '../navigation'
+import type { SettingsStackParamList } from '../navigation'
+import { useTheme, useThemedStyles } from '../ThemeContext'
 import { loadSettings, saveSettings, type AppSettings } from '../storage'
-import { colors, font, space, touchMin } from '../theme'
+import {
+  font,
+  radius,
+  showAmoledOption,
+  space,
+  touchMin,
+  type AppearancePreference,
+  type ThemeColors,
+} from '../theme'
 import type { StartupView } from '../types'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
@@ -20,12 +25,16 @@ type Props = {
 
 export function SettingsScreen({ onStartupViewChange }: Props) {
   const navigation =
-    useNavigation<BottomTabNavigationProp<TabParamList, 'Settings'>>()
+    useNavigation<NativeStackNavigationProp<SettingsStackParamList, 'SettingsHome'>>()
   const [settings, setSettings] = useState<AppSettings | null>(null)
-  const [showCategories, setShowCategories] = useState(false)
-  const [showAccounts, setShowAccounts] = useState(false)
-  const [showBudgets, setShowBudgets] = useState(false)
-  const [showLabels, setShowLabels] = useState(false)
+  const { colors, styles } = useThemedStyles(makeStyles)
+  const {
+    appearance,
+    amoled,
+    scheme,
+    setAppearance,
+    setAmoled,
+  } = useTheme()
 
   useEffect(() => {
     void loadSettings().then(setSettings)
@@ -33,17 +42,15 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
 
   useAndroidBackPress(
     useCallback(() => {
-      if (showCategories || showAccounts || showBudgets || showLabels) {
-        return false
-      }
-      navigation.navigate('Activity')
+      navigation.getParent()?.navigate('Activity' as never)
       return true
-    }, [navigation, showAccounts, showBudgets, showCategories, showLabels]),
+    }, [navigation]),
   )
 
   const setStartup = useCallback(
     async (startupView: StartupView) => {
-      const next = { startupView }
+      const current = await loadSettings()
+      const next: AppSettings = { ...current, startupView }
       setSettings(next)
       await saveSettings(next)
       onStartupViewChange?.()
@@ -51,21 +58,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
     [onStartupViewChange],
   )
 
-  if (showCategories) {
-    return <CategoriesScreen onBack={() => setShowCategories(false)} />
-  }
-
-  if (showAccounts) {
-    return <AccountsScreen onBack={() => setShowAccounts(false)} />
-  }
-
-  if (showBudgets) {
-    return <BudgetsScreen onBack={() => setShowBudgets(false)} />
-  }
-
-  if (showLabels) {
-    return <LabelsScreen onBack={() => setShowLabels(false)} />
-  }
+  const showAmoled = showAmoledOption(appearance, scheme)
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -116,8 +109,69 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
           </View>
         </View>
 
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Appearance</Text>
+          <Text style={styles.cardBody}>
+            Light, dark, or match this phone. Dark can use true black for
+            AMOLED screens.
+          </Text>
+          <View style={styles.segment}>
+            {(
+              [
+                ['system', 'System'],
+                ['light', 'Light'],
+                ['dark', 'Dark'],
+              ] as const satisfies ReadonlyArray<
+                [AppearancePreference, string]
+              >
+            ).map(([value, label]) => (
+              <Pressable
+                key={value}
+                onPress={() => setAppearance(value)}
+                style={[
+                  styles.segmentBtn,
+                  appearance === value && styles.segmentOn,
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: appearance === value }}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    appearance === value && styles.segmentTextOn,
+                  ]}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {showAmoled ? (
+            <Pressable
+              onPress={() => setAmoled(!amoled)}
+              style={styles.amoledRow}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: amoled }}
+            >
+              <View style={styles.linkCopy}>
+                <Text style={styles.cardTitle}>AMOLED black</Text>
+                <Text style={styles.cardBody}>
+                  True black background to save battery on OLED screens.
+                </Text>
+              </View>
+              <View
+                style={[styles.switchTrack, amoled && styles.switchTrackOn]}
+              >
+                <View
+                  style={[styles.switchThumb, amoled && styles.switchThumbOn]}
+                />
+              </View>
+            </Pressable>
+          ) : null}
+        </View>
+
         <Pressable
-          onPress={() => setShowCategories(true)}
+          onPress={() => navigation.navigate('Categories')}
           style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
           accessibilityRole="button"
           accessibilityLabel="Manage categories"
@@ -138,7 +192,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
         </Pressable>
 
         <Pressable
-          onPress={() => setShowAccounts(true)}
+          onPress={() => navigation.navigate('Accounts')}
           style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
           accessibilityRole="button"
           accessibilityLabel="Manage accounts"
@@ -159,7 +213,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
         </Pressable>
 
         <Pressable
-          onPress={() => setShowBudgets(true)}
+          onPress={() => navigation.navigate('Budgets')}
           style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
           accessibilityRole="button"
           accessibilityLabel="Manage budgets"
@@ -180,7 +234,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
         </Pressable>
 
         <Pressable
-          onPress={() => setShowLabels(true)}
+          onPress={() => navigation.navigate('Labels')}
           style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
           accessibilityRole="button"
           accessibilityLabel="Manage labels"
@@ -219,7 +273,8 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   )
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -243,7 +298,7 @@ const styles = StyleSheet.create({
     marginHorizontal: space.lg,
     marginTop: space.lg,
     padding: space.lg,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
@@ -274,19 +329,19 @@ const styles = StyleSheet.create({
   segment: {
     flexDirection: 'row',
     marginTop: space.sm,
-    backgroundColor: colors.border,
-    borderRadius: 12,
+    backgroundColor: colors.segmentTrack,
+    borderRadius: radius.lg,
     padding: 3,
   },
   segmentBtn: {
     flex: 1,
     minHeight: touchMin - 4,
-    borderRadius: 10,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   segmentOn: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.segmentFill,
   },
   segmentText: {
     fontSize: font.small,
@@ -296,4 +351,35 @@ const styles = StyleSheet.create({
   segmentTextOn: {
     color: colors.text,
   },
-})
+  amoledRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    marginTop: space.sm,
+    paddingTop: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  switchTrack: {
+    width: 48,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.segmentTrack,
+    padding: 3,
+    justifyContent: 'center',
+  },
+  switchTrackOn: {
+    backgroundColor: colors.primary,
+  },
+  switchThumb: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.knob,
+  },
+  switchThumbOn: {
+    alignSelf: 'flex-end',
+    backgroundColor: colors.onPrimary,
+  },
+  })
+}

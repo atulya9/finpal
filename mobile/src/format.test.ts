@@ -180,6 +180,27 @@ describe('formatTxnAccount', () => {
     ).toBeNull()
   })
 
+  it('uses the typed name for an unlisted bank or wallet', () => {
+    expect(
+      formatTxnAccount({
+        name: 'Bandhan Bank',
+        institution: null,
+        last4: null,
+        type: 'bank',
+        iconKey: null,
+      }),
+    ).toBe('Bandhan Bank')
+    expect(
+      formatTxnAccount({
+        name: 'Jupiter',
+        institution: null,
+        last4: '8899',
+        type: 'wallet',
+        iconKey: null,
+      }),
+    ).toBe('Jupiter')
+  })
+
   it('can fall back to the bank name', () => {
     expect(
       formatTxnAccount(

@@ -9,7 +9,8 @@ import {
   View,
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
-import { colors, font, space, touchMin } from '../theme'
+import { useThemedStyles } from '../ThemeContext'
+import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 
 type Props = {
   value: string
@@ -27,6 +28,7 @@ export function ActivitySearchBar({
   filterCount = 0,
   onFilterPress,
 }: Props) {
+  const { colors, styles } = useThemedStyles(makeStyles)
   const wrapRef = useRef<View>(null)
   const liftRef = useRef(0)
   const [keyboardLift, setKeyboardLift] = useState(0)
@@ -114,7 +116,7 @@ export function ActivitySearchBar({
             : 'Filter activity'
         }
       >
-        <Ionicons name="options-outline" size={20} color="#fff" />
+        <Ionicons name="options-outline" size={20} color={colors.onPrimary} />
         {filterCount > 0 ? (
           <View style={styles.badge}>
             <Text style={styles.badgeText}>
@@ -139,7 +141,8 @@ const floatShadow = Platform.select({
   },
 })
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   wrap: {
     position: 'absolute',
     left: 0,
@@ -159,7 +162,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingLeft: space.md,
     paddingRight: space.sm,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
@@ -208,8 +211,9 @@ const styles = StyleSheet.create({
     borderColor: colors.surface,
   },
   badgeText: {
-    color: '#fff',
+    color: colors.background,
     fontSize: 10,
     fontWeight: '700',
   },
-})
+  })
+}

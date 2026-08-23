@@ -175,7 +175,7 @@ export function formatAccountSubtitle(account: {
  * Compact account caption next to the icon:
  * 1. custom label, when it is not just the bank/catalog name
  * 2. last 4 digits
- * 3. bank name, when `fallback` is `'bank'`
+ * 3. bank name, when `fallback` is `'bank'` (Add, Activity, edit, filters)
  * 4. nothing (icon only)
  */
 export function formatTxnAccount(
@@ -193,6 +193,17 @@ export function formatTxnAccount(
   if (digits) return digits
   if (opts?.fallback === 'bank') return bankDisplayName(item)
   return null
+}
+
+/** "HDFC → Groww" when both sides have a caption. */
+export function formatAccountRoute(
+  from: string | null | undefined,
+  to: string | null | undefined,
+): string | null {
+  const a = from?.trim() ?? ''
+  const b = to?.trim() ?? ''
+  if (a && b) return `${a} → ${b}`
+  return a || b || null
 }
 
 function bankDisplayName(item: {

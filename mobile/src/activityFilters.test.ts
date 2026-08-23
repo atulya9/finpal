@@ -21,10 +21,10 @@ const now = new Date(2026, 7, 15, 14, 0, 0)
 function tx(
   partial: Partial<ManualTransaction>,
 ): ManualTransaction {
+  const direction = partial.direction ?? 'debit'
   return {
     id: 't1',
     amountPaise: 200_00,
-    direction: 'debit',
     note: '',
     category: '',
     categoryEmoji: null,
@@ -35,9 +35,17 @@ function tx(
     accountIconKey: null,
     accountLast4: null,
     accountType: null,
+    counterpartyAccountId: null,
+    counterpartyAccountName: '',
+    counterpartyAccountInstitution: null,
+    counterpartyAccountIconKey: null,
+    counterpartyAccountLast4: null,
+    counterpartyAccountType: null,
     ignored: false,
     createdAt: '2026-08-15T10:00:00.000Z',
     ...partial,
+    direction,
+    kind: partial.kind ?? (direction === 'credit' ? 'income' : 'spend'),
   }
 }
 
@@ -144,7 +152,7 @@ describe('hasActiveFilters', () => {
         ...defaultFilters(now),
         datePreset: 'year',
         categoryNames: ['food', 'travel'],
-        directions: ['debit'],
+        kinds: ['spend'],
       }),
     ).toBe(3)
   })
@@ -161,8 +169,8 @@ describe('transactionMatchesFilters', () => {
     expect(transactionMatchesFilters(salary, filters, [])).toBe(true)
   })
 
-  it('restricts direction when only one is on', () => {
-    const expenses = { ...defaultFilters(now), directions: ['debit' as const] }
+  it('restricts purpose when only one is on', () => {
+    const expenses = { ...defaultFilters(now), kinds: ['spend' as const] }
     expect(transactionMatchesFilters(dining, expenses, [])).toBe(true)
     expect(transactionMatchesFilters(salary, expenses, [])).toBe(false)
   })
@@ -171,7 +179,7 @@ describe('transactionMatchesFilters', () => {
     const filters = {
       ...defaultFilters(now),
       categoryNames: ['Dining', 'Fuel'],
-      directions: ['debit' as const],
+      kinds: ['spend' as const],
     }
     expect(transactionMatchesFilters(dining, filters, [])).toBe(true)
     expect(transactionMatchesFilters(fuel, filters, [])).toBe(true)
@@ -215,6 +223,9 @@ describe('transactionMatchesBudget', () => {
     ).toBe(false)
     expect(transactionMatchesBudget(tx({ category: 'Fuel' }), overall)).toBe(
       true,
+    )
+    expect(transactionMatchesBudget(tx({ kind: 'transfer' }), overall)).toBe(
+      false,
     )
   })
 

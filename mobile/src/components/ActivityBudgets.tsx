@@ -4,7 +4,8 @@ import { BudgetProgressBar } from './BudgetProgressBar'
 import { budgetGlance } from '../activityFilters'
 import { formatBudgetScope, formatPaiseAsInr } from '../format'
 import type { BudgetProgress, BudgetRecord } from '../storage'
-import { colors, font, space, touchMin } from '../theme'
+import { useTheme, useThemedStyles } from '../ThemeContext'
+import { displayAccent, font, space, touchMin, type ThemeColors } from '../theme'
 
 type Props = {
   active: BudgetProgress[]
@@ -22,6 +23,7 @@ export function ActivityBudgets({
   fillCollapsed = false,
   onToggle,
 }: Props) {
+  const { colors, styles } = useThemedStyles(makeStyles)
   const pinned = active.filter((item) => item.budget.displayOrder !== null)
   const more = active.filter((item) => item.budget.displayOrder === null)
   const glance = budgetGlance(pinned, more, inactive, fillCollapsed)
@@ -68,14 +70,17 @@ export function ActivityBudgets({
 }
 
 function InactiveRow({ item }: { item: BudgetRecord }) {
+  const { scheme } = useTheme()
+  const { styles } = useThemedStyles(makeStyles)
   const title = formatBudgetScope(item)
+  const accent = displayAccent(item.color, scheme)
   return (
     <View
       style={styles.inactiveRow}
       accessibilityRole="text"
       accessibilityLabel={`${title}, not in a current period`}
     >
-      <View style={[styles.dot, { backgroundColor: item.color }]} />
+      <View style={[styles.dot, { backgroundColor: accent }]} />
       <View style={styles.inactiveMain}>
         <Text style={styles.inactiveTitle} numberOfLines={1}>
           {title}
@@ -95,7 +100,8 @@ function toggleLabel(expanded: boolean, totalCount: number): string {
   return `See all ${totalCount} budgets`
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   block: {
     paddingHorizontal: space.lg,
     paddingTop: space.md,
@@ -165,4 +171,5 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.88,
   },
-})
+  })
+}

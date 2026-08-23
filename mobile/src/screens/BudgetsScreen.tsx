@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useFocusEffect, useNavigation } from '@react-navigation/native'
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import {
   Alert,
   PanResponder,
@@ -15,8 +17,9 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons, MaterialIcons } from '@expo/vector-icons'
-import { BudgetEditorScreen } from './BudgetEditorScreen'
 import { formatBudgetScope, formatPaiseAsInr } from '../format'
+import { animateLayout } from '../layoutAnim'
+import type { SettingsStackParamList } from '../navigation'
 import {
   deleteBudget,
   deleteBudgets,
@@ -25,17 +28,20 @@ import {
   type BudgetRecord,
   type BudgetRepeat,
 } from '../storage'
-import { colors, font, space, touchMin } from '../theme'
+import {
+  displayAccent,
+  font,
+  radius,
+  space,
+  touchMin,
+  type ThemeColors,
+} from '../theme'
+import { useTheme, useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
   onBack: () => void
 }
-
-type Editor =
-  | { kind: 'closed' }
-  | { kind: 'create' }
-  | { kind: 'edit'; budget: BudgetRecord }
 
 type RowItem =
   | { type: 'header'; key: string; title: string }
@@ -48,8 +54,10 @@ type DragSession = {
 }
 
 export function BudgetsScreen({ onBack }: Props) {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<SettingsStackParamList>>()
+  const { colors, styles } = useThemedStyles(makeStyles)
   const [budgets, setBudgets] = useState<BudgetRecord[] | null>(null)
-  const [editor, setEditor] = useState<Editor>({ kind: 'closed' })
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [rows, setRows] = useState<RowItem[]>([])
@@ -72,9 +80,11 @@ export function BudgetsScreen({ onBack }: Props) {
     setBudgets(await loadBudgetRecords())
   }, [])
 
-  useEffect(() => {
-    void reload()
-  }, [reload])
+  useFocusEffect(
+    useCallback(() => {
+      void reload()
+    }, [reload]),
+  )
 
   const displayed = useMemo(
     () =>
@@ -193,24 +203,26 @@ export function BudgetsScreen({ onBack }: Props) {
   }
 
   function exitSelectMode() {
+    animateLayout(200)
     setSelecting(false)
     setSelected(new Set())
   }
 
   useAndroidBackPress(
     useCallback(() => {
-      if (editor.kind !== 'closed') return false
       if (selecting) {
+        animateLayout(200)
         setSelecting(false)
         setSelected(new Set())
         return true
       }
       onBack()
       return true
-    }, [editor.kind, onBack, selecting]),
+    }, [onBack, selecting]),
   )
 
   function enterSelectMode(initial?: string) {
+    animateLayout(200)
     setSelecting(true)
     setSelected(initial ? new Set([initial]) : new Set())
   }
@@ -270,23 +282,6 @@ export function BudgetsScreen({ onBack }: Props) {
   function onRowLayout(key: string, e: LayoutChangeEvent) {
     const { y, height } = e.nativeEvent.layout
     layouts.current.set(key, { y, height })
-  }
-
-  if (editor.kind !== 'closed') {
-    return (
-      <BudgetEditorScreen
-        mode={
-          editor.kind === 'edit'
-            ? { kind: 'edit', budget: editor.budget }
-            : { kind: 'create' }
-        }
-        onBack={() => setEditor({ kind: 'closed' })}
-        onSaved={(next) => {
-          setBudgets(next)
-          setEditor({ kind: 'closed' })
-        }}
-      />
-    )
   }
 
   return (
@@ -393,7 +388,10 @@ export function BudgetsScreen({ onBack }: Props) {
                   onOpen={() =>
                     selecting
                       ? toggleSelected(row.budget.id)
-                      : setEditor({ kind: 'edit', budget: row.budget })
+                      : navigation.navigate('BudgetEditor', {
+                          kind: 'edit',
+                          budget: row.budget,
+                        })
                   }
                   onLong={() =>
                     selecting
@@ -422,15 +420,15 @@ export function BudgetsScreen({ onBack }: Props) {
               pressed && selectedCount > 0 && styles.pressed,
             ]}
           >
-            <Ionicons name="trash-outline" size={20} color="#fff" />
+            <Ionicons name="trash-outline" size={20} color={colors.onDanger} />
             <Text style={styles.deleteBtnText}>Delete selected</Text>
           </Pressable>
         ) : (
           <Pressable
-            onPress={() => setEditor({ kind: 'create' })}
+            onPress={() => navigation.navigate('BudgetEditor', { kind: 'create' })}
             style={({ pressed }) => [styles.addBtn, pressed && styles.pressed]}
           >
-            <Ionicons name="add" size={22} color="#fff" />
+            <Ionicons name="add" size={22} color={colors.onPrimary} />
             <Text style={styles.addBtnText}>New budget</Text>
           </Pressable>
         )}
@@ -491,6 +489,7 @@ function BudgetRow({
   onDragMove: (e: GestureResponderEvent, g: PanResponderGestureState) => void
   onDragEnd: () => void
 }) {
+  const { colors, styles } = useThemedStyles(makeStyles)
   const rowRef = useRef<View>(null)
   const itemRef = useRef(item)
   itemRef.current = item
@@ -543,7 +542,7 @@ function BudgetRow({
       {selecting ? (
         <View style={[styles.checkbox, selected && styles.checkboxOn]}>
           {selected ? (
-            <Ionicons name="checkmark" size={16} color="#fff" />
+            <Ionicons name="checkmark" size={16} color={colors.onPrimary} />
           ) : null}
         </View>
       ) : (
@@ -577,9 +576,16 @@ function BudgetRow({
 }
 
 function BudgetRowBody({ item }: { item: BudgetRecord }) {
+  const { colors, styles } = useThemedStyles(makeStyles)
+  const { scheme } = useTheme()
   return (
     <>
-      <View style={[styles.colorDot, { backgroundColor: item.color }]} />
+      <View
+        style={[
+          styles.colorDot,
+          { backgroundColor: displayAccent(item.color, scheme) },
+        ]}
+      />
       <View style={styles.rowMain}>
         <Text style={styles.rowTitle} numberOfLines={1}>
           {budgetTitle(item)}
@@ -705,7 +711,8 @@ function formatDay(iso: string): string {
   })
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -879,7 +886,7 @@ const styles = StyleSheet.create({
   checkbox: {
     width: 24,
     height: 24,
-    borderRadius: 6,
+    borderRadius: radius.sm,
     borderWidth: 2,
     borderColor: colors.border,
     alignItems: 'center',
@@ -899,7 +906,7 @@ const styles = StyleSheet.create({
   },
   addBtn: {
     minHeight: touchMin + 4,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     backgroundColor: colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
@@ -907,13 +914,13 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   addBtnText: {
-    color: '#fff',
+    color: colors.onPrimary,
     fontSize: font.body,
     fontWeight: '700',
   },
   deleteBtn: {
     minHeight: touchMin + 4,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     backgroundColor: colors.danger,
     flexDirection: 'row',
     alignItems: 'center',
@@ -921,7 +928,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   deleteBtnText: {
-    color: '#fff',
+    color: colors.onDanger,
     fontSize: font.body,
     fontWeight: '700',
   },
@@ -932,3 +939,4 @@ const styles = StyleSheet.create({
     opacity: 0.88,
   },
 })
+}

@@ -221,7 +221,7 @@ async function sumSpendInWindow(
   const db = await getDb()
   const conds = [
     'ignored_at IS NULL',
-    "direction = 'debit'",
+    "kind = 'spend'",
     'received_at >= ?',
     'received_at < ?',
   ]

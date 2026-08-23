@@ -3,7 +3,6 @@ import {
   Alert,
   FlatList,
   Keyboard,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -22,7 +21,10 @@ import {
   updateLabel,
   type LabelRecord,
 } from '../storage'
-import { colors, font, space, touchMin } from '../theme'
+import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { FadeScaleModal } from '../components/FadeScaleModal'
+import { animateLayout } from '../layoutAnim'
+import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
@@ -39,8 +41,10 @@ type Editor =
  * and the footer button — list chrome stays put.
  */
 export function LabelsScreen({ onBack }: Props) {
+  const { colors, styles } = useThemedStyles(makeStyles)
   const [labels, setLabels] = useState<LabelRecord[] | null>(null)
   const [editor, setEditor] = useState<Editor>({ kind: 'closed' })
+  const [editorOpen, setEditorOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
@@ -83,11 +87,9 @@ export function LabelsScreen({ onBack }: Props) {
 
   useAndroidBackPress(
     useCallback(() => {
-      if (editor.kind !== 'closed') {
+      if (editorOpen) {
         Keyboard.dismiss()
-        setEditor({ kind: 'closed' })
-        setDraft('')
-        setAndroidLift(0)
+        setEditorOpen(false)
         return true
       }
       if (selecting) {
@@ -97,17 +99,19 @@ export function LabelsScreen({ onBack }: Props) {
       }
       onBack()
       return true
-    }, [editor.kind, onBack, selecting]),
+    }, [editorOpen, onBack, selecting]),
   )
 
   const selectedCount = selected.size
 
   function exitSelectMode() {
+    animateLayout(200)
     setSelecting(false)
     setSelected(new Set())
   }
 
   function enterSelectMode(initial?: string) {
+    animateLayout(200)
     setSelecting(true)
     setSelected(initial ? new Set([initial]) : new Set())
   }
@@ -124,15 +128,21 @@ export function LabelsScreen({ onBack }: Props) {
   function openCreate() {
     setDraft('')
     setEditor({ kind: 'create' })
+    setEditorOpen(true)
   }
 
   function openEdit(label: LabelRecord) {
     setDraft(label.name)
     setEditor({ kind: 'edit', label })
+    setEditorOpen(true)
   }
 
   function closeEditor() {
     Keyboard.dismiss()
+    setEditorOpen(false)
+  }
+
+  function finishCloseEditor() {
     setEditor({ kind: 'closed' })
     setDraft('')
     setAndroidLift(0)
@@ -234,8 +244,6 @@ export function LabelsScreen({ onBack }: Props) {
 
   const editorTitle = editor.kind === 'edit' ? 'Rename label' : 'New label'
   const editorCard = (
-    <>
-      <Pressable style={styles.modalBackdrop} onPress={closeEditor} />
       <View
         ref={cardRef}
         style={[
@@ -280,7 +288,6 @@ export function LabelsScreen({ onBack }: Props) {
           </Pressable>
         </View>
       </View>
-    </>
   )
 
   return (
@@ -369,7 +376,7 @@ export function LabelsScreen({ onBack }: Props) {
                 {selecting ? (
                   <View style={[styles.checkbox, isOn && styles.checkboxOn]}>
                     {isOn ? (
-                      <Ionicons name="checkmark" size={16} color="#fff" />
+                      <Ionicons name="checkmark" size={16} color={colors.onPrimary} />
                     ) : null}
                   </View>
                 ) : (
@@ -403,7 +410,7 @@ export function LabelsScreen({ onBack }: Props) {
               pressed && selectedCount > 0 && styles.pressed,
             ]}
           >
-            <Ionicons name="trash-outline" size={20} color="#fff" />
+            <Ionicons name="trash-outline" size={20} color={colors.onDanger} />
             <Text style={styles.deleteBtnText}>Delete selected</Text>
           </Pressable>
         ) : (
@@ -411,42 +418,26 @@ export function LabelsScreen({ onBack }: Props) {
             onPress={openCreate}
             style={({ pressed }) => [styles.addBtn, pressed && styles.pressed]}
           >
-            <Ionicons name="add" size={22} color="#fff" />
+            <Ionicons name="add" size={22} color={colors.onPrimary} />
             <Text style={styles.addBtnText}>New label</Text>
           </Pressable>
         )}
       </View>
 
-      {Platform.OS === 'ios' ? (
-        <Modal
-          visible={editor.kind !== 'closed'}
-          transparent
-          animationType="fade"
-          onRequestClose={closeEditor}
-          onShow={() => inputRef.current?.focus()}
-        >
-          <View
-            style={[
-              styles.modalRoot,
-              keyboardInset > 0 && {
-                justifyContent: 'flex-end',
-                paddingBottom: keyboardInset + space.md,
-              },
-            ]}
-          >
-            {editorCard}
-          </View>
-        </Modal>
-      ) : editor.kind !== 'closed' ? (
-        <View style={styles.overlay} accessibilityViewIsModal>
-          <View style={styles.modalRoot}>{editorCard}</View>
-        </View>
-      ) : null}
+      <FadeScaleModal
+        visible={editorOpen}
+        onRequestClose={closeEditor}
+        onShown={() => inputRef.current?.focus()}
+        onHidden={finishCloseEditor}
+      >
+        {editorCard}
+      </FadeScaleModal>
     </SafeAreaView>
   )
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -560,7 +551,7 @@ const styles = StyleSheet.create({
   checkbox: {
     width: 24,
     height: 24,
-    borderRadius: 6,
+    borderRadius: radius.sm,
     borderWidth: 2,
     borderColor: colors.border,
     alignItems: 'center',
@@ -580,7 +571,7 @@ const styles = StyleSheet.create({
   },
   addBtn: {
     minHeight: touchMin + 4,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     backgroundColor: colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
@@ -588,13 +579,13 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   addBtnText: {
-    color: '#fff',
+    color: colors.onPrimary,
     fontSize: font.body,
     fontWeight: '700',
   },
   deleteBtn: {
     minHeight: touchMin + 4,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     backgroundColor: colors.danger,
     flexDirection: 'row',
     alignItems: 'center',
@@ -602,7 +593,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   deleteBtnText: {
-    color: '#fff',
+    color: colors.onDanger,
     fontSize: font.body,
     fontWeight: '700',
   },
@@ -612,31 +603,9 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.88,
   },
-  overlay: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    zIndex: 20,
-    elevation: 20,
-  },
-  modalRoot: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: space.lg,
-  },
-  modalBackdrop: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: 'rgba(15, 23, 42, 0.4)',
-  },
   modalCard: {
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.xl,
     padding: space.lg,
     gap: space.md,
     zIndex: 1,
@@ -650,11 +619,11 @@ const styles = StyleSheet.create({
     minHeight: touchMin,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     paddingHorizontal: space.md,
     fontSize: font.body,
     color: colors.text,
-    backgroundColor: colors.background,
+    backgroundColor: colors.surfaceMuted,
   },
   modalActions: {
     flexDirection: 'row',
@@ -675,14 +644,15 @@ const styles = StyleSheet.create({
   modalSave: {
     minHeight: touchMin,
     paddingHorizontal: space.lg,
-    borderRadius: 10,
+    borderRadius: radius.md,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalSaveText: {
-    color: '#fff',
+    color: colors.onPrimary,
     fontSize: font.body,
     fontWeight: '700',
   },
 })
+}

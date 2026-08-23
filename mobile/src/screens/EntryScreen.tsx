@@ -18,6 +18,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native'
 import DateTimePicker, {
@@ -50,8 +51,18 @@ import {
   type CategoryRecord,
   type LabelRecord,
 } from '../storage'
-import { colors, font, space, touchMin } from '../theme'
-import type { ManualTransaction, TxDirection } from '../types'
+import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { useTheme, useThemedStyles } from '../ThemeContext'
+import type { ManualTransaction, TxPurpose } from '../types'
+import {
+  TX_PURPOSES,
+  accountSideFrom,
+  addLabelForPurpose,
+  applyAccountSides,
+  directionForPurpose,
+  kindForPurpose,
+  purposeLabel,
+} from '../txnKind'
 
 type Props = {
   focusKey?: number
@@ -87,6 +98,7 @@ function ChipEdgeFade({
   edge: 'top' | 'bottom'
   style: object
 }) {
+  const { colors, styles } = useThemedStyles(makeStyles)
   const steps = edge === 'top' ? FADE_STEPS_UP : FADE_STEPS_DOWN
   return (
     <View pointerEvents="none" style={style}>
@@ -105,6 +117,7 @@ function ChipEdgeFade({
 }
 
 function ChipCloud({ children }: { children: ReactNode }) {
+  const { colors, styles } = useThemedStyles(makeStyles)
   const [slotHeight, setSlotHeight] = useState(0)
   const [scrollable, setScrollable] = useState(false)
   const [canScrollUp, setCanScrollUp] = useState(false)
@@ -160,21 +173,86 @@ function ChipCloud({ children }: { children: ReactNode }) {
   )
 }
 
+function AccountChipGroup({
+  label,
+  accounts,
+  selectedId,
+  onPick,
+}: {
+  label: string
+  accounts: AccountRecord[]
+  selectedId: string | null
+  onPick: (id: string) => void
+}) {
+  const { styles } = useThemedStyles(makeStyles)
+  return (
+    <View style={styles.chipGroup}>
+      <Text style={styles.groupLabel}>{label}</Text>
+      <ChipCloud>
+        {accounts.map((item) => {
+          const on = selectedId === item.id
+          const caption = formatTxnAccount(
+            {
+              name: item.name,
+              institution: item.institution,
+              last4: item.last4,
+              type: item.type,
+              iconKey: item.icon_key,
+            },
+            { fallback: 'bank' },
+          )
+          return (
+            <Pressable
+              key={item.id}
+              onPress={() => onPick(item.id)}
+              style={[styles.chip, styles.chipAccount, on && styles.chipOn]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={item.name}
+            >
+              <AccountIcon
+                iconKey={item.icon_key}
+                emoji={item.emoji}
+                type={item.type}
+                name={item.name}
+                size={18}
+              />
+              {caption ? (
+                <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                  {caption}
+                </Text>
+              ) : null}
+            </Pressable>
+          )
+        })}
+      </ChipCloud>
+    </View>
+  )
+}
+
 /**
- * Landing entry: Expense | Income, amount + note, category/label chips, datetime.
+ * Landing entry: purpose, amount + note, category/label chips, datetime.
  * Submit via the keyboard action key or the Add button.
  */
 export function EntryScreen({ focusKey = 0, onSaved }: Props) {
+  const { colors, styles } = useThemedStyles(makeStyles)
+  const { scheme } = useTheme()
+  const { height: windowH } = useWindowDimensions()
+  const heroOffset = Math.min(96, Math.max(40, Math.round(windowH * 0.1)))
   const inputRef = useRef<TextInput>(null)
+  const scrollRef = useRef<ScrollView>(null)
   const savingRef = useRef(false)
 
   const [text, setText] = useState('')
-  const [direction, setDirection] = useState<TxDirection>('debit')
+  const [purpose, setPurpose] = useState<TxPurpose>('spend')
   const [allCategories, setAllCategories] = useState<CategoryRecord[]>([])
   const [labelCatalog, setLabelCatalog] = useState<LabelRecord[]>([])
   const [accounts, setAccounts] = useState<AccountRecord[]>([])
   const [pickedCategory, setPickedCategory] = useState<string | null>(null)
   const [pickedAccountId, setPickedAccountId] = useState<string | null>(null)
+  const [pickedToAccountId, setPickedToAccountId] = useState<string | null>(
+    null,
+  )
   const [pickedLabels, setPickedLabels] = useState<Set<string>>(
     () => new Set(),
   )
@@ -207,9 +285,14 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const entryCategory = parsed.category ?? pickedCategory
   const entryNote = parsed.noteTokens.join(' ')
   const entryLabels = useMemo(() => [...pickedLabels], [pickedLabels])
+  const needsRoute = purpose === 'transfer'
   const entryAccount = useMemo(
     () => accounts.find((a) => a.id === pickedAccountId) ?? null,
     [accounts, pickedAccountId],
+  )
+  const entryToAccount = useMemo(
+    () => accounts.find((a) => a.id === pickedToAccountId) ?? null,
+    [accounts, pickedToAccountId],
   )
   const entryAccountCaption = useMemo(
     () =>
@@ -249,7 +332,26 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
         formatCategoryLabel(entryCategory, emojiByName.get(entryCategory)),
       )
     }
-    if (entryAccount) {
+    if (needsRoute && (entryAccount || entryToAccount)) {
+      const from = entryAccount
+        ? (entryAccountCaption ?? entryAccount.name)
+        : null
+      const to = entryToAccount
+        ? formatTxnAccount(
+            {
+              name: entryToAccount.name,
+              institution: entryToAccount.institution,
+              last4: entryToAccount.last4,
+              type: entryToAccount.type,
+              iconKey: entryToAccount.icon_key,
+            },
+            { fallback: 'bank' },
+          ) ?? entryToAccount.name
+        : null
+      if (from && to) parts.push(`${from} → ${to}`)
+      else if (from) parts.push(from)
+      else if (to) parts.push(to)
+    } else if (entryAccount) {
       parts.push(entryAccountCaption ?? entryAccount.name)
     }
     for (const name of entryLabels) parts.push(name)
@@ -259,9 +361,11 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
     entryNote,
     entryCategory,
     entryAccount,
+    entryToAccount,
     entryAccountCaption,
     entryLabels,
     emojiByName,
+    needsRoute,
   ])
   const showPreview = previewParts.length > 0
 
@@ -314,6 +418,13 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
 
   function pickAccount(id: string) {
     setPickedAccountId((prev) => (prev === id ? null : id))
+    setPickedToAccountId((prev) => (prev === id ? null : prev))
+    inputRef.current?.focus()
+  }
+
+  function pickToAccount(id: string) {
+    setPickedToAccountId((prev) => (prev === id ? null : id))
+    setPickedAccountId((prev) => (prev === id ? null : prev))
     inputRef.current?.focus()
   }
 
@@ -327,8 +438,9 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
     inputRef.current?.focus()
   }
 
-  function pickDirection(next: TxDirection) {
-    setDirection(next)
+  function pickPurpose(next: TxPurpose) {
+    setPurpose(next)
+    if (next !== 'transfer') setPickedToAccountId(null)
     inputRef.current?.focus()
   }
 
@@ -339,22 +451,23 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       return
     }
 
+    const sides = applyAccountSides(
+      accountSideFrom(entryAccount),
+      accountSideFrom(entryToAccount),
+    )
+    const category = entryCategory ?? ''
     const row: ManualTransaction = {
       id: newId(),
       amountPaise,
-      direction,
+      direction: directionForPurpose(purpose),
+      kind: kindForPurpose(purpose),
       note: parsed.noteTokens.join(' '),
-      category: entryCategory ?? '',
-      categoryEmoji: entryCategory
-        ? (emojiByName.get(entryCategory) ?? null)
+      category,
+      categoryEmoji: category
+        ? (emojiByName.get(category) ?? null)
         : null,
       labels: entryLabels,
-      accountId: entryAccount?.id ?? null,
-      accountName: entryAccount?.name ?? '',
-      accountInstitution: entryAccount?.institution ?? null,
-      accountIconKey: entryAccount?.icon_key ?? null,
-      accountLast4: entryAccount?.last4 ?? null,
-      accountType: entryAccount?.type ?? null,
+      ...sides,
       ignored: false,
       createdAt: when.toISOString(),
     }
@@ -362,13 +475,14 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
     savingRef.current = true
     try {
       await insertTransaction(row)
-      if (entryCategory) {
-        await touchCategories([entryCategory])
+      if (category) {
+        await touchCategories([category])
         setAllCategories(await loadCategoryRecords())
       }
       setText('')
       setPickedCategory(null)
       setPickedAccountId(null)
+      setPickedToAccountId(null)
       setPickedLabels(new Set())
       setWhen(new Date())
       suppressEntryAutoFocus = true
@@ -433,59 +547,150 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
     setWhen(date)
   }
 
+  useEffect(() => {
+    if (!iosPickerOpen) return
+    const t = setTimeout(() => {
+      scrollRef.current?.scrollToEnd({ animated: true })
+    }, 80)
+    return () => clearTimeout(t)
+  }, [iosPickerOpen])
+
+  const categorySection =
+    chipItems.length > 0 ? (
+      <View style={styles.chipGroup}>
+        <Text style={styles.groupLabel}>Category</Text>
+        <ChipCloud>
+          {chipItems.map((item) => {
+            const on =
+              !item.isNew &&
+              entryCategory !== null &&
+              namesMatch(entryCategory, item.name)
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() => applyChip(item.name)}
+                style={[
+                  styles.chip,
+                  on && styles.chipOn,
+                  item.isNew && styles.chipNew,
+                ]}
+              >
+                <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                  {item.isNew
+                    ? `${item.name} (new)`
+                    : formatCategoryLabel(item.name, item.emoji)}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </ChipCloud>
+      </View>
+    ) : null
+
+  const labelsSection =
+    labelCatalog.length > 0 ? (
+      <View style={styles.chipGroup}>
+        <Text style={styles.groupLabel}>Labels</Text>
+        <ChipCloud>
+          {labelCatalog.map((item) => {
+            const on = pickedLabels.has(item.name)
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => toggleLabel(item.name)}
+                style={[styles.chip, on && styles.chipOn]}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={item.name}
+              >
+                <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                  {item.name}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </ChipCloud>
+      </View>
+    ) : null
+
+  const accountsSection =
+    accounts.length > 0 ? (
+      needsRoute ? (
+        <>
+          <AccountChipGroup
+            label="From"
+            accounts={accounts}
+            selectedId={pickedAccountId}
+            onPick={pickAccount}
+          />
+          <AccountChipGroup
+            label="To"
+            accounts={accounts}
+            selectedId={pickedToAccountId}
+            onPick={pickToAccount}
+          />
+        </>
+      ) : (
+        <AccountChipGroup
+          label="Accounts"
+          accounts={accounts}
+          selectedId={pickedAccountId}
+          onPick={pickAccount}
+        />
+      )
+    ) : null
+
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView
+        ref={scrollRef}
         style={styles.screen}
-        contentContainerStyle={styles.screenContent}
+        contentContainerStyle={[
+          styles.screenContent,
+          iosPickerOpen && styles.screenContentPicker,
+        ]}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="none"
-        scrollEnabled={false}
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.spacerTop} />
-
-        <View style={styles.formCluster}>
+        <View style={[styles.formCluster, { paddingTop: heroOffset }]}>
           <View style={styles.typeBar}>
-            <View style={styles.segment} accessibilityRole="tablist">
-              <Pressable
-                onPress={() => pickDirection('debit')}
-                style={[
-                  styles.segmentBtn,
-                  direction === 'debit' && styles.segmentOnExpense,
-                ]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: direction === 'debit' }}
-                accessibilityLabel="Expense"
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    direction === 'debit' && styles.segmentTextExpense,
-                  ]}
-                >
-                  Expense
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => pickDirection('credit')}
-                style={[
-                  styles.segmentBtn,
-                  direction === 'credit' && styles.segmentOnIncome,
-                ]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: direction === 'credit' }}
-                accessibilityLabel="Income"
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    direction === 'credit' && styles.segmentTextIncome,
-                  ]}
-                >
-                  Income
-                </Text>
-              </Pressable>
+            <View style={styles.purposeRow} accessibilityRole="tablist">
+              {TX_PURPOSES.map((value) => {
+                const on = purpose === value
+                return (
+                  <Pressable
+                    key={value}
+                    onPress={() => pickPurpose(value)}
+                    style={[
+                      styles.purposeBtn,
+                      on &&
+                        (value === 'spend'
+                          ? styles.segmentOnExpense
+                          : value === 'income'
+                            ? styles.segmentOnIncome
+                            : styles.segmentOnTransfer),
+                    ]}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={purposeLabel(value)}
+                  >
+                    <Text
+                      style={[
+                        styles.segmentText,
+                        on &&
+                          (value === 'spend'
+                            ? styles.segmentTextExpense
+                            : value === 'income'
+                              ? styles.segmentTextIncome
+                              : styles.segmentTextTransfer),
+                      ]}
+                    >
+                      {purposeLabel(value)}
+                    </Text>
+                  </Pressable>
+                )
+              })}
             </View>
           </View>
 
@@ -527,110 +732,19 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             </View>
           ) : null}
 
-          {chipItems.length > 0 ? (
-          <View style={styles.chipGroup}>
-            <Text style={styles.groupLabel}>Categories</Text>
-            <ChipCloud>
-              {chipItems.map((item) => {
-                const on =
-                  !item.isNew &&
-                  entryCategory !== null &&
-                  namesMatch(entryCategory, item.name)
-                return (
-                  <Pressable
-                    key={item.key}
-                    onPress={() => applyChip(item.name)}
-                    style={[
-                      styles.chip,
-                      on && styles.chipOn,
-                      item.isNew && styles.chipNew,
-                    ]}
-                  >
-                    <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                      {item.isNew
-                        ? `${item.name} (new)`
-                        : formatCategoryLabel(item.name, item.emoji)}
-                    </Text>
-                  </Pressable>
-                )
-              })}
-            </ChipCloud>
-          </View>
-          ) : null}
-
-          {accounts.length > 0 ? (
-            <View style={styles.chipGroup}>
-              <Text style={styles.groupLabel}>Accounts</Text>
-              <ChipCloud>
-                {accounts.map((item) => {
-                  const on = pickedAccountId === item.id
-                  const caption = formatTxnAccount(
-                    {
-                      name: item.name,
-                      institution: item.institution,
-                      last4: item.last4,
-                      type: item.type,
-                      iconKey: item.icon_key,
-                    },
-                    { fallback: 'bank' },
-                  )
-                  return (
-                    <Pressable
-                      key={item.id}
-                      onPress={() => pickAccount(item.id)}
-                      style={[
-                        styles.chip,
-                        styles.chipAccount,
-                        on && styles.chipOn,
-                      ]}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: on }}
-                      accessibilityLabel={item.name}
-                    >
-                      <AccountIcon
-                        iconKey={item.icon_key}
-                        type={item.type}
-                        name={item.name}
-                        size={18}
-                      />
-                      {caption ? (
-                        <Text
-                          style={[styles.chipText, on && styles.chipTextOn]}
-                        >
-                          {caption}
-                        </Text>
-                      ) : null}
-                    </Pressable>
-                  )
-                })}
-              </ChipCloud>
-            </View>
-          ) : null}
-
-          {labelCatalog.length > 0 ? (
-            <View style={styles.chipGroup}>
-              <Text style={styles.groupLabel}>Labels</Text>
-              <ChipCloud>
-                {labelCatalog.map((item) => {
-                  const on = pickedLabels.has(item.name)
-                  return (
-                    <Pressable
-                      key={item.id}
-                      onPress={() => toggleLabel(item.name)}
-                      style={[styles.chip, on && styles.chipOn]}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                      accessibilityLabel={item.name}
-                    >
-                      <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                        {item.name}
-                      </Text>
-                    </Pressable>
-                  )
-                })}
-              </ChipCloud>
-            </View>
-          ) : null}
+          {needsRoute ? (
+            <>
+              {accountsSection}
+              {categorySection}
+              {labelsSection}
+            </>
+          ) : (
+            <>
+              {categorySection}
+              {labelsSection}
+              {accountsSection}
+            </>
+          )}
 
           <Pressable onPress={openDateTime} style={styles.dateBtn}>
             <Text style={styles.dateBtnText}>
@@ -645,11 +759,18 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
           </Pressable>
 
           {Platform.OS === 'ios' && iosPickerOpen ? (
-            <View style={styles.iosPickerWrap}>
+            <View
+              style={styles.iosPickerWrap}
+              onLayout={() => {
+                scrollRef.current?.scrollToEnd({ animated: true })
+              }}
+            >
               <DateTimePicker
                 value={when}
                 mode="datetime"
                 display="spinner"
+                themeVariant={scheme}
+                accentColor={colors.primary}
                 onValueChange={onIosValueChange}
               />
               <Pressable
@@ -666,40 +787,42 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
         </View>
 
         <View style={styles.spacerBottom} />
-
-        <View style={styles.addBar}>
-          <Pressable
-            onPress={() => void save()}
-            style={({ pressed }) => [
-              styles.addBtn,
-              direction === 'debit'
-                ? styles.addBtnExpense
-                : styles.addBtnIncome,
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              direction === 'debit' ? 'Add expense' : 'Add income'
-            }
-          >
-            <Text
-              style={[
-                styles.addBtnText,
-                direction === 'debit'
-                  ? styles.addBtnTextExpense
-                  : styles.addBtnTextIncome,
-              ]}
-            >
-              {direction === 'debit' ? 'Add expense' : 'Add income'}
-            </Text>
-          </Pressable>
-        </View>
       </ScrollView>
+      <View style={styles.addBar}>
+        <Pressable
+          onPress={() => void save()}
+          style={({ pressed }) => [
+            styles.addBtn,
+            purpose === 'spend'
+              ? styles.addBtnExpense
+              : purpose === 'income'
+                ? styles.addBtnIncome
+                : styles.addBtnTransfer,
+            pressed && styles.pressed,
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={addLabelForPurpose(purpose)}
+        >
+          <Text
+            style={[
+              styles.addBtnText,
+              purpose === 'spend'
+                ? styles.addBtnTextExpense
+                : purpose === 'income'
+                  ? styles.addBtnTextIncome
+                  : styles.addBtnTextTransfer,
+            ]}
+          >
+            {addLabelForPurpose(purpose)}
+          </Text>
+        </Pressable>
+      </View>
     </SafeAreaView>
   )
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -711,22 +834,25 @@ const styles = StyleSheet.create({
   screenContent: {
     flexGrow: 1,
   },
+  screenContentPicker: {
+    paddingBottom: space.xl,
+  },
   typeBar: {
     alignItems: 'center',
+    gap: space.sm,
   },
-  segment: {
+  purposeRow: {
+    alignSelf: 'stretch',
     flexDirection: 'row',
-    alignSelf: 'center',
-    width: '72%',
-    maxWidth: 280,
-    backgroundColor: colors.border,
-    borderRadius: 999,
+    backgroundColor: colors.segmentTrack,
+    borderRadius: radius.pill,
     padding: 3,
+    gap: 3,
   },
-  segmentBtn: {
+  purposeBtn: {
     flex: 1,
     minHeight: touchMin,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -736,20 +862,22 @@ const styles = StyleSheet.create({
   segmentOnIncome: {
     backgroundColor: colors.creditMuted,
   },
+  segmentOnTransfer: {
+    backgroundColor: colors.segmentFill,
+  },
   segmentText: {
-    fontSize: font.body,
+    fontSize: font.small,
     fontWeight: '600',
     color: colors.textMuted,
   },
   segmentTextExpense: {
-    color: colors.debit,
+    color: colors.onDebitMuted,
   },
   segmentTextIncome: {
-    color: colors.credit,
+    color: colors.onCreditMuted,
   },
-  spacerTop: {
-    flex: 1,
-    minHeight: space.md,
+  segmentTextTransfer: {
+    color: colors.text,
   },
   spacerBottom: {
     flex: 1,
@@ -825,7 +953,7 @@ const styles = StyleSheet.create({
   chip: {
     height: CHIP_ROW_HEIGHT - 4,
     paddingHorizontal: space.md,
-    borderRadius: 10,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -855,7 +983,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     minHeight: touchMin,
     paddingHorizontal: space.lg,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -881,12 +1009,13 @@ const styles = StyleSheet.create({
     fontSize: font.body,
   },
   addBar: {
+    paddingHorizontal: space.lg,
     paddingTop: space.sm,
     paddingBottom: space.md,
   },
   addBtn: {
     minHeight: touchMin + 8,
-    borderRadius: 14,
+    borderRadius: radius.lg,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -899,17 +1028,25 @@ const styles = StyleSheet.create({
     backgroundColor: colors.creditMuted,
     borderColor: colors.creditMutedBorder,
   },
+  addBtnTransfer: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+  },
   addBtnText: {
     fontSize: font.body,
     fontWeight: '700',
   },
   addBtnTextExpense: {
-    color: colors.debit,
+    color: colors.onDebitMuted,
   },
   addBtnTextIncome: {
-    color: colors.credit,
+    color: colors.onCreditMuted,
+  },
+  addBtnTextTransfer: {
+    color: colors.text,
   },
   pressed: {
     opacity: 0.88,
   },
 })
+}

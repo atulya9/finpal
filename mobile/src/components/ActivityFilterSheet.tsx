@@ -1,5 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
+  Animated,
+  Easing,
   Modal,
   Platform,
   Pressable,
@@ -16,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
   defaultFilters,
   normalizeCustomRange,
-  toggleDirection,
+  togglePurpose,
   toggleIgnoreStatus,
   toggleString,
   type ActivityFilters,
@@ -34,7 +36,16 @@ import type {
   CategoryRecord,
   LabelRecord,
 } from '../storage'
-import { colors, font, space, touchMin } from '../theme'
+import {
+  displayAccent,
+  font,
+  radius,
+  space,
+  touchMin,
+  type ThemeColors,
+} from '../theme'
+import { useTheme, useThemedStyles } from '../ThemeContext'
+import { TX_PURPOSES, purposeLabel } from '../txnKind'
 
 type Props = {
   visible: boolean
@@ -64,15 +75,31 @@ export function ActivityFilterSheet({
   onApply,
   onClose,
 }: Props) {
+  const { colors, styles } = useThemedStyles(makeStyles)
+  const { scheme } = useTheme()
   const insets = useSafeAreaInsets()
   const [draft, setDraft] = useState(value)
   const [iosField, setIosField] = useState<'from' | 'to' | null>(null)
+  const [shown, setShown] = useState(visible)
+  const progress = useRef(new Animated.Value(visible ? 1 : 0)).current
 
   useEffect(() => {
     if (!visible) return
     setDraft(value)
     setIosField(null)
   }, [visible, value])
+
+  useEffect(() => {
+    if (visible) setShown(true)
+    Animated.timing(progress, {
+      toValue: visible ? 1 : 0,
+      duration: visible ? 280 : 220,
+      easing: visible ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished && !visible) setShown(false)
+    })
+  }, [progress, visible])
 
   function setPreset(datePreset: DatePreset) {
     setIosField(null)
@@ -120,24 +147,41 @@ export function ActivityFilterSheet({
     onClose()
   }
 
+  if (!shown) return null
+
   return (
     <Modal
-      visible={visible}
+      visible
       transparent
-      animationType="slide"
+      animationType="none"
       onRequestClose={onClose}
     >
-      <View style={styles.root}>
-        <Pressable
-          style={styles.backdrop}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss filters"
-        />
-        <View
+      <View style={styles.root} pointerEvents="box-none">
+        <Animated.View
+          pointerEvents={visible ? 'auto' : 'none'}
+          style={[styles.backdrop, { opacity: progress }]}
+        >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="Dismiss filters"
+          />
+        </Animated.View>
+        <Animated.View
           style={[
             styles.sheet,
             { paddingBottom: Math.max(insets.bottom, space.md) },
+            {
+              transform: [
+                {
+                  translateY: progress.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [640, 0],
+                  }),
+                },
+              ],
+            },
           ]}
         >
           <View style={styles.handle} />
@@ -197,6 +241,8 @@ export function ActivityFilterSheet({
                   value={iosField === 'from' ? draft.customFrom : draft.customTo}
                   mode="date"
                   display="spinner"
+                  themeVariant={scheme}
+                  accentColor={colors.primary}
                   onChange={onIosChange}
                 />
               ) : null}
@@ -204,26 +250,19 @@ export function ActivityFilterSheet({
 
             <Section title="Type">
               <View style={styles.chipCloud}>
-                <Chip
-                  label="Expense"
-                  on={draft.directions.includes('debit')}
-                  onPress={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      directions: toggleDirection(prev.directions, 'debit'),
-                    }))
-                  }
-                />
-                <Chip
-                  label="Income"
-                  on={draft.directions.includes('credit')}
-                  onPress={() =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      directions: toggleDirection(prev.directions, 'credit'),
-                    }))
-                  }
-                />
+                {TX_PURPOSES.map((value) => (
+                  <Chip
+                    key={value}
+                    label={purposeLabel(value)}
+                    on={draft.kinds.includes(value)}
+                    onPress={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        kinds: togglePurpose(prev.kinds, value),
+                      }))
+                    }
+                  />
+                ))}
               </View>
             </Section>
 
@@ -258,13 +297,16 @@ export function ActivityFilterSheet({
               ) : (
                 <View style={styles.chipCloud}>
                   {accounts.map((item) => {
-                    const caption = formatTxnAccount({
-                      name: item.name,
-                      institution: item.institution,
-                      last4: item.last4,
-                      type: item.type,
-                      iconKey: item.icon_key,
-                    })
+                    const caption = formatTxnAccount(
+                      {
+                        name: item.name,
+                        institution: item.institution,
+                        last4: item.last4,
+                        type: item.type,
+                        iconKey: item.icon_key,
+                      },
+                      { fallback: 'bank' },
+                    )
                     return (
                       <Chip
                         key={item.id}
@@ -273,6 +315,7 @@ export function ActivityFilterSheet({
                         icon={
                           <AccountIcon
                             iconKey={item.icon_key}
+                            emoji={item.emoji}
                             type={item.type}
                             name={item.name}
                             size={18}
@@ -362,7 +405,7 @@ export function ActivityFilterSheet({
               )}
             </Section>
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   )
@@ -375,6 +418,7 @@ function Section({
   title: string
   children: ReactNode
 }) {
+  const { colors, styles } = useThemedStyles(makeStyles)
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -398,6 +442,8 @@ function Chip({
   icon?: ReactNode
   accessibilityLabel?: string
 }) {
+  const { scheme } = useTheme()
+  const { colors, styles } = useThemedStyles(makeStyles)
   return (
     <Pressable
       onPress={onPress}
@@ -408,7 +454,12 @@ function Chip({
     >
       {icon}
       {color ? (
-        <View style={[styles.dot, { backgroundColor: color }]} />
+        <View
+          style={[
+            styles.dot,
+            { backgroundColor: displayAccent(color, scheme) },
+          ]}
+        />
       ) : null}
       {label ? (
         <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
@@ -426,6 +477,7 @@ function DateField({
   value: Date
   onPress: () => void
 }) {
+  const { colors, styles } = useThemedStyles(makeStyles)
   return (
     <Pressable
       onPress={onPress}
@@ -447,20 +499,21 @@ function formatFieldDate(d: Date): string {
   })
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   root: {
     flex: 1,
     justifyContent: 'flex-end',
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+    backgroundColor: colors.overlay,
   },
   sheet: {
     maxHeight: '86%',
     backgroundColor: colors.surface,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
   },
   handle: {
     alignSelf: 'center',
@@ -524,7 +577,7 @@ const styles = StyleSheet.create({
   chip: {
     minHeight: touchMin - 8,
     paddingHorizontal: space.md,
-    borderRadius: 10,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -556,10 +609,10 @@ const styles = StyleSheet.create({
   dateField: {
     flex: 1,
     minHeight: touchMin + 8,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    backgroundColor: colors.background,
+    backgroundColor: colors.surfaceMuted,
     paddingHorizontal: space.md,
     paddingVertical: space.sm,
     justifyContent: 'center',
@@ -577,3 +630,4 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
 })
+}

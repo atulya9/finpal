@@ -4,7 +4,6 @@ import {
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -16,22 +15,27 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import {
+  catalogAllowsCustom,
+  catalogCustomLabel,
+  catalogCustomPlaceholder,
   catalogForType,
   catalogPickerTitle,
   findCatalogItem,
   type AccountCatalogItem,
 } from '../accountCatalog'
 import { AccountIcon } from '../components/AccountIcon'
+import { FadeScaleModal } from '../components/FadeScaleModal'
 import { normalizeLast4 } from '../db/accountFields'
 import { normalizeName } from '../parseEntry'
-import { ACCOUNT_TYPE_LABELS } from '../format'
+import { ACCOUNT_TYPE_LABELS, accountDisplayEmoji } from '../format'
 import {
   createAccount,
   updateAccount,
   type AccountRecord,
   type AccountType,
 } from '../storage'
-import { colors, font, space, touchMin } from '../theme'
+import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 const TYPE_OPTIONS: AccountType[] = [
@@ -49,11 +53,16 @@ type Props = {
 }
 
 export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
+  const { colors, styles } = useThemedStyles(makeStyles)
   const editing = mode.kind === 'edit' ? mode.account : null
   const [type, setType] = useState<AccountType>(editing?.type ?? 'bank')
   const [pickedKey, setPickedKey] = useState<string | null>(() =>
     editing ? findCatalogItem(editing.type, editing.icon_key)?.icon_key ?? null : null,
   )
+  const [useCustom, setUseCustom] = useState(() => {
+    if (!editing || !catalogAllowsCustom(editing.type)) return false
+    return findCatalogItem(editing.type, editing.icon_key) === null
+  })
   const [name, setName] = useState(editing?.name ?? '')
   const [last4, setLast4] = useState(editing?.last4 ?? '')
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -64,9 +73,15 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
   const title = editing ? 'Edit account' : 'New account'
   const catalog = catalogForType(type)
   const picked = findCatalogItem(type, pickedKey)
+  const custom = type === 'other' || useCustom
   const showCatalog = catalog.length > 0
   const showLast4 = type === 'bank' || type === 'credit_card' || type === 'wallet'
-  const showName = type === 'other' || picked !== null
+  const showName = custom || picked !== null
+  const typeEmoji = accountDisplayEmoji({
+    type,
+    emoji: null,
+    icon_key: null,
+  })
 
   useEffect(() => {
     if (Platform.OS !== 'android') return
@@ -103,35 +118,69 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
   )
 
   const previewName = useMemo(() => {
-    if (type === 'other') return normalizeName(name) || 'Account'
+    if (custom) return normalizeName(name) || 'Account'
     return normalizeName(name) || picked?.name || catalogPickerTitle(type)
-  }, [name, picked, type])
+  }, [custom, name, picked, type])
 
   function applyType(next: AccountType) {
     if (next === type) return
     setPickerOpen(false)
     setType(next)
-    const nextItem =
-      next === 'cash'
-        ? catalogForType('cash')[0] ?? null
-        : findCatalogItem(next, pickedKey)
-    setPickedKey(nextItem?.icon_key ?? null)
-    if (next === 'other') return
-    if (nextItem && (!name.trim() || catalogNameLocked(name, type, pickedKey))) {
-      setName(nextItem.name)
+
+    if (next === 'cash') {
+      const cash = catalogForType('cash')[0] ?? null
+      setUseCustom(false)
+      setPickedKey(cash?.icon_key ?? null)
+      if (cash && (!name.trim() || catalogNameLocked(name, type, pickedKey))) {
+        setName(cash.name)
+      }
+      return
     }
-    if (!nextItem) setName('')
+
+    if (next === 'other') {
+      setUseCustom(false)
+      setPickedKey(null)
+      return
+    }
+
+    const nextItem = findCatalogItem(next, pickedKey)
+    if (nextItem) {
+      setUseCustom(false)
+      setPickedKey(nextItem.icon_key)
+      if (!name.trim() || catalogNameLocked(name, type, pickedKey)) {
+        setName(nextItem.name)
+      }
+      return
+    }
+
+    if (useCustom && catalogAllowsCustom(next)) {
+      setPickedKey(null)
+      return
+    }
+
+    setUseCustom(false)
+    setPickedKey(null)
+    if (catalogNameLocked(name, type, pickedKey)) setName('')
   }
 
   function applyItem(item: AccountCatalogItem) {
     const lockName = catalogNameLocked(name, type, pickedKey)
+    setUseCustom(false)
     setPickedKey(item.icon_key)
     if (!name.trim() || lockName) setName(item.name)
     setPickerOpen(false)
   }
 
+  function applyCustom() {
+    const current = findCatalogItem(type, pickedKey)
+    setUseCustom(true)
+    setPickedKey(null)
+    if (current && normalizeName(name) === current.name) setName('')
+    setPickerOpen(false)
+  }
+
   async function save() {
-    if (showCatalog && !picked) {
+    if (showCatalog && !picked && !useCustom) {
       Alert.alert(
         catalogPickerTitle(type),
         `Pick a ${catalogPickerTitle(type).toLowerCase()} from the list.`,
@@ -139,10 +188,9 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
       return
     }
 
-    const key =
-      type === 'other'
-        ? normalizeName(name)
-        : normalizeName(name) || picked?.name || ''
+    const key = custom
+      ? normalizeName(name)
+      : normalizeName(name) || picked?.name || ''
     if (!key) {
       Alert.alert('Account', 'Enter a name for this account.')
       return
@@ -160,7 +208,7 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
       institution: picked?.institution ?? null,
       last4: showLast4 ? digits : null,
       icon_key: picked?.icon_key ?? null,
-      emoji: type === 'cash' ? '💵' : null,
+      emoji: custom || type === 'cash' ? typeEmoji : null,
     }
 
     if (!editing) {
@@ -204,6 +252,7 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
           <View style={styles.preview}>
             <AccountIcon
               iconKey={picked?.icon_key}
+              emoji={custom ? typeEmoji : null}
               type={type}
               name={previewName}
               size={40}
@@ -267,6 +316,18 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
                       {picked.name}
                     </Text>
                   </>
+                ) : useCustom ? (
+                  <>
+                    <AccountIcon
+                      emoji={typeEmoji}
+                      type={type}
+                      name={previewName}
+                      size={32}
+                    />
+                    <Text style={styles.dropdownValue} numberOfLines={1}>
+                      {catalogCustomLabel(type)}
+                    </Text>
+                  </>
                 ) : (
                   <Text style={styles.dropdownPlaceholder} numberOfLines={1}>
                     Select a {catalogPickerTitle(type).toLowerCase()}
@@ -278,33 +339,36 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
                   color={colors.textMuted}
                 />
               </Pressable>
+              {catalogAllowsCustom(type) && !useCustom ? (
+                <Text style={styles.hint}>
+                  Not in the list? Choose {catalogCustomLabel(type).toLowerCase()}.
+                </Text>
+              ) : null}
             </View>
           ) : null}
 
           {showName ? (
             <View style={styles.field}>
-              <Text style={styles.label}>
-                {type === 'other' ? 'Name' : 'Label'}
-              </Text>
-              {type !== 'other' ? (
+              <Text style={styles.label}>{custom ? 'Name' : 'Label'}</Text>
+              {custom ? null : (
                 <Text style={styles.hint}>
                   Optional. Defaults to {picked?.name}. Change it if you keep
                   more than one.
                 </Text>
-              ) : null}
+              )}
               <TextInput
                 value={name}
                 onChangeText={setName}
                 placeholder={
-                  type === 'other'
-                    ? 'e.g. Office cash box'
-                    : picked?.name ?? 'Account'
+                  custom
+                    ? catalogCustomPlaceholder(type)
+                    : (picked?.name ?? 'Account')
                 }
                 placeholderTextColor={colors.textMuted}
                 style={styles.input}
                 autoCapitalize="words"
                 autoCorrect={false}
-                autoFocus={type === 'other' && !editing}
+                autoFocus={custom && !editing}
               />
             </View>
           ) : null}
@@ -343,19 +407,11 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
         </View>
       </KeyboardAvoidingView>
 
-      <Modal
+      <FadeScaleModal
         visible={pickerOpen}
-        transparent
-        animationType="fade"
         onRequestClose={() => setPickerOpen(false)}
+        accessibilityLabel="Close picker"
       >
-        <View style={styles.modalRoot}>
-          <Pressable
-            style={styles.modalBackdrop}
-            onPress={() => setPickerOpen(false)}
-            accessibilityRole="button"
-            accessibilityLabel="Close picker"
-          />
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>{catalogPickerTitle(type)}</Text>
             <FlatList
@@ -364,13 +420,15 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
               keyboardShouldPersistTaps="handled"
               style={styles.modalList}
               renderItem={({ item, index }) => {
-                const on = pickedKey === item.icon_key
+                const on = !useCustom && pickedKey === item.icon_key
+                const last =
+                  index === catalog.length - 1 && !catalogAllowsCustom(type)
                 return (
                   <Pressable
                     onPress={() => applyItem(item)}
                     style={[
                       styles.catalogRow,
-                      index === catalog.length - 1 && styles.catalogRowLast,
+                      last && styles.catalogRowLast,
                       on && styles.catalogRowOn,
                     ]}
                     accessibilityRole="button"
@@ -398,10 +456,42 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
                   </Pressable>
                 )
               }}
+              ListFooterComponent={
+                catalogAllowsCustom(type) ? (
+                  <Pressable
+                    onPress={applyCustom}
+                    style={[
+                      styles.catalogRow,
+                      styles.catalogRowLast,
+                      useCustom && styles.catalogRowOn,
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: useCustom }}
+                    accessibilityLabel={catalogCustomLabel(type)}
+                  >
+                    <AccountIcon
+                      emoji={typeEmoji}
+                      type={type}
+                      size={36}
+                    />
+                    <Text style={styles.catalogName} numberOfLines={2}>
+                      {catalogCustomLabel(type)}
+                    </Text>
+                    {useCustom ? (
+                      <Ionicons
+                        name="checkmark-circle"
+                        size={20}
+                        color={colors.primary}
+                      />
+                    ) : (
+                      <View style={styles.catalogCheckSpacer} />
+                    )}
+                  </Pressable>
+                ) : null
+              }
             />
           </View>
-        </View>
-      </Modal>
+      </FadeScaleModal>
     </SafeAreaView>
   )
 }
@@ -416,7 +506,8 @@ function catalogNameLocked(
   return normalizeName(name) === current.name
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -461,7 +552,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.md,
     padding: space.md,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     backgroundColor: colors.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
@@ -496,7 +587,7 @@ const styles = StyleSheet.create({
     minHeight: touchMin,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     paddingHorizontal: space.md,
     fontSize: font.body,
     color: colors.text,
@@ -510,7 +601,7 @@ const styles = StyleSheet.create({
   chip: {
     minHeight: touchMin - 4,
     paddingHorizontal: space.md,
-    borderRadius: 10,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -536,7 +627,7 @@ const styles = StyleSheet.create({
     gap: space.md,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     paddingHorizontal: space.md,
     backgroundColor: colors.surface,
   },
@@ -551,19 +642,10 @@ const styles = StyleSheet.create({
     fontSize: font.body,
     color: colors.textMuted,
   },
-  modalRoot: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: space.lg,
-  },
-  modalBackdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(15, 23, 42, 0.4)',
-  },
   modalCard: {
     maxHeight: '70%',
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: radius.xl,
     overflow: 'hidden',
     zIndex: 1,
   },
@@ -613,7 +695,7 @@ const styles = StyleSheet.create({
   },
   saveBtn: {
     minHeight: touchMin + 4,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -622,8 +704,9 @@ const styles = StyleSheet.create({
     opacity: 0.88,
   },
   saveBtnText: {
-    color: '#fff',
+    color: colors.onPrimary,
     fontSize: font.body,
     fontWeight: '700',
   },
 })
+}

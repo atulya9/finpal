@@ -134,3 +134,21 @@ export function catalogPickerTitle(type: AccountType): string {
   if (type === 'cash') return 'Cash'
   return 'Bank'
 }
+
+/** Bank, card, and wallet lists can fall back to a typed name (type emoji mark). */
+export function catalogAllowsCustom(type: AccountType): boolean {
+  return type === 'bank' || type === 'credit_card' || type === 'wallet'
+}
+
+export function catalogCustomLabel(type: AccountType): string {
+  if (type === 'credit_card') return 'Other card'
+  if (type === 'wallet') return 'Other wallet'
+  return 'Other bank'
+}
+
+export function catalogCustomPlaceholder(type: AccountType): string {
+  if (type === 'credit_card') return 'e.g. Slice'
+  if (type === 'wallet') return 'e.g. Jupiter'
+  if (type === 'other') return 'e.g. Office cash box'
+  return 'e.g. Bandhan Bank'
+}

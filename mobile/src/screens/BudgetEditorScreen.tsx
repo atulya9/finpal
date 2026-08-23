@@ -36,7 +36,15 @@ import {
   type CategoryRecord,
   type LabelRecord,
 } from '../storage'
-import { colors, font, space, touchMin } from '../theme'
+import {
+  displayAccent,
+  font,
+  radius,
+  space,
+  touchMin,
+  type ThemeColors,
+} from '../theme'
+import { useTheme, useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Preset = 'monthly' | 'yearly' | 'custom'
@@ -54,6 +62,8 @@ type Props = {
 }
 
 export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
+  const { scheme } = useTheme()
+  const { colors, styles } = useThemedStyles(makeStyles)
   const editing = mode.kind === 'edit' ? mode.budget : null
   const [amountText, setAmountText] = useState(
     editing ? formatPaiseForInput(editing.amountPaise) : '',
@@ -302,7 +312,7 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
                     onPress={() => setColor(swatch)}
                     style={[
                       styles.colorDot,
-                      { backgroundColor: swatch },
+                      { backgroundColor: displayAccent(swatch, scheme) },
                       on && styles.colorDotOn,
                     ]}
                     accessibilityRole="button"
@@ -383,6 +393,8 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
                 }
                 mode="date"
                 display="spinner"
+                themeVariant={scheme}
+                accentColor={colors.primary}
                 onValueChange={onIosValueChange}
               />
               <Pressable
@@ -448,7 +460,8 @@ function formatDay(d: Date): string {
   })
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -505,7 +518,7 @@ const styles = StyleSheet.create({
     minHeight: touchMin,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     paddingHorizontal: space.md,
     fontSize: font.body,
     color: colors.text,
@@ -519,7 +532,7 @@ const styles = StyleSheet.create({
   chip: {
     minHeight: touchMin - 4,
     paddingHorizontal: space.md,
-    borderRadius: 10,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -555,19 +568,19 @@ const styles = StyleSheet.create({
   },
   segment: {
     flexDirection: 'row',
-    backgroundColor: colors.border,
-    borderRadius: 12,
+    backgroundColor: colors.segmentTrack,
+    borderRadius: radius.lg,
     padding: 3,
   },
   segmentBtn: {
     flex: 1,
     minHeight: touchMin - 4,
-    borderRadius: 10,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   segmentOn: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.segmentFill,
   },
   segmentText: {
     fontSize: font.small,
@@ -587,7 +600,7 @@ const styles = StyleSheet.create({
     minHeight: touchMin,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     paddingHorizontal: space.md,
     backgroundColor: colors.surface,
     justifyContent: 'center',
@@ -629,7 +642,7 @@ const styles = StyleSheet.create({
   },
   saveBtn: {
     minHeight: touchMin + 4,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -638,8 +651,9 @@ const styles = StyleSheet.create({
     opacity: 0.88,
   },
   saveBtnText: {
-    color: '#fff',
+    color: colors.onPrimary,
     fontSize: font.body,
     fontWeight: '700',
   },
 })
+}

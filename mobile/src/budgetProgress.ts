@@ -68,6 +68,83 @@ export function currentBudgetWindow(
   }
 }
 
+/**
+ * Budget window that applies to a calendar month.
+ * Monthly / custom: overlap of the budget with that month.
+ * Yearly: year-to-date through the end of that month.
+ */
+export function monthBudgetWindow(
+  budget: BudgetWindowInput,
+  monthFrom: Date,
+  now = new Date(),
+): BudgetWindow | null {
+  const startsAt = parseDate(budget.startsAt)
+  if (!startsAt) return null
+  const endsAt = budget.endsAt ? parseDate(budget.endsAt) : null
+  if (budget.endsAt && !endsAt) return null
+
+  const monthStart = new Date(monthFrom.getFullYear(), monthFrom.getMonth(), 1)
+  const monthEnd = new Date(monthFrom.getFullYear(), monthFrom.getMonth() + 1, 1)
+  const startDay = startOfLocalDay(startsAt)
+  const endExclusive = endsAt
+    ? addLocalDays(startOfLocalDay(endsAt), 1)
+    : null
+
+  if (startDay >= monthEnd) return null
+  if (endExclusive && endExclusive <= monthStart) return null
+
+  if (budget.repeat === 'none') {
+    if (!endExclusive) return null
+    const from = startDay > monthStart ? startDay : monthStart
+    const to = endExclusive < monthEnd ? endExclusive : monthEnd
+    if (from >= to) return null
+    return {
+      from,
+      to,
+      label: formatRangeLabel(from, to, now),
+    }
+  }
+
+  if (budget.repeat === 'yearly') {
+    const yearFrom = new Date(monthStart.getFullYear(), 0, 1)
+    const yearTo = new Date(monthStart.getFullYear() + 1, 0, 1)
+    const from = startDay > yearFrom ? startDay : yearFrom
+    const rawTo = endExclusive && endExclusive < yearTo ? endExclusive : yearTo
+    const to = rawTo < monthEnd ? rawTo : monthEnd
+    if (from >= to) return null
+    return {
+      from,
+      to,
+      label: historyWindowLabel(
+        'yearly',
+        from,
+        to,
+        yearFrom,
+        yearTo,
+        monthStart,
+        now,
+      ),
+    }
+  }
+
+  const from = startDay > monthStart ? startDay : monthStart
+  const to = endExclusive && endExclusive < monthEnd ? endExclusive : monthEnd
+  if (from >= to) return null
+  return {
+    from,
+    to,
+    label: historyWindowLabel(
+      'monthly',
+      from,
+      to,
+      monthStart,
+      monthEnd,
+      monthStart,
+      now,
+    ),
+  }
+}
+
 export function progressFromSpend(
   limitPaise: number,
   spentPaise: number,
@@ -81,6 +158,32 @@ export function progressFromSpend(
     over: remainingPaise < 0,
     ratio: limit === 0 ? (spent > 0 ? 1 : 0) : Math.min(1, spent / limit),
   }
+}
+
+function historyWindowLabel(
+  repeat: Exclude<BudgetRepeat, 'none'>,
+  from: Date,
+  to: Date,
+  periodFrom: Date,
+  periodTo: Date,
+  monthFrom: Date,
+  now: Date,
+): string {
+  const fullPeriod =
+    from.getTime() === periodFrom.getTime() && to.getTime() === periodTo.getTime()
+  const isCurrentMonth =
+    monthFrom.getFullYear() === now.getFullYear() &&
+    monthFrom.getMonth() === now.getMonth()
+  if (fullPeriod && repeat === 'monthly') {
+    return isCurrentMonth
+      ? 'This month'
+      : monthFrom.toLocaleDateString('en-IN', {
+          month: 'short',
+          year: 'numeric',
+        })
+  }
+  if (fullPeriod && repeat === 'yearly') return String(monthFrom.getFullYear())
+  return formatRangeLabel(from, to, now)
 }
 
 function repeatingWindowLabel(

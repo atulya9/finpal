@@ -1,19 +1,12 @@
 import { Image, StyleSheet, Text, View } from 'react-native'
-import { accountMark } from '../accountCatalog'
 import { accountIconSource } from '../accountIcons'
 import type { AccountType } from '../db/types'
-import { colors } from '../theme'
-
-const TYPE_FALLBACK: Record<AccountType, { initials: string; color: string }> = {
-  cash: { initials: '₹', color: '#15803d' },
-  bank: { initials: 'B', color: '#0f4c81' },
-  credit_card: { initials: 'C', color: '#6b2d5b' },
-  wallet: { initials: 'W', color: '#5f259f' },
-  other: { initials: 'A', color: '#475569' },
-}
+import { accountDisplayEmoji } from '../format'
+import { useTheme } from '../ThemeContext'
 
 type Props = {
   iconKey?: string | null
+  emoji?: string | null
   type: AccountType
   name?: string
   size?: number
@@ -21,10 +14,11 @@ type Props = {
 
 export function AccountIcon({
   iconKey,
+  emoji,
   type,
-  name,
   size = 36,
 }: Props) {
+  const { colors } = useTheme()
   const source = accountIconSource(iconKey)
   const radius = size * 0.28
 
@@ -58,20 +52,12 @@ export function AccountIcon({
     )
   }
 
-  const mark = accountMark(iconKey)
-  const fallback = TYPE_FALLBACK[type]
-  const initials =
-    mark?.initials ??
-    (name?.trim() ? name.trim().slice(0, 1).toUpperCase() : fallback.initials)
-  const background = mark?.color ?? fallback.color
-  const color = mark?.textColor ?? '#ffffff'
-  const fontSize =
-    initials.length > 3
-      ? size * 0.28
-      : initials.length > 2
-        ? size * 0.32
-        : size * 0.4
-
+  const mark = accountDisplayEmoji({
+    emoji,
+    icon_key: iconKey,
+    type,
+  })
+  const fontSize = size * 0.56
   return (
     <View
       style={[
@@ -80,18 +66,15 @@ export function AccountIcon({
           width: size,
           height: size,
           borderRadius: radius,
-          backgroundColor: background,
+          backgroundColor: colors.surface,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.border,
         },
       ]}
       accessibilityElementsHidden
       importantForAccessibility="no"
     >
-      <Text
-        style={[styles.initials, { color, fontSize, lineHeight: fontSize + 2 }]}
-        numberOfLines={1}
-      >
-        {initials}
-      </Text>
+      <Text style={{ fontSize, lineHeight: fontSize + 2 }}>{mark}</Text>
     </View>
   )
 }
@@ -101,9 +84,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
-  },
-  initials: {
-    fontWeight: '800',
-    letterSpacing: -0.4,
   },
 })

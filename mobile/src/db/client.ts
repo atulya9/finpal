@@ -7,6 +7,8 @@ import {
   SCHEMA_VERSION,
   SEED_CASH_ACCOUNT,
   SEED_CATEGORIES,
+  TRANSACTIONS_INDEX_SQL,
+  TRANSACTIONS_TABLE_SQL,
 } from './schema'
 import { importLegacyIfNeeded } from './legacy'
 import { promoteLabelsToCategories } from './promote'
@@ -60,6 +62,10 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
     await db.execAsync(BUDGET_LABELS_TABLE_SQL)
   }
 
+  if (current === 7) {
+    await rebuildTransactionsDropInvest(db)
+  }
+
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`)
 }
 
@@ -84,6 +90,42 @@ async function budgetsTableNeedsRebuild(
   if (cols.length === 0) return true
   const names = new Set(cols.map((c) => c.name))
   return !names.has('repeat') || !names.has('color') || !names.has('display_order')
+}
+
+/** Drop kind=invest (folded into transfer). SQLite cannot ALTER a CHECK. */
+async function rebuildTransactionsDropInvest(
+  db: SQLiteDatabase,
+): Promise<void> {
+  await db.execAsync('PRAGMA foreign_keys = OFF')
+  await db.execAsync('DROP TABLE IF EXISTS transactions_new')
+  await db.execAsync(
+    TRANSACTIONS_TABLE_SQL.replace(
+      'CREATE TABLE IF NOT EXISTS transactions',
+      'CREATE TABLE transactions_new',
+    ),
+  )
+  await db.execAsync(`
+    INSERT INTO transactions_new (
+      id, amount_paise, direction, kind, origin, origin_ref,
+      received_at, created_at, updated_at,
+      account_id, counterparty_account_id, category_id,
+      merchant, note, instrument, upi_ref, account_last4,
+      balance_after_paise, confidence, confirmed_at, ignored_at
+    )
+    SELECT
+      id, amount_paise, direction,
+      CASE WHEN kind = 'invest' THEN 'transfer' ELSE kind END,
+      origin, origin_ref,
+      received_at, created_at, updated_at,
+      account_id, counterparty_account_id, category_id,
+      merchant, note, instrument, upi_ref, account_last4,
+      balance_after_paise, confidence, confirmed_at, ignored_at
+    FROM transactions
+  `)
+  await db.execAsync('DROP TABLE transactions')
+  await db.execAsync('ALTER TABLE transactions_new RENAME TO transactions')
+  await db.execAsync(TRANSACTIONS_INDEX_SQL)
+  await db.execAsync('PRAGMA foreign_keys = ON')
 }
 
 /** Testing: drop and recreate `budgets` when the shape is stale. */

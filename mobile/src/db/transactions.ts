@@ -1,4 +1,5 @@
 import type { ManualTransaction } from '../types'
+import { kindForPurpose, purposeOf } from '../txnKind'
 import { isAccountType } from './accountFields'
 import { ensureCategoryId } from './categories'
 import { getDb } from './client'
@@ -6,6 +7,7 @@ import {
   loadLabelsForTransactions,
   replaceTransactionLabels,
 } from './labels'
+import type { AccountType, TxKind } from './types'
 import { nowIso } from './util'
 
 export type TransactionRange = {
@@ -17,6 +19,7 @@ type TxListRow = {
   id: string
   amount_paise: number
   direction: ManualTransaction['direction']
+  kind: string
   note: string | null
   received_at: string
   category: string | null
@@ -27,7 +30,30 @@ type TxListRow = {
   account_icon_key: string | null
   account_last4: string | null
   account_type: string | null
+  counterparty_account_id: string | null
+  counterparty_name: string | null
+  counterparty_institution: string | null
+  counterparty_icon_key: string | null
+  counterparty_last4: string | null
+  counterparty_type: string | null
   ignored_at: string | null
+}
+
+const TX_KINDS: readonly TxKind[] = [
+  'spend',
+  'income',
+  'transfer',
+  'unknown',
+]
+
+function parseKind(value: string, direction: ManualTransaction['direction']): TxKind {
+  if (value === 'invest') return 'transfer'
+  if ((TX_KINDS as readonly string[]).includes(value)) return value as TxKind
+  return direction === 'credit' ? 'income' : 'spend'
+}
+
+function parseAccountType(value: string | null): AccountType | null {
+  return value && isAccountType(value) ? value : null
 }
 
 export async function loadTransactions(
@@ -41,7 +67,7 @@ export async function loadTransactions(
     params.push(range.from.toISOString(), range.to.toISOString())
   }
   const rows = await db.getAllAsync<TxListRow>(
-    `SELECT t.id, t.amount_paise, t.direction, t.note, t.received_at,
+    `SELECT t.id, t.amount_paise, t.direction, t.kind, t.note, t.received_at,
             c.name AS category, c.emoji AS category_emoji,
             t.account_id,
             a.name AS account_name,
@@ -49,10 +75,17 @@ export async function loadTransactions(
             a.icon_key AS account_icon_key,
             a.last4 AS account_last4,
             a.type AS account_type,
+            t.counterparty_account_id,
+            cp.name AS counterparty_name,
+            cp.institution AS counterparty_institution,
+            cp.icon_key AS counterparty_icon_key,
+            cp.last4 AS counterparty_last4,
+            cp.type AS counterparty_type,
             t.ignored_at
      FROM transactions t
      LEFT JOIN categories c ON c.id = t.category_id
      LEFT JOIN accounts a ON a.id = t.account_id
+     LEFT JOIN accounts cp ON cp.id = t.counterparty_account_id
      WHERE ${where}
      ORDER BY t.received_at DESC`,
     ...params,
@@ -63,6 +96,7 @@ export async function loadTransactions(
     id: r.id,
     amountPaise: r.amount_paise,
     direction: r.direction,
+    kind: parseKind(r.kind, r.direction),
     note: r.note ?? '',
     category: r.category ?? '',
     categoryEmoji: r.category_emoji,
@@ -72,8 +106,13 @@ export async function loadTransactions(
     accountInstitution: r.account_institution,
     accountIconKey: r.account_icon_key,
     accountLast4: r.account_last4,
-    accountType:
-      r.account_type && isAccountType(r.account_type) ? r.account_type : null,
+    accountType: parseAccountType(r.account_type),
+    counterpartyAccountId: r.counterparty_account_id,
+    counterpartyAccountName: r.counterparty_name ?? '',
+    counterpartyAccountInstitution: r.counterparty_institution,
+    counterpartyAccountIconKey: r.counterparty_icon_key,
+    counterpartyAccountLast4: r.counterparty_last4,
+    counterpartyAccountType: parseAccountType(r.counterparty_type),
     ignored: r.ignored_at != null,
     createdAt: r.received_at,
   }))
@@ -84,7 +123,7 @@ export async function insertTransaction(
 ): Promise<void> {
   const db = await getDb()
   const now = nowIso()
-  const kind = row.direction === 'debit' ? 'spend' : 'income'
+  const kind = kindForPurpose(purposeOf(row))
   const categoryId = await ensureCategoryId(db, row.category)
 
   await db.runAsync(
@@ -97,7 +136,7 @@ export async function insertTransaction(
      ) VALUES (
        ?, ?, ?, ?, 'manual', NULL,
        ?, ?, ?,
-       ?, NULL, ?,
+       ?, ?, ?,
        NULL, ?, NULL, NULL, NULL,
        NULL, 'high', ?, NULL
      )`,
@@ -109,6 +148,7 @@ export async function insertTransaction(
     now,
     now,
     row.accountId,
+    row.counterpartyAccountId,
     categoryId,
     row.note || null,
     now,
@@ -122,7 +162,7 @@ export async function insertTransaction(
 export async function updateTransaction(row: ManualTransaction): Promise<void> {
   const db = await getDb()
   const now = nowIso()
-  const kind = row.direction === 'debit' ? 'spend' : 'income'
+  const kind = kindForPurpose(purposeOf(row))
   const categoryId = await ensureCategoryId(db, row.category)
   await db.withExclusiveTransactionAsync(async (txn) => {
     await txn.runAsync(
@@ -133,6 +173,7 @@ export async function updateTransaction(row: ManualTransaction): Promise<void> {
            note = ?,
            category_id = ?,
            account_id = ?,
+           counterparty_account_id = ?,
            received_at = ?,
            ignored_at = ?,
            updated_at = ?
@@ -143,6 +184,7 @@ export async function updateTransaction(row: ManualTransaction): Promise<void> {
       row.note || null,
       categoryId,
       row.accountId,
+      row.counterpartyAccountId,
       row.createdAt,
       row.ignored ? now : null,
       now,

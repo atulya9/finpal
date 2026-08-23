@@ -33,8 +33,18 @@ import {
   type CategoryRecord,
   type LabelRecord,
 } from '../storage'
-import { colors, font, space, touchMin } from '../theme'
-import type { ManualTransaction, TxDirection } from '../types'
+import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { useTheme, useThemedStyles } from '../ThemeContext'
+import type { ManualTransaction, TxPurpose } from '../types'
+import {
+  TX_PURPOSES,
+  accountSideFrom,
+  applyAccountSides,
+  directionForPurpose,
+  kindForPurpose,
+  purposeLabel,
+  purposeOf,
+} from '../txnKind'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
@@ -43,18 +53,83 @@ type Props = {
   onSaved: () => void
 }
 
+function EditorAccountField({
+  label,
+  accounts,
+  selectedId,
+  onPick,
+}: {
+  label: string
+  accounts: AccountRecord[]
+  selectedId: string | null
+  onPick: (id: string | null) => void
+}) {
+  const { styles } = useThemedStyles(makeStyles)
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      {accounts.length === 0 ? (
+        <Text style={styles.hint}>
+          No accounts yet. Create them in Customize.
+        </Text>
+      ) : (
+        <View style={styles.chipCloud}>
+          {accounts.map((item) => {
+            const on = selectedId === item.id
+            const caption = formatTxnAccount(
+              {
+                name: item.name,
+                institution: item.institution,
+                last4: item.last4,
+                type: item.type,
+                iconKey: item.icon_key,
+              },
+              { fallback: 'bank' },
+            )
+            return (
+              <Pressable
+                key={item.id}
+                onPress={() => onPick(on ? null : item.id)}
+                style={[styles.chip, on && styles.chipOn]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={item.name}
+              >
+                <AccountIcon
+                  iconKey={item.icon_key}
+                  emoji={item.emoji}
+                  type={item.type}
+                  name={item.name}
+                  size={22}
+                />
+                {caption ? (
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                    {caption}
+                  </Text>
+                ) : null}
+              </Pressable>
+            )
+          })}
+        </View>
+      )}
+    </View>
+  )
+}
+
 export function TransactionEditorScreen({
   transaction,
   onBack,
   onSaved,
 }: Props) {
+  const { colors, styles } = useThemedStyles(makeStyles)
+  const { scheme } = useTheme()
   const [amountText, setAmountText] = useState(
     formatPaiseForInput(transaction.amountPaise),
   )
   const [note, setNote] = useState(transaction.note)
   const [category, setCategory] = useState(transaction.category)
-  const [direction, setDirection] = useState<TxDirection>(
-    transaction.direction,
+  const [purpose, setPurpose] = useState<TxPurpose>(() =>
+    purposeOf(transaction),
   )
   const [when, setWhen] = useState(() => new Date(transaction.createdAt))
   const [iosPickerOpen, setIosPickerOpen] = useState(false)
@@ -63,6 +138,9 @@ export function TransactionEditorScreen({
   const [accounts, setAccounts] = useState<AccountRecord[]>([])
   const [accountId, setAccountId] = useState<string | null>(
     transaction.accountId,
+  )
+  const [toAccountId, setToAccountId] = useState<string | null>(
+    transaction.counterpartyAccountId,
   )
   const [pickedLabels, setPickedLabels] = useState<Set<string>>(
     () => new Set(transaction.labels),
@@ -149,26 +227,22 @@ export function TransactionEditorScreen({
       Alert.alert('Amount', 'Enter a positive amount.')
       return
     }
-    if (!category) {
-      Alert.alert('Category', 'Pick a category.')
-      return
-    }
+    const from = accounts.find((a) => a.id === accountId) ?? null
+    const to = accounts.find((a) => a.id === toAccountId) ?? null
     const picked = categories.find((c) => c.name === category)
-    const account = accounts.find((a) => a.id === accountId) ?? null
+    const savedCategory = category
     await updateTransaction({
       ...transaction,
       amountPaise,
-      direction,
+      direction: directionForPurpose(purpose),
+      kind: kindForPurpose(purpose),
       note: note.trim(),
-      category,
-      categoryEmoji: picked?.emoji ?? transaction.categoryEmoji,
+      category: savedCategory,
+      categoryEmoji: savedCategory
+        ? (picked?.emoji ?? transaction.categoryEmoji)
+        : null,
       labels: [...pickedLabels],
-      accountId: account?.id ?? null,
-      accountName: account?.name ?? '',
-      accountInstitution: account?.institution ?? null,
-      accountIconKey: account?.icon_key ?? null,
-      accountLast4: account?.last4 ?? null,
-      accountType: account?.type ?? null,
+      ...applyAccountSides(accountSideFrom(from), accountSideFrom(to)),
       ignored,
       createdAt: when.toISOString(),
     })
@@ -245,55 +319,35 @@ export function TransactionEditorScreen({
             </View>
           </View>
 
-          <View style={styles.field}>
-            <Text style={styles.label}>Account</Text>
-            {accounts.length === 0 ? (
-              <Text style={styles.hint}>
-                No accounts yet. Create them in Customize.
-              </Text>
-            ) : (
-              <View style={styles.chipCloud}>
-                {accounts.map((item) => {
-                  const on = accountId === item.id
-                  const caption = formatTxnAccount({
-                    name: item.name,
-                    institution: item.institution,
-                    last4: item.last4,
-                    type: item.type,
-                    iconKey: item.icon_key,
-                  })
-                  return (
-                    <Pressable
-                      key={item.id}
-                      onPress={() =>
-                        setAccountId((prev) =>
-                          prev === item.id ? null : item.id,
-                        )
-                      }
-                      style={[styles.chip, on && styles.chipOn]}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected: on }}
-                      accessibilityLabel={item.name}
-                    >
-                      <AccountIcon
-                        iconKey={item.icon_key}
-                        type={item.type}
-                        name={item.name}
-                        size={22}
-                      />
-                      {caption ? (
-                        <Text
-                          style={[styles.chipText, on && styles.chipTextOn]}
-                        >
-                          {caption}
-                        </Text>
-                      ) : null}
-                    </Pressable>
-                  )
-                })}
-              </View>
-            )}
-          </View>
+          {purpose === 'transfer' ? (
+            <>
+              <EditorAccountField
+                label="From"
+                accounts={accounts}
+                selectedId={accountId}
+                onPick={(id) => {
+                  setAccountId(id)
+                  setToAccountId((prev) => (id && prev === id ? null : prev))
+                }}
+              />
+              <EditorAccountField
+                label="To"
+                accounts={accounts}
+                selectedId={toAccountId}
+                onPick={(id) => {
+                  setToAccountId(id)
+                  setAccountId((prev) => (id && prev === id ? null : prev))
+                }}
+              />
+            </>
+          ) : (
+            <EditorAccountField
+              label="Account"
+              accounts={accounts}
+              selectedId={accountId}
+              onPick={setAccountId}
+            />
+          )}
 
           <View style={styles.field}>
             <Text style={styles.label}>Labels</Text>
@@ -335,39 +389,31 @@ export function TransactionEditorScreen({
 
           <View style={styles.field}>
             <Text style={styles.label}>Type</Text>
-            <View style={styles.segment}>
-              <Pressable
-                onPress={() => setDirection('debit')}
-                style={[
-                  styles.segmentBtn,
-                  direction === 'debit' && styles.segmentOn,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    direction === 'debit' && styles.segmentTextOn,
-                  ]}
-                >
-                  Expense
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => setDirection('credit')}
-                style={[
-                  styles.segmentBtn,
-                  direction === 'credit' && styles.segmentOn,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    direction === 'credit' && styles.segmentTextOn,
-                  ]}
-                >
-                  Income
-                </Text>
-              </Pressable>
+            <View style={styles.purposeGrid}>
+              {TX_PURPOSES.map((value) => {
+                const on = purpose === value
+                return (
+                  <Pressable
+                    key={value}
+                    onPress={() => {
+                      setPurpose(value)
+                      if (value !== 'transfer') setToAccountId(null)
+                    }}
+                    style={[styles.purposeBtn, on && styles.segmentOn]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on }}
+                  >
+                    <Text
+                      style={[
+                        styles.segmentText,
+                        on && styles.segmentTextOn,
+                      ]}
+                    >
+                      {purposeLabel(value)}
+                    </Text>
+                  </Pressable>
+                )
+              })}
             </View>
           </View>
 
@@ -406,7 +452,7 @@ export function TransactionEditorScreen({
             </View>
             <Text style={styles.hint}>
               Ignored transactions stay in Activity but do not count toward
-              spend, income, or budgets.
+              spend, income, transfers, or budgets.
             </Text>
           </View>
 
@@ -434,6 +480,8 @@ export function TransactionEditorScreen({
                   value={when}
                   mode="datetime"
                   display="spinner"
+                  themeVariant={scheme}
+                  accentColor={colors.primary}
                   onValueChange={onIosValueChange}
                 />
                 <Pressable
@@ -460,7 +508,8 @@ export function TransactionEditorScreen({
   )
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -512,7 +561,7 @@ const styles = StyleSheet.create({
     minHeight: touchMin,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     paddingHorizontal: space.md,
     fontSize: font.body,
     color: colors.text,
@@ -526,7 +575,7 @@ const styles = StyleSheet.create({
   chip: {
     minHeight: touchMin - 4,
     paddingHorizontal: space.md,
-    borderRadius: 10,
+    borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
@@ -552,21 +601,35 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     lineHeight: 18,
   },
+  purposeGrid: {
+    flexDirection: 'row',
+    backgroundColor: colors.segmentTrack,
+    borderRadius: radius.lg,
+    padding: 3,
+    gap: 3,
+  },
+  purposeBtn: {
+    flex: 1,
+    minHeight: touchMin - 4,
+    borderRadius: radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   segment: {
     flexDirection: 'row',
-    backgroundColor: colors.border,
-    borderRadius: 12,
+    backgroundColor: colors.segmentTrack,
+    borderRadius: radius.lg,
     padding: 3,
   },
   segmentBtn: {
     flex: 1,
     minHeight: touchMin - 4,
-    borderRadius: 10,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   segmentOn: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.segmentFill,
   },
   segmentText: {
     fontSize: font.small,
@@ -580,7 +643,7 @@ const styles = StyleSheet.create({
     minHeight: touchMin,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 10,
+    borderRadius: radius.md,
     paddingHorizontal: space.md,
     backgroundColor: colors.surface,
     justifyContent: 'center',
@@ -612,7 +675,7 @@ const styles = StyleSheet.create({
   },
   saveBtn: {
     minHeight: touchMin + 4,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -621,8 +684,9 @@ const styles = StyleSheet.create({
     opacity: 0.88,
   },
   saveBtnText: {
-    color: '#fff',
+    color: colors.onPrimary,
     fontSize: font.body,
     fontWeight: '700',
   },
 })
+}

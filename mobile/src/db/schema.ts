@@ -1,5 +1,5 @@
 export const DB_NAME = 'finpal.db'
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 8
 
 export const SEED_CATEGORIES: {
   id: string
@@ -48,6 +48,47 @@ CREATE TABLE IF NOT EXISTS budget_labels (
 );
 `
 
+export const TRANSACTIONS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS transactions (
+  id                      TEXT PRIMARY KEY NOT NULL,
+  amount_paise            INTEGER NOT NULL CHECK (amount_paise >= 0),
+  direction               TEXT NOT NULL CHECK (direction IN ('debit', 'credit')),
+  kind                    TEXT NOT NULL CHECK (kind IN ('spend', 'income', 'transfer', 'unknown'))
+                            DEFAULT 'unknown',
+  origin                  TEXT NOT NULL CHECK (origin IN ('manual', 'sms', 'notification', 'share'))
+                            DEFAULT 'manual',
+  origin_ref              TEXT,
+  received_at             DATETIME NOT NULL,
+  created_at              DATETIME NOT NULL,
+  updated_at              DATETIME NOT NULL,
+  account_id              TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+  counterparty_account_id TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+  category_id             TEXT REFERENCES categories(id) ON DELETE SET NULL,
+  merchant                TEXT,
+  note                    TEXT,
+  instrument              TEXT CHECK (instrument IN ('upi', 'card', 'neft', 'imps', 'cash', 'other')),
+  upi_ref                 TEXT,
+  account_last4           TEXT,
+  balance_after_paise     INTEGER CHECK (balance_after_paise IS NULL OR balance_after_paise >= 0),
+  confidence              TEXT NOT NULL CHECK (confidence IN ('high', 'medium', 'low'))
+                            DEFAULT 'high',
+  confirmed_at            DATETIME,
+  ignored_at              DATETIME
+);
+`
+
+export const TRANSACTIONS_INDEX_SQL = `
+CREATE INDEX IF NOT EXISTS transactions_received_at
+  ON transactions (received_at DESC);
+CREATE INDEX IF NOT EXISTS transactions_category
+  ON transactions (category_id);
+CREATE INDEX IF NOT EXISTS transactions_account
+  ON transactions (account_id);
+CREATE INDEX IF NOT EXISTS transactions_unconfirmed
+  ON transactions (confirmed_at)
+  WHERE confirmed_at IS NULL AND ignored_at IS NULL;
+`
+
 export const SCHEMA_SQL = `
 PRAGMA journal_mode = WAL;
 
@@ -86,32 +127,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   updated_at    DATETIME NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS transactions (
-  id                      TEXT PRIMARY KEY NOT NULL,
-  amount_paise            INTEGER NOT NULL CHECK (amount_paise >= 0),
-  direction               TEXT NOT NULL CHECK (direction IN ('debit', 'credit')),
-  kind                    TEXT NOT NULL CHECK (kind IN ('spend', 'income', 'transfer', 'unknown'))
-                            DEFAULT 'unknown',
-  origin                  TEXT NOT NULL CHECK (origin IN ('manual', 'sms', 'notification', 'share'))
-                            DEFAULT 'manual',
-  origin_ref              TEXT,
-  received_at             DATETIME NOT NULL,
-  created_at              DATETIME NOT NULL,
-  updated_at              DATETIME NOT NULL,
-  account_id              TEXT REFERENCES accounts(id) ON DELETE SET NULL,
-  counterparty_account_id TEXT REFERENCES accounts(id) ON DELETE SET NULL,
-  category_id             TEXT REFERENCES categories(id) ON DELETE SET NULL,
-  merchant                TEXT,
-  note                    TEXT,
-  instrument              TEXT CHECK (instrument IN ('upi', 'card', 'neft', 'imps', 'cash', 'other')),
-  upi_ref                 TEXT,
-  account_last4           TEXT,
-  balance_after_paise     INTEGER CHECK (balance_after_paise IS NULL OR balance_after_paise >= 0),
-  confidence              TEXT NOT NULL CHECK (confidence IN ('high', 'medium', 'low'))
-                            DEFAULT 'high',
-  confirmed_at            DATETIME,
-  ignored_at              DATETIME
-);
+${TRANSACTIONS_TABLE_SQL}
 
 CREATE TABLE IF NOT EXISTS transaction_labels (
   transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
@@ -140,13 +156,5 @@ CREATE TABLE IF NOT EXISTS budget_labels (
   PRIMARY KEY (budget_id, label_id)
 );
 
-CREATE INDEX IF NOT EXISTS transactions_received_at
-  ON transactions (received_at DESC);
-CREATE INDEX IF NOT EXISTS transactions_category
-  ON transactions (category_id);
-CREATE INDEX IF NOT EXISTS transactions_account
-  ON transactions (account_id);
-CREATE INDEX IF NOT EXISTS transactions_unconfirmed
-  ON transactions (confirmed_at)
-  WHERE confirmed_at IS NULL AND ignored_at IS NULL;
+${TRANSACTIONS_INDEX_SQL}
 `

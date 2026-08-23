@@ -1,0 +1,133 @@
+import type { AccountType, TxKind } from './db/types'
+import type { ManualTransaction, TxDirection, TxPurpose } from './types'
+
+export type AccountSide = {
+  id: string | null
+  name: string
+  institution: string | null
+  iconKey: string | null
+  last4: string | null
+  type: AccountType | null
+}
+
+export const EMPTY_ACCOUNT_SIDE: AccountSide = {
+  id: null,
+  name: '',
+  institution: null,
+  iconKey: null,
+  last4: null,
+  type: null,
+}
+
+export function accountSideFrom(record: {
+  id: string
+  name: string
+  institution: string | null
+  icon_key: string | null
+  last4: string | null
+  type: AccountType
+} | null): AccountSide {
+  if (!record) return EMPTY_ACCOUNT_SIDE
+  return {
+    id: record.id,
+    name: record.name,
+    institution: record.institution,
+    iconKey: record.icon_key,
+    last4: record.last4,
+    type: record.type,
+  }
+}
+
+export function applyAccountSides(
+  from: AccountSide,
+  to: AccountSide,
+): Pick<
+  ManualTransaction,
+  | 'accountId'
+  | 'accountName'
+  | 'accountInstitution'
+  | 'accountIconKey'
+  | 'accountLast4'
+  | 'accountType'
+  | 'counterpartyAccountId'
+  | 'counterpartyAccountName'
+  | 'counterpartyAccountInstitution'
+  | 'counterpartyAccountIconKey'
+  | 'counterpartyAccountLast4'
+  | 'counterpartyAccountType'
+> {
+  const dest =
+    from.id && to.id && from.id === to.id ? EMPTY_ACCOUNT_SIDE : to
+  return {
+    accountId: from.id,
+    accountName: from.id ? from.name : '',
+    accountInstitution: from.id ? from.institution : null,
+    accountIconKey: from.id ? from.iconKey : null,
+    accountLast4: from.id ? from.last4 : null,
+    accountType: from.id ? from.type : null,
+    counterpartyAccountId: dest.id,
+    counterpartyAccountName: dest.id ? dest.name : '',
+    counterpartyAccountInstitution: dest.id ? dest.institution : null,
+    counterpartyAccountIconKey: dest.id ? dest.iconKey : null,
+    counterpartyAccountLast4: dest.id ? dest.last4 : null,
+    counterpartyAccountType: dest.id ? dest.type : null,
+  }
+}
+
+export const TX_PURPOSES: readonly TxPurpose[] = [
+  'spend',
+  'income',
+  'transfer',
+] as const
+
+export function purposeOf(
+  row: Pick<ManualTransaction, 'kind' | 'direction'>,
+): TxPurpose {
+  if (row.kind === 'spend' || row.kind === 'income' || row.kind === 'transfer') {
+    return row.kind
+  }
+  return row.direction === 'credit' ? 'income' : 'spend'
+}
+
+export function kindForPurpose(purpose: TxPurpose): TxKind {
+  return purpose
+}
+
+export function directionForPurpose(purpose: TxPurpose): TxDirection {
+  return purpose === 'income' ? 'credit' : 'debit'
+}
+
+export function isCashflow(row: Pick<ManualTransaction, 'kind' | 'direction'>): boolean {
+  const purpose = purposeOf(row)
+  return purpose === 'spend' || purpose === 'income'
+}
+
+export function countsAsSpend(
+  row: Pick<ManualTransaction, 'kind' | 'direction' | 'ignored'>,
+): boolean {
+  return !row.ignored && purposeOf(row) === 'spend'
+}
+
+export function countsAsIncome(
+  row: Pick<ManualTransaction, 'kind' | 'direction' | 'ignored'>,
+): boolean {
+  return !row.ignored && purposeOf(row) === 'income'
+}
+
+export function countsAsTransfer(
+  row: Pick<ManualTransaction, 'kind' | 'direction' | 'ignored'>,
+): boolean {
+  return !row.ignored && purposeOf(row) === 'transfer'
+}
+
+export function purposeLabel(purpose: TxPurpose): string {
+  if (purpose === 'spend') return 'Expense'
+  if (purpose === 'income') return 'Income'
+  return 'Transfer'
+}
+
+export function addLabelForPurpose(purpose: TxPurpose): string {
+  if (purpose === 'spend') return 'Add expense'
+  if (purpose === 'income') return 'Add income'
+  return 'Add transfer'
+}

@@ -1,6 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { getDb } from './db/client'
-import type { StartupView } from './types'
+import {
+  DEFAULT_SETTINGS,
+  parseAppSettings,
+  type AppSettings,
+} from './appSettings'
+
+export type { AppSettings } from './appSettings'
 
 export { getDb, newId } from './db/client'
 export { localMonthRange } from './db/util'
@@ -60,14 +66,6 @@ export {
 
 const SETTINGS_KEY = 'finpal.settings.v1'
 
-export type AppSettings = {
-  startupView: StartupView
-}
-
-const DEFAULT_SETTINGS: AppSettings = {
-  startupView: 'entry',
-}
-
 /** Open the ledger (migrate + one-shot AsyncStorage import) before UI mounts. */
 export async function readyLedger(): Promise<void> {
   await getDb()
@@ -77,11 +75,7 @@ export async function loadSettings(): Promise<AppSettings> {
   const raw = await AsyncStorage.getItem(SETTINGS_KEY)
   if (!raw) return { ...DEFAULT_SETTINGS }
   try {
-    const parsed = JSON.parse(raw) as Partial<AppSettings>
-    return {
-      startupView:
-        parsed.startupView === 'activity' ? 'activity' : 'entry',
-    }
+    return parseAppSettings(JSON.parse(raw))
   } catch {
     return { ...DEFAULT_SETTINGS }
   }

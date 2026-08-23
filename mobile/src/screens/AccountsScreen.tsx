@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
+import { useFocusEffect, useNavigation } from '@react-navigation/native'
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import {
   Alert,
   FlatList,
@@ -9,8 +11,9 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import { AccountEditorScreen } from './AccountEditorScreen'
 import { AccountIcon } from '../components/AccountIcon'
+import { animateLayout } from '../layoutAnim'
+import type { SettingsStackParamList } from '../navigation'
 import { formatAccountLabel, formatAccountSubtitle } from '../format'
 import {
   deleteAccount,
@@ -18,25 +21,23 @@ import {
   loadAccountRecords,
   type AccountRecord,
 } from '../storage'
-import { colors, font, space, touchMin } from '../theme'
+import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
   onBack: () => void
 }
 
-type Editor =
-  | { kind: 'closed' }
-  | { kind: 'create' }
-  | { kind: 'edit'; account: AccountRecord }
-
 /**
  * Create / edit / delete accounts. Multi-select only swaps row actions
  * and the footer button — list chrome stays put.
  */
 export function AccountsScreen({ onBack }: Props) {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<SettingsStackParamList>>()
+  const { colors, styles } = useThemedStyles(makeStyles)
   const [accounts, setAccounts] = useState<AccountRecord[] | null>(null)
-  const [editor, setEditor] = useState<Editor>({ kind: 'closed' })
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
 
@@ -44,31 +45,35 @@ export function AccountsScreen({ onBack }: Props) {
     setAccounts(await loadAccountRecords())
   }, [])
 
-  useEffect(() => {
-    void reload()
-  }, [reload])
+  useFocusEffect(
+    useCallback(() => {
+      void reload()
+    }, [reload]),
+  )
 
   const selectedCount = selected.size
 
   function exitSelectMode() {
+    animateLayout(200)
     setSelecting(false)
     setSelected(new Set())
   }
 
   useAndroidBackPress(
     useCallback(() => {
-      if (editor.kind !== 'closed') return false
       if (selecting) {
+        animateLayout(200)
         setSelecting(false)
         setSelected(new Set())
         return true
       }
       onBack()
       return true
-    }, [editor.kind, onBack, selecting]),
+    }, [onBack, selecting]),
   )
 
   function enterSelectMode(initial?: string) {
+    animateLayout(200)
     setSelecting(true)
     setSelected(initial ? new Set([initial]) : new Set())
   }
@@ -127,23 +132,6 @@ export function AccountsScreen({ onBack }: Props) {
           },
         },
       ],
-    )
-  }
-
-  if (editor.kind !== 'closed') {
-    return (
-      <AccountEditorScreen
-        mode={
-          editor.kind === 'edit'
-            ? { kind: 'edit', account: editor.account }
-            : { kind: 'create' }
-        }
-        onBack={() => setEditor({ kind: 'closed' })}
-        onSaved={(next) => {
-          setAccounts(next)
-          setEditor({ kind: 'closed' })
-        }}
-      />
     )
   }
 
@@ -206,7 +194,11 @@ export function AccountsScreen({ onBack }: Props) {
             <Pressable
               onPress={() => {
                 if (selecting) toggleSelected(item.id)
-                else setEditor({ kind: 'edit', account: item })
+                else
+                  navigation.navigate('AccountEditor', {
+                    kind: 'edit',
+                    account: item,
+                  })
               }}
               onLongPress={() => {
                 if (!selecting) enterSelectMode(item.id)
@@ -223,6 +215,7 @@ export function AccountsScreen({ onBack }: Props) {
             >
               <AccountIcon
                 iconKey={item.icon_key}
+                emoji={item.emoji}
                 type={item.type}
                 name={item.name}
                 size={36}
@@ -244,7 +237,7 @@ export function AccountsScreen({ onBack }: Props) {
                 {selecting ? (
                   <View style={[styles.checkbox, isOn && styles.checkboxOn]}>
                     {isOn ? (
-                      <Ionicons name="checkmark" size={16} color="#fff" />
+                      <Ionicons name="checkmark" size={16} color={colors.onPrimary} />
                     ) : null}
                   </View>
                 ) : (
@@ -278,15 +271,15 @@ export function AccountsScreen({ onBack }: Props) {
               pressed && selectedCount > 0 && styles.pressed,
             ]}
           >
-            <Ionicons name="trash-outline" size={20} color="#fff" />
+            <Ionicons name="trash-outline" size={20} color={colors.onDanger} />
             <Text style={styles.deleteBtnText}>Delete selected</Text>
           </Pressable>
         ) : (
           <Pressable
-            onPress={() => setEditor({ kind: 'create' })}
+            onPress={() => navigation.navigate('AccountEditor', { kind: 'create' })}
             style={({ pressed }) => [styles.addBtn, pressed && styles.pressed]}
           >
-            <Ionicons name="add" size={22} color="#fff" />
+            <Ionicons name="add" size={22} color={colors.onPrimary} />
             <Text style={styles.addBtnText}>New account</Text>
           </Pressable>
         )}
@@ -295,7 +288,8 @@ export function AccountsScreen({ onBack }: Props) {
   )
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -416,7 +410,7 @@ const styles = StyleSheet.create({
   checkbox: {
     width: 24,
     height: 24,
-    borderRadius: 6,
+    borderRadius: radius.sm,
     borderWidth: 2,
     borderColor: colors.border,
     alignItems: 'center',
@@ -436,7 +430,7 @@ const styles = StyleSheet.create({
   },
   addBtn: {
     minHeight: touchMin + 4,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     backgroundColor: colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
@@ -444,13 +438,13 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   addBtnText: {
-    color: '#fff',
+    color: colors.onPrimary,
     fontSize: font.body,
     fontWeight: '700',
   },
   deleteBtn: {
     minHeight: touchMin + 4,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     backgroundColor: colors.danger,
     flexDirection: 'row',
     alignItems: 'center',
@@ -458,7 +452,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   deleteBtnText: {
-    color: '#fff',
+    color: colors.onDanger,
     fontSize: font.body,
     fontWeight: '700',
   },
@@ -469,3 +463,4 @@ const styles = StyleSheet.create({
     opacity: 0.88,
   },
 })
+}

@@ -6,9 +6,9 @@ function tx(
   partial: Partial<ManualTransaction> &
     Pick<ManualTransaction, 'note' | 'category' | 'labels' | 'amountPaise'>,
 ): ManualTransaction {
+  const direction = partial.direction ?? 'debit'
   return {
     id: 't1',
-    direction: 'debit',
     categoryEmoji: null,
     accountId: null,
     accountName: '',
@@ -16,9 +16,17 @@ function tx(
     accountIconKey: null,
     accountLast4: null,
     accountType: null,
+    counterpartyAccountId: null,
+    counterpartyAccountName: '',
+    counterpartyAccountInstitution: null,
+    counterpartyAccountIconKey: null,
+    counterpartyAccountLast4: null,
+    counterpartyAccountType: null,
     ignored: false,
     createdAt: '2026-08-15T10:00:00.000Z',
     ...partial,
+    direction,
+    kind: partial.kind ?? (direction === 'credit' ? 'income' : 'spend'),
   }
 }
 
@@ -88,5 +96,19 @@ describe('transactionMatchesSearch', () => {
     expect(transactionMatchesSearch(hdfc, 'salary')).toBe(true)
     expect(transactionMatchesSearch(hdfc, 'hdfc')).toBe(true)
     expect(transactionMatchesSearch(hdfc, 'sbi')).toBe(false)
+  })
+
+  it('matches the other account on a transfer', () => {
+    const move = tx({
+      note: 'shift',
+      category: '',
+      labels: [],
+      amountPaise: 1_000_00,
+      kind: 'transfer',
+      accountName: 'Salary',
+      counterpartyAccountName: 'Groww',
+      counterpartyAccountInstitution: 'Groww',
+    })
+    expect(transactionMatchesSearch(move, 'groww')).toBe(true)
   })
 })

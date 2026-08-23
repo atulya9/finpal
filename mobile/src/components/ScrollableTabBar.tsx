@@ -9,7 +9,8 @@ import {
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { colors, font, touchMin } from '../theme'
+import { useThemedStyles } from '../ThemeContext'
+import { font, touchMin, type ThemeColors } from '../theme'
 
 /** Horizontally scrollable bottom tab bar (many tabs later). */
 export function ScrollableTabBar({
@@ -18,6 +19,7 @@ export function ScrollableTabBar({
   navigation,
 }: BottomTabBarProps) {
   const insets = useSafeAreaInsets()
+  const { colors, styles } = useThemedStyles(makeStyles)
 
   return (
     <View
@@ -78,7 +80,8 @@ export function ScrollableTabBar({
   )
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   wrap: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
@@ -105,4 +108,5 @@ const styles = StyleSheet.create({
     fontSize: font.caption,
     fontWeight: '600',
   },
-})
+  })
+}

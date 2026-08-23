@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import { useFocusEffect, useNavigation } from '@react-navigation/native'
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import {
   ActivityIndicator,
   Alert,
@@ -27,8 +29,10 @@ import {
   type ActivityFilters,
 } from '../activityFilters'
 import { transactionMatchesSearch } from '../activitySearch'
-import { TransactionEditorScreen } from './TransactionEditorScreen'
+import { animateLayout } from '../layoutAnim'
+import type { ActivityStackParamList } from '../navigation'
 import {
+  formatAccountRoute,
   formatCategoryLabel,
   formatPaiseAsInr,
   formatPaiseCompact,
@@ -49,8 +53,15 @@ import {
   type CategoryRecord,
   type LabelRecord,
 } from '../storage'
-import { colors, font, space, touchMin } from '../theme'
+import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { useThemedStyles } from '../ThemeContext'
 import type { ManualTransaction } from '../types'
+import {
+  countsAsIncome,
+  countsAsSpend,
+  countsAsTransfer,
+  purposeOf,
+} from '../txnKind'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
@@ -62,7 +73,9 @@ function activityTitle(item: ManualTransaction): string {
   const note = item.note.trim()
   if (note) return note
   if (item.category) return item.category
-  return item.direction === 'debit' ? 'Spend' : 'Income'
+  const purpose = purposeOf(item)
+  if (purpose === 'transfer') return 'Transfer'
+  return purpose === 'income' ? 'Income' : 'Spend'
 }
 
 function activityMark(
@@ -70,13 +83,25 @@ function activityMark(
 ):
   | { kind: 'emoji'; value: string }
   | { kind: 'tagged' }
+  | { kind: 'transfer' }
   | { kind: 'uncategorised' } {
   if (item.categoryEmoji) return { kind: 'emoji', value: item.categoryEmoji }
+  const purpose = purposeOf(item)
+  if (purpose === 'transfer') return { kind: 'transfer' }
   if (item.category) return { kind: 'tagged' }
   return { kind: 'uncategorised' }
 }
 
+function amountPrefix(item: ManualTransaction): string {
+  const purpose = purposeOf(item)
+  if (purpose === 'transfer') return ''
+  return item.direction === 'debit' ? '−' : '+'
+}
+
 export function ActivityScreen({ refreshKey = 0 }: Props) {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<ActivityStackParamList>>()
+  const { colors, styles } = useThemedStyles(makeStyles)
   const [rows, setRows] = useState<ManualTransaction[] | null>(null)
   const [budgetActive, setBudgetActive] = useState<BudgetProgress[]>([])
   const [budgetInactive, setBudgetInactive] = useState<BudgetRecord[]>([])
@@ -89,7 +114,6 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
   const [categories, setCategories] = useState<CategoryRecord[]>([])
   const [labels, setLabels] = useState<LabelRecord[]>([])
   const [accounts, setAccounts] = useState<AccountRecord[]>([])
-  const [editing, setEditing] = useState<ManualTransaction | null>(null)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
 
@@ -123,9 +147,11 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
     setBudgetInactive(budgets.inactive)
   }, [])
 
-  useEffect(() => {
-    void reload()
-  }, [reload, refreshKey])
+  useFocusEffect(
+    useCallback(() => {
+      void reload()
+    }, [reload, refreshKey]),
+  )
 
   const budgetRecords = useMemo(
     () => [...budgetActive.map((item) => item.budget), ...budgetInactive],
@@ -156,12 +182,13 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
   const monthTotals = useMemo(() => {
     let spend = 0
     let income = 0
+    let transferred = 0
     for (const t of filtered) {
-      if (t.ignored) continue
-      if (t.direction === 'debit') spend += t.amountPaise
-      else income += t.amountPaise
+      if (countsAsSpend(t)) spend += t.amountPaise
+      else if (countsAsIncome(t)) income += t.amountPaise
+      if (countsAsTransfer(t)) transferred += t.amountPaise
     }
-    return { spend, income, net: income - spend }
+    return { spend, income, net: income - spend, transferred }
   }, [filtered])
 
   const searching = query.trim().length > 0
@@ -183,27 +210,26 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
     shownBudgetActive.length > 0 || shownBudgetInactive.length > 0
 
   function exitSelectMode() {
+    animateLayout(200)
     setSelecting(false)
     setSelected(new Set())
   }
 
   useAndroidBackPress(
     useCallback(() => {
-      if (editing) {
-        setEditing(null)
-        return true
-      }
       if (selecting) {
+        animateLayout(200)
         setSelecting(false)
         setSelected(new Set())
         return true
       }
       return false
-    }, [editing, selecting]),
+    }, [selecting]),
   )
 
   function enterSelectMode(initial?: string) {
     Keyboard.dismiss()
+    animateLayout(200)
     setSelecting(true)
     setSelected(initial ? new Set([initial]) : new Set())
   }
@@ -220,7 +246,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
   function confirmDelete(item: ManualTransaction) {
     Alert.alert(
       'Delete transaction?',
-      `${item.direction === 'debit' ? '−' : '+'}${formatPaiseAsInr(item.amountPaise)}${
+      `${amountPrefix(item)}${formatPaiseAsInr(item.amountPaise)}${
         item.category
           ? ` · ${formatCategoryLabel(item.category, item.categoryEmoji)}`
           : ''
@@ -273,19 +299,6 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
     )
   }
 
-  if (editing) {
-    return (
-      <TransactionEditorScreen
-        transaction={editing}
-        onBack={() => setEditing(null)}
-        onSaved={() => {
-          setEditing(null)
-          void reload()
-        }}
-      />
-    )
-  }
-
   if (rows === null) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
@@ -318,8 +331,24 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
             </Pressable>
           ) : null}
         </View>
-        <Text style={styles.subheading}>{periodLabel}</Text>
-        <View style={styles.summaryRow}>
+        <View style={styles.subheadingRow}>
+          <Text style={styles.subheading}>{periodLabel}</Text>
+          <Pressable
+            onPress={() => navigation.navigate('History')}
+            style={styles.historyBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Open monthly history"
+          >
+            <Text style={styles.historyBtnText}>History</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+          </Pressable>
+        </View>
+        <Pressable
+          onPress={() => navigation.navigate('History')}
+          style={styles.summaryRow}
+          accessibilityRole="button"
+          accessibilityLabel="Open monthly history"
+        >
           <View style={styles.summaryItem}>
             <Text
               style={[
@@ -347,7 +376,15 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
             </Text>
             <Text style={styles.summaryLabel}>Spends</Text>
           </View>
-        </View>
+        </Pressable>
+        {monthTotals.transferred > 0 ? (
+          <View style={styles.summaryExtra}>
+            <Text style={styles.summaryExtraText}>
+              {formatPaiseCompact(monthTotals.transferred)}
+              {' moved'}
+            </Text>
+          </View>
+        ) : null}
       </View>
 
       <FlatList
@@ -370,7 +407,10 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
             inactive={shownBudgetInactive}
             expanded={budgetsExpanded}
             fillCollapsed={filters.budgetIds.length > 0}
-            onToggle={() => setBudgetsExpanded((open) => !open)}
+            onToggle={() => {
+              animateLayout(200)
+              setBudgetsExpanded((open) => !open)
+            }}
           />
         }
         ListEmptyComponent={
@@ -389,7 +429,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
             </Text>
             <Text style={styles.emptyBody}>
               {sorted.length === 0
-                ? 'Open the Add tab and save an expense or income.'
+                ? 'Open the Add tab and save a transaction.'
                 : searching
                   ? 'Try a note, category, account, label, or amount.'
                   : 'Try different filters.'}
@@ -400,19 +440,54 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
           const isOn = selected.has(item.id)
           const title = activityTitle(item)
           const mark = activityMark(item)
-          const accountCaption = formatTxnAccount({
-            name: item.accountName,
-            institution: item.accountInstitution,
-            last4: item.accountLast4,
-            type: item.accountType,
-            iconKey: item.accountIconKey,
-          })
-          const showAccount = Boolean(item.accountId || item.accountName)
+          const fromCaption = formatTxnAccount(
+            {
+              name: item.accountName,
+              institution: item.accountInstitution,
+              last4: item.accountLast4,
+              type: item.accountType,
+              iconKey: item.accountIconKey,
+            },
+            { fallback: 'bank' },
+          )
+          const toCaption = item.counterpartyAccountId
+            ? formatTxnAccount(
+                {
+                  name: item.counterpartyAccountName,
+                  institution: item.counterpartyAccountInstitution,
+                  last4: item.counterpartyAccountLast4,
+                  type: item.counterpartyAccountType,
+                  iconKey: item.counterpartyAccountIconKey,
+                },
+                { fallback: 'bank' },
+              )
+            : null
+          const purpose = purposeOf(item)
+          const accountCaption =
+            purpose === 'transfer'
+              ? formatAccountRoute(fromCaption, toCaption)
+              : fromCaption
+          const showAccount = Boolean(
+            item.accountId ||
+              item.accountName ||
+              item.counterpartyAccountId,
+          )
+          const accountMark = item.accountId
+            ? {
+                iconKey: item.accountIconKey,
+                type: item.accountType,
+                name: item.accountName,
+              }
+            : {
+                iconKey: item.counterpartyAccountIconKey,
+                type: item.counterpartyAccountType,
+                name: item.counterpartyAccountName,
+              }
           return (
             <Pressable
               onPress={() => {
                 if (selecting) toggleSelected(item.id)
-                else setEditing(item)
+                else navigation.navigate('TransactionEditor', { transaction: item })
               }}
               onLongPress={() => {
                 if (!selecting) enterSelectMode(item.id)
@@ -441,7 +516,9 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
                     name={
                       mark.kind === 'tagged'
                         ? 'pricetag-outline'
-                        : 'alert-circle-outline'
+                        : mark.kind === 'transfer'
+                          ? 'swap-horizontal-outline'
+                          : 'alert-circle-outline'
                     }
                     size={22}
                     color={colors.textMuted}
@@ -468,9 +545,9 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
                     <>
                       <Text style={styles.rowMetaText}> · </Text>
                       <AccountIcon
-                        iconKey={item.accountIconKey}
-                        type={item.accountType ?? 'other'}
-                        name={item.accountName}
+                        iconKey={accountMark.iconKey}
+                        type={accountMark.type ?? 'other'}
+                        name={accountMark.name}
                         size={16}
                       />
                       {accountCaption ? (
@@ -496,12 +573,14 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
                   styles.rowAmount,
                   item.ignored
                     ? styles.amountIgnored
-                    : item.direction === 'debit'
+                    : purpose === 'spend'
                       ? styles.debit
-                      : styles.credit,
+                      : purpose === 'income'
+                        ? styles.credit
+                        : styles.amountNeutral,
                 ]}
               >
-                {item.direction === 'debit' ? '−' : '+'}
+                {amountPrefix(item)}
                 {formatPaiseAsInr(item.amountPaise)}
               </Text>
               <View
@@ -513,7 +592,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
                 {selecting ? (
                   <View style={[styles.checkbox, isOn && styles.checkboxOn]}>
                     {isOn ? (
-                      <Ionicons name="checkmark" size={16} color="#fff" />
+                      <Ionicons name="checkmark" size={16} color={colors.onPrimary} />
                     ) : null}
                   </View>
                 ) : (
@@ -547,7 +626,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
               pressed && selectedCount > 0 && styles.pressed,
             ]}
           >
-            <Ionicons name="trash-outline" size={20} color="#fff" />
+            <Ionicons name="trash-outline" size={20} color={colors.onDanger} />
             <Text style={styles.deleteBtnText}>Delete selected</Text>
           </Pressable>
         </View>
@@ -576,7 +655,8 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
   )
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -616,12 +696,30 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.primary,
   },
-  subheading: {
+  subheadingRow: {
     marginTop: space.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+  },
+  subheading: {
     fontSize: font.caption,
     color: colors.textMuted,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
+  },
+  historyBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: touchMin - 12,
+    marginRight: -space.xs,
+    paddingLeft: space.sm,
+  },
+  historyBtnText: {
+    fontSize: font.small,
+    fontWeight: '600',
+    color: colors.primary,
   },
   summaryRow: {
     marginTop: space.sm,
@@ -654,6 +752,18 @@ const styles = StyleSheet.create({
   },
   debit: { color: colors.debit },
   credit: { color: colors.credit },
+  amountNeutral: { color: colors.text },
+  summaryExtra: {
+    marginTop: space.sm,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.md,
+  },
+  summaryExtraText: {
+    fontSize: font.caption,
+    color: colors.textMuted,
+    fontWeight: '600',
+  },
   list: {
     paddingBottom: space.xl,
   },
@@ -702,7 +812,7 @@ const styles = StyleSheet.create({
     opacity: 0.92,
   },
   rowIgnored: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.surfaceMuted,
   },
   amountIgnored: {
     color: colors.textMuted,
@@ -749,7 +859,7 @@ const styles = StyleSheet.create({
   rowLabelChip: {
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 6,
+    borderRadius: radius.sm,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     backgroundColor: colors.background,
@@ -782,7 +892,7 @@ const styles = StyleSheet.create({
   checkbox: {
     width: 24,
     height: 24,
-    borderRadius: 6,
+    borderRadius: radius.sm,
     borderWidth: 2,
     borderColor: colors.border,
     alignItems: 'center',
@@ -802,7 +912,7 @@ const styles = StyleSheet.create({
   },
   deleteBtn: {
     minHeight: touchMin + 4,
-    borderRadius: 12,
+    borderRadius: radius.lg,
     backgroundColor: colors.danger,
     flexDirection: 'row',
     alignItems: 'center',
@@ -810,7 +920,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   deleteBtnText: {
-    color: '#fff',
+    color: colors.onDanger,
     fontSize: font.body,
     fontWeight: '700',
   },
@@ -821,3 +931,4 @@ const styles = StyleSheet.create({
     opacity: 0.88,
   },
 })
+}

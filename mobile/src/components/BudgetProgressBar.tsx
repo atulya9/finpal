@@ -1,9 +1,13 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { formatBudgetScope, formatPaiseCompact } from '../format'
 import type { BudgetProgress } from '../storage'
-import { colors, font, space } from '../theme'
+import { useTheme, useThemedStyles } from '../ThemeContext'
+import { displayAccent, font, space, type ThemeColors } from '../theme'
 
 export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
+  const { scheme } = useTheme()
+  const { styles } = useThemedStyles(makeStyles)
+  const accent = displayAccent(item.budget.color, scheme)
   const title = formatBudgetScope(item.budget)
   const remaining = formatPaiseCompact(Math.abs(item.remainingPaise))
   const hero = item.over ? `over by ${remaining}` : `${remaining} left`
@@ -16,7 +20,7 @@ export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
       accessibilityLabel={`${title}, ${hero}, ${caption}`}
     >
       <View style={styles.top}>
-        <View style={[styles.dot, { backgroundColor: item.budget.color }]} />
+        <View style={[styles.dot, { backgroundColor: accent }]} />
         <Text style={styles.name} numberOfLines={1}>
           {title}
         </Text>
@@ -33,7 +37,7 @@ export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
             styles.fill,
             {
               width: `${Math.round(item.ratio * 100)}%`,
-              backgroundColor: item.budget.color,
+              backgroundColor: accent,
             },
           ]}
         />
@@ -43,7 +47,8 @@ export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
   )
 }
 
-const styles = StyleSheet.create({
+function makeStyles(colors: ThemeColors) {
+  return StyleSheet.create({
   item: {
     gap: 6,
   },
@@ -87,4 +92,5 @@ const styles = StyleSheet.create({
     fontSize: font.caption,
     color: colors.textMuted,
   },
-})
+  })
+}
