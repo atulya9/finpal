@@ -23,6 +23,7 @@ import {
 } from '../storage'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { FadeScaleModal } from '../components/FadeScaleModal'
+import { TourAnchor } from '../components/TourAnchor'
 import { animateLayout } from '../layoutAnim'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
@@ -414,6 +415,7 @@ export function LabelsScreen({ onBack }: Props) {
             <Text style={styles.deleteBtnText}>Delete selected</Text>
           </Pressable>
         ) : (
+          <TourAnchor id="labels-add">
           <Pressable
             onPress={openCreate}
             style={({ pressed }) => [styles.addBtn, pressed && styles.pressed]}
@@ -421,6 +423,7 @@ export function LabelsScreen({ onBack }: Props) {
             <Ionicons name="add" size={22} color={colors.onPrimary} />
             <Text style={styles.addBtnText}>New label</Text>
           </Pressable>
+          </TourAnchor>
         )}
       </View>
 

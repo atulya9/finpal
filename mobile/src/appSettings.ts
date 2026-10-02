@@ -5,12 +5,32 @@ export type AppSettings = {
   startupView: StartupView
   appearance: AppearancePreference
   amoled: boolean
+  /** Start sheet dismissed. An existing ledger sets this at boot. */
+  startSheetSeen: boolean
+  /** At least one transaction has been saved on this phone. */
+  hasSavedTransaction: boolean
+  /** First save landed on Activity; the month hint is still up. */
+  activityHintPending: boolean
+  /** First save should offer the Activity tutorial link once. */
+  exploreTutorialOffered: boolean
+  exploreTutorialDismissed: boolean
+  /** Opened Customize → Tutorial. */
+  tutorialSeen: boolean
+  /** Customize prompt: Don't show again. */
+  tutorialPromptDismissed: boolean
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   startupView: 'entry',
   appearance: 'system',
   amoled: false,
+  startSheetSeen: false,
+  hasSavedTransaction: false,
+  activityHintPending: false,
+  exploreTutorialOffered: false,
+  exploreTutorialDismissed: false,
+  tutorialSeen: false,
+  tutorialPromptDismissed: false,
 }
 
 export function parseAppSettings(raw: unknown): AppSettings {
@@ -24,5 +44,12 @@ export function parseAppSettings(raw: unknown): AppSettings {
     startupView: parsed.startupView === 'activity' ? 'activity' : 'entry',
     appearance,
     amoled: parsed.amoled === true,
+    startSheetSeen: parsed.startSheetSeen === true,
+    hasSavedTransaction: parsed.hasSavedTransaction === true,
+    activityHintPending: parsed.activityHintPending === true,
+    exploreTutorialOffered: parsed.exploreTutorialOffered === true,
+    exploreTutorialDismissed: parsed.exploreTutorialDismissed === true,
+    tutorialSeen: parsed.tutorialSeen === true,
+    tutorialPromptDismissed: parsed.tutorialPromptDismissed === true,
   }
 }

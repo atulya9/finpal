@@ -17,6 +17,7 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons, MaterialIcons } from '@expo/vector-icons'
+import { TourAnchor } from '../components/TourAnchor'
 import { formatBudgetScope, formatPaiseAsInr } from '../format'
 import { animateLayout } from '../layoutAnim'
 import type { SettingsStackParamList } from '../navigation'
@@ -327,6 +328,7 @@ export function BudgetsScreen({ onBack }: Props) {
         </Text>
       </View>
 
+      <TourAnchor id="budgets-list" style={styles.listWrap}>
       {budgets && budgets.length === 0 ? (
         <View style={styles.listEmpty}>
           <View style={styles.empty}>
@@ -408,6 +410,7 @@ export function BudgetsScreen({ onBack }: Props) {
           </ScrollView>
         </View>
       )}
+      </TourAnchor>
 
       <View style={styles.footer}>
         {selecting ? (
@@ -424,6 +427,7 @@ export function BudgetsScreen({ onBack }: Props) {
             <Text style={styles.deleteBtnText}>Delete selected</Text>
           </Pressable>
         ) : (
+          <TourAnchor id="budgets-add">
           <Pressable
             onPress={() => navigation.navigate('BudgetEditor', { kind: 'create' })}
             style={({ pressed }) => [styles.addBtn, pressed && styles.pressed]}
@@ -431,6 +435,7 @@ export function BudgetsScreen({ onBack }: Props) {
             <Ionicons name="add" size={22} color={colors.onPrimary} />
             <Text style={styles.addBtnText}>New budget</Text>
           </Pressable>
+          </TourAnchor>
         )}
       </View>
       {floatItem ? (

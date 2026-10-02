@@ -31,4 +31,5 @@ export type SettingsStackParamList = {
     | { kind: 'create' }
     | { kind: 'edit'; budget: BudgetRecord }
   Labels: undefined
+  Tutorial: undefined
 }

@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { AccountIcon } from '../components/AccountIcon'
+import { TourAnchor } from '../components/TourAnchor'
 import { animateLayout } from '../layoutAnim'
 import type { SettingsStackParamList } from '../navigation'
 import { formatAccountLabel, formatAccountSubtitle } from '../format'
@@ -275,6 +276,7 @@ export function AccountsScreen({ onBack }: Props) {
             <Text style={styles.deleteBtnText}>Delete selected</Text>
           </Pressable>
         ) : (
+          <TourAnchor id="accounts-add">
           <Pressable
             onPress={() => navigation.navigate('AccountEditor', { kind: 'create' })}
             style={({ pressed }) => [styles.addBtn, pressed && styles.pressed]}
@@ -282,6 +284,7 @@ export function AccountsScreen({ onBack }: Props) {
             <Ionicons name="add" size={22} color={colors.onPrimary} />
             <Text style={styles.addBtnText}>New account</Text>
           </Pressable>
+          </TourAnchor>
         )}
       </View>
     </SafeAreaView>

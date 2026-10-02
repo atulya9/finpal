@@ -25,8 +25,11 @@ import DateTimePicker, {
   DateTimePickerAndroid,
   type DateTimePickerChangeEvent,
 } from '@react-native-community/datetimepicker'
+import { useNavigation, type NavigationProp } from '@react-navigation/native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AccountIcon } from '../components/AccountIcon'
+import { TourAnchor } from '../components/TourAnchor'
+import { useTour } from '../TourContext'
 import {
   formatCategoryLabel,
   formatPaiseAsInr,
@@ -40,13 +43,18 @@ import {
   parseEntryInput,
   stripCategoryTokens,
 } from '../parseEntry'
+import type { TabParamList } from '../navigation'
+import { showEntryLegend } from '../onboarding'
 import {
+  countTransactions,
   insertTransaction,
   loadAccountRecords,
   loadCategoryRecords,
   loadLabelRecords,
+  loadSettings,
   newId,
   touchCategories,
+  updateSettings,
   type AccountRecord,
   type CategoryRecord,
   type LabelRecord,
@@ -235,8 +243,13 @@ function AccountChipGroup({
  * Submit via the keyboard action key or the Add button.
  */
 export function EntryScreen({ focusKey = 0, onSaved }: Props) {
+  const navigation = useNavigation<NavigationProp<TabParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
   const { scheme } = useTheme()
+  const { step: tourStep } = useTour()
+  const touringAdd = tourStep?.place.tab === 'Add'
+  const touringAddRef = useRef(false)
+  touringAddRef.current = touringAdd
   const { height: windowH } = useWindowDimensions()
   const heroOffset = Math.min(96, Math.max(40, Math.round(windowH * 0.1)))
   const inputRef = useRef<TextInput>(null)
@@ -258,6 +271,8 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   )
   const [when, setWhen] = useState(() => new Date())
   const [iosPickerOpen, setIosPickerOpen] = useState(false)
+  const [showLegend, setShowLegend] = useState(false)
+  const savedThisSession = useRef(false)
 
   const reloadCatalogs = useCallback(async () => {
     const [categories, labels, nextAccounts] = await Promise.all([
@@ -275,10 +290,48 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   }, [reloadCatalogs, focusKey])
 
   useEffect(() => {
-    if (suppressEntryAutoFocus) return
+    let alive = true
+    void (async () => {
+      try {
+        const [settings, n] = await Promise.all([
+          loadSettings(),
+          countTransactions(),
+        ])
+        if (!alive || savedThisSession.current) return
+        setShowLegend(showEntryLegend(n, settings))
+      } catch {
+        // Legend stays off if the ledger cannot be read.
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (suppressEntryAutoFocus || touringAddRef.current) return
     const t = setTimeout(() => inputRef.current?.focus(), 300)
     return () => clearTimeout(t)
   }, [focusKey])
+
+  useEffect(() => {
+    if (tourStep?.ensure) setPurpose(tourStep.ensure)
+  }, [tourStep])
+
+  useEffect(() => {
+    if (tourStep?.place.tab !== 'Add') return
+    Keyboard.dismiss()
+    const anchor = tourStep.anchor
+    if (anchor === 'entry-purpose' || anchor === 'entry-amount') {
+      scrollRef.current?.scrollTo({ y: 0, animated: true })
+    } else if (
+      anchor === 'entry-category' ||
+      anchor === 'entry-accounts' ||
+      anchor === 'entry-labels'
+    ) {
+      scrollRef.current?.scrollToEnd({ animated: true })
+    }
+  }, [tourStep])
 
   const parsed = useMemo(() => parseEntryInput(text), [text])
   const amountPaise = parsed.amountPaise
@@ -474,6 +527,12 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
 
     savingRef.current = true
     try {
+      const [before, settings] = await Promise.all([
+        countTransactions(),
+        loadSettings(),
+      ])
+      const isFirst = before === 0 && !settings.hasSavedTransaction
+      if (isFirst) savedThisSession.current = true
       await insertTransaction(row)
       if (category) {
         await touchCategories([category])
@@ -488,6 +547,20 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       suppressEntryAutoFocus = true
       inputRef.current?.blur()
       Keyboard.dismiss()
+      if (isFirst) {
+        setShowLegend(false)
+        try {
+          await updateSettings({
+            startSheetSeen: true,
+            hasSavedTransaction: true,
+            activityHintPending: true,
+            exploreTutorialOffered: true,
+          })
+        } catch {
+          // The row is saved. Still show it on Activity if the flag write fails.
+        }
+        navigation.navigate('Activity', { screen: 'ActivityHome' })
+      }
       onSaved?.()
     } finally {
       savingRef.current = false
@@ -557,6 +630,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
 
   const categorySection =
     chipItems.length > 0 ? (
+      <TourAnchor id="entry-category">
       <View style={styles.chipGroup}>
         <Text style={styles.groupLabel}>Category</Text>
         <ChipCloud>
@@ -585,10 +659,14 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
           })}
         </ChipCloud>
       </View>
+      </TourAnchor>
     ) : null
 
+  const showLabelTour =
+    tourStep?.anchor === 'entry-labels' && labelCatalog.length === 0
   const labelsSection =
     labelCatalog.length > 0 ? (
+      <TourAnchor id="entry-labels">
       <View style={styles.chipGroup}>
         <Text style={styles.groupLabel}>Labels</Text>
         <ChipCloud>
@@ -611,33 +689,45 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
           })}
         </ChipCloud>
       </View>
+      </TourAnchor>
+    ) : showLabelTour ? (
+      <TourAnchor id="entry-labels">
+        <View style={styles.chipGroup}>
+          <Text style={styles.groupLabel}>Labels</Text>
+          <Text style={styles.legendHint}>
+            None yet. Create one, then it shows up here.
+          </Text>
+        </View>
+      </TourAnchor>
     ) : null
 
   const accountsSection =
     accounts.length > 0 ? (
-      needsRoute ? (
-        <>
+      <TourAnchor id="entry-accounts">
+        {needsRoute ? (
+          <>
+            <AccountChipGroup
+              label="From"
+              accounts={accounts}
+              selectedId={pickedAccountId}
+              onPick={pickAccount}
+            />
+            <AccountChipGroup
+              label="To"
+              accounts={accounts}
+              selectedId={pickedToAccountId}
+              onPick={pickToAccount}
+            />
+          </>
+        ) : (
           <AccountChipGroup
-            label="From"
+            label="Accounts"
             accounts={accounts}
             selectedId={pickedAccountId}
             onPick={pickAccount}
           />
-          <AccountChipGroup
-            label="To"
-            accounts={accounts}
-            selectedId={pickedToAccountId}
-            onPick={pickToAccount}
-          />
-        </>
-      ) : (
-        <AccountChipGroup
-          label="Accounts"
-          accounts={accounts}
-          selectedId={pickedAccountId}
-          onPick={pickAccount}
-        />
-      )
+        )}
+      </TourAnchor>
     ) : null
 
   return (
@@ -654,6 +744,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
         showsVerticalScrollIndicator={false}
       >
         <View style={[styles.formCluster, { paddingTop: heroOffset }]}>
+          <TourAnchor id="entry-purpose">
           <View style={styles.typeBar}>
             <View style={styles.purposeRow} accessibilityRole="tablist">
               {TX_PURPOSES.map((value) => {
@@ -693,7 +784,9 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
               })}
             </View>
           </View>
+          </TourAnchor>
 
+          <TourAnchor id="entry-amount">
           <TextInput
             ref={inputRef}
             value={text}
@@ -702,7 +795,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             placeholderTextColor={colors.textMuted}
             style={styles.input}
             keyboardType="default"
-            autoFocus={!suppressEntryAutoFocus}
+            autoFocus={!suppressEntryAutoFocus && !touringAdd}
             showSoftInputOnFocus
             autoCorrect={false}
             autoCapitalize="none"
@@ -711,6 +804,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             blurOnSubmit={false}
             onSubmitEditing={() => void save()}
           />
+          </TourAnchor>
 
           {showPreview ? (
             <View
@@ -729,6 +823,20 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
                   </Text>
                 ))}
               </View>
+            </View>
+          ) : showLegend && text.trim() === '' ? (
+            <View
+              style={styles.legendBlock}
+              accessibilityLabel="Example: 500 coffee .food"
+            >
+              <View style={styles.previewRow}>
+                <Text style={styles.legendPart}>500</Text>
+                <Text style={styles.legendPart}>coffee</Text>
+                <Text style={styles.legendPart}>.food</Text>
+              </View>
+              <Text style={styles.legendHint}>
+                Type an amount. Add a note. Tap a category, or type .food.
+              </Text>
             </View>
           ) : null}
 
@@ -788,6 +896,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
 
         <View style={styles.spacerBottom} />
       </ScrollView>
+      <TourAnchor id="entry-save">
       <View style={styles.addBar}>
         <Pressable
           onPress={() => void save()}
@@ -817,6 +926,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
           </Text>
         </Pressable>
       </View>
+      </TourAnchor>
     </SafeAreaView>
   )
 }
@@ -913,6 +1023,21 @@ function makeStyles(colors: ThemeColors) {
     color: colors.primary,
     fontWeight: '600',
     lineHeight: 18,
+  },
+  legendBlock: {
+    gap: space.xs,
+    marginTop: -space.sm,
+  },
+  legendPart: {
+    fontSize: font.small,
+    fontWeight: '600',
+    color: colors.textMuted,
+    lineHeight: 18,
+  },
+  legendHint: {
+    fontSize: font.caption,
+    lineHeight: 16,
+    color: colors.textMuted,
   },
   chipGroup: {
     gap: space.xs,

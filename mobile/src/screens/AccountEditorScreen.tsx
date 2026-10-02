@@ -25,6 +25,7 @@ import {
 } from '../accountCatalog'
 import { AccountIcon } from '../components/AccountIcon'
 import { FadeScaleModal } from '../components/FadeScaleModal'
+import { TourAnchor } from '../components/TourAnchor'
 import { normalizeLast4 } from '../db/accountFields'
 import { normalizeName } from '../parseEntry'
 import { ACCOUNT_TYPE_LABELS, accountDisplayEmoji } from '../format'
@@ -268,109 +269,114 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
             </View>
           </View>
 
-          <View style={styles.field}>
-            <Text style={styles.label}>Type</Text>
-            <View style={styles.chipCloud}>
-              {TYPE_OPTIONS.map((opt) => {
-                const on = type === opt
-                return (
+          <TourAnchor id="account-type">
+            <View style={styles.field}>
+              <Text style={styles.label}>Type</Text>
+              <View style={styles.chipCloud}>
+                {TYPE_OPTIONS.map((opt) => {
+                  const on = type === opt
+                  return (
+                    <Pressable
+                      key={opt}
+                      onPress={() => applyType(opt)}
+                      style={[styles.chip, on && styles.chipOn]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={ACCOUNT_TYPE_LABELS[opt]}
+                    >
+                      <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                        {ACCOUNT_TYPE_LABELS[opt]}
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+            </View>
+          </TourAnchor>
+
+          {showCatalog || showName ? (
+            <TourAnchor id="account-who">
+              {showCatalog ? (
+                <View style={styles.field}>
+                  <Text style={styles.label}>{catalogPickerTitle(type)}</Text>
+                  {type === 'cash' ? (
+                    <Text style={styles.hint}>Physical cash you spend from.</Text>
+                  ) : null}
                   <Pressable
-                    key={opt}
-                    onPress={() => applyType(opt)}
-                    style={[styles.chip, on && styles.chipOn]}
+                    onPress={() => setPickerOpen(true)}
+                    style={styles.dropdown}
                     accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    accessibilityLabel={ACCOUNT_TYPE_LABELS[opt]}
+                    accessibilityLabel={`${catalogPickerTitle(type)} picker`}
+                    accessibilityHint="Opens the list of institutions"
                   >
-                    <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                      {ACCOUNT_TYPE_LABELS[opt]}
-                    </Text>
+                    {picked ? (
+                      <>
+                        <AccountIcon
+                          iconKey={picked.icon_key}
+                          type={type}
+                          name={picked.name}
+                          size={32}
+                        />
+                        <Text style={styles.dropdownValue} numberOfLines={1}>
+                          {picked.name}
+                        </Text>
+                      </>
+                    ) : useCustom ? (
+                      <>
+                        <AccountIcon
+                          emoji={typeEmoji}
+                          type={type}
+                          name={previewName}
+                          size={32}
+                        />
+                        <Text style={styles.dropdownValue} numberOfLines={1}>
+                          {catalogCustomLabel(type)}
+                        </Text>
+                      </>
+                    ) : (
+                      <Text style={styles.dropdownPlaceholder} numberOfLines={1}>
+                        Select a {catalogPickerTitle(type).toLowerCase()}
+                      </Text>
+                    )}
+                    <Ionicons
+                      name="chevron-down"
+                      size={18}
+                      color={colors.textMuted}
+                    />
                   </Pressable>
-                )
-              })}
-            </View>
-          </View>
-
-          {showCatalog ? (
-            <View style={styles.field}>
-              <Text style={styles.label}>{catalogPickerTitle(type)}</Text>
-              {type === 'cash' ? (
-                <Text style={styles.hint}>Physical cash you spend from.</Text>
-              ) : null}
-              <Pressable
-                onPress={() => setPickerOpen(true)}
-                style={styles.dropdown}
-                accessibilityRole="button"
-                accessibilityLabel={`${catalogPickerTitle(type)} picker`}
-                accessibilityHint="Opens the list of institutions"
-              >
-                {picked ? (
-                  <>
-                    <AccountIcon
-                      iconKey={picked.icon_key}
-                      type={type}
-                      name={picked.name}
-                      size={32}
-                    />
-                    <Text style={styles.dropdownValue} numberOfLines={1}>
-                      {picked.name}
+                  {catalogAllowsCustom(type) && !useCustom ? (
+                    <Text style={styles.hint}>
+                      Not in the list? Choose {catalogCustomLabel(type).toLowerCase()}.
                     </Text>
-                  </>
-                ) : useCustom ? (
-                  <>
-                    <AccountIcon
-                      emoji={typeEmoji}
-                      type={type}
-                      name={previewName}
-                      size={32}
-                    />
-                    <Text style={styles.dropdownValue} numberOfLines={1}>
-                      {catalogCustomLabel(type)}
-                    </Text>
-                  </>
-                ) : (
-                  <Text style={styles.dropdownPlaceholder} numberOfLines={1}>
-                    Select a {catalogPickerTitle(type).toLowerCase()}
-                  </Text>
-                )}
-                <Ionicons
-                  name="chevron-down"
-                  size={18}
-                  color={colors.textMuted}
-                />
-              </Pressable>
-              {catalogAllowsCustom(type) && !useCustom ? (
-                <Text style={styles.hint}>
-                  Not in the list? Choose {catalogCustomLabel(type).toLowerCase()}.
-                </Text>
+                  ) : null}
+                </View>
               ) : null}
-            </View>
-          ) : null}
-
-          {showName ? (
-            <View style={styles.field}>
-              <Text style={styles.label}>{custom ? 'Name' : 'Label'}</Text>
-              {custom ? null : (
-                <Text style={styles.hint}>
-                  Optional. Defaults to {picked?.name}. Change it if you keep
-                  more than one.
-                </Text>
-              )}
-              <TextInput
-                value={name}
-                onChangeText={setName}
-                placeholder={
-                  custom
-                    ? catalogCustomPlaceholder(type)
-                    : (picked?.name ?? 'Account')
-                }
-                placeholderTextColor={colors.textMuted}
-                style={styles.input}
-                autoCapitalize="words"
-                autoCorrect={false}
-                autoFocus={custom && !editing}
-              />
-            </View>
+              {showName ? (
+                <View style={styles.field}>
+                  <Text style={styles.label}>{custom ? 'Name' : 'Label'}</Text>
+                  {custom ? null : (
+                    <Text style={styles.hint}>
+                      Optional. Defaults to {picked?.name}. Change it if you keep
+                      more than one.
+                    </Text>
+                  )}
+                  <TextInput
+                    value={name}
+                    onChangeText={setName}
+                    placeholder={
+                      custom
+                        ? catalogCustomPlaceholder(type)
+                        : (picked?.name ?? 'Account')
+                    }
+                    placeholderTextColor={colors.textMuted}
+                    style={styles.input}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                    autoFocus={custom && !editing}
+                  />
+                </View>
+              ) : null}
+            </TourAnchor>
           ) : null}
 
           {showLast4 ? (
@@ -394,16 +400,18 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
           ) : null}
         </ScrollView>
 
-        <View style={styles.footer}>
-          <Pressable
-            onPress={() => void save()}
-            style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}
-          >
-            <Text style={styles.saveBtnText}>
-              {editing ? 'Save' : 'Add account'}
-            </Text>
-          </Pressable>
-        </View>
+        <TourAnchor id="account-save">
+          <View style={styles.footer}>
+            <Pressable
+              onPress={() => void save()}
+              style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}
+            >
+              <Text style={styles.saveBtnText}>
+                {editing ? 'Save' : 'Add account'}
+              </Text>
+            </Pressable>
+          </View>
+        </TourAnchor>
         </View>
       </KeyboardAvoidingView>
 

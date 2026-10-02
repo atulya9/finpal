@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { Appearance, useColorScheme } from 'react-native'
 import type { AppSettings } from './appSettings'
-import { loadSettings, saveSettings } from './storage'
+import { loadSettings, updateSettings } from './storage'
 import {
   resolveTheme,
   type AppearancePreference,
@@ -45,9 +45,8 @@ export function ThemeProvider({ initial, children }: Props) {
   )
 
   const persist = useCallback(
-    async (next: Pick<AppSettings, 'appearance' | 'amoled'>) => {
-      const current = await loadSettings()
-      await saveSettings({ ...current, ...next })
+    (next: Pick<AppSettings, 'appearance' | 'amoled'>) => {
+      void updateSettings(next)
     },
     [],
   )

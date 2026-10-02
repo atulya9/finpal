@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import {
   Alert,
   Keyboard,
@@ -44,7 +44,9 @@ import {
   touchMin,
   type ThemeColors,
 } from '../theme'
+import { TourAnchor } from '../components/TourAnchor'
 import { useTheme, useThemedStyles } from '../ThemeContext'
+import { useTour } from '../TourContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Preset = 'monthly' | 'yearly' | 'custom'
@@ -88,6 +90,10 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
   )
   const [color, setColor] = useState(editing?.color ?? BUDGET_COLORS[0])
   const displayOrder = editing?.displayOrder ?? null
+  const { step: tourStep } = useTour()
+  const scrollRef = useRef<ScrollView>(null)
+  const contentRef = useRef<View>(null)
+  const categoryRef = useRef<View>(null)
 
   useAndroidBackPress(
     useCallback(() => {
@@ -109,6 +115,32 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
       })
     }
   }, [editing])
+
+  useEffect(() => {
+    const anchor = tourStep?.anchor
+    if (anchor !== 'budget-category' && anchor !== 'budget-save') return
+    Keyboard.dismiss()
+    if (anchor !== 'budget-category') return
+    const scrollIntoView = () => {
+      const target = categoryRef.current
+      const content = contentRef.current
+      if (!target || !content) return
+      target.measureLayout(
+        content,
+        (_x, y) => {
+          scrollRef.current?.scrollTo({
+            y: Math.max(0, y - space.md),
+            animated: true,
+          })
+        },
+        () => {},
+      )
+    }
+    const timers = [50, 300, 700].map((ms) => setTimeout(scrollIntoView, ms))
+    return () => {
+      timers.forEach(clearTimeout)
+    }
+  }, [tourStep])
 
   function applyPreset(next: Preset) {
     setPreset(next)
@@ -200,65 +232,71 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
+          ref={scrollRef}
+          innerViewRef={contentRef as RefObject<View>}
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.field}>
-            <Text style={styles.label}>Amount</Text>
-            <TextInput
-              value={amountText}
-              onChangeText={setAmountText}
-              placeholder="10000"
-              placeholderTextColor={colors.textMuted}
-              keyboardType={
-                Platform.OS === 'ios' ? 'decimal-pad' : 'numeric'
-              }
-              style={styles.input}
-              autoCorrect={false}
-              autoFocus={!editing}
-            />
-            {parseRupeesToPaise(amountText) ? (
-              <Text style={styles.hint}>
-                {formatPaiseAsInr(parseRupeesToPaise(amountText)!)}
-              </Text>
-            ) : null}
-          </View>
-
-          <View style={styles.field}>
-            <Text style={styles.label}>Category</Text>
-            <Text style={styles.hint}>
-              Optional. Overall applies to all spend unless you pick labels.
-            </Text>
-            <View style={styles.chipCloud}>
-              <Pressable
-                onPress={() => setCategoryId(null)}
-                style={[styles.chip, categoryId === null && styles.chipOn]}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    categoryId === null && styles.chipTextOn,
-                  ]}
-                >
-                  Overall
+          <TourAnchor id="budget-amount">
+            <View style={styles.field}>
+              <Text style={styles.label}>Amount</Text>
+              <TextInput
+                value={amountText}
+                onChangeText={setAmountText}
+                placeholder="10000"
+                placeholderTextColor={colors.textMuted}
+                keyboardType={
+                  Platform.OS === 'ios' ? 'decimal-pad' : 'numeric'
+                }
+                style={styles.input}
+                autoCorrect={false}
+                autoFocus={!editing}
+              />
+              {parseRupeesToPaise(amountText) ? (
+                <Text style={styles.hint}>
+                  {formatPaiseAsInr(parseRupeesToPaise(amountText)!)}
                 </Text>
-              </Pressable>
-              {categories.map((item) => {
-                const on = categoryId === item.id
-                return (
-                  <Pressable
-                    key={item.id}
-                    onPress={() => setCategoryId(item.id)}
-                    style={[styles.chip, on && styles.chipOn]}
-                  >
-                    <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                      {formatCategoryLabel(item.name, item.emoji)}
-                    </Text>
-                  </Pressable>
-                )
-              })}
+              ) : null}
             </View>
-          </View>
+          </TourAnchor>
+
+          <TourAnchor id="budget-category">
+            <View ref={categoryRef} collapsable={false} style={styles.field}>
+              <Text style={styles.label}>Category</Text>
+              <Text style={styles.hint}>
+                Optional. Overall applies to all spend unless you pick labels.
+              </Text>
+              <View style={styles.chipCloud}>
+                <Pressable
+                  onPress={() => setCategoryId(null)}
+                  style={[styles.chip, categoryId === null && styles.chipOn]}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      categoryId === null && styles.chipTextOn,
+                    ]}
+                  >
+                    Overall
+                  </Text>
+                </Pressable>
+                {categories.map((item) => {
+                  const on = categoryId === item.id
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => setCategoryId(item.id)}
+                      style={[styles.chip, on && styles.chipOn]}
+                    >
+                      <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                        {formatCategoryLabel(item.name, item.emoji)}
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+            </View>
+          </TourAnchor>
 
           <View style={styles.field}>
             <Text style={styles.label}>Labels</Text>
@@ -407,16 +445,18 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
           ) : null}
         </ScrollView>
 
-        <View style={styles.footer}>
-          <Pressable
-            onPress={() => void save()}
-            style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}
-          >
-            <Text style={styles.saveBtnText}>
-              {editing ? 'Save' : 'Add budget'}
-            </Text>
-          </Pressable>
-        </View>
+        <TourAnchor id="budget-save">
+          <View style={styles.footer}>
+            <Pressable
+              onPress={() => void save()}
+              style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}
+            >
+              <Text style={styles.saveBtnText}>
+                {editing ? 'Save' : 'Add budget'}
+              </Text>
+            </Pressable>
+          </View>
+        </TourAnchor>
       </KeyboardAvoidingView>
     </SafeAreaView>
   )

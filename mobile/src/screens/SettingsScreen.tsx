@@ -1,12 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { useNavigation } from '@react-navigation/native'
+import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { Ionicons } from '@expo/vector-icons'
 import type { SettingsStackParamList } from '../navigation'
 import { useTheme, useThemedStyles } from '../ThemeContext'
-import { loadSettings, saveSettings, type AppSettings } from '../storage'
+import { showTutorialPrompt } from '../onboarding'
+import {
+  loadSettings,
+  updateSettings,
+  type AppSettings,
+} from '../storage'
 import {
   font,
   radius,
@@ -36,9 +41,21 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
     setAmoled,
   } = useTheme()
 
-  useEffect(() => {
-    void loadSettings().then(setSettings)
+  useFocusEffect(
+    useCallback(() => {
+      void loadSettings().then(setSettings)
+    }, []),
+  )
+
+  const hideTutorialPrompt = useCallback(async () => {
+    setSettings(await updateSettings({ tutorialPromptDismissed: true }))
   }, [])
+
+  const openTutorial = useCallback(async () => {
+    const next = await updateSettings({ tutorialSeen: true })
+    setSettings(next)
+    navigation.navigate('Tutorial')
+  }, [navigation])
 
   useAndroidBackPress(
     useCallback(() => {
@@ -49,10 +66,8 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
 
   const setStartup = useCallback(
     async (startupView: StartupView) => {
-      const current = await loadSettings()
-      const next: AppSettings = { ...current, startupView }
+      const next = await updateSettings({ startupView })
       setSettings(next)
-      await saveSettings(next)
       onStartupViewChange?.()
     },
     [onStartupViewChange],
@@ -66,7 +81,37 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
         <Text style={styles.heading}>Customize</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      {settings && showTutorialPrompt(settings) ? (
+        <View style={styles.prompt}>
+          <Text style={styles.cardTitle}>Take a short tour</Text>
+          <Text style={styles.cardBody}>
+            Accounts, budgets, transfers, and how to log an expense.
+          </Text>
+          <View style={styles.promptActions}>
+            <Pressable
+              onPress={() => void openTutorial()}
+              style={({ pressed }) => [
+                styles.promptPrimary,
+                pressed && styles.cardPressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Show tutorial"
+            >
+              <Text style={styles.promptPrimaryText}>Show tutorial</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => void hideTutorialPrompt()}
+              style={styles.promptQuiet}
+              accessibilityRole="button"
+              accessibilityLabel="Don't show again"
+            >
+              <Text style={styles.promptQuietText}>Don't show again</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
+      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scroll}>
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Default startup view</Text>
           <Text style={styles.cardBody}>
@@ -268,6 +313,27 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
             Finpal mobile — tracker-first. Website calculators: finpal.site
           </Text>
         </View>
+
+        <Pressable
+          onPress={() => void openTutorial()}
+          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Open tutorial"
+        >
+          <View style={styles.linkRow}>
+            <View style={styles.linkCopy}>
+              <Text style={styles.cardTitle}>Tutorial</Text>
+              <Text style={styles.cardBody}>
+                How to log, and how accounts, budgets, and transfers work.
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={colors.textMuted}
+            />
+          </View>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   )
@@ -291,6 +357,9 @@ function makeStyles(colors: ThemeColors) {
     fontWeight: '700',
     color: colors.text,
   },
+  scrollView: {
+    flex: 1,
+  },
   scroll: {
     paddingBottom: space.xl,
   },
@@ -306,6 +375,44 @@ function makeStyles(colors: ThemeColors) {
   },
   cardPressed: {
     opacity: 0.92,
+  },
+  prompt: {
+    marginHorizontal: space.lg,
+    marginTop: space.lg,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.primaryMuted,
+    gap: space.sm,
+  },
+  promptActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    marginTop: space.xs,
+  },
+  promptPrimary: {
+    minHeight: touchMin - 8,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  promptPrimaryText: {
+    fontSize: font.small,
+    fontWeight: '600',
+    color: colors.onPrimary,
+  },
+  promptQuiet: {
+    minHeight: touchMin - 8,
+    paddingHorizontal: space.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  promptQuietText: {
+    fontSize: font.small,
+    fontWeight: '600',
+    color: colors.text,
   },
   cardTitle: {
     fontSize: font.body,

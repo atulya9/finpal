@@ -2,15 +2,17 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type Dispatch,
   type SetStateAction,
 } from 'react'
-import { Appearance } from 'react-native'
+import { Appearance, View } from 'react-native'
 import {
   DarkTheme,
   DefaultTheme,
   NavigationContainer,
+  useNavigationContainerRef,
 } from '@react-navigation/native'
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { StatusBar } from 'expo-status-bar'
@@ -20,10 +22,20 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { ActivityStack } from './src/ActivityStack'
 import { SettingsStack } from './src/SettingsStack'
 import { ScrollableTabBar } from './src/components/ScrollableTabBar'
+import { TourOverlay } from './src/components/TourOverlay'
+import { TourProvider } from './src/TourContext'
 import { EntryScreen } from './src/screens/EntryScreen'
+import { StartScreen } from './src/screens/StartScreen'
 import { ThemeProvider, useTheme } from './src/ThemeContext'
+import { darkColors, lightColors } from './src/theme'
 import type { TabParamList } from './src/navigation'
-import { loadSettings, readyLedger, type AppSettings } from './src/storage'
+import {
+  loadSettings,
+  noteExistingLedger,
+  readyLedger,
+  updateSettings,
+  type AppSettings,
+} from './src/storage'
 
 void SplashScreen.preventAutoHideAsync()
 
@@ -36,11 +48,14 @@ export default function App() {
   )
   const [activityRefresh, setActivityRefresh] = useState(0)
   const [entryFocus, setEntryFocus] = useState(0)
+  const [welcomeDismissed, setWelcomeDismissed] = useState(false)
+  const welcomeLock = useRef(false)
 
   useEffect(() => {
     void (async () => {
       try {
-        const [s] = await Promise.all([loadSettings(), readyLedger()])
+        await readyLedger()
+        const s = await noteExistingLedger()
         setBoot(s)
         setInitialRoute(s.startupView === 'activity' ? 'Activity' : 'Add')
       } finally {
@@ -55,29 +70,61 @@ export default function App() {
     })
   }, [])
 
+  const finishWelcome = useCallback(async () => {
+    if (welcomeLock.current) return
+    welcomeLock.current = true
+    try {
+      await updateSettings({ startSheetSeen: true })
+    } catch {
+      // Still enter the app. The flag can be written on a later launch.
+    }
+    setWelcomeDismissed(true)
+  }, [])
+
   if (boot === null || initialRoute === null) {
+    const dark = Appearance.getColorScheme() === 'dark'
     return (
-      <SafeAreaProvider>
-        <StatusBar
-          style={Appearance.getColorScheme() === 'dark' ? 'light' : 'dark'}
-        />
+      <SafeAreaProvider
+        style={{
+          flex: 1,
+          backgroundColor: dark ? darkColors.background : lightColors.background,
+        }}
+      >
+        <StatusBar style={dark ? 'light' : 'dark'} />
       </SafeAreaProvider>
     )
   }
 
+  // noteExistingLedger sets startSheetSeen when rows already exist.
+  const showWelcome = !boot.startSheetSeen && !welcomeDismissed
+
   return (
     <SafeAreaProvider>
       <ThemeProvider initial={boot}>
-        <ThemedApp
-          initialRoute={initialRoute}
-          activityRefresh={activityRefresh}
-          setActivityRefresh={setActivityRefresh}
-          entryFocus={entryFocus}
-          setEntryFocus={setEntryFocus}
-          onStartupViewChange={onStartupViewChange}
-        />
+        {showWelcome ? (
+          <WelcomeHost onDone={() => void finishWelcome()} />
+        ) : (
+          <ThemedApp
+            initialRoute={initialRoute}
+            activityRefresh={activityRefresh}
+            setActivityRefresh={setActivityRefresh}
+            entryFocus={entryFocus}
+            setEntryFocus={setEntryFocus}
+            onStartupViewChange={onStartupViewChange}
+          />
+        )}
       </ThemeProvider>
     </SafeAreaProvider>
+  )
+}
+
+function WelcomeHost({ onDone }: { onDone: () => void }) {
+  const { scheme } = useTheme()
+  return (
+    <>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <StartScreen onDone={onDone} />
+    </>
   )
 }
 
@@ -97,6 +144,7 @@ function ThemedApp({
   onStartupViewChange: () => void
 }) {
   const { colors, scheme } = useTheme()
+  const navigationRef = useNavigationContainerRef<TabParamList>()
   const navTheme = useMemo(
     () => ({
       ...(scheme === 'dark' ? DarkTheme : DefaultTheme),
@@ -113,9 +161,10 @@ function ThemedApp({
   )
 
   return (
-    <>
-      <NavigationContainer theme={navTheme}>
+    <TourProvider navigationRef={navigationRef}>
+      <NavigationContainer ref={navigationRef} theme={navTheme}>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+        <View style={{ flex: 1 }}>
         <Tab.Navigator
           key={initialRoute}
           initialRouteName={initialRoute}
@@ -177,7 +226,9 @@ function ThemedApp({
             )}
           </Tab.Screen>
         </Tab.Navigator>
+        <TourOverlay />
+        </View>
       </NavigationContainer>
-    </>
+    </TourProvider>
   )
 }

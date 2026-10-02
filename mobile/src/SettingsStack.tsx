@@ -9,6 +9,7 @@ import { CategoriesScreen } from './screens/CategoriesScreen'
 import { CategoryEditorScreen } from './screens/CategoryEditorScreen'
 import { LabelsScreen } from './screens/LabelsScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
+import { TutorialScreen } from './screens/TutorialScreen'
 import type { SettingsStackParamList } from './navigation'
 import { loadCategoryRecords, type CategoryRecord } from './storage'
 
@@ -69,6 +70,11 @@ export function SettingsStack({
       <Stack.Screen name="Labels">
         {({ navigation }) => (
           <LabelsScreen onBack={() => navigation.goBack()} />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="Tutorial">
+        {({ navigation }) => (
+          <TutorialScreen onBack={() => navigation.goBack()} />
         )}
       </Stack.Screen>
     </Stack.Navigator>

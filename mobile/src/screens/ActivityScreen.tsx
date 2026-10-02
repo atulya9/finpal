@@ -1,5 +1,9 @@
 import { useCallback, useMemo, useState } from 'react'
-import { useFocusEffect, useNavigation } from '@react-navigation/native'
+import {
+  useFocusEffect,
+  useNavigation,
+  type NavigationProp,
+} from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import {
   ActivityIndicator,
@@ -14,6 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { AccountIcon } from '../components/AccountIcon'
+import { TourAnchor } from '../components/TourAnchor'
 import { ActivityBudgets } from '../components/ActivityBudgets'
 import { ActivityFilterSheet } from '../components/ActivityFilterSheet'
 import {
@@ -30,7 +35,8 @@ import {
 } from '../activityFilters'
 import { transactionMatchesSearch } from '../activitySearch'
 import { animateLayout } from '../layoutAnim'
-import type { ActivityStackParamList } from '../navigation'
+import type { ActivityStackParamList, TabParamList } from '../navigation'
+import { showActivityHint, showExploreTutorial } from '../onboarding'
 import {
   formatAccountRoute,
   formatCategoryLabel,
@@ -46,8 +52,11 @@ import {
   loadAllBudgetProgress,
   loadCategoryRecords,
   loadLabelRecords,
+  loadSettings,
   loadTransactions,
+  updateSettings,
   type AccountRecord,
+  type AppSettings,
   type BudgetProgress,
   type BudgetRecord,
   type CategoryRecord,
@@ -116,13 +125,14 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
   const [accounts, setAccounts] = useState<AccountRecord[]>([])
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [hints, setHints] = useState<AppSettings | null>(null)
 
   const range = useMemo(() => filterRange(filters), [filters])
   const rangeFrom = range.from.getTime()
   const rangeTo = range.to.getTime()
 
   const reload = useCallback(async () => {
-    const [txns, budgets, nextCategories, nextLabels, nextAccounts] =
+    const [txns, budgets, nextCategories, nextLabels, nextAccounts, settings] =
       await Promise.all([
         loadTransactions({
           from: new Date(rangeFrom),
@@ -132,8 +142,10 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
         loadCategoryRecords(),
         loadLabelRecords(),
         loadAccountRecords(),
+        loadSettings(),
       ])
     setRows(txns)
+    setHints(settings)
     setBudgetActive(budgets.active)
     setBudgetInactive(budgets.inactive)
     setCategories(nextCategories)
@@ -299,6 +311,28 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
     )
   }
 
+  async function dismissActivityHint() {
+    animateLayout(200)
+    setHints(await updateSettings({ activityHintPending: false }))
+  }
+
+  async function dismissExploreTutorial() {
+    animateLayout(200)
+    setHints(await updateSettings({ exploreTutorialDismissed: true }))
+  }
+
+  async function openTutorial() {
+    const next = await updateSettings({ tutorialSeen: true })
+    setHints(next)
+    navigation
+      .getParent<NavigationProp<TabParamList>>()
+      ?.navigate('Settings', { screen: 'Tutorial' })
+  }
+
+  const showHint = hints != null && showActivityHint(hints) && !selecting
+  const showTourLink =
+    hints != null && showExploreTutorial(hints) && !selecting
+
   if (rows === null) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
@@ -331,6 +365,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
             </Pressable>
           ) : null}
         </View>
+        <TourAnchor id="activity-month">
         <View style={styles.subheadingRow}>
           <Text style={styles.subheading}>{periodLabel}</Text>
           <Pressable
@@ -377,12 +412,52 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
             <Text style={styles.summaryLabel}>Spends</Text>
           </View>
         </Pressable>
+        </TourAnchor>
         {monthTotals.transferred > 0 ? (
           <View style={styles.summaryExtra}>
             <Text style={styles.summaryExtraText}>
               {formatPaiseCompact(monthTotals.transferred)}
               {' moved'}
             </Text>
+          </View>
+        ) : null}
+        {showHint || showTourLink ? (
+          <View style={styles.intro}>
+            {showHint ? (
+              <View style={styles.introRow}>
+                <Text style={styles.introText}>
+                  Activity is this month. History is earlier months.
+                </Text>
+                <Pressable
+                  onPress={() => void dismissActivityHint()}
+                  style={styles.introDismiss}
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss"
+                >
+                  <Ionicons name="close" size={18} color={colors.textMuted} />
+                </Pressable>
+              </View>
+            ) : null}
+            {showTourLink ? (
+              <View style={styles.introRow}>
+                <Pressable
+                  onPress={() => void openTutorial()}
+                  style={styles.introLinkHit}
+                  accessibilityRole="button"
+                  accessibilityLabel="Explore the tutorial"
+                >
+                  <Text style={styles.introLink}>Explore the tutorial</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void dismissExploreTutorial()}
+                  style={styles.introDismiss}
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss tutorial link"
+                >
+                  <Ionicons name="close" size={18} color={colors.textMuted} />
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -763,6 +838,37 @@ function makeStyles(colors: ThemeColors) {
     fontSize: font.caption,
     color: colors.textMuted,
     fontWeight: '600',
+  },
+  intro: {
+    marginTop: space.md,
+    gap: space.xs,
+  },
+  introRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  introText: {
+    flex: 1,
+    fontSize: font.small,
+    lineHeight: 18,
+    color: colors.textMuted,
+  },
+  introLinkHit: {
+    flex: 1,
+    minHeight: touchMin - 8,
+    justifyContent: 'center',
+  },
+  introLink: {
+    fontSize: font.small,
+    fontWeight: '600',
+    color: colors.primary,
+  },
+  introDismiss: {
+    minWidth: touchMin,
+    minHeight: touchMin - 8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   list: {
     paddingBottom: space.xl,

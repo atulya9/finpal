@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
+import { useReportTourAnchor } from './TourAnchor'
 import { useThemedStyles } from '../ThemeContext'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 
@@ -32,6 +33,7 @@ export function ActivitySearchBar({
   const wrapRef = useRef<View>(null)
   const liftRef = useRef(0)
   const [keyboardLift, setKeyboardLift] = useState(0)
+  useReportTourAnchor('activity-search', wrapRef, keyboardLift)
 
   useEffect(() => {
     const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow'

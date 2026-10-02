@@ -118,6 +118,14 @@ export async function loadTransactions(
   }))
 }
 
+export async function countTransactions(): Promise<number> {
+  const db = await getDb()
+  const row = await db.getFirstAsync<{ n: number }>(
+    'SELECT COUNT(*) AS n FROM transactions',
+  )
+  return row?.n ?? 0
+}
+
 export async function insertTransaction(
   row: ManualTransaction,
 ): Promise<void> {
