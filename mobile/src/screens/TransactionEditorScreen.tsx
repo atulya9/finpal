@@ -46,6 +46,7 @@ import {
   purposeOf,
 } from '../txnKind'
 import { useAndroidBackPress } from '../useAndroidBackPress'
+import { parseLinkedSms } from '../sms/smsText'
 
 type Props = {
   transaction: ManualTransaction
@@ -457,6 +458,26 @@ export function TransactionEditorScreen({
           </View>
 
           <View style={styles.field}>
+            <Text style={styles.label}>SMS</Text>
+            {transaction.smsBody ? (
+              parseLinkedSms(transaction.smsBody).map((leg, index) => (
+                <View key={`${leg.sender}-${index}`} style={styles.smsBlock}>
+                  {leg.sender ? (
+                    <Text selectable style={styles.smsSender}>
+                      {leg.sender}
+                    </Text>
+                  ) : null}
+                  <Text selectable style={styles.smsBody}>
+                    {leg.body}
+                  </Text>
+                </View>
+              ))
+            ) : (
+              <Text style={styles.hint}>No text linked.</Text>
+            )}
+          </View>
+
+          <View style={styles.field}>
             <Text style={styles.label}>When</Text>
             <Pressable onPress={openDateTime} style={styles.dateBtn}>
               <Text style={styles.dateBtnText}>
@@ -600,6 +621,25 @@ function makeStyles(colors: ThemeColors) {
     fontSize: font.small,
     color: colors.textMuted,
     lineHeight: 18,
+  },
+  smsBlock: {
+    gap: space.xs,
+  },
+  smsSender: {
+    fontSize: font.small,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  smsBody: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.md,
+    fontSize: font.small,
+    lineHeight: 20,
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   purposeGrid: {
     flexDirection: 'row',

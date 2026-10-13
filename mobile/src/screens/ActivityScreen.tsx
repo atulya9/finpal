@@ -81,6 +81,7 @@ type Props = {
 function activityTitle(item: ManualTransaction): string {
   const note = item.note.trim()
   if (note) return note
+  if (item.confirmed === false) return 'Review'
   if (item.category) return item.category
   const purpose = purposeOf(item)
   if (purpose === 'transfer') return 'Transfer'
@@ -538,6 +539,8 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
               )
             : null
           const purpose = purposeOf(item)
+          const held = item.confirmed === false && !item.ignored
+          const quiet = item.ignored || held
           const accountCaption =
             purpose === 'transfer'
               ? formatAccountRoute(fromCaption, toCaption)
@@ -545,6 +548,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
           const showAccount = Boolean(
             item.accountId ||
               item.accountName ||
+              item.accountLast4 ||
               item.counterpartyAccountId,
           )
           const accountMark = item.accountId
@@ -571,13 +575,13 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
               delayLongPress={280}
               style={({ pressed }) => [
                 styles.row,
-                item.ignored && styles.rowIgnored,
+                quiet && styles.rowIgnored,
                 pressed && styles.rowPressed,
               ]}
               accessibilityRole={selecting ? 'checkbox' : 'button'}
               accessibilityState={selecting ? { checked: isOn } : undefined}
               accessibilityLabel={
-                item.ignored ? `${title}, ignored` : title
+                item.ignored ? `${title}, ignored` : held ? `${title}, needs review` : title
               }
               accessibilityHint={
                 selecting ? undefined : 'Opens the transaction editor'
@@ -604,7 +608,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
                 <Text
                   style={[
                     styles.rowTitle,
-                    item.ignored && styles.rowTitleIgnored,
+                    quiet && styles.rowTitleIgnored,
                   ]}
                   numberOfLines={1}
                   ellipsizeMode="tail"
@@ -613,7 +617,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
                 </Text>
                 <View style={styles.rowMeta}>
                   <Text style={styles.rowMetaText} numberOfLines={1}>
-                    {item.ignored ? 'Ignored · ' : ''}
+                    {item.ignored ? 'Ignored · ' : held ? 'Review · ' : ''}
                     {formatWhenRelative(item.createdAt)}
                   </Text>
                   {showAccount ? (
@@ -646,7 +650,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
               <Text
                 style={[
                   styles.rowAmount,
-                  item.ignored
+                  quiet
                     ? styles.amountIgnored
                     : purpose === 'spend'
                       ? styles.debit

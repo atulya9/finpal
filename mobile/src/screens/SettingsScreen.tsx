@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useCallback, useRef, useState } from 'react'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
@@ -22,16 +22,27 @@ import {
   type ThemeColors,
 } from '../theme'
 import type { StartupView } from '../types'
+import { describeSmsReload } from '../sms/reloadLedger'
+import { reloadSmsInbox } from '../sms/reloadInbox'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
   onStartupViewChange?: () => void
 }
 
+type ReloadProgress = {
+  phase: 'reading' | 'booking'
+  done: number
+  total: number
+}
+
 export function SettingsScreen({ onStartupViewChange }: Props) {
   const navigation =
     useNavigation<NativeStackNavigationProp<SettingsStackParamList, 'SettingsHome'>>()
   const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [reload, setReload] = useState<ReloadProgress | null>(null)
+  const [reloadLines, setReloadLines] = useState<string[] | null>(null)
+  const reloadProgress = useRef<ReloadProgress>({ phase: 'reading', done: 0, total: 0 })
   const { colors, styles } = useThemedStyles(makeStyles)
   const {
     appearance,
@@ -74,6 +85,53 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   )
 
   const showAmoled = showAmoledOption(appearance, scheme)
+  const reloading = reload != null
+  const progress = reload && reload.total > 0 ? Math.min(1, reload.done / reload.total) : 0
+
+  const startReload = useCallback(() => {
+    if (reload && reload.done < reload.total) return
+    Alert.alert(
+      'Reload messages?',
+      'Bank texts on this phone are read again. Entries that came from SMS are replaced. Entries you typed stay.\n\nCodes, offers, wallet alerts, and summaries are skipped. A review stays in Activity until you confirm it. Nothing is uploaded.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reload',
+          onPress: () => {
+            setReloadLines(null)
+            reloadProgress.current = { phase: 'reading', done: 0, total: 0 }
+            setReload(reloadProgress.current)
+            void reloadSmsInbox((next) => {
+              reloadProgress.current = {
+                phase: next.phase ?? 'booking',
+                done: next.done,
+                total: next.total,
+              }
+              setReload(reloadProgress.current)
+            })
+              .then((outcome) => {
+                setReload(null)
+                setReloadLines(describeSmsReload(outcome.source, outcome.counts))
+              })
+              .catch(() => {
+                setReload(null)
+                setReloadLines([
+                  'Reload stopped before it finished. Allow SMS access in Privacy if this phone blocked it, then try again.',
+                ])
+              })
+          },
+        },
+      ],
+    )
+  }, [reload])
+
+  const progressLabel = !reload
+    ? ''
+    : reload.total === 0
+      ? 'Opening the inbox…'
+      : reload.phase === 'reading'
+        ? `Reading message ${reload.done.toLocaleString('en-IN')} of ${reload.total.toLocaleString('en-IN')}`
+        : `Processed ${reload.done.toLocaleString('en-IN')} of ${reload.total.toLocaleString('en-IN')} messages`
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -112,6 +170,48 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
       ) : null}
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scroll}>
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Reload messages</Text>
+          <Text style={styles.cardBody}>
+            Read bank texts on this phone again. Entries that came from SMS are
+            replaced. Entries you typed stay. Nothing is uploaded.
+          </Text>
+          <Pressable
+            onPress={startReload}
+            disabled={reloading}
+            style={({ pressed }) => [
+              styles.reloadAction,
+              (pressed || reloading) && styles.cardPressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Reload messages"
+            accessibilityHint="Replaces entries that came from SMS. Entries you typed stay."
+          >
+            <Ionicons name="refresh" size={18} color={colors.onPrimary} />
+            <Text style={styles.reloadActionText}>
+              {reloading ? 'Reloading…' : 'Reload messages'}
+            </Text>
+          </Pressable>
+          {reload ? (
+            <View
+              style={styles.progressBlock}
+              accessibilityRole="progressbar"
+              accessibilityLabel={progressLabel}
+              accessibilityValue={{ min: 0, max: reload.total, now: reload.done }}
+            >
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
+              </View>
+              <Text style={styles.progressLabel}>{progressLabel}</Text>
+            </View>
+          ) : null}
+          {reloadLines?.map((line) => (
+            <Text key={line} style={styles.reloadResult}>
+              {line}
+            </Text>
+          ))}
+        </View>
+
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Default startup view</Text>
           <Text style={styles.cardBody}>
@@ -299,13 +399,47 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
           </View>
         </Pressable>
 
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Privacy</Text>
-          <Text style={styles.cardBody}>
-            Manual transactions stay on this phone. Amounts are stored as
-            integer paise. Nothing is uploaded. SMS access will be opt-in later.
-          </Text>
-        </View>
+        <Pressable
+          onPress={() => navigation.navigate('SmsRules')}
+          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Manage SMS rules"
+        >
+          <View style={styles.linkRow}>
+            <View style={styles.linkCopy}>
+              <Text style={styles.cardTitle}>SMS rules</Text>
+              <Text style={styles.cardBody}>
+                If a bank text matches, set the category, label, name, or account.
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={colors.textMuted}
+            />
+          </View>
+        </Pressable>
+
+        <Pressable
+          onPress={() => navigation.navigate('Privacy')}
+          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Open privacy"
+        >
+          <View style={styles.linkRow}>
+            <View style={styles.linkCopy}>
+              <Text style={styles.cardTitle}>Privacy</Text>
+              <Text style={styles.cardBody}>
+                SMS access for bank texts. Nothing is uploaded.
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={20}
+              color={colors.textMuted}
+            />
+          </View>
+        </Pressable>
 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>About</Text>
@@ -351,6 +485,46 @@ function makeStyles(colors: ThemeColors) {
     backgroundColor: colors.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
+    gap: space.sm,
+  },
+  reloadAction: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: touchMin,
+    marginTop: space.xs,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.primary,
+  },
+  reloadActionText: {
+    fontSize: font.small,
+    fontWeight: '600',
+    color: colors.onPrimary,
+  },
+  reloadResult: {
+    fontSize: font.small,
+    lineHeight: 20,
+    color: colors.text,
+  },
+  progressBlock: {
+    gap: space.xs,
+  },
+  progressTrack: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.segmentTrack,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.primary,
+  },
+  progressLabel: {
+    fontSize: font.small,
+    color: colors.textMuted,
   },
   heading: {
     fontSize: font.title,

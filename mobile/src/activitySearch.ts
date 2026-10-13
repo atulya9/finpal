@@ -29,6 +29,7 @@ function amountMatches(amountPaise: number, token: string): boolean {
 function tokenMatches(item: ManualTransaction, token: string): boolean {
   const needle = token.toLocaleLowerCase('en-IN')
   if (includesFold(item.note, needle)) return true
+  if (item.merchant && includesFold(item.merchant, needle)) return true
   if (includesFold(item.category, needle)) return true
   if (includesFold(item.accountName, needle)) return true
   if (item.accountInstitution && includesFold(item.accountInstitution, needle)) {

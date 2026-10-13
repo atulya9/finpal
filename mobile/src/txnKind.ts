@@ -102,22 +102,24 @@ export function isCashflow(row: Pick<ManualTransaction, 'kind' | 'direction'>): 
   return purpose === 'spend' || purpose === 'income'
 }
 
-export function countsAsSpend(
-  row: Pick<ManualTransaction, 'kind' | 'direction' | 'ignored'>,
-): boolean {
-  return !row.ignored && purposeOf(row) === 'spend'
+type Countable = Pick<ManualTransaction, 'kind' | 'direction' | 'ignored'> & {
+  confirmed?: boolean
 }
 
-export function countsAsIncome(
-  row: Pick<ManualTransaction, 'kind' | 'direction' | 'ignored'>,
-): boolean {
-  return !row.ignored && purposeOf(row) === 'income'
+function counts(row: Countable): boolean {
+  return row.confirmed !== false && !row.ignored
 }
 
-export function countsAsTransfer(
-  row: Pick<ManualTransaction, 'kind' | 'direction' | 'ignored'>,
-): boolean {
-  return !row.ignored && purposeOf(row) === 'transfer'
+export function countsAsSpend(row: Countable): boolean {
+  return counts(row) && purposeOf(row) === 'spend'
+}
+
+export function countsAsIncome(row: Countable): boolean {
+  return counts(row) && purposeOf(row) === 'income'
+}
+
+export function countsAsTransfer(row: Countable): boolean {
+  return counts(row) && purposeOf(row) === 'transfer'
 }
 
 export function purposeLabel(purpose: TxPurpose): string {

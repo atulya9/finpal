@@ -133,7 +133,7 @@ export function transactionMatchesBudget(
   item: ManualTransaction,
   budget: BudgetRecord,
 ): boolean {
-  if (item.ignored) return false
+  if (item.confirmed === false || item.ignored) return false
   if (purposeOf(item) !== 'spend') return false
   if (
     budget.categoryName &&

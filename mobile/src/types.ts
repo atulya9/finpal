@@ -18,6 +18,8 @@ export type ManualTransaction = {
   kind: TxKind
   /** Free-text note (optional remainder after amount/category). */
   note: string
+  /** Counterparty as the bank printed it, when the note shows another name. */
+  merchant?: string | null
   /** Single category name (e.g. travel). Empty if unset. */
   category: string
   categoryEmoji: string | null
@@ -39,6 +41,13 @@ export type ManualTransaction = {
   counterpartyAccountType: AccountType | null
   /** Soft-hidden from totals; still listed when the filter allows it. */
   ignored: boolean
+  /**
+   * False when an SMS is stored for review and has not been booked.
+   * Missing means confirmed, so hand-built fixtures still count.
+   */
+  confirmed?: boolean
+  /** Bank text that booked this row. Empty when it was added by hand. */
+  smsBody: string
   /** ISO-8601 */
   createdAt: string
 }

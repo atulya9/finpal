@@ -14,7 +14,7 @@ import type { ManualTransaction } from './types'
 
 function row(
   partial: Partial<ManualTransaction>,
-): Pick<ManualTransaction, 'kind' | 'direction' | 'ignored'> {
+): Pick<ManualTransaction, 'kind' | 'direction' | 'ignored'> & { confirmed?: boolean } {
   return {
     kind: 'spend',
     direction: 'debit',
@@ -62,6 +62,12 @@ describe('metric membership', () => {
     expect(countsAsTransfer(row({ kind: 'transfer', ignored: true }))).toBe(
       false,
     )
+  })
+
+  it('leaves an unconfirmed review out of spend', () => {
+    expect(countsAsSpend(row({ kind: 'unknown', direction: 'debit', confirmed: false }))).toBe(false)
+    expect(countsAsIncome(row({ kind: 'unknown', direction: 'credit', confirmed: false }))).toBe(false)
+    expect(countsAsSpend(row({ kind: 'spend', confirmed: true }))).toBe(true)
   })
 })
 

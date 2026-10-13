@@ -1,0 +1,538 @@
+/// <reference types="node" />
+import type { SQLiteDatabase } from 'expo-sqlite'
+import { DatabaseSync } from 'node:sqlite'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { SCHEMA_SQL, SMS_MESSAGES_TABLE_SQL } from '../db/schema'
+import { saveUserSmsRules } from '../db/smsRules'
+import { applyIncomingSms } from './applySms'
+import { clauseToRule } from './ruleClause'
+import type { IncomingSms } from './capture'
+import { SMS_UNREFERENCED_PAIR_WINDOW_MS } from './matchWindow'
+
+const state = vi.hoisted(() => ({ db: null as unknown }))
+vi.mock('../db/client', () => ({ getDb: async () => state.db }))
+
+let sqlite: DatabaseSync
+function adapter(): SQLiteDatabase {
+  const db = {
+    getFirstAsync: async (sql: string, ...params: (string | number | null)[]) => sqlite.prepare(sql).get(...params) ?? null,
+    getAllAsync: async (sql: string, ...params: (string | number | null)[]) => sqlite.prepare(sql).all(...params),
+    runAsync: async (sql: string, ...params: (string | number | null)[]) => sqlite.prepare(sql).run(...params),
+    withExclusiveTransactionAsync: async (task: (txn: SQLiteDatabase) => Promise<void>) => {
+      sqlite.exec('BEGIN')
+      try {
+        await task(db as unknown as SQLiteDatabase)
+        sqlite.exec('COMMIT')
+      } catch (error) {
+        sqlite.exec('ROLLBACK')
+        throw error
+      }
+    },
+  }
+  return db as unknown as SQLiteDatabase
+}
+
+const timestamp = Date.parse('2026-10-06T05:00:00Z')
+function debit(id: string, ref = '', receivedAt = timestamp): IncomingSms {
+  return { id, receivedAt, sender: 'VM-HDFCBK-S',
+    body: `Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS.${ref ? ` Ref ${ref}.` : ''}` }
+}
+function credit(id: string, ref = '', receivedAt = timestamp + 1000): IncomingSms {
+  return { id, receivedAt, sender: 'JD-ICICIB-T',
+    body: `Rs.5,000.00 credited to A/c XX2222 from A/c XX1111. IMPS.${ref ? ` Ref ${ref}.` : ''}` }
+}
+function rows() {
+  return sqlite.prepare('SELECT * FROM transactions ORDER BY received_at').all() as {
+    id: string; kind: string; direction: string; account_id: string; counterparty_account_id: string;
+    account_last4: string; counterparty_last4: string; sms_body: string; upi_ref: string | null;
+    balance_after_paise: number | null; note: string | null; ignored_at: string | null;
+  }[]
+}
+function seedAccounts() {
+  for (const [id, last4, icon] of [['hdfc', '1111', 'hdfc'], ['icici', '2222', 'icici']]) {
+    sqlite.prepare(`INSERT INTO accounts (id, name, type, last4, icon_key, created_at, updated_at)
+      VALUES (?, ?, 'bank', ?, ?, '2026-10-06', '2026-10-06')`).run(id!, icon!, last4!, icon!)
+  }
+}
+
+beforeEach(() => {
+  sqlite = new DatabaseSync(':memory:')
+  sqlite.exec('PRAGMA foreign_keys = ON')
+  sqlite.exec(SCHEMA_SQL)
+  state.db = adapter()
+})
+afterEach(() => sqlite.close())
+
+describe('persisted SMS transfers', () => {
+  for (const ref of ['', '123456789012']) {
+    for (const creditFirst of [false, true]) {
+      it(`pairs ${creditFirst ? 'credit' : 'debit'} first ${ref ? 'with' : 'without'} a reference`, async () => {
+        seedAccounts()
+        const messages = [debit('d', ref), credit('c', ref)]
+        if (creditFirst) messages.reverse()
+        for (const message of messages) expect(await applyIncomingSms(message)).toBe(true)
+        expect(rows()).toHaveLength(1)
+        expect(rows()[0]).toMatchObject({ kind: 'transfer', direction: 'debit', account_id: 'hdfc',
+          counterparty_account_id: 'icici', account_last4: '1111', counterparty_last4: '2222' })
+        expect(rows()[0]!.sms_body).toContain('From VM-HDFCBK-S')
+        expect(rows()[0]!.sms_body).toContain('From JD-ICICIB-T')
+        expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(2)
+        expect(await applyIncomingSms(messages[1]!)).toBe(false)
+        expect(rows()).toHaveLength(1)
+      })
+    }
+  }
+
+  it('keeps repeated transfers separate after each pair completes', async () => {
+    seedAccounts()
+    for (let n = 0; n < 3; n++) {
+      await applyIncomingSms(credit(`c${n}`, '', timestamp + n * 2000 + 1000))
+      await applyIncomingSms(debit(`d${n}`, '', timestamp + n * 2000))
+    }
+    expect(rows()).toHaveLength(3)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(6)
+  })
+
+  it('keeps same-direction alerts separate and does not choose between ambiguous opposite legs', async () => {
+    seedAccounts()
+    await applyIncomingSms(debit('d1'))
+    await applyIncomingSms(debit('d2', '', timestamp + 500))
+    await applyIncomingSms(credit('c1'))
+    expect(rows()).toHaveLength(3)
+  })
+
+  it('keeps a return transfer separate even when amount and suffixes are unchanged', async () => {
+    seedAccounts()
+    await applyIncomingSms(credit('c1'))
+    const backDebit = { ...credit('back-d'), id: 'back-d',
+      body: 'Rs.5,000.00 debited from A/c XX2222 and credited to A/c XX1111. IMPS.' }
+    const backCredit = { ...debit('back-c'), id: 'back-c',
+      body: 'Rs.5,000.00 credited to A/c XX1111 from A/c XX2222. IMPS.' }
+    await applyIncomingSms(backDebit)
+    await applyIncomingSms(backCredit)
+    await applyIncomingSms(debit('d1'))
+    expect(rows()).toHaveLength(2)
+    expect(rows().map((row) => [row.account_id, row.counterparty_account_id])).toEqual(expect.arrayContaining([
+      ['hdfc', 'icici'], ['icici', 'hdfc'],
+    ]))
+  })
+
+  it('does not merge a matching endpoint pair with different references', async () => {
+    seedAccounts()
+    await applyIncomingSms(debit('d1', '111111111111'))
+    await applyIncomingSms(credit('c2', '222222222222'))
+    expect(rows()).toHaveLength(2)
+    expect(rows().map((row) => row.upi_ref)).toEqual(['111111111111', '222222222222'])
+  })
+
+  it('rejects the wrong bank and the wrong direction for a shared reference', async () => {
+    seedAccounts()
+    await applyIncomingSms(debit('d', '123456789012'))
+    const wrongBank = { ...credit('wrong-bank', '123456789012'), sender: 'VM-SBIINB-S' }
+    const wrongDirection = { ...credit('wrong-direction', '123456789012'),
+      body: 'Rs.5,000.00 debited from A/c XX2222 and credited to A/c XX1111. IMPS Ref 123456789012.' }
+    expect(await applyIncomingSms(wrongBank)).toBe(false)
+    expect(await applyIncomingSms(wrongDirection)).toBe(false)
+    expect(rows()[0]!.sms_body).not.toContain('SBI')
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(1)
+    expect(await applyIncomingSms(credit('c', '123456789012'))).toBe(true)
+  })
+
+  it('does not pair reference-free alerts days apart', async () => {
+    seedAccounts()
+    await applyIncomingSms(credit('c'))
+    await applyIncomingSms(debit('d', '', timestamp + SMS_UNREFERENCED_PAIR_WINDOW_MS + 2000))
+    expect(rows()).toHaveLength(2)
+  })
+
+  it('preserves the full destination mask through an initial spend, then learns both banks', async () => {
+    await applyIncomingSms(debit('d', '123456789012'))
+    expect(rows()[0]).toMatchObject({ kind: 'spend', counterparty_last4: '2222' })
+    await applyIncomingSms({ ...credit('c', '123456789012'),
+      body: 'ICICI Bank Account XX222 is credited with Rs 5,000.00. IMPS Ref 123456789012.' })
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toMatchObject({ kind: 'transfer', counterparty_last4: '2222' })
+    expect(sqlite.prepare('SELECT last4, icon_key FROM accounts ORDER BY last4').all()).toEqual([
+      { last4: '1111', icon_key: 'hdfc' }, { last4: '2222', icon_key: 'icici' },
+    ])
+  })
+
+  it('uses the debit balance even when a credited transfer is received first', async () => {
+    seedAccounts()
+    await applyIncomingSms({ ...credit('c'), body: credit('c').body + ' Avl Bal Rs.20,000.00.' })
+    await applyIncomingSms({ ...debit('d'), body: debit('d').body + ' Avl Bal Rs.10,000.00.' })
+    expect(rows()[0]!.balance_after_paise).toBe(1_000_000)
+  })
+
+  it('recovers the first leg of an older row from its bank text without guessing its direction', async () => {
+    seedAccounts()
+    await applyIncomingSms(credit('c'))
+    sqlite.prepare('DELETE FROM sms_messages').run()
+    expect(await applyIncomingSms(debit('d'))).toBe(true)
+    expect(rows()).toHaveLength(1)
+    // After migration only the new message has an ID; the old credit still prevents another debit pairing.
+    await applyIncomingSms(debit('d2', '', timestamp + 2000))
+    expect(rows()).toHaveLength(2)
+  })
+
+  it('finds reference matches outside the recent window and deduplicates both IDs globally', async () => {
+    seedAccounts()
+    await applyIncomingSms(credit('c', '123456789012'))
+    expect(await applyIncomingSms(debit('d', '123456789012', timestamp + 20 * 86400000))).toBe(true)
+    expect(rows()).toHaveLength(1)
+    expect(await applyIncomingSms({ ...debit('d', '123456789012'), receivedAt: timestamp + 40 * 86400000 })).toBe(false)
+  })
+
+  it('rolls back the ledger change if saving SMS identity fails', async () => {
+    seedAccounts()
+    sqlite.exec(`CREATE TRIGGER reject_sms BEFORE INSERT ON sms_messages BEGIN SELECT RAISE(ABORT, 'test storage failure'); END;`)
+    await expect(applyIncomingSms(debit('d'))).rejects.toThrow('test storage failure')
+    expect(rows()).toHaveLength(0)
+  })
+
+
+  it('checks bank identity when two transfer accounts share a suffix', async () => {
+    seedAccounts()
+    sqlite.prepare("UPDATE accounts SET last4 = '1234'").run()
+    await applyIncomingSms({ ...debit('d', '123456789012'),
+      body: 'Rs.5,000.00 debited from A/c XX1234. IMPS Ref 123456789012.' })
+    await applyIncomingSms({ ...credit('c', '123456789012'),
+      body: 'Rs.5,000.00 credited to A/c XX1234. IMPS Ref 123456789012.' })
+    expect(rows()[0]).toMatchObject({ kind: 'transfer', account_id: 'hdfc', counterparty_account_id: 'icici' })
+    expect(await applyIncomingSms({ ...credit('wrong', '123456789012'), sender: 'VM-HDFCBK-S',
+      body: 'Rs.5,000.00 credited to A/c XX1234. IMPS Ref 123456789012.' })).toBe(false)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(2)
+  })
+
+  it('attaches same-reference repeat alerts without changing the completed transfer', async () => {
+    seedAccounts()
+    await applyIncomingSms(debit('d', '123456789012'))
+    sqlite.prepare("UPDATE transactions SET note = 'My transfer note'").run()
+    await applyIncomingSms(credit('c', '123456789012'))
+    expect(rows()[0]!.note).toBe('My transfer note')
+    expect(await applyIncomingSms(debit('d-repeat', '123456789012'))).toBe(true)
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]!.note).toBe('My transfer note')
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(3)
+  })
+
+  it('leaves a different account at the same bank separate', async () => {
+    seedAccounts()
+    await applyIncomingSms({ ...debit('new'), body: 'Rs.500.00 debited from A/c XX3333. UPI.' })
+    expect(sqlite.prepare("SELECT last4 FROM accounts WHERE icon_key = 'hdfc' ORDER BY last4").all()).toEqual([
+      { last4: '1111' }, { last4: '3333' },
+    ])
+    expect(rows()[0]!.account_id).not.toBe('hdfc')
+  })
+
+  it('stores a review and leaves an OTP unstored', async () => {
+    expect(await applyIncomingSms({
+      id: 'review-1',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Please check Rs.500.00 on your card ending 1111.',
+    })).toBe(true)
+    const stored = sqlite.prepare(
+      'SELECT kind, amount_paise, confirmed_at, confidence, upi_ref, sms_body FROM transactions',
+    ).all() as { kind: string; amount_paise: number; confirmed_at: string | null; confidence: string; upi_ref: string | null; sms_body: string }[]
+    expect(stored).toHaveLength(1)
+    expect(stored[0]).toMatchObject({
+      kind: 'unknown',
+      amount_paise: 50000,
+      confirmed_at: null,
+      confidence: 'low',
+      upi_ref: null,
+    })
+    expect(stored[0]!.sms_body).toContain('From VM-HDFCBK-S')
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(1)
+    expect(await applyIncomingSms({
+      id: 'review-1',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Please check Rs.500.00 on your card ending 1111.',
+    })).toBe(false)
+    expect(await applyIncomingSms({
+      id: 'otp',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: '654321 is your OTP for txn of Rs 500. Do not share.',
+    })).toBe(false)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM transactions').get()!.n).toBe(1)
+  })
+
+  it('does not book an over-cap figure while keeping the text', async () => {
+    await applyIncomingSms({
+      id: 'cap',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.50,00,00,000.00 debited from A/c XX1111.',
+    })
+    const stored = sqlite.prepare('SELECT kind, amount_paise, account_last4, confirmed_at FROM transactions').get() as {
+      kind: string
+      amount_paise: number
+      account_last4: string
+      confirmed_at: string | null
+    }
+    expect(stored).toMatchObject({
+      kind: 'unknown',
+      amount_paise: 0,
+      account_last4: '1111',
+      confirmed_at: null,
+    })
+  })
+
+  it('books a card alert on the card when the bank account shares the suffix', async () => {
+    seedAccounts()
+    sqlite.prepare(`INSERT INTO accounts (id, name, type, last4, icon_key, created_at, updated_at)
+      VALUES ('hdfc-card', 'HDFC Card', 'credit_card', '1111', 'hdfc', '2026-10-06', '2026-10-06')`).run()
+    await applyIncomingSms({
+      id: 'swipe',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'INR 250.00 spent on credit card XX1111 at CAFE. Avl limit INR 1,000.00',
+    })
+    await applyIncomingSms({
+      id: 'debit',
+      receivedAt: timestamp + 1000,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.500.00 debited from A/c XX1111 at SHOP.',
+    })
+    expect(sqlite.prepare('SELECT account_id FROM transactions ORDER BY received_at').all()).toEqual([
+      { account_id: 'hdfc-card' },
+      { account_id: 'hdfc' },
+    ])
+  })
+
+  it('sets groceries when the amount is under 100', async () => {
+    const built = clauseToRule({
+      ifField: 'amount',
+      condition: 'less',
+      ifValue: '100',
+      thenField: 'category',
+      thenValue: 'groceries',
+    }, 'under-100')
+    if ('error' in built) throw new Error(built.error)
+    await saveUserSmsRules([built.rule])
+    expect(await applyIncomingSms({
+      id: 'small',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.50.00 debited from A/c XX1111 at CAFE.',
+    })).toBe(true)
+    const row = sqlite.prepare(
+      'SELECT c.name AS category FROM transactions t JOIN categories c ON c.id = t.category_id',
+    ).get()
+    expect(row).toEqual({ category: 'groceries' })
+  })
+
+  it('keeps manual labels when a second transfer alert adds a rule label', async () => {
+    seedAccounts()
+    const built = clauseToRule({
+      ifField: 'description',
+      condition: 'contains',
+      ifValue: 'family pool',
+      thenField: 'label',
+      thenValue: 'household',
+    }, 'pool')
+    if ('error' in built) throw new Error(built.error)
+    await saveUserSmsRules([built.rule])
+    expect(await applyIncomingSms(debit('d', '123456789012'))).toBe(true)
+    const id = rows()[0]!.id
+    sqlite.prepare(
+      `INSERT INTO labels (id, name, sort_order, created_at, updated_at)
+       VALUES ('lab-manual', 'reimbursable', 1, '2026-10-06', '2026-10-06')`,
+    ).run()
+    sqlite.prepare(
+      `INSERT INTO transaction_labels (transaction_id, label_id) VALUES (?, 'lab-manual')`,
+    ).run(id)
+    const second = credit('c', '123456789012')
+    second.body = `${second.body} family pool`
+    expect(await applyIncomingSms(second)).toBe(true)
+    expect(rows()).toHaveLength(1)
+    expect(sqlite.prepare(
+      `SELECT l.name AS name
+       FROM transaction_labels tl
+       JOIN labels l ON l.id = tl.label_id
+       WHERE tl.transaction_id = ?
+       ORDER BY l.name`,
+    ).all(id)).toEqual([{ name: 'household' }, { name: 'reimbursable' }])
+  })
+
+  it('adds a label when the merchant name is bundl technologies', async () => {
+    const built = clauseToRule({
+      ifField: 'merchant',
+      condition: 'is',
+      ifValue: 'bundl technologies',
+      thenField: 'label',
+      thenValue: 'swiggy',
+    }, 'swiggy-label')
+    if ('error' in built) throw new Error(built.error)
+    await saveUserSmsRules([built.rule])
+    expect(await applyIncomingSms({
+      id: 'bundl',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.200.00 debited from A/c XX1111 at Bundl Technologies Pvt. Ltd.',
+    })).toBe(true)
+    expect(sqlite.prepare('SELECT merchant FROM transactions').get()).toEqual({
+      merchant: 'Bundl Technologies Pvt. Ltd.',
+    })
+    expect(sqlite.prepare(
+      `SELECT l.name AS name FROM transaction_labels tl JOIN labels l ON l.id = tl.label_id`,
+    ).get()).toEqual({ name: 'swiggy' })
+  })
+
+  it('keeps the legal name and shows the shipped display name', async () => {
+    expect(await applyIncomingSms({
+      id: 'bb',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.500.00 debited from A/c XX1111 at Innovative Retail Pvt. Ltd. on 02-10-26.',
+    })).toBe(true)
+    const row = sqlite.prepare(
+      'SELECT merchant, note, kind, amount_paise, category_id FROM transactions',
+    ).get() as { merchant: string; note: string; kind: string; amount_paise: number; category_id: string }
+    expect(row.merchant).toBe('Innovative Retail Pvt. Ltd.')
+    expect(row.note).toBe('BigBasket')
+    expect(row.kind).toBe('spend')
+    expect(row.amount_paise).toBe(50000)
+    expect(sqlite.prepare('SELECT name FROM categories WHERE id = ?').get(row.category_id)).toEqual({
+      name: 'groceries',
+    })
+  })
+
+  it('lets a user rule rename ahead of the dictionary', async () => {
+    await saveUserSmsRules([{
+      when: { merchantContains: ['innovative retail'] },
+      then: { action: 'label', merchant: 'My Kirana', category: 'groceries' },
+    }])
+    expect(await applyIncomingSms({
+      id: 'kirana',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.500.00 debited from A/c XX1111 at Innovative Retail Pvt. Ltd.',
+    })).toBe(true)
+    expect(sqlite.prepare('SELECT merchant, note FROM transactions').get()).toEqual({
+      merchant: 'Innovative Retail Pvt. Ltd.',
+      note: 'My Kirana',
+    })
+  })
+
+  it('drops a payee the user ignored and still drops a wallet', async () => {
+    await saveUserSmsRules([{ when: { merchantContains: ['cafe'] }, then: { action: 'ignore' } }])
+    expect(await applyIncomingSms({
+      id: 'cafe',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.420.50 debited from A/c XX1111 at CAFE.',
+    })).toBe(false)
+    expect(await applyIncomingSms({
+      id: 'wallet',
+      receivedAt: timestamp,
+      sender: 'VM-PHONEPE-S',
+      body: 'Rs.100.00 debited from A/c XX1111 to swiggy@ybl.',
+    })).toBe(false)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM transactions').get()).toEqual({ n: 0 })
+  })
+
+  it('holds a ruled payee for review and can mark one as a transfer', async () => {
+    await saveUserSmsRules([
+      { when: { merchantContains: ['cafe'] }, then: { action: 'review' } },
+    ])
+    expect(await applyIncomingSms({
+      id: 'cafe-review',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.420.50 debited from A/c XX1111 at CAFE.',
+    })).toBe(true)
+    expect(sqlite.prepare('SELECT kind, amount_paise, confirmed_at FROM transactions').get()).toMatchObject({
+      kind: 'unknown',
+      amount_paise: 42050,
+      confirmed_at: null,
+    })
+
+    await saveUserSmsRules([
+      { when: { merchantContains: ['cafe'] }, then: { action: 'transfer' } },
+    ])
+    expect(await applyIncomingSms({
+      id: 'cafe-transfer',
+      receivedAt: timestamp + 1000,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.420.50 debited from A/c XX1111 at CAFE.',
+    })).toBe(true)
+    const transfer = sqlite.prepare(
+      "SELECT kind, amount_paise, note, category_id FROM transactions WHERE origin_ref = 'cafe-transfer'",
+    ).get() as { kind: string; amount_paise: number; note: string | null; category_id: string | null }
+    expect(transfer).toMatchObject({ kind: 'transfer', amount_paise: 42050, note: null, category_id: null })
+  })
+
+  it('keeps the credited account as the destination of a ruled transfer', async () => {
+    seedAccounts()
+    await saveUserSmsRules([{
+      when: { merchantContains: ['self funding'], direction: 'credit' },
+      then: { action: 'transfer' },
+    }])
+    expect(await applyIncomingSms({
+      id: 'self',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.500.00 credited to A/c XX1111 from self funding. UPI Ref 123456789012.',
+    })).toBe(true)
+    expect(sqlite.prepare(
+      `SELECT kind, direction, account_id, counterparty_account_id, account_last4, counterparty_last4, amount_paise
+       FROM transactions`,
+    ).get()).toEqual({
+      kind: 'transfer',
+      direction: 'debit',
+      account_id: null,
+      counterparty_account_id: 'hdfc',
+      account_last4: null,
+      counterparty_last4: '1111',
+      amount_paise: 50000,
+    })
+  })
+
+  it('keeps a ruled debit as the source of the transfer', async () => {
+    seedAccounts()
+    await saveUserSmsRules([{
+      when: { merchantContains: ['self funding'], direction: 'debit' },
+      then: { action: 'transfer' },
+    }])
+    expect(await applyIncomingSms({
+      id: 'out',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.500.00 debited from A/c XX1111 to self funding. UPI Ref 123456789013.',
+    })).toBe(true)
+    expect(sqlite.prepare(
+      `SELECT kind, direction, account_id, counterparty_account_id, account_last4, counterparty_last4
+       FROM transactions`,
+    ).get()).toEqual({
+      kind: 'transfer',
+      direction: 'debit',
+      account_id: 'hdfc',
+      counterparty_account_id: null,
+      account_last4: '1111',
+      counterparty_last4: null,
+    })
+  })
+
+  it('does not book a sender the user blocked', async () => {
+    await saveUserSmsRules([{ when: { senderPrefixes: ['HDFC'] }, then: { action: 'ignore' } }])
+    expect(await applyIncomingSms({
+      id: 'blocked',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.500.00 debited from A/c XX1111 at CAFE.',
+    })).toBe(false)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM transactions').get()).toEqual({ n: 0 })
+  })
+
+  it('uses an additive SMS table that can be created on an existing schema', () => {
+    sqlite.exec('DROP TABLE sms_messages')
+    seedAccounts()
+    sqlite.exec(SMS_MESSAGES_TABLE_SQL)
+    sqlite.exec(SMS_MESSAGES_TABLE_SQL)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM accounts').get()!.n).toBe(2)
+  })
+})

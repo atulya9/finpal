@@ -23,6 +23,7 @@ function tx(
     counterpartyAccountLast4: null,
     counterpartyAccountType: null,
     ignored: false,
+    smsBody: '',
     createdAt: '2026-08-15T10:00:00.000Z',
     ...partial,
     direction,
@@ -47,6 +48,21 @@ describe('transactionMatchesSearch', () => {
     expect(transactionMatchesSearch(coffee, 'COFFEE')).toBe(true)
     expect(transactionMatchesSearch(coffee, 'for 5')).toBe(true)
     expect(transactionMatchesSearch(coffee, 'tea')).toBe(false)
+  })
+
+  it('matches the raw merchant when the note is the display name', () => {
+    expect(
+      transactionMatchesSearch(
+        tx({
+          note: 'BigBasket',
+          merchant: 'Innovative Retail Pvt. Ltd.',
+          category: 'groceries',
+          labels: [],
+          amountPaise: 50000,
+        }),
+        'innovative',
+      ),
+    ).toBe(true)
   })
 
   it('matches category name, not only the note', () => {

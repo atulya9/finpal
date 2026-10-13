@@ -42,6 +42,7 @@ function tx(
     counterpartyAccountLast4: null,
     counterpartyAccountType: null,
     ignored: false,
+    smsBody: '',
     createdAt: '2026-08-15T10:00:00.000Z',
     ...partial,
     direction,
@@ -206,6 +207,12 @@ describe('transactionMatchesBudget', () => {
   const tagged = budget({
     id: 'b-tag',
     labels: [{ id: 'l1', name: 'weekend' }],
+  })
+
+  it('does not count an unconfirmed review toward a budget', () => {
+    expect(
+      transactionMatchesBudget(tx({ category: 'Dining', confirmed: false }), dining),
+    ).toBe(false)
   })
 
   it('does not count ignored spend toward a budget', () => {

@@ -68,6 +68,8 @@ export type TransactionRow = {
   instrument: TxInstrument | null
   upi_ref: string | null
   account_last4: string | null
+  counterparty_last4: string | null
+  sms_body: string | null
   balance_after_paise: number | null
   confidence: TxConfidence
   confirmed_at: string | null

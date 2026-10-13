@@ -144,6 +144,27 @@ export async function loadLabelsForTransactions(
   return map
 }
 
+/** Link one catalog label. Leaves every other label on the row in place. */
+export async function addTransactionLabel(
+  db: SQLiteDatabase,
+  transactionId: string,
+  name: string,
+): Promise<void> {
+  const key = normalizeName(name)
+  if (!key) return
+  const label = await db.getFirstAsync<{ id: string }>(
+    'SELECT id FROM labels WHERE name = ? COLLATE NOCASE',
+    key,
+  )
+  if (!label) return
+  await db.runAsync(
+    `INSERT OR IGNORE INTO transaction_labels (transaction_id, label_id)
+     VALUES (?, ?)`,
+    transactionId,
+    label.id,
+  )
+}
+
 export async function replaceTransactionLabels(
   db: SQLiteDatabase,
   transactionId: string,

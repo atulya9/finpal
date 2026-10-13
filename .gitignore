@@ -37,9 +37,13 @@ mobile/dist/
 mobile/web-build/
 mobile/android/
 mobile/ios/
+mobile/modules/finpal-sms/android/build/
 *.jks
 *.p8
 *.p12
 *.key
 *.mobileprovision
 *.orig.*
+
+# Personal SMS backups. Do not commit.
+/sms-*.xml

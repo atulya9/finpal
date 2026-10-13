@@ -1,5 +1,5 @@
 export const DB_NAME = 'finpal.db'
-export const SCHEMA_VERSION = 8
+export const SCHEMA_VERSION = 13
 
 export const SEED_CATEGORIES: {
   id: string
@@ -69,12 +69,37 @@ CREATE TABLE IF NOT EXISTS transactions (
   instrument              TEXT CHECK (instrument IN ('upi', 'card', 'neft', 'imps', 'cash', 'other')),
   upi_ref                 TEXT,
   account_last4           TEXT,
+  counterparty_last4      TEXT,
+  sms_body                TEXT,
   balance_after_paise     INTEGER CHECK (balance_after_paise IS NULL OR balance_after_paise >= 0),
   confidence              TEXT NOT NULL CHECK (confidence IN ('high', 'medium', 'low'))
                             DEFAULT 'high',
   confirmed_at            DATETIME,
   ignored_at              DATETIME
 );
+`
+
+export const SMS_RULES_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS sms_rules (
+  id         TEXT PRIMARY KEY NOT NULL,
+  position   INTEGER NOT NULL,
+  when_json  TEXT NOT NULL,
+  then_json  TEXT NOT NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sms_rules_position ON sms_rules (position);
+`
+
+export const SMS_MESSAGES_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS sms_messages (
+  message_id     TEXT PRIMARY KEY NOT NULL,
+  transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+  sender         TEXT NOT NULL,
+  body           TEXT NOT NULL,
+  received_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sms_messages_transaction ON sms_messages (transaction_id);
 `
 
 export const TRANSACTIONS_INDEX_SQL = `
@@ -87,6 +112,10 @@ CREATE INDEX IF NOT EXISTS transactions_account
 CREATE INDEX IF NOT EXISTS transactions_unconfirmed
   ON transactions (confirmed_at)
   WHERE confirmed_at IS NULL AND ignored_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS transactions_upi_ref
+  ON transactions (upi_ref) WHERE upi_ref IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS transactions_origin_ref
+  ON transactions (origin_ref) WHERE origin_ref IS NOT NULL;
 `
 
 export const SCHEMA_SQL = `
@@ -129,6 +158,8 @@ CREATE TABLE IF NOT EXISTS accounts (
 
 ${TRANSACTIONS_TABLE_SQL}
 
+${SMS_RULES_TABLE_SQL}
+
 CREATE TABLE IF NOT EXISTS transaction_labels (
   transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
   label_id       TEXT NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
@@ -157,4 +188,6 @@ CREATE TABLE IF NOT EXISTS budget_labels (
 );
 
 ${TRANSACTIONS_INDEX_SQL}
+
+${SMS_MESSAGES_TABLE_SQL}
 `

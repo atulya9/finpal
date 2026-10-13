@@ -21,6 +21,7 @@ type TxListRow = {
   direction: ManualTransaction['direction']
   kind: string
   note: string | null
+  merchant: string | null
   received_at: string
   category: string | null
   category_emoji: string | null
@@ -37,6 +38,8 @@ type TxListRow = {
   counterparty_last4: string | null
   counterparty_type: string | null
   ignored_at: string | null
+  confirmed_at: string | null
+  sms_body: string | null
 }
 
 const TX_KINDS: readonly TxKind[] = [
@@ -67,13 +70,13 @@ export async function loadTransactions(
     params.push(range.from.toISOString(), range.to.toISOString())
   }
   const rows = await db.getAllAsync<TxListRow>(
-    `SELECT t.id, t.amount_paise, t.direction, t.kind, t.note, t.received_at,
+    `SELECT t.id, t.amount_paise, t.direction, t.kind, t.note, t.merchant, t.received_at,
             c.name AS category, c.emoji AS category_emoji,
             t.account_id,
             a.name AS account_name,
             a.institution AS account_institution,
             a.icon_key AS account_icon_key,
-            a.last4 AS account_last4,
+            COALESCE(a.last4, t.account_last4) AS account_last4,
             a.type AS account_type,
             t.counterparty_account_id,
             cp.name AS counterparty_name,
@@ -81,7 +84,9 @@ export async function loadTransactions(
             cp.icon_key AS counterparty_icon_key,
             cp.last4 AS counterparty_last4,
             cp.type AS counterparty_type,
-            t.ignored_at
+            t.ignored_at,
+            t.confirmed_at,
+            t.sms_body
      FROM transactions t
      LEFT JOIN categories c ON c.id = t.category_id
      LEFT JOIN accounts a ON a.id = t.account_id
@@ -98,6 +103,7 @@ export async function loadTransactions(
     direction: r.direction,
     kind: parseKind(r.kind, r.direction),
     note: r.note ?? '',
+    merchant: r.merchant,
     category: r.category ?? '',
     categoryEmoji: r.category_emoji,
     labels: labelsByTxn.get(r.id) ?? [],
@@ -114,6 +120,8 @@ export async function loadTransactions(
     counterpartyAccountLast4: r.counterparty_last4,
     counterpartyAccountType: parseAccountType(r.counterparty_type),
     ignored: r.ignored_at != null,
+    confirmed: r.confirmed_at != null,
+    smsBody: r.sms_body ?? '',
     createdAt: r.received_at,
   }))
 }
@@ -184,6 +192,7 @@ export async function updateTransaction(row: ManualTransaction): Promise<void> {
            counterparty_account_id = ?,
            received_at = ?,
            ignored_at = ?,
+           confirmed_at = ?,
            updated_at = ?
        WHERE id = ?`,
       row.amountPaise,
@@ -195,6 +204,7 @@ export async function updateTransaction(row: ManualTransaction): Promise<void> {
       row.counterpartyAccountId,
       row.createdAt,
       row.ignored ? now : null,
+      now,
       now,
       row.id,
     )

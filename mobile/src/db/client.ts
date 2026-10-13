@@ -7,6 +7,8 @@ import {
   SCHEMA_VERSION,
   SEED_CASH_ACCOUNT,
   SEED_CATEGORIES,
+  SMS_MESSAGES_TABLE_SQL,
+  SMS_RULES_TABLE_SQL,
   TRANSACTIONS_INDEX_SQL,
   TRANSACTIONS_TABLE_SQL,
 } from './schema'
@@ -66,7 +68,35 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
     await rebuildTransactionsDropInvest(db)
   }
 
+  if (await columnMissing(db, 'transactions', 'counterparty_last4')) {
+    await db.execAsync(
+      'ALTER TABLE transactions ADD COLUMN counterparty_last4 TEXT',
+    )
+  }
+
+  if (await columnMissing(db, 'transactions', 'sms_body')) {
+    await db.execAsync('ALTER TABLE transactions ADD COLUMN sms_body TEXT')
+  }
+
+  // Version 12 retains each original SMS leg independently of ledger direction.
+  await db.execAsync(SMS_MESSAGES_TABLE_SQL)
+  await db.execAsync(TRANSACTIONS_INDEX_SQL)
+  // Version 13 stores user SMS rules. Shipped merchant names stay in code.
+  if (await tableMissing(db, 'sms_rules')) {
+    await db.execAsync(SMS_RULES_TABLE_SQL)
+  }
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`)
+}
+
+async function columnMissing(
+  db: SQLiteDatabase,
+  table: string,
+  column: string,
+): Promise<boolean> {
+  const cols = await db.getAllAsync<{ name: string }>(
+    `PRAGMA table_info(${table})`,
+  )
+  return !cols.some((col) => col.name === column)
 }
 
 async function tableMissing(

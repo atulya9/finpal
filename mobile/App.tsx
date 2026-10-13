@@ -25,6 +25,7 @@ import { ScrollableTabBar } from './src/components/ScrollableTabBar'
 import { TourOverlay } from './src/components/TourOverlay'
 import { TourProvider } from './src/TourContext'
 import { EntryScreen } from './src/screens/EntryScreen'
+import { useSmsCapture } from './src/sms/useSmsCapture'
 import { StartScreen } from './src/screens/StartScreen'
 import { ThemeProvider, useTheme } from './src/ThemeContext'
 import { darkColors, lightColors } from './src/theme'
@@ -144,6 +145,10 @@ function ThemedApp({
   onStartupViewChange: () => void
 }) {
   const { colors, scheme } = useTheme()
+  const onSmsBooked = useCallback(() => {
+    setActivityRefresh((count) => count + 1)
+  }, [setActivityRefresh])
+  useSmsCapture(onSmsBooked)
   const navigationRef = useNavigationContainerRef<TabParamList>()
   const navTheme = useMemo(
     () => ({

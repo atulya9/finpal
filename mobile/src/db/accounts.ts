@@ -33,16 +33,25 @@ export async function loadAccountRecords(): Promise<AccountRecord[]> {
 export async function createAccount(
   input: AccountInput,
 ): Promise<AccountRecord[]> {
+  await createAccountRecord(input)
+  return loadAccountRecords()
+}
+
+/** Insert one account and return it. Null when the name or type is unusable. */
+export async function createAccountRecord(
+  input: AccountInput,
+): Promise<AccountRecord | null> {
   const parsed = parseAccountInput(input)
-  if (!parsed) return loadAccountRecords()
+  if (!parsed) return null
 
   const db = await getDb()
   const now = nowIso()
+  const id = newId()
   await db.runAsync(
     `INSERT INTO accounts
       (id, name, type, institution, last4, icon_key, emoji, archived_at, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
-    newId(),
+    id,
     parsed.name,
     parsed.type,
     parsed.institution,
@@ -52,7 +61,25 @@ export async function createAccount(
     now,
     now,
   )
-  return loadAccountRecords()
+  return { id, ...parsed }
+}
+
+/** Set the bank mark on an account that was created before the sender was known. */
+export async function patchAccountIdentity(
+  id: string,
+  patch: { name: string; institution: string | null; icon_key: string | null },
+): Promise<void> {
+  const db = await getDb()
+  await db.runAsync(
+    `UPDATE accounts
+     SET name = ?, institution = ?, icon_key = ?, updated_at = ?
+     WHERE id = ? AND archived_at IS NULL`,
+    patch.name,
+    patch.institution,
+    patch.icon_key,
+    nowIso(),
+    id,
+  )
 }
 
 export async function updateAccount(

@@ -109,7 +109,7 @@ export function buildMonthSummaries(
   txns: ManualTransaction[],
   now = new Date(),
 ): MonthSummary[] {
-  const active = txns.filter((t) => !t.ignored)
+  const active = txns.filter((t) => t.confirmed !== false && !t.ignored)
   if (active.length === 0) return []
 
   let earliest = new Date(active[0]!.createdAt)
@@ -128,7 +128,7 @@ export function summarizeMonth(
   now = new Date(),
 ): MonthSummary {
   const inMonth = txns.filter(
-    (t) => !t.ignored && inRange(t.createdAt, bucket.from, bucket.to),
+    (t) => t.confirmed !== false && !t.ignored && inRange(t.createdAt, bucket.from, bucket.to),
   )
 
   let spendPaise = 0

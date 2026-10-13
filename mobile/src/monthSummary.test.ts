@@ -38,6 +38,7 @@ function tx(
     counterpartyAccountLast4: null,
     counterpartyAccountType: null,
     ignored: false,
+    smsBody: '',
     ...partial,
     direction,
     kind: partial.kind ?? (direction === 'credit' ? 'income' : 'spend'),
@@ -103,6 +104,24 @@ describe('buildMonthSummaries', () => {
     expect(august.txnCount).toBe(2)
     expect(summaries[1]!.txnCount).toBe(0)
     expect(summaries[2]!.spendPaise).toBe(100_00)
+  })
+
+  it('skips an unconfirmed review in totals', () => {
+    const [august] = buildMonthSummaries(
+      [
+        tx({ amountPaise: 300_00, createdAt: at(2026, 7, 2) }),
+        tx({
+          id: 'review',
+          amountPaise: 900_00,
+          createdAt: at(2026, 7, 3),
+          kind: 'unknown',
+          confirmed: false,
+        }),
+      ],
+      now,
+    )
+    expect(august?.spendPaise).toBe(300_00)
+    expect(august?.txnCount).toBe(1)
   })
 
   it('skips ignored rows in totals', () => {
