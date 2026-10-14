@@ -14,7 +14,9 @@ import { DetailRow } from '@/components/tools/DetailRow'
 import { EmptyResult } from '@/components/tools/EmptyResult'
 import { ResultHero } from '@/components/tools/ResultHero'
 import { ResultSectionHeader } from '@/components/tools/ResultSectionHeader'
+import { ToolDock } from '@/components/tools/ToolDock'
 import { ToolExplainer } from '@/components/tools/ToolExplainer'
+import { ToolSplit } from '@/components/tools/ToolSplit'
 import { ToolPageHeader } from '@/components/tools/ToolPageHeader'
 import { TransferAppliedBanner } from '@/components/tools/TransferAppliedBanner'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -29,8 +31,17 @@ import {
   toConsumedNotice,
   type ConsumedTransfer,
 } from '@/lib/tool-transfer'
-import { ADVANCE_TAX_THRESHOLD, computeAdvanceTax } from '@/advance-tax'
+import { ADVANCE_TAX_THRESHOLD, computeAdvanceTax, type InstalmentRow } from '@/advance-tax'
 import { cn } from '@/lib/utils'
+
+/** One line under a quarter’s §234C figure. The rate is always 1% a month. */
+function instalmentInterestNote(row: InstalmentRow): string {
+  if (row.easePercentApplied != null) return `${row.easePercentApplied}% ease — no 234C`
+  if (row.shortfallFor234C > 0) {
+    return `${formatInr(row.shortfallFor234C)} short × 1% × ${row.interestMonths234C} months`
+  }
+  return 'On track'
+}
 
 function loadWithTransfer(): {
   values: AdvanceTaxFormValues
@@ -62,7 +73,7 @@ export function AdvanceTaxPage() {
 
   return (
     <AdvanceTaxFormProvider initialValues={boot.values} onChange={handleChange}>
-      <div className="flex flex-col gap-10">
+      <div className="flex flex-col gap-10 pb-[5.5rem] lg:pb-0">
         <ToolPageHeader
           title="Advance tax"
           description={
@@ -89,13 +100,13 @@ export function AdvanceTaxPage() {
           />
         ) : null}
 
-        <AdvanceTaxInputsCard />
-
+        <ToolSplit
+          inputs={<AdvanceTaxInputsCard />}
+          result={
         <section className="space-y-4">
           <ResultSectionHeader title="Payment plan" />
 
           {hasTax ? (
-            <>
               <ResultHero
                 badge="Estimate"
                 badgeIcon={Landmark}
@@ -116,7 +127,17 @@ export function AdvanceTaxPage() {
                   { label: 'Interest', value: formatInr(result.totalInterest) },
                 ]}
               />
+          ) : (
+            <EmptyResult>
+              Enter estimated total tax above to see the instalment plan and interest.
+            </EmptyResult>
+          )}
+        </section>
+          }
+        />
 
+        {hasTax ? (
+          <section className="space-y-4">
               <Card>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">Quarterly instalments</CardTitle>
@@ -124,8 +145,58 @@ export function AdvanceTaxPage() {
                     Non-company schedule: 15% · 45% · 75% · 100% of net tax
                   </CardDescription>
                 </CardHeader>
-                <CardContent className="overflow-x-auto">
-                  <table className="w-full min-w-[36rem] text-left text-sm">
+                <CardContent>
+                  <ul className="space-y-3 lg:hidden">
+                    {result.instalments.map((row) => (
+                      <li key={row.id} className="rounded-lg border px-3 py-3 text-sm">
+                        <div className="flex items-baseline justify-between gap-3">
+                          <span className="font-medium">{row.dueDateLabel}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {row.cumulativePercent}% cumulative
+                          </span>
+                        </div>
+                        <div className="mt-1 flex items-baseline justify-between gap-3">
+                          <span className="text-muted-foreground">Still due</span>
+                          <span
+                            className={cn(
+                              'text-base font-semibold tabular-nums',
+                              row.remaining > 0 ? 'text-foreground' : 'text-muted-foreground',
+                            )}
+                          >
+                            {formatInr(row.remaining)}
+                          </span>
+                        </div>
+                        <div className="mt-2 space-y-1 border-t border-border/70 pt-2">
+                          <DetailRow label="This slice" value={formatInr(row.instalmentRequired)} />
+                          <DetailRow label="Need so far" value={formatInr(row.cumulativeRequired)} />
+                          <DetailRow label="Paid so far" value={formatInr(row.cumulativePaid)} />
+                        </div>
+                        <div className="mt-2 border-t border-border/70 pt-2">
+                          <div className="flex items-baseline justify-between gap-3">
+                            <span className="text-muted-foreground">§234C interest</span>
+                            <span
+                              className={cn(
+                                'font-medium tabular-nums',
+                                row.interest234C > 0
+                                  ? 'text-amber-700 dark:text-amber-400'
+                                  : 'text-muted-foreground',
+                              )}
+                            >
+                              {formatInr(row.interest234C)}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {instalmentInterestNote(row)}
+                            {row.cumulativeShortfall > row.shortfallFor234C
+                              ? ` · raw shortfall ${formatInr(row.cumulativeShortfall)}`
+                              : ''}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="hidden overflow-x-auto lg:block lg:overflow-visible">
+                  <table className="w-full text-left text-sm">
                     <thead>
                       <tr className="border-b text-xs text-muted-foreground">
                         <th className="pb-2 pr-3 font-medium">Due date</th>
@@ -176,6 +247,7 @@ export function AdvanceTaxPage() {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 </CardContent>
               </Card>
 
@@ -196,8 +268,8 @@ export function AdvanceTaxPage() {
                       months (3 for Jun / Sep / Dec, 1 for Mar). No 234C if you paid at least 12% by
                       15 Jun or 36% by 15 Sep (targets stay 15% / 45%).
                     </p>
-                    <div className="overflow-x-auto rounded-lg border">
-                      <table className="w-full min-w-[40rem] text-left text-sm">
+                    <div className="hidden overflow-x-auto rounded-lg border lg:block lg:overflow-visible">
+                      <table className="w-full text-left text-sm">
                         <thead>
                           <tr className="border-b bg-muted/40 text-xs text-muted-foreground">
                             <th className="px-3 py-2 font-medium">Due date</th>
@@ -325,15 +397,11 @@ export function AdvanceTaxPage() {
                   ))}
                 </ul>
               )}
-            </>
-          ) : (
-            <EmptyResult>
-              Enter estimated total tax above to see the instalment plan and interest.
-            </EmptyResult>
-          )}
-        </section>
+          </section>
+        ) : null}
 
         <ToolExplainer toolId="advance-tax" />
+        <ToolDock label="Advance tax" amount={formatInr(result.advanceTaxBase)} />
       </div>
     </AdvanceTaxFormProvider>
   )

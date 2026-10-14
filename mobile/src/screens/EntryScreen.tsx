@@ -8,9 +8,6 @@ import {
 } from 'react'
 import {
   Alert,
-  type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   Keyboard,
   Platform,
   Pressable,
@@ -20,6 +17,9 @@ import {
   TextInput,
   useWindowDimensions,
   View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from 'react-native'
 import DateTimePicker, {
   DateTimePickerAndroid,
@@ -79,14 +79,8 @@ type Props = {
 
 const CHIP_ROW_HEIGHT = touchMin
 const CHIP_ROWS = 3
-const CHIP_SLOT_HEIGHT =
-  CHIP_ROW_HEIGHT * CHIP_ROWS + space.sm * (CHIP_ROWS - 1)
-/** ~one chip tall so overflow is obvious (chip height is CHIP_ROW_HEIGHT - 4). */
+const CHIP_SLOT_HEIGHT = CHIP_ROW_HEIGHT * CHIP_ROWS + space.sm * (CHIP_ROWS - 1)
 const CHIP_FADE_HEIGHT = CHIP_ROW_HEIGHT
-/**
- * Stronger stepped opacities for a soft edge fade (no native gradient module).
- * Starts nearly solid so clipped chips dissolve over ~one chip height.
- */
 const FADE_STEPS_DOWN = [0.15, 0.28, 0.42, 0.55, 0.68, 0.8, 0.9, 0.97] as const
 const FADE_STEPS_UP = [...FADE_STEPS_DOWN].reverse()
 /** After the first save this session, do not steal focus back. */
@@ -106,7 +100,7 @@ function ChipEdgeFade({
   edge: 'top' | 'bottom'
   style: object
 }) {
-  const { colors, styles } = useThemedStyles(makeStyles)
+  const { colors } = useThemedStyles(makeStyles)
   const steps = edge === 'top' ? FADE_STEPS_UP : FADE_STEPS_DOWN
   return (
     <View pointerEvents="none" style={style}>
@@ -125,7 +119,7 @@ function ChipEdgeFade({
 }
 
 function ChipCloud({ children }: { children: ReactNode }) {
-  const { colors, styles } = useThemedStyles(makeStyles)
+  const { styles } = useThemedStyles(makeStyles)
   const [slotHeight, setSlotHeight] = useState(0)
   const [scrollable, setScrollable] = useState(false)
   const [canScrollUp, setCanScrollUp] = useState(false)
@@ -171,9 +165,7 @@ function ChipCloud({ children }: { children: ReactNode }) {
       >
         {children}
       </ScrollView>
-      {canScrollUp ? (
-        <ChipEdgeFade edge="top" style={styles.chipFadeTop} />
-      ) : null}
+      {canScrollUp ? <ChipEdgeFade edge="top" style={styles.chipFadeTop} /> : null}
       {canScrollDown ? (
         <ChipEdgeFade edge="bottom" style={styles.chipFadeBottom} />
       ) : null}
@@ -1147,29 +1139,29 @@ function makeStyles(colors: ThemeColors) {
     justifyContent: 'center',
   },
   addBtnExpense: {
-    backgroundColor: colors.debitMuted,
-    borderColor: colors.debitMutedBorder,
+    backgroundColor: colors.text,
+    borderColor: colors.text,
   },
   addBtnIncome: {
-    backgroundColor: colors.creditMuted,
-    borderColor: colors.creditMutedBorder,
+    backgroundColor: colors.text,
+    borderColor: colors.text,
   },
   addBtnTransfer: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
+    backgroundColor: colors.text,
+    borderColor: colors.text,
   },
   addBtnText: {
     fontSize: font.body,
     fontWeight: '700',
   },
   addBtnTextExpense: {
-    color: colors.onDebitMuted,
+    color: colors.background,
   },
   addBtnTextIncome: {
-    color: colors.onCreditMuted,
+    color: colors.background,
   },
   addBtnTextTransfer: {
-    color: colors.text,
+    color: colors.background,
   },
   pressed: {
     opacity: 0.88,

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   useFocusEffect,
   useNavigation,
@@ -18,6 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { AccountIcon } from '../components/AccountIcon'
+import { StepChevron } from '../components/StepChevron'
 import { TourAnchor } from '../components/TourAnchor'
 import { ActivityBudgets } from '../components/ActivityBudgets'
 import { ActivityFilterSheet } from '../components/ActivityFilterSheet'
@@ -27,10 +28,15 @@ import {
 } from '../components/ActivitySearchBar'
 import {
   activeFilterCount,
+  activeMonthCursor,
   defaultFilters,
   filterRange,
+  isCurrentMonthCursor,
+  isCurrentMonthView,
   rangeCaption,
+  shiftMonthCursor,
   transactionMatchesFilters,
+  withCurrentMonth,
   type ActivityFilters,
 } from '../activityFilters'
 import { transactionMatchesSearch } from '../activitySearch'
@@ -39,14 +45,12 @@ import type { ActivityStackParamList, TabParamList } from '../navigation'
 import { showActivityHint, showExploreTutorial } from '../onboarding'
 import {
   formatAccountRoute,
-  formatCategoryLabel,
   formatPaiseAsInr,
   formatPaiseCompact,
   formatTxnAccount,
   formatWhenRelative,
 } from '../format'
 import {
-  deleteTransaction,
   deleteTransactions,
   loadAccountRecords,
   loadAllBudgetProgress,
@@ -76,6 +80,10 @@ import { useAndroidBackPress } from '../useAndroidBackPress'
 type Props = {
   /** Bump when a new txn is saved so the list reloads. */
   refreshKey?: number
+  /** Bump to leave a past month and show the current month. */
+  resetKey?: number
+  /** `YYYY-MM` asked for by History. Applied once, then cleared. */
+  month?: string
 }
 
 function activityTitle(item: ManualTransaction): string {
@@ -102,13 +110,20 @@ function activityMark(
   return { kind: 'uncategorised' }
 }
 
+/** Whole rupees when there are no paise, so the net stays on one line. */
+function formatActivityNet(paise: number): string {
+  const text = formatPaiseAsInr(Math.abs(paise))
+  const shown = text.endsWith('.00') ? text.slice(0, -3) : text
+  return paise < 0 ? `−${shown}` : shown
+}
+
 function amountPrefix(item: ManualTransaction): string {
   const purpose = purposeOf(item)
   if (purpose === 'transfer') return ''
   return item.direction === 'debit' ? '−' : '+'
 }
 
-export function ActivityScreen({ refreshKey = 0 }: Props) {
+export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
   const navigation =
     useNavigation<NativeStackNavigationProp<ActivityStackParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
@@ -127,6 +142,30 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [hints, setHints] = useState<AppSettings | null>(null)
+  const [reviewOnly, setReviewOnly] = useState(false)
+
+  useEffect(() => {
+    if (!month) return
+    setFilters((prev) => ({
+      ...prev,
+      datePreset: 'month',
+      monthCursor: month,
+    }))
+    setReviewOnly(false)
+    navigation.setParams({ month: undefined })
+  }, [month, navigation])
+
+  const [appliedReset, setAppliedReset] = useState(resetKey)
+  if (appliedReset !== resetKey) {
+    setAppliedReset(resetKey)
+    if (!isCurrentMonthView(filters)) {
+      setFilterOpen(false)
+      setReviewOnly(false)
+      setSelecting(false)
+      setSelected(new Set())
+      setFilters(withCurrentMonth(filters))
+    }
+  }
 
   const range = useMemo(() => filterRange(filters), [filters])
   const rangeFrom = range.from.getTime()
@@ -187,10 +226,15 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
     [sorted, filters, budgetRecords],
   )
 
-  const visible = useMemo(
-    () => filtered.filter((item) => transactionMatchesSearch(item, query)),
-    [filtered, query],
+  const reviewRows = useMemo(
+    () => filtered.filter((item) => item.confirmed === false && !item.ignored),
+    [filtered],
   )
+
+  const visible = useMemo(() => {
+    const base = reviewOnly ? reviewRows : filtered
+    return base.filter((item) => transactionMatchesSearch(item, query))
+  }, [filtered, query, reviewOnly, reviewRows])
 
   const monthTotals = useMemo(() => {
     let spend = 0
@@ -207,6 +251,9 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
   const searching = query.trim().length > 0
   const filterCount = activeFilterCount(filters)
   const periodLabel = rangeCaption(filters)
+  const monthCursor = activeMonthCursor(filters)
+  const monthMode = filters.datePreset === 'month'
+  const atCurrentMonth = isCurrentMonthCursor(monthCursor)
 
   const selectedCount = selected.size
   const shownBudgetActive = useMemo(() => {
@@ -236,8 +283,18 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
         setSelected(new Set())
         return true
       }
+      if (filterOpen) {
+        setFilterOpen(false)
+        return true
+      }
+      // A past month is not a new screen, so back must not leave the app.
+      if (!isCurrentMonthView(filters)) {
+        setReviewOnly(false)
+        setFilters((prev) => withCurrentMonth(prev))
+        return true
+      }
       return false
-    }, [selecting]),
+    }, [filterOpen, filters, selecting]),
   )
 
   function enterSelectMode(initial?: string) {
@@ -256,31 +313,16 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
     })
   }
 
-  function confirmDelete(item: ManualTransaction) {
-    Alert.alert(
-      'Delete transaction?',
-      `${amountPrefix(item)}${formatPaiseAsInr(item.amountPaise)}${
-        item.category
-          ? ` · ${formatCategoryLabel(item.category, item.categoryEmoji)}`
-          : ''
-      } will be permanently deleted.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              await deleteTransaction(item.id)
-              setRows((curr) =>
-                (curr ?? []).filter((t) => t.id !== item.id),
-              )
-              await refreshBudgets()
-            })()
-          },
-        },
-      ],
-    )
+  function shiftMonth(delta: number) {
+    if (!monthMode) return
+    if (delta > 0 && atCurrentMonth) return
+    const next = shiftMonthCursor(monthCursor, delta)
+    setReviewOnly(false)
+    setFilters((prev) => ({
+      ...prev,
+      datePreset: 'month',
+      monthCursor: isCurrentMonthCursor(next) ? null : next,
+    }))
   }
 
   function confirmDeleteSelected() {
@@ -346,148 +388,191 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <View style={styles.headerTop}>
-          <Text style={styles.heading}>Activity</Text>
-          {visible.length > 0 ? (
-            <Pressable
-              onPress={() =>
-                selecting ? exitSelectMode() : enterSelectMode()
-              }
-              style={styles.selectToggle}
-              accessibilityRole="button"
-              accessibilityLabel={
-                selecting ? 'Cancel selection' : 'Select transactions'
-              }
-            >
-              <Text style={styles.selectToggleText}>
-                {selecting ? 'Cancel' : 'Select'}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-        <TourAnchor id="activity-month">
-        <View style={styles.subheadingRow}>
-          <Text style={styles.subheading}>{periodLabel}</Text>
-          <Pressable
-            onPress={() => navigation.navigate('History')}
-            style={styles.historyBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Open monthly history"
-          >
-            <Text style={styles.historyBtnText}>History</Text>
-            <Ionicons name="chevron-forward" size={16} color={colors.primary} />
-          </Pressable>
-        </View>
-        <Pressable
-          onPress={() => navigation.navigate('History')}
-          style={styles.summaryRow}
-          accessibilityRole="button"
-          accessibilityLabel="Open monthly history"
-        >
-          <View style={styles.summaryItem}>
+      <FlatList
+        data={visible}
+        keyExtractor={(item) => item.id}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={[
+          styles.list,
+          !selecting && styles.listSearchPad,
+        ]}
+        ListHeaderComponent={
+          <View>
+            <View style={[styles.monthRow, monthMode && styles.monthRowCentered]}>
+              {monthMode ? (
+                <TourAnchor id="activity-month" style={styles.monthSwitcher}>
+                  <StepChevron
+                    direction="back"
+                    onPress={() => shiftMonth(-1)}
+                    accessibilityLabel="Previous month"
+                  />
+                  <Text
+                    style={styles.monthName}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                  >
+                    {periodLabel}
+                  </Text>
+                  <StepChevron
+                    direction="forward"
+                    onPress={() => shiftMonth(1)}
+                    disabled={atCurrentMonth}
+                    accessibilityLabel="Next month"
+                  />
+                </TourAnchor>
+              ) : (
+                <TourAnchor id="activity-month" style={styles.monthLead}>
+                  <Text style={styles.monthNamePlain} numberOfLines={1}>
+                    {periodLabel}
+                  </Text>
+                </TourAnchor>
+              )}
+              <View style={styles.monthActions}>
+                <Pressable
+                  onPress={() =>
+                    navigation.push('History', {
+                      year: range.from.getFullYear(),
+                    })
+                  }
+                  style={styles.monthAction}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open ${range.from.getFullYear()} in History`}
+                >
+                  <Text style={styles.monthActionText}>History</Text>
+                </Pressable>
+                {selecting ? (
+                  <Pressable
+                    onPress={exitSelectMode}
+                    style={styles.monthAction}
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel selection"
+                  >
+                    <Text style={styles.monthActionText}>Cancel</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
             <Text
               style={[
-                styles.summaryNetValue,
+                styles.hero,
                 monthTotals.net > 0
                   ? styles.credit
                   : monthTotals.net < 0
                     ? styles.debit
                     : null,
               ]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.55}
             >
-              {formatPaiseCompact(monthTotals.net)}
+              {formatActivityNet(monthTotals.net)}
             </Text>
-            <Text style={styles.summaryLabel}>Net</Text>
-          </View>
-          <View style={styles.summaryItem}>
-            <Text style={[styles.summarySideValue, styles.credit]}>
-              {formatPaiseCompact(monthTotals.income)}
-            </Text>
-            <Text style={styles.summaryLabel}>Income</Text>
-          </View>
-          <View style={styles.summaryItem}>
-            <Text style={[styles.summarySideValue, styles.debit]}>
-              {formatPaiseCompact(monthTotals.spend)}
-            </Text>
-            <Text style={styles.summaryLabel}>Spends</Text>
-          </View>
-        </Pressable>
-        </TourAnchor>
-        {monthTotals.transferred > 0 ? (
-          <View style={styles.summaryExtra}>
-            <Text style={styles.summaryExtraText}>
-              {formatPaiseCompact(monthTotals.transferred)}
-              {' moved'}
-            </Text>
-          </View>
-        ) : null}
-        {showHint || showTourLink ? (
-          <View style={styles.intro}>
-            {showHint ? (
-              <View style={styles.introRow}>
-                <Text style={styles.introText}>
-                  Activity is this month. History is earlier months.
+            <Text style={styles.heroSub}>
+              <Text style={styles.credit}>
+                {formatPaiseCompact(monthTotals.income)} income
+              </Text>
+              {' · '}
+              <Text style={styles.debit}>
+                {formatPaiseCompact(monthTotals.spend)} spend
+              </Text>
+              {monthTotals.transferred > 0 ? (
+                <Text style={styles.moved}>
+                  {' · '}
+                  {formatPaiseCompact(monthTotals.transferred)} moved
                 </Text>
-                <Pressable
-                  onPress={() => void dismissActivityHint()}
-                  style={styles.introDismiss}
-                  accessibilityRole="button"
-                  accessibilityLabel="Dismiss"
-                >
-                  <Ionicons name="close" size={18} color={colors.textMuted} />
-                </Pressable>
+              ) : null}
+            </Text>
+            {showHint || showTourLink ? (
+              <View style={styles.intro}>
+                {showHint ? (
+                  <View style={styles.introRow}>
+                    <Text style={styles.introText}>
+                      Activity is this month. History is the whole year.
+                    </Text>
+                    <Pressable
+                      onPress={() => void dismissActivityHint()}
+                      style={styles.introDismiss}
+                      accessibilityRole="button"
+                      accessibilityLabel="Dismiss"
+                    >
+                      <Ionicons name="close" size={18} color={colors.textMuted} />
+                    </Pressable>
+                  </View>
+                ) : null}
+                {showTourLink ? (
+                  <View style={styles.introRow}>
+                    <Pressable
+                      onPress={() => void openTutorial()}
+                      style={styles.introLinkHit}
+                      accessibilityRole="button"
+                      accessibilityLabel="Explore the tutorial"
+                    >
+                      <Text style={styles.introLink}>Explore the tutorial</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => void dismissExploreTutorial()}
+                      style={styles.introDismiss}
+                      accessibilityRole="button"
+                      accessibilityLabel="Dismiss tutorial link"
+                    >
+                      <Ionicons name="close" size={18} color={colors.textMuted} />
+                    </Pressable>
+                  </View>
+                ) : null}
               </View>
             ) : null}
-            {showTourLink ? (
-              <View style={styles.introRow}>
-                <Pressable
-                  onPress={() => void openTutorial()}
-                  style={styles.introLinkHit}
-                  accessibilityRole="button"
-                  accessibilityLabel="Explore the tutorial"
-                >
-                  <Text style={styles.introLink}>Explore the tutorial</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => void dismissExploreTutorial()}
-                  style={styles.introDismiss}
-                  accessibilityRole="button"
-                  accessibilityLabel="Dismiss tutorial link"
-                >
-                  <Ionicons name="close" size={18} color={colors.textMuted} />
-                </Pressable>
-              </View>
+            {reviewRows.length > 0 ? (
+              <Pressable
+                onPress={() => setReviewOnly((on) => !on)}
+                style={styles.review}
+                accessibilityRole="button"
+                accessibilityState={{ selected: reviewOnly }}
+                accessibilityLabel={
+                  reviewOnly
+                    ? 'Show every transaction'
+                    : `${reviewRows.length} texts to review`
+                }
+              >
+                <View style={styles.reviewCopy}>
+                  <Text style={styles.reviewTitle}>
+                    {reviewOnly
+                      ? 'Showing texts to review'
+                      : `${reviewRows.length} text${reviewRows.length === 1 ? '' : 's'} to review`}
+                  </Text>
+                  <Text style={styles.reviewBody}>
+                    Confirm or ignore. They are not in the totals.
+                  </Text>
+                </View>
+                <Text style={styles.reviewMore}>{reviewOnly ? 'All' : '›'}</Text>
+              </Pressable>
+            ) : null}
+            <ActivityBudgets
+              active={shownBudgetActive}
+              inactive={shownBudgetInactive}
+              expanded={budgetsExpanded}
+              fillCollapsed={filters.budgetIds.length > 0}
+              onToggle={() => {
+                animateLayout(200)
+                setBudgetsExpanded((open) => !open)
+              }}
+            />
+            {monthMode ? (
+              <Pressable
+                onPress={() =>
+                  navigation.push('HistoryMonth', { month: monthCursor })
+                }
+                style={styles.detailLink}
+                accessibilityRole="button"
+                accessibilityLabel={`${periodLabel} in detail`}
+              >
+                <Text style={styles.detailLinkText}>
+                  {periodLabel.replace(/ \d{4}$/, '')} in detail ›
+                </Text>
+              </Pressable>
             ) : null}
           </View>
-        ) : null}
-      </View>
-
-      <FlatList
-        data={visible}
-        keyExtractor={(item) => item.id}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={
-          visible.length === 0 && !showBudgetChrome
-            ? [styles.listEmpty, !selecting && styles.listSearchPad]
-            : [
-                styles.list,
-                !showBudgetChrome && styles.listSpaced,
-                !selecting && styles.listSearchPad,
-              ]
-        }
-        ListHeaderComponent={
-          <ActivityBudgets
-            active={shownBudgetActive}
-            inactive={shownBudgetInactive}
-            expanded={budgetsExpanded}
-            fillCollapsed={filters.budgetIds.length > 0}
-            onToggle={() => {
-              animateLayout(200)
-              setBudgetsExpanded((open) => !open)
-            }}
-          />
         }
         ListEmptyComponent={
           <View
@@ -584,7 +669,7 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
                 item.ignored ? `${title}, ignored` : held ? `${title}, needs review` : title
               }
               accessibilityHint={
-                selecting ? undefined : 'Opens the transaction editor'
+                selecting ? undefined : 'Opens the transaction. Hold to select.'
               }
             >
               <View style={styles.rowEmoji} accessibilityElementsHidden>
@@ -662,33 +747,13 @@ export function ActivityScreen({ refreshKey = 0 }: Props) {
                 {amountPrefix(item)}
                 {formatPaiseAsInr(item.amountPaise)}
               </Text>
-              <View
-                style={[
-                  styles.rowActions,
-                  selecting && styles.rowActionsSelect,
-                ]}
-              >
-                {selecting ? (
-                  <View style={[styles.checkbox, isOn && styles.checkboxOn]}>
-                    {isOn ? (
-                      <Ionicons name="checkmark" size={16} color={colors.onPrimary} />
-                    ) : null}
-                  </View>
-                ) : (
-                  <Pressable
-                    onPress={() => confirmDelete(item)}
-                    style={styles.iconBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel="Delete transaction"
-                  >
-                    <Ionicons
-                      name="trash-outline"
-                      size={20}
-                      color={colors.danger}
-                    />
-                  </Pressable>
-                )}
-              </View>
+              {selecting ? (
+                <View style={[styles.checkbox, isOn && styles.checkboxOn]}>
+                  {isOn ? (
+                    <Ionicons name="checkmark" size={16} color={colors.onPrimary} />
+                  ) : null}
+                </View>
+              ) : null}
             </Pressable>
           )
         }}
@@ -764,17 +829,94 @@ function makeStyles(colors: ThemeColors) {
     color: colors.text,
     letterSpacing: -0.3,
   },
-  selectToggle: {
+  monthAction: {
+    flexShrink: 0,
     minHeight: touchMin - 8,
     justifyContent: 'center',
     paddingHorizontal: space.sm,
-    marginRight: -space.sm,
   },
-  selectToggleText: {
+  monthActionText: {
     fontSize: font.body,
     fontWeight: '600',
     color: colors.primary,
   },
+  monthRow: {
+    paddingHorizontal: space.lg,
+    paddingTop: space.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  monthRowCentered: {
+    justifyContent: 'center',
+    gap: space.md,
+  },
+  monthLead: { flex: 1, minWidth: 0 },
+  monthSwitcher: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 1,
+    minWidth: 0,
+    gap: space.xs,
+  },
+  monthName: {
+    // Fits “September 2026”, the longest label, so shorter months
+    // stay centered and the arrows do not move.
+    width: 148,
+    flexShrink: 1,
+    textAlign: 'center',
+    fontSize: font.body,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  monthNamePlain: {
+    fontSize: font.body,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  monthActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 0,
+  },
+  hero: {
+    marginTop: space.sm,
+    paddingHorizontal: space.lg,
+    fontSize: 40,
+    fontWeight: '600',
+    letterSpacing: -0.8,
+    color: colors.text,
+  },
+  heroSub: {
+    marginTop: space.sm,
+    paddingHorizontal: space.lg,
+    fontSize: font.small,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
+  moved: { color: colors.textMuted, fontWeight: '600' },
+  review: {
+    marginTop: space.md,
+    marginHorizontal: space.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    paddingHorizontal: space.md,
+    paddingVertical: space.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  reviewCopy: { flex: 1 },
+  reviewTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
+  reviewBody: { marginTop: 2, fontSize: font.caption, color: colors.textMuted },
+  reviewMore: { color: colors.textMuted, fontSize: 18, fontWeight: '600' },
+  detailLink: {
+    paddingHorizontal: space.lg,
+    paddingTop: space.md,
+    paddingBottom: space.sm,
+    alignSelf: 'flex-start',
+  },
+  detailLinkText: { color: colors.primary, fontSize: font.small, fontWeight: '700' },
   subheadingRow: {
     marginTop: space.sm,
     flexDirection: 'row',
@@ -788,63 +930,12 @@ function makeStyles(colors: ThemeColors) {
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
-  historyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: touchMin - 12,
-    marginRight: -space.xs,
-    paddingLeft: space.sm,
-  },
-  historyBtnText: {
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  summaryRow: {
-    marginTop: space.sm,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-  },
-  summaryItem: {
-    flex: 1,
-    alignItems: 'flex-start',
-  },
-  summaryNetValue: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: colors.text,
-    letterSpacing: -0.4,
-  },
-  summarySideValue: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: colors.text,
-    letterSpacing: -0.3,
-    paddingBottom: 2,
-  },
-  summaryLabel: {
-    marginTop: 2,
-    fontSize: font.caption,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
   debit: { color: colors.debit },
   credit: { color: colors.credit },
   amountNeutral: { color: colors.text },
-  summaryExtra: {
-    marginTop: space.sm,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.md,
-  },
-  summaryExtraText: {
-    fontSize: font.caption,
-    color: colors.textMuted,
-    fontWeight: '600',
-  },
   intro: {
     marginTop: space.md,
+    paddingHorizontal: space.lg,
     gap: space.xs,
   },
   introRow: {
@@ -913,7 +1004,7 @@ function makeStyles(colors: ThemeColors) {
     alignItems: 'center',
     paddingHorizontal: space.lg,
     paddingVertical: space.md,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.background,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
     gap: space.sm,

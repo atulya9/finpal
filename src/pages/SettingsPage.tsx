@@ -11,11 +11,12 @@ import {
 } from '@/lib/tool-storage-registry'
 
 export function SettingsPage() {
-  const { theme, resolved } = useTheme()
+  const { theme, setTheme, resolved } = useTheme()
   const [savedById, setSavedById] = useState(() => toolStorageSavedMap())
   const [clearedMessage, setClearedMessage] = useState<string | null>(null)
 
   const handleClearAll = useCallback(() => {
+    if (!window.confirm('Clear all saved calculator inputs on this device?')) return
     clearAllToolStorage()
     setSavedById(toolStorageSavedMap())
     setClearedMessage(
@@ -38,15 +39,28 @@ export function SettingsPage() {
         <CardHeader>
           <CardTitle>Appearance</CardTitle>
           <CardDescription>
-            Choose light, dark, or match your system. Preference is saved on this device
-            (localStorage).
+            Light or dark. Until you choose, this follows your system. Saved on this device.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-sm text-muted-foreground">
-            Current: <span className="font-medium text-foreground">{theme}</span>
-            {theme === 'system' ? <span> (resolved to {resolved})</span> : null}
-          </p>
+          <div className="space-y-1">
+            <p className="text-sm text-muted-foreground">
+              Current:{' '}
+              <span className="font-medium text-foreground">
+                {theme === 'system' ? 'System' : theme === 'light' ? 'Light' : 'Dark'}
+              </span>
+              {theme === 'system' ? <span> ({resolved})</span> : null}
+            </p>
+            {theme !== 'system' ? (
+              <button
+                type="button"
+                className="cursor-pointer text-sm font-medium text-primary underline-offset-4 hover:underline"
+                onClick={() => setTheme('system')}
+              >
+                Use system appearance
+              </button>
+            ) : null}
+          </div>
           <ThemeToggle variant="segmented" />
         </CardContent>
       </Card>

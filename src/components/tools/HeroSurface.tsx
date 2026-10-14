@@ -12,7 +12,7 @@ export function HeroSurface({
   return (
     <div
       className={cn(
-        'relative overflow-hidden rounded-2xl border p-5 sm:p-6',
+        'relative overflow-hidden rounded-2xl border p-5 sm:p-6 @container',
         'bg-gradient-to-br from-primary/12 via-primary/5 to-transparent',
         'border-primary/25 shadow-sm',
         className,

@@ -1,3 +1,4 @@
+import { calendarYearsFromTimestamps } from '../monthSummary'
 import type { ManualTransaction } from '../types'
 import { kindForPurpose, purposeOf } from '../txnKind'
 import { isAccountType } from './accountFields'
@@ -57,6 +58,21 @@ function parseKind(value: string, direction: ManualTransaction['direction']): Tx
 
 function parseAccountType(value: string | null): AccountType | null {
   return value && isAccountType(value) ? value : null
+}
+
+/**
+ * Local calendar years that have at least one row, newest first.
+ * `received_at` is stored as UTC, so the year is read in JS, not from the
+ * UTC prefix of the timestamp.
+ */
+export async function loadTransactionYears(): Promise<number[]> {
+  const db = await getDb()
+  const rows = await db.getAllAsync<{ received_at: string }>(
+    `SELECT received_at
+     FROM transactions
+     WHERE received_at IS NOT NULL`,
+  )
+  return calendarYearsFromTimestamps(rows.map((row) => row.received_at))
 }
 
 export async function loadTransactions(

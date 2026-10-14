@@ -57,7 +57,7 @@ export function ResultHero({
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-4 @min-[40rem]:flex-row @min-[40rem]:items-end @min-[40rem]:justify-between">
         <div className="min-w-0 space-y-1.5">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {label}
@@ -75,8 +75,8 @@ export function ResultHero({
             className={cn(
               'grid w-full min-w-0 gap-2',
               stats.length >= 3
-                ? 'grid-cols-1 min-[420px]:grid-cols-3'
-                : 'grid-cols-1 min-[360px]:grid-cols-2',
+                ? 'grid-cols-1 @min-[20rem]:grid-cols-3'
+                : 'grid-cols-1 @min-[18rem]:grid-cols-2',
             )}
           >
             {stats.map((s) => (
@@ -97,8 +97,8 @@ export function ResultHero({
             className={cn(
               'grid w-full gap-2',
               secondaryStats.length >= 3
-                ? 'grid-cols-1 sm:grid-cols-3'
-                : 'grid-cols-1 sm:grid-cols-2',
+                ? 'grid-cols-1 @min-[20rem]:grid-cols-3'
+                : 'grid-cols-1 @min-[18rem]:grid-cols-2',
             )}
           >
             {secondaryStats.map((s) => (

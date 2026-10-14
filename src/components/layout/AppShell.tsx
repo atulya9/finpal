@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { Home, LayoutGrid, Settings } from 'lucide-react'
+import { Home, Settings } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { useDocumentSeo } from '@/hooks/useDocumentSeo'
@@ -27,7 +27,6 @@ const navItems: {
   end?: boolean
 }[] = [
   { to: '/', label: 'Home', icon: Home, end: true },
-  { to: '/tools', label: 'Tools', icon: LayoutGrid },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -56,13 +55,13 @@ export function AppShell() {
                   end={end}
                   className={({ isActive }) =>
                     cn(
-                      'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground',
+                      'inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground',
                       isActive && 'bg-accent text-foreground',
                     )
                   }
                 >
                   <Icon className="size-4" />
-                  <span className="hidden sm:inline">{label}</span>
+                  <span>{label}</span>
                 </NavLink>
               ))}
             </nav>
@@ -79,13 +78,6 @@ export function AppShell() {
 
       <footer className="border-t py-4 text-center text-xs text-muted-foreground">
         Finpal · all tools run on your device. Your data never leaves this browser.
-        {' · '}
-        <a
-          href="/llms.txt"
-          className="underline-offset-2 hover:text-foreground hover:underline"
-        >
-          For agents
-        </a>
       </footer>
     </div>
   )

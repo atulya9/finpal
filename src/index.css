@@ -28,46 +28,46 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(0.995 0.002 250);
-  --foreground: oklch(0.18 0.02 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.02 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.02 260);
-  --primary: oklch(0.42 0.12 250);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.96 0.01 250);
-  --secondary-foreground: oklch(0.28 0.04 260);
-  --muted: oklch(0.96 0.008 250);
-  --muted-foreground: oklch(0.5 0.02 260);
-  --accent: oklch(0.95 0.02 250);
-  --accent-foreground: oklch(0.28 0.04 260);
-  --destructive: oklch(0.55 0.2 25);
-  --border: oklch(0.91 0.01 250);
-  --input: oklch(0.91 0.01 250);
-  --ring: oklch(0.42 0.12 250);
+  --radius: 0.75rem;
+  --background: #e9e3d6;
+  --foreground: #1c2430;
+  --card: #f7f4ec;
+  --card-foreground: #1c2430;
+  --popover: #f7f4ec;
+  --popover-foreground: #1c2430;
+  --primary: #0e6a60;
+  --primary-foreground: #f7f4ec;
+  --secondary: #f7f4ec;
+  --secondary-foreground: #1c2430;
+  --muted: #efeae0;
+  --muted-foreground: #5e584e;
+  --accent: #dcecea;
+  --accent-foreground: #0e6a60;
+  --destructive: #9e3d3d;
+  --border: #d9d0c2;
+  --input: #d9d0c2;
+  --ring: #0e6a60;
 }
 
 .dark {
-  --background: oklch(0.16 0.02 260);
-  --foreground: oklch(0.97 0.005 250);
-  --card: oklch(0.2 0.02 260);
-  --card-foreground: oklch(0.97 0.005 250);
-  --popover: oklch(0.2 0.02 260);
-  --popover-foreground: oklch(0.97 0.005 250);
-  --primary: oklch(0.72 0.12 250);
-  --primary-foreground: oklch(0.16 0.02 260);
-  --secondary: oklch(0.26 0.02 260);
-  --secondary-foreground: oklch(0.97 0.005 250);
-  --muted: oklch(0.26 0.02 260);
-  --muted-foreground: oklch(0.7 0.02 250);
-  --accent: oklch(0.28 0.03 260);
-  --accent-foreground: oklch(0.97 0.005 250);
-  --destructive: oklch(0.65 0.2 25);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.72 0.12 250);
+  --background: #121815;
+  --foreground: #f4f0e6;
+  --card: #1c2621;
+  --card-foreground: #f4f0e6;
+  --popover: #1c2621;
+  --popover-foreground: #f4f0e6;
+  --primary: #8fe0d4;
+  --primary-foreground: #121815;
+  --secondary: #1c2621;
+  --secondary-foreground: #f4f0e6;
+  --muted: #24302a;
+  --muted-foreground: #b3ab9e;
+  --accent: #1a3330;
+  --accent-foreground: #8fe0d4;
+  --destructive: #f0a8a8;
+  --border: #2e3a34;
+  --input: #2e3a34;
+  --ring: #8fe0d4;
 }
 
 @layer base {
@@ -112,4 +112,29 @@
     -moz-appearance: textfield;
     appearance: textfield;
   }
+}
+
+/* Tool pages: the form beside a sticky answer. Wide sections stay full width. */
+.tool-split {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+}
+
+@media (min-width: 1024px) {
+  .tool-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
+    column-gap: 2.5rem;
+    align-items: start;
+  }
+
+  .tool-split > .tool-result {
+    position: sticky;
+    top: 5rem;
+  }
+}
+
+.tool-result {
+  min-width: 0;
 }

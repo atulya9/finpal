@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { CurrencyInput } from '@/components/ui/currency-input'
 import { Input } from '@/components/ui/input'
+import { PercentInput } from '@/components/ui/percent-input'
 import { Label } from '@/components/ui/label'
 import { AddKindMenu } from '@/components/tools/AddKindMenu'
 import { CashflowLineSection } from '@/components/tools/CashflowLineSection'
@@ -151,29 +152,44 @@ export function FireInputsCard() {
               Recurring spend sizes FIRE need; one-time costs leave the portfolio when due
             </CardDescription>
           </div>
-          <AddKindMenu
-            label="Add expense"
-            options={[
-              {
-                value: 'every',
-                label: 'Recurring',
-                description: 'Every N months — living costs, EMI, insurance',
-              },
-              {
-                value: 'once',
-                label: 'One-time',
-                description: 'Lumpsum cost due in a future year',
-              },
-            ]}
-            onSelect={(kind) => expenses.append(newExpenseLine({ frequency: kind }))}
-          />
+          {isLg ? (
+            <AddKindMenu
+              label="Add expense"
+              options={[
+                {
+                  value: 'every',
+                  label: 'Recurring',
+                  description: 'Every N months — living costs, EMI, insurance',
+                },
+                {
+                  value: 'once',
+                  label: 'One-time',
+                  description: 'Lumpsum cost due in a future year',
+                },
+              ]}
+              onSelect={(kind) => expenses.append(newExpenseLine({ frequency: kind }))}
+            />
+          ) : null}
         </CardHeader>
         <CardContent className="space-y-6">
           <CashflowLineSection
             title="Recurring"
             description="Paid every N months (1 = monthly, 12 = annual). Optional end date."
-            empty="No recurring expenses yet — add from the menu above."
+            empty={
+              isLg
+                ? 'No recurring expenses yet — add from the menu above.'
+                : 'No recurring expenses yet.'
+            }
             count={recurringExpenseIdx.length}
+            action={
+              isLg ? null : (
+                <AddLineButton
+                  id="add-recurring-expense"
+                  label="Add recurring"
+                  onClick={() => expenses.append(newExpenseLine({ frequency: 'every' }))}
+                />
+              )
+            }
           >
             {!isLg ? (
               <div className="space-y-3">
@@ -225,8 +241,21 @@ export function FireInputsCard() {
           <CashflowLineSection
             title="One-time"
             description="Due-in-years is when the cost leaves the portfolio (today’s rupees)."
-            empty="No one-time expenses yet — add from the menu above."
+            empty={
+              isLg
+                ? 'No one-time expenses yet — add from the menu above.'
+                : 'No one-time expenses yet.'
+            }
             count={onceExpenseIdx.length}
+            action={
+              isLg ? null : (
+                <AddLineButton
+                  id="add-onetime-expense"
+                  label="Add one-time"
+                  onClick={() => expenses.append(newExpenseLine({ frequency: 'once' }))}
+                />
+              )
+            }
           >
             {!isLg ? (
               <div className="space-y-3">
@@ -282,37 +311,60 @@ export function FireInputsCard() {
               Lumpsum corpus and recurring contributions, each with its own return
             </CardDescription>
           </div>
-          <AddKindMenu
-            label="Add investment"
-            options={[
-              {
-                value: 'every',
-                label: 'Recurring',
-                description: 'SIP / every N months with optional step-up and end',
-              },
-              {
-                value: 'once',
-                label: 'One-time',
-                description: 'Existing corpus from year 0',
-              },
-            ]}
-            onSelect={(kind) =>
-              investments.append(
-                newInvestmentLine({
-                  frequency: kind,
-                  everyMonths: 1,
-                  stepUpPercent: kind === 'every' ? 5 : 0,
-                }),
-              )
-            }
-          />
+          {isLg ? (
+            <AddKindMenu
+              label="Add investment"
+              options={[
+                {
+                  value: 'every',
+                  label: 'Recurring',
+                  description: 'SIP / every N months with optional step-up and end',
+                },
+                {
+                  value: 'once',
+                  label: 'One-time',
+                  description: 'Existing corpus from year 0',
+                },
+              ]}
+              onSelect={(kind) =>
+                investments.append(
+                  newInvestmentLine({
+                    frequency: kind,
+                    everyMonths: 1,
+                    stepUpPercent: kind === 'every' ? 5 : 0,
+                  }),
+                )
+              }
+            />
+          ) : null}
         </CardHeader>
         <CardContent className="space-y-6">
           <CashflowLineSection
             title="Recurring"
             description="Contribute every N months. Optional end stops new contributions; corpus keeps growing."
-            empty="No recurring investments yet — add from the menu above."
+            empty={
+              isLg
+                ? 'No recurring investments yet — add from the menu above.'
+                : 'No recurring investments yet.'
+            }
             count={recurringInvIdx.length}
+            action={
+              isLg ? null : (
+                <AddLineButton
+                  id="add-recurring-investment"
+                  label="Add recurring"
+                  onClick={() =>
+                    investments.append(
+                      newInvestmentLine({
+                        frequency: 'every',
+                        everyMonths: 1,
+                        stepUpPercent: 5,
+                      }),
+                    )
+                  }
+                />
+              )
+            }
           >
             {!isLg ? (
               <div className="space-y-3">
@@ -363,8 +415,29 @@ export function FireInputsCard() {
           <CashflowLineSection
             title="One-time"
             description="Corpus sits from year 0 and compounds — no contribution end date."
-            empty="No one-time investments yet — add from the menu above."
+            empty={
+              isLg
+                ? 'No one-time investments yet — add from the menu above.'
+                : 'No one-time investments yet.'
+            }
             count={onceInvIdx.length}
+            action={
+              isLg ? null : (
+                <AddLineButton
+                  id="add-onetime-investment"
+                  label="Add one-time"
+                  onClick={() =>
+                    investments.append(
+                      newInvestmentLine({
+                        frequency: 'once',
+                        everyMonths: 1,
+                        stepUpPercent: 0,
+                      }),
+                    )
+                  }
+                />
+              )
+            }
           >
             {!isLg ? (
               <div className="space-y-3">
@@ -847,6 +920,35 @@ function EndsAfterFields({
   )
 }
 
+function AddLineButton({
+  id,
+  label,
+  onClick,
+}: {
+  id: string
+  label: string
+  onClick: () => void
+}) {
+  return (
+    <Button
+      id={id}
+      type="button"
+      variant="outline"
+      size="sm"
+      className="w-full gap-1.5"
+      onClick={() => {
+        onClick()
+        setTimeout(() => {
+          document.getElementById(id)?.scrollIntoView({ block: 'nearest' })
+        }, 0)
+      }}
+    >
+      <Plus className="size-3.5" />
+      {label}
+    </Button>
+  )
+}
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
@@ -897,38 +999,14 @@ function PercentField({
       control={control}
       name={name}
       render={({ field }) => (
-        <div className="relative">
-          <Input
-            id={name}
-            type="number"
-            inputMode="decimal"
-            step="0.1"
-            min={0}
-            max={100}
-            className={cn('pr-8 tabular-nums', compact && 'h-9 text-xs')}
-            value={
-              field.value == null || field.value === ('' as unknown)
-                ? ''
-                : Number.isFinite(field.value as number)
-                  ? (field.value as number)
-                  : ''
-            }
-            onChange={(e) => {
-              const v = e.target.value
-              if (v === '' || v === '-') {
-                field.onChange(null)
-                return
-              }
-              const num = Number(v)
-              if (Number.isFinite(num)) field.onChange(num)
-            }}
-            onBlur={field.onBlur}
-            ref={field.ref}
-          />
-          <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
-            %
-          </span>
-        </div>
+        <PercentInput
+          id={name}
+          className={cn(compact && 'h-9 text-xs')}
+          value={typeof field.value === 'number' ? field.value : null}
+          onChange={field.onChange}
+          onBlur={field.onBlur}
+          ref={field.ref}
+        />
       )}
     />
   )

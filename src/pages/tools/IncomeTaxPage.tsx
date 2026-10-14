@@ -26,7 +26,9 @@ import { RegimeResultCard } from '@/components/income-tax/RegimeResultCard'
 import { EmptyResult } from '@/components/tools/EmptyResult'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { HeroSurface } from '@/components/tools/HeroSurface'
+import { ToolDock } from '@/components/tools/ToolDock'
 import { ToolExplainer } from '@/components/tools/ToolExplainer'
+import { ToolSplit } from '@/components/tools/ToolSplit'
 import { TransferAppliedBanner } from '@/components/tools/TransferAppliedBanner'
 import {
   loadCalculatorValues,
@@ -170,10 +172,10 @@ export function IncomeTaxPage() {
 
   return (
     <IncomeTaxFormProvider initialValues={boot.values} onChange={handleChange}>
-      <div className="flex flex-col gap-10">
+      <div className="flex flex-col gap-10 pb-28 lg:pb-0">
         <div>
           <Link
-            to="/tools"
+            to="/"
             className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="size-3.5" />
@@ -195,13 +197,15 @@ export function IncomeTaxPage() {
           />
         ) : null}
 
+        <ToolSplit
+          inputs={
+            <>
         <section className="space-y-3">
-          <SectionLabel step={1} title="Income & profile" />
+          <SectionLabel title="Income & profile" />
           <BasicsSection />
         </section>
 
         <CollapsibleSection
-          step={2}
           title="Salary exemptions"
           subtitle="Optional HRA, LTA, and professional tax for the old regime"
           open={exemptionsOpen}
@@ -211,7 +215,6 @@ export function IncomeTaxPage() {
         </CollapsibleSection>
 
         <CollapsibleSection
-          step={3}
           title="Section 80 deductions"
           subtitle="80C, 80D, NPS (80CCD(2) also helps under new regime)"
           open={section80Open}
@@ -221,7 +224,6 @@ export function IncomeTaxPage() {
         </CollapsibleSection>
 
         <CollapsibleSection
-          step={4}
           title="Additional information"
           subtitle="Business, property, capital gains, and ITR profile flags"
           open={additionalOpen}
@@ -229,9 +231,11 @@ export function IncomeTaxPage() {
         >
           <AdditionalInfoSection />
         </CollapsibleSection>
-
+            </>
+          }
+          result={
         <section className="space-y-4">
-          <SectionLabel step={5} title="Tax estimate" />
+          <SectionLabel title="Tax estimate" />
 
           {hasIncome ? (
             <HeroSurface>
@@ -247,7 +251,7 @@ export function IncomeTaxPage() {
                 )}
               </div>
 
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+              <div className="flex flex-col gap-4">
                 <div className="min-w-0 space-y-2">
                   <p className="text-xl font-semibold tracking-tight sm:text-2xl">
                     {isTie ? (
@@ -297,7 +301,7 @@ export function IncomeTaxPage() {
                   </a>
                 </div>
 
-                <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[17rem]">
+                <div className="grid w-full grid-cols-2 gap-2">
                   <SummaryChip
                     label="New regime"
                     amount={neu.totalTax}
@@ -328,27 +332,29 @@ export function IncomeTaxPage() {
           ) : (
             <EmptyResult>Enter income above to see regime and ITR recommendations.</EmptyResult>
           )}
-
-          <div className="grid gap-4 md:grid-cols-2">
-            <RegimeResultCard
-              title="New regime"
-              subtitle="Default under Section 115BAC"
-              result={neu}
-              highlighted={hasIncome && (isTie || recommended === 'new')}
-              tie={hasIncome && isTie}
-            />
-            <RegimeResultCard
-              title="Old regime"
-              subtitle="Opt-in · full deductions"
-              result={old}
-              highlighted={hasIncome && (isTie || recommended === 'old')}
-              tie={hasIncome && isTie}
-            />
-          </div>
         </section>
+          }
+        />
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <RegimeResultCard
+            title="New regime"
+            subtitle="Default under Section 115BAC"
+            result={neu}
+            highlighted={hasIncome && (isTie || recommended === 'new')}
+            tie={hasIncome && isTie}
+          />
+          <RegimeResultCard
+            title="Old regime"
+            subtitle="Opt-in · full deductions"
+            result={old}
+            highlighted={hasIncome && (isTie || recommended === 'old')}
+            tie={hasIncome && isTie}
+          />
+        </div>
 
         <section id={ITR_DETAILS_ID} className="scroll-mt-20 space-y-3">
-          <SectionLabel step={6} title="ITR form details" />
+          <SectionLabel title="ITR form details" />
           <ItrRecommendationCard
             recommendation={itrRecommendation}
             provisional={itrIsProvisional}
@@ -359,20 +365,28 @@ export function IncomeTaxPage() {
         </section>
 
         <ToolExplainer toolId="income-tax" />
+        <ToolDock
+          label={hasIncome ? (isTie ? 'Either regime' : regimeLabel) : 'Tax estimate'}
+          amount={
+            hasIncome
+              ? formatInr((!isTie && recommended === 'old' ? old : neu).totalTax)
+              : '—'
+          }
+          aside={hasIncome ? itrRecommendation.recommended : undefined}
+          saving={hasIncome && !isTie && savings > 0 ? formatInr(savings) : undefined}
+        />
       </div>
     </IncomeTaxFormProvider>
   )
 }
 
 function CollapsibleSection({
-  step,
   title,
   subtitle,
   open,
   onToggle,
   children,
 }: {
-  step: number
   title: string
   subtitle: string
   open: boolean
@@ -385,22 +399,16 @@ function CollapsibleSection({
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center gap-2.5 rounded-lg text-left transition-colors hover:opacity-90"
+        className="flex w-full items-center gap-3 rounded-lg text-left"
       >
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-sm">
-          {step}
-        </span>
         <span className="min-w-0 flex-1">
-          <span className="text-sm font-semibold uppercase tracking-wide text-foreground">
+          <span className="block text-base font-semibold tracking-tight text-foreground">
             {title}
           </span>
           {!open && (
-            <span className="mt-0.5 block text-xs font-normal normal-case tracking-normal text-muted-foreground">
-              {subtitle}
-            </span>
+            <span className="mt-0.5 block text-xs text-muted-foreground">{subtitle}</span>
           )}
         </span>
-        <span className="h-px min-w-4 flex-1 bg-border" />
         <ChevronDown
           className={cn(
             'size-4 shrink-0 text-muted-foreground transition-transform',
@@ -413,16 +421,8 @@ function CollapsibleSection({
   )
 }
 
-function SectionLabel({ step, title }: { step: number; title: string }) {
-  return (
-    <div className="flex items-center gap-2.5">
-      <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-sm">
-        {step}
-      </span>
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground">{title}</h2>
-      <span className="h-px flex-1 bg-border" />
-    </div>
-  )
+function SectionLabel({ title }: { title: string }) {
+  return <h2 className="text-base font-semibold tracking-tight text-foreground">{title}</h2>
 }
 
 function SummaryChip({

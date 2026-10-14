@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { CurrencyInput } from '@/components/ui/currency-input'
 import { Input } from '@/components/ui/input'
+import { PercentInput } from '@/components/ui/percent-input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import {
@@ -215,39 +216,15 @@ function PercentField({
         control={control}
         name={name}
         render={({ field }) => (
-          <div className="relative">
-            <Input
-              id={name}
-              type="number"
-              inputMode="decimal"
-              step="0.1"
-              min={0}
-              max={100}
-              className={cn('pr-8 tabular-nums', error && 'border-destructive')}
-              value={
-                field.value == null
-                  ? ''
-                  : Number.isFinite(field.value as number)
-                    ? (field.value as number)
-                    : ''
-              }
-              onChange={(e) => {
-                const v = e.target.value
-                if (v === '' || v === '-') {
-                  field.onChange(null)
-                  return
-                }
-                const num = Number(v)
-                if (Number.isFinite(num)) field.onChange(num)
-              }}
-              onBlur={field.onBlur}
-              ref={field.ref}
-              aria-invalid={Boolean(error)}
-            />
-            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
-              %
-            </span>
-          </div>
+          <PercentInput
+            id={name}
+            className={cn(error && 'border-destructive')}
+            value={typeof field.value === 'number' ? field.value : null}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            ref={field.ref}
+            aria-invalid={Boolean(error)}
+          />
         )}
       />
       {error ? <p className="text-xs text-destructive">{error}</p> : null}

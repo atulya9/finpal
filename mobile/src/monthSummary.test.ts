@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   UNKNOWN_CATEGORY,
   buildMonthSummaries,
+  calendarYear,
+  calendarYearsFromTimestamps,
   monthBucket,
   monthKey,
   monthsThrough,
@@ -268,5 +270,23 @@ describe('monthBucket', () => {
     expect(bucket.from).toEqual(new Date(2026, 7, 1))
     expect(bucket.to).toEqual(new Date(2026, 8, 1))
     expect(bucket.title).toMatch(/August/i)
+  })
+})
+
+describe('calendarYearsFromTimestamps', () => {
+  it('uses the local calendar year, not the UTC prefix', () => {
+    const local = new Date(2026, 0, 1, 0, 30, 0)
+    const iso = local.toISOString()
+    expect(calendarYear(iso)).toBe(2026)
+    const utcYear = Number(iso.slice(0, 4))
+    if (utcYear !== 2026) expect(calendarYear(iso)).not.toBe(utcYear)
+  })
+
+  it('returns unique years, newest first', () => {
+    const early = new Date(2024, 0, 2, 1).toISOString()
+    const late = new Date(2026, 11, 31, 23).toISOString()
+    expect(calendarYearsFromTimestamps([early, late, early, 'not-a-date'])).toEqual([
+      2026, 2024,
+    ])
   })
 })

@@ -19,7 +19,7 @@ import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { ActivityStack } from './src/ActivityStack'
+import { ActivityStack, popActivityStackToHome } from './src/ActivityStack'
 import { SettingsStack } from './src/SettingsStack'
 import { ScrollableTabBar } from './src/components/ScrollableTabBar'
 import { TourOverlay } from './src/components/TourOverlay'
@@ -150,6 +150,12 @@ function ThemedApp({
   }, [setActivityRefresh])
   useSmsCapture(onSmsBooked)
   const navigationRef = useNavigationContainerRef<TabParamList>()
+  const [activityResetKey, setActivityResetKey] = useState(0)
+  const returnActivityToCurrentMonth = useCallback(() => {
+    popActivityStackToHome(navigationRef)
+    setActivityResetKey((key) => key + 1)
+  }, [navigationRef])
+
   const navTheme = useMemo(
     () => ({
       ...(scheme === 'dark' ? DarkTheme : DefaultTheme),
@@ -214,8 +220,22 @@ function ThemedApp({
                 <Ionicons name="list" size={size} color={color} />
               ),
             }}
+            listeners={({ navigation }) => ({
+              // Only a second tap on Activity, while it is already showing.
+              // Arriving from another tab must leave an open edit where it was.
+              tabPress: () => {
+                const state = navigation.getState()
+                if (state.routes[state.index]?.name !== 'Activity') return
+                returnActivityToCurrentMonth()
+              },
+            })}
           >
-            {() => <ActivityStack refreshKey={activityRefresh} />}
+            {() => (
+              <ActivityStack
+                refreshKey={activityRefresh}
+                resetKey={activityResetKey}
+              />
+            )}
           </Tab.Screen>
           <Tab.Screen
             name="Settings"

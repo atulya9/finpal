@@ -10,6 +10,7 @@ import {
   deleteTransaction,
   deleteTransactions,
   insertTransaction,
+  loadTransactionYears,
   loadTransactions,
   updateTransaction,
 } from './db/transactions'
@@ -70,6 +71,7 @@ export {
   deleteTransaction,
   deleteTransactions,
   insertTransaction,
+  loadTransactionYears,
   loadTransactions,
   updateTransaction,
 }

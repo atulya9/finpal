@@ -50,11 +50,19 @@ describe('resolveTheme', () => {
     )
   })
 
-  it('uses dark ink on bright fills so primary and danger stay readable', () => {
-    expect(darkColors.onPrimary).toBe('#0f172a')
-    expect(darkColors.onDanger).toBe('#0f172a')
-    expect(lightColors.onPrimary).toBe('#ffffff')
-    expect(lightColors.onDanger).toBe('#ffffff')
+  it('lifts month and year step buttons off AMOLED black', () => {
+    expect(amoledColors.stepFill).not.toBe(amoledColors.background)
+    expect(amoledColors.stepBorder).not.toBe(amoledColors.background)
+    expect(amoledColors.stepBorder.toLowerCase() > '#3a3a3a').toBe(true)
+    expect(lightColors.stepFill).toBe(lightColors.surface)
+    expect(darkColors.stepFill).toBe(darkColors.surface)
+  })
+
+  it('uses ink on bright fills so primary and danger stay readable', () => {
+    expect(darkColors.onPrimary).toBe('#121815')
+    expect(darkColors.onDanger).toBe('#121815')
+    expect(lightColors.onPrimary).toBe('#F7F4EC')
+    expect(lightColors.onDanger).toBe('#F7F4EC')
   })
 
   it('lifts the selected segment above the track in every scheme', () => {

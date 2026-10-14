@@ -1,31 +1,25 @@
-import { Monitor, Moon, Sun } from 'lucide-react'
+import { Moon, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useTheme } from '@/hooks/useTheme'
-import type { Theme } from '@/stores/ui-store'
-
-const options: { value: Theme; label: string; icon: typeof Sun }[] = [
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'dark', label: 'Dark', icon: Moon },
-  { value: 'system', label: 'System', icon: Monitor },
-]
 
 interface ThemeToggleProps {
-  /** Compact icon cycle for the header; full segmented control otherwise. */
-  variant?: 'cycle' | 'segmented'
+  /** Icon button for the header; two-way control on Settings. */
+  variant?: 'icon' | 'segmented'
   className?: string
 }
 
-export function ThemeToggle({ variant = 'cycle', className }: ThemeToggleProps) {
+export function ThemeToggle({ variant = 'icon', className }: ThemeToggleProps) {
   const { theme, setTheme, resolved } = useTheme()
 
   if (variant === 'segmented') {
+    const options = [
+      { value: 'light' as const, label: 'Light', icon: Sun },
+      { value: 'dark' as const, label: 'Dark', icon: Moon },
+    ]
     return (
       <div
-        className={cn(
-          'inline-flex rounded-lg border bg-muted/40 p-1',
-          className,
-        )}
+        className={cn('inline-flex rounded-lg border bg-muted/40 p-1', className)}
         role="group"
         aria-label="Color theme"
       >
@@ -37,7 +31,7 @@ export function ThemeToggle({ variant = 'cycle', className }: ThemeToggleProps) 
               type="button"
               onClick={() => setTheme(value)}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                'inline-flex cursor-pointer items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
                 active
                   ? 'bg-background text-foreground shadow-sm'
                   : 'text-muted-foreground hover:text-foreground',
@@ -53,16 +47,9 @@ export function ThemeToggle({ variant = 'cycle', className }: ThemeToggleProps) 
     )
   }
 
-  // Cycle light → dark → system
-  const order: Theme[] = ['light', 'dark', 'system']
-  const next = order[(order.indexOf(theme) + 1) % order.length]!
+  const next = resolved === 'dark' ? 'light' : 'dark'
   const CurrentIcon = resolved === 'dark' ? Moon : Sun
-  const label =
-    theme === 'system'
-      ? `Theme: system (${resolved}). Click for light.`
-      : theme === 'light'
-        ? 'Theme: light. Click for dark.'
-        : 'Theme: dark. Click for system.'
+  const label = next === 'dark' ? 'Switch to dark' : 'Switch to light'
 
   return (
     <Button
@@ -75,9 +62,6 @@ export function ThemeToggle({ variant = 'cycle', className }: ThemeToggleProps) 
       title={label}
     >
       <CurrentIcon className="size-4" />
-      {theme === 'system' && (
-        <span className="sr-only">Following system preference</span>
-      )}
     </Button>
   )
 }

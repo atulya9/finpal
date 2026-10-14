@@ -13,7 +13,7 @@ import { RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { CurrencyInput } from '@/components/ui/currency-input'
-import { Input } from '@/components/ui/input'
+import { PercentInput } from '@/components/ui/percent-input'
 import { Label } from '@/components/ui/label'
 import { MoneyField } from '@/components/ui/money-field'
 import { Select } from '@/components/ui/select'
@@ -341,24 +341,18 @@ function DualField({
         <span className="text-xs font-normal text-muted-foreground">{percentHint}</span>
       </Label>
       <div className="flex items-center gap-2">
-        <div className="relative w-[4.75rem] shrink-0">
-          <Input
+        <div className="w-[5.5rem] shrink-0">
+          <PercentInput
             id={percentId}
-            type="number"
-            inputMode="decimal"
-            min={0}
-            max={100}
-            step={0.5}
-            className="pr-7 tabular-nums"
-            value={Number.isFinite(percentValue) ? percentValue : 0}
-            onChange={(e) => {
-              const n = e.target.value === '' ? 0 : Number(e.target.value)
-              if (Number.isFinite(n)) onPercentChange(n)
+            value={Number.isFinite(percentValue) ? percentValue : null}
+            onChange={(n) => {
+              if (n == null) return
+              onPercentChange(n)
+            }}
+            onBlur={() => {
+              if (!Number.isFinite(percentValue)) onPercentChange(0)
             }}
           />
-          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
-            %
-          </span>
         </div>
         <div className="min-w-0 flex-1">
           <CurrencyInput

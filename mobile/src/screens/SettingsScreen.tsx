@@ -1,14 +1,21 @@
 import { useCallback, useRef, useState } from 'react'
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { Ionicons } from '@expo/vector-icons'
+import { BottomSheet } from '../components/BottomSheet'
 import type { SettingsStackParamList } from '../navigation'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { showTutorialPrompt } from '../onboarding'
+import { readSmsAccess } from '../sms/permissions'
 import {
+  loadAccountRecords,
+  loadBudgetRecords,
+  loadCategoryRecords,
+  loadLabelRecords,
   loadSettings,
+  loadSmsRules,
   updateSettings,
   type AppSettings,
 } from '../storage'
@@ -42,6 +49,15 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   const [settings, setSettings] = useState<AppSettings | null>(null)
   const [reload, setReload] = useState<ReloadProgress | null>(null)
   const [reloadLines, setReloadLines] = useState<string[] | null>(null)
+  const [sheet, setSheet] = useState<'startup' | 'appearance' | null>(null)
+  const [counts, setCounts] = useState({
+    categories: 0,
+    accounts: 0,
+    budgets: 0,
+    labels: 0,
+    rules: 0,
+  })
+  const [smsOn, setSmsOn] = useState<boolean | null>(null)
   const reloadProgress = useRef<ReloadProgress>({ phase: 'reading', done: 0, total: 0 })
   const { colors, styles } = useThemedStyles(makeStyles)
   const {
@@ -55,6 +71,24 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   useFocusEffect(
     useCallback(() => {
       void loadSettings().then(setSettings)
+      void readSmsAccess().then((access) => {
+        setSmsOn(access.platform === 'android' ? access.receive && access.read : null)
+      })
+      void Promise.all([
+        loadCategoryRecords(),
+        loadAccountRecords(),
+        loadBudgetRecords(),
+        loadLabelRecords(),
+        loadSmsRules(),
+      ]).then(([categories, accounts, budgets, labels, rules]) => {
+        setCounts({
+          categories: categories.length,
+          accounts: accounts.length,
+          budgets: budgets.length,
+          labels: labels.length,
+          rules: rules.length,
+        })
+      })
     }, []),
   )
 
@@ -70,9 +104,13 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
 
   useAndroidBackPress(
     useCallback(() => {
+      if (sheet) {
+        setSheet(null)
+        return true
+      }
       navigation.getParent()?.navigate('Activity' as never)
       return true
-    }, [navigation]),
+    }, [navigation, sheet]),
   )
 
   const setStartup = useCallback(
@@ -170,306 +208,218 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
       ) : null}
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scroll}>
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Reload messages</Text>
-          <Text style={styles.cardBody}>
-            Read bank texts on this phone again. Entries that came from SMS are
-            replaced. Entries you typed stay. Nothing is uploaded.
-          </Text>
-          <Pressable
+        <Text style={styles.lead}>
+          The shape of this ledger. Nothing here is uploaded.
+        </Text>
+
+        <Text style={styles.groupLabel}>Ledger</Text>
+        <View style={styles.group}>
+          <SettingsRow
+            title="Categories"
+            value={String(counts.categories)}
+            onPress={() => navigation.navigate('Categories')}
+          />
+          <SettingsRow
+            title="Accounts"
+            value={String(counts.accounts)}
+            onPress={() => navigation.navigate('Accounts')}
+          />
+          <SettingsRow
+            title="Budgets"
+            detail="Create and choose which three show on Activity"
+            value={String(counts.budgets)}
+            onPress={() => navigation.navigate('Budgets')}
+          />
+          <SettingsRow
+            title="Labels"
+            value={String(counts.labels)}
+            onPress={() => navigation.navigate('Labels')}
+          />
+        </View>
+
+        <Text style={styles.groupLabel}>Bank texts</Text>
+        <View style={styles.group}>
+          <SettingsRow
+            title="SMS access"
+            detail="Read bank texts on this phone"
+            value={smsOn == null ? '' : smsOn ? 'On' : 'Off'}
+            onPress={() => navigation.navigate('Privacy')}
+          />
+          <SettingsRow
+            title="Rules"
+            detail="If a text matches, set the category or name"
+            value={String(counts.rules)}
+            onPress={() => navigation.navigate('SmsRules')}
+          />
+          <SettingsRow
+            title="Reload texts"
+            detail="Replaces SMS entries. Entries you typed stay."
             onPress={startReload}
-            disabled={reloading}
-            style={({ pressed }) => [
-              styles.reloadAction,
-              (pressed || reloading) && styles.cardPressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Reload messages"
-            accessibilityHint="Replaces entries that came from SMS. Entries you typed stay."
-          >
-            <Ionicons name="refresh" size={18} color={colors.onPrimary} />
-            <Text style={styles.reloadActionText}>
-              {reloading ? 'Reloading…' : 'Reload messages'}
-            </Text>
-          </Pressable>
-          {reload ? (
-            <View
-              style={styles.progressBlock}
-              accessibilityRole="progressbar"
-              accessibilityLabel={progressLabel}
-              accessibilityValue={{ min: 0, max: reload.total, now: reload.done }}
-            >
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
-              </View>
-              <Text style={styles.progressLabel}>{progressLabel}</Text>
-            </View>
-          ) : null}
-          {reloadLines?.map((line) => (
-            <Text key={line} style={styles.reloadResult}>
-              {line}
-            </Text>
-          ))}
+          />
         </View>
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Default startup view</Text>
-          <Text style={styles.cardBody}>
-            Choose what opens when you launch Finpal.
-          </Text>
-          <View style={styles.segment}>
-            <Pressable
-              onPress={() => void setStartup('entry')}
-              style={[
-                styles.segmentBtn,
-                settings?.startupView === 'entry' && styles.segmentOn,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.segmentText,
-                  settings?.startupView === 'entry' && styles.segmentTextOn,
-                ]}
-              >
-                Add expense
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => void setStartup('activity')}
-              style={[
-                styles.segmentBtn,
-                settings?.startupView === 'activity' && styles.segmentOn,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.segmentText,
-                  settings?.startupView === 'activity' &&
-                    styles.segmentTextOn,
-                ]}
-              >
-                Activity
-              </Text>
-            </Pressable>
+        {reload ? (
+          <View style={styles.progressBlock} accessibilityRole="progressbar">
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
+            </View>
+            <Text style={styles.progressLabel}>{progressLabel}</Text>
           </View>
+        ) : null}
+        {reloadLines?.map((line) => (
+          <Text key={line} style={styles.reloadNote}>{line}</Text>
+        ))}
+
+        <Text style={styles.groupLabel}>App</Text>
+        <View style={styles.group}>
+          <SettingsRow
+            title="Opens to"
+            value={settings?.startupView === 'activity' ? 'Activity' : 'Add'}
+            onPress={() => setSheet('startup')}
+          />
+          <SettingsRow
+            title="Appearance"
+            value={
+              appearance === 'system'
+                ? 'System'
+                : appearance === 'light'
+                  ? 'Light'
+                  : amoled
+                    ? 'Dark, black'
+                    : 'Dark'
+            }
+            onPress={() => setSheet('appearance')}
+          />
+          <SettingsRow title="How Finpal works" onPress={() => void openTutorial()} />
+          <SettingsRow
+            title="Calculators"
+            detail="finpal.site"
+            onPress={() => void Linking.openURL('https://finpal.site')}
+          />
         </View>
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Appearance</Text>
-          <Text style={styles.cardBody}>
-            Light, dark, or match this phone. Dark can use true black for
-            AMOLED screens.
-          </Text>
-          <View style={styles.segment}>
-            {(
-              [
-                ['system', 'System'],
-                ['light', 'Light'],
-                ['dark', 'Dark'],
-              ] as const satisfies ReadonlyArray<
-                [AppearancePreference, string]
-              >
-            ).map(([value, label]) => (
-              <Pressable
-                key={value}
-                onPress={() => setAppearance(value)}
-                style={[
-                  styles.segmentBtn,
-                  appearance === value && styles.segmentOn,
-                ]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: appearance === value }}
-              >
-                <Text
-                  style={[
-                    styles.segmentText,
-                    appearance === value && styles.segmentTextOn,
-                  ]}
-                >
-                  {label}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          {showAmoled ? (
-            <Pressable
-              onPress={() => setAmoled(!amoled)}
-              style={styles.amoledRow}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: amoled }}
-            >
-              <View style={styles.linkCopy}>
-                <Text style={styles.cardTitle}>AMOLED black</Text>
-                <Text style={styles.cardBody}>
-                  True black background to save battery on OLED screens.
-                </Text>
-              </View>
-              <View
-                style={[styles.switchTrack, amoled && styles.switchTrackOn]}
-              >
-                <View
-                  style={[styles.switchThumb, amoled && styles.switchThumbOn]}
-                />
-              </View>
-            </Pressable>
-          ) : null}
-        </View>
-
-        <Pressable
-          onPress={() => navigation.navigate('Categories')}
-          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Manage categories"
-        >
-          <View style={styles.linkRow}>
-            <View style={styles.linkCopy}>
-              <Text style={styles.cardTitle}>Categories</Text>
-              <Text style={styles.cardBody}>
-                Create, rename, or delete categories used on the entry screen.
-              </Text>
-            </View>
-            <Ionicons
-              name="chevron-forward"
-              size={20}
-              color={colors.textMuted}
-            />
-          </View>
-        </Pressable>
-
-        <Pressable
-          onPress={() => navigation.navigate('Accounts')}
-          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Manage accounts"
-        >
-          <View style={styles.linkRow}>
-            <View style={styles.linkCopy}>
-              <Text style={styles.cardTitle}>Accounts</Text>
-              <Text style={styles.cardBody}>
-                Banks, cards, wallets, and cash. Create, rename, or delete.
-              </Text>
-            </View>
-            <Ionicons
-              name="chevron-forward"
-              size={20}
-              color={colors.textMuted}
-            />
-          </View>
-        </Pressable>
-
-        <Pressable
-          onPress={() => navigation.navigate('Budgets')}
-          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Manage budgets"
-        >
-          <View style={styles.linkRow}>
-            <View style={styles.linkCopy}>
-              <Text style={styles.cardTitle}>Budgets</Text>
-              <Text style={styles.cardBody}>
-                Set monthly or overall spend caps by category.
-              </Text>
-            </View>
-            <Ionicons
-              name="chevron-forward"
-              size={20}
-              color={colors.textMuted}
-            />
-          </View>
-        </Pressable>
-
-        <Pressable
-          onPress={() => navigation.navigate('Labels')}
-          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Manage labels"
-        >
-          <View style={styles.linkRow}>
-            <View style={styles.linkCopy}>
-              <Text style={styles.cardTitle}>Labels</Text>
-              <Text style={styles.cardBody}>
-                Extra names on a transaction. Create, rename, or delete.
-              </Text>
-            </View>
-            <Ionicons
-              name="chevron-forward"
-              size={20}
-              color={colors.textMuted}
-            />
-          </View>
-        </Pressable>
-
-        <Pressable
-          onPress={() => navigation.navigate('SmsRules')}
-          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Manage SMS rules"
-        >
-          <View style={styles.linkRow}>
-            <View style={styles.linkCopy}>
-              <Text style={styles.cardTitle}>SMS rules</Text>
-              <Text style={styles.cardBody}>
-                If a bank text matches, set the category, label, name, or account.
-              </Text>
-            </View>
-            <Ionicons
-              name="chevron-forward"
-              size={20}
-              color={colors.textMuted}
-            />
-          </View>
-        </Pressable>
-
-        <Pressable
-          onPress={() => navigation.navigate('Privacy')}
-          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Open privacy"
-        >
-          <View style={styles.linkRow}>
-            <View style={styles.linkCopy}>
-              <Text style={styles.cardTitle}>Privacy</Text>
-              <Text style={styles.cardBody}>
-                SMS access for bank texts. Nothing is uploaded.
-              </Text>
-            </View>
-            <Ionicons
-              name="chevron-forward"
-              size={20}
-              color={colors.textMuted}
-            />
-          </View>
-        </Pressable>
-
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>About</Text>
-          <Text style={styles.cardBody}>
-            Finpal mobile — tracker-first. Website calculators: finpal.site
-          </Text>
-        </View>
-
-        <Pressable
-          onPress={() => void openTutorial()}
-          style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
-          accessibilityRole="button"
-          accessibilityLabel="Open tutorial"
-        >
-          <View style={styles.linkRow}>
-            <View style={styles.linkCopy}>
-              <Text style={styles.cardTitle}>Tutorial</Text>
-              <Text style={styles.cardBody}>
-                How to log, and how accounts, budgets, and transfers work.
-              </Text>
-            </View>
-            <Ionicons
-              name="chevron-forward"
-              size={20}
-              color={colors.textMuted}
-            />
-          </View>
-        </Pressable>
       </ScrollView>
+
+      <BottomSheet visible={sheet != null} onClose={() => setSheet(null)}>
+            {sheet === 'startup' ? (
+              <>
+                <Text style={styles.sheetTitle}>Opens to</Text>
+                <View style={styles.segment}>
+                  <Pressable
+                    onPress={() => void setStartup('entry')}
+                    style={[
+                      styles.segmentBtn,
+                      settings?.startupView === 'entry' && styles.segmentOn,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.segmentText,
+                        settings?.startupView === 'entry' && styles.segmentTextOn,
+                      ]}
+                    >
+                      Add
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => void setStartup('activity')}
+                    style={[
+                      styles.segmentBtn,
+                      settings?.startupView === 'activity' && styles.segmentOn,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.segmentText,
+                        settings?.startupView === 'activity' && styles.segmentTextOn,
+                      ]}
+                    >
+                      Activity
+                    </Text>
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={styles.sheetTitle}>Appearance</Text>
+                <View style={styles.segment}>
+                  {(
+                    [
+                      ['system', 'System'],
+                      ['light', 'Light'],
+                      ['dark', 'Dark'],
+                    ] as const satisfies ReadonlyArray<[AppearancePreference, string]>
+                  ).map(([value, label]) => (
+                    <Pressable
+                      key={value}
+                      onPress={() => setAppearance(value)}
+                      style={[
+                        styles.segmentBtn,
+                        appearance === value && styles.segmentOn,
+                      ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: appearance === value }}
+                    >
+                      <Text
+                        style={[
+                          styles.segmentText,
+                          appearance === value && styles.segmentTextOn,
+                        ]}
+                      >
+                        {label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                {showAmoled ? (
+                  <Pressable
+                    onPress={() => setAmoled(!amoled)}
+                    style={styles.amoledRow}
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: amoled }}
+                  >
+                    <View style={styles.linkCopy}>
+                      <Text style={styles.rowTitle}>AMOLED black</Text>
+                      <Text style={styles.rowDetail}>
+                        True black background on OLED screens.
+                      </Text>
+                    </View>
+                    <View style={[styles.switchTrack, amoled && styles.switchTrackOn]}>
+                      <View style={[styles.switchThumb, amoled && styles.switchThumbOn]} />
+                    </View>
+                  </Pressable>
+                ) : null}
+              </>
+            )}
+      </BottomSheet>
     </SafeAreaView>
+  )
+}
+
+function SettingsRow({
+  title,
+  detail,
+  value,
+  onPress,
+}: {
+  title: string
+  detail?: string
+  value?: string
+  onPress: () => void
+}) {
+  const { colors, styles } = useThemedStyles(makeStyles)
+  return (
+    <Pressable
+      onPress={onPress}
+      style={styles.row}
+      accessibilityRole="button"
+      accessibilityLabel={title}
+    >
+      <View style={styles.rowCopy}>
+        <Text style={styles.rowTitle}>{title}</Text>
+        {detail ? <Text style={styles.rowDetail}>{detail}</Text> : null}
+      </View>
+      {value ? <Text style={styles.rowValue}>{value}</Text> : null}
+      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+    </Pressable>
   )
 }
 
@@ -481,12 +431,54 @@ function makeStyles(colors: ThemeColors) {
   },
   header: {
     paddingHorizontal: space.lg,
-    paddingVertical: space.lg,
+    paddingTop: space.lg,
+    paddingBottom: space.sm,
+    backgroundColor: colors.background,
+    gap: space.xs,
+  },
+  lead: {
+    marginHorizontal: space.lg,
+    marginBottom: space.sm,
+    color: colors.textMuted,
+    fontSize: font.small,
+    lineHeight: 20,
+  },
+  groupLabel: {
+    marginTop: space.lg,
+    marginBottom: space.sm,
+    marginHorizontal: space.lg + 4,
+    color: colors.textMuted,
+    fontSize: font.small,
+    fontWeight: '700',
+  },
+  group: {
+    marginHorizontal: space.lg,
     backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+  },
+  row: {
+    minHeight: 52,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
-    gap: space.sm,
   },
+  rowCopy: { flex: 1, minWidth: 0 },
+  rowTitle: { fontSize: font.body, fontWeight: '600', color: colors.text },
+  rowDetail: { marginTop: 2, fontSize: font.caption, color: colors.textMuted },
+  rowValue: { color: colors.textMuted, fontSize: font.small, fontWeight: '700' },
+  reloadNote: {
+    marginTop: space.sm,
+    marginHorizontal: space.lg,
+    color: colors.text,
+    fontSize: font.small,
+    lineHeight: 20,
+  },
+  sheetTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
   reloadAction: {
     alignSelf: 'flex-start',
     flexDirection: 'row',

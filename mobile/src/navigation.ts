@@ -11,8 +11,9 @@ export type TabParamList = {
 }
 
 export type ActivityStackParamList = {
-  ActivityHome: undefined
-  History: undefined
+  ActivityHome: { month?: string } | undefined
+  History: { year?: number } | undefined
+  HistoryMonth: { month: string }
   TransactionEditor: { transaction: ManualTransaction }
 }
 

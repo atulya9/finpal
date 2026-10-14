@@ -72,12 +72,12 @@ export const TOURS: Record<TourId, Tour> = {
     id: 'activity',
     title: 'Activity',
     summary:
-      'This month\'s net, income, and spends. History is earlier months.',
+      'This month\'s net, income, and spends. The arrows move to another month.',
     steps: [
       {
         place: { tab: 'Activity' },
         anchor: 'activity-month',
-        body: 'These totals are this month. Tap them, or History, for earlier months.',
+        body: 'This is the open month. The arrows move backward, and the forward arrow waits on the current month.',
       },
       {
         place: { tab: 'Activity' },

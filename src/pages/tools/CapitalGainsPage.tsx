@@ -12,7 +12,9 @@ import {
 } from '@/components/capital-gains/schema'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { ResultHero } from '@/components/tools/ResultHero'
+import { ToolDock } from '@/components/tools/ToolDock'
 import { ToolExplainer } from '@/components/tools/ToolExplainer'
+import { ToolSplit } from '@/components/tools/ToolSplit'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   loadCapitalGainsValues,
@@ -52,10 +54,10 @@ export function CapitalGainsPage() {
 
   return (
     <CapitalGainsFormProvider initialValues={initialValues} onChange={handleChange}>
-      <div className="flex flex-col gap-10">
+      <div className="flex min-w-0 flex-col gap-10 pb-40 lg:pb-0">
         <div>
           <Link
-            to="/tools"
+            to="/"
             className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="size-3.5" />
@@ -79,21 +81,14 @@ export function CapitalGainsPage() {
           </p>
         </div>
 
-        <CapitalGainsInputsCard />
-
+        <ToolSplit
+          layout="stack"
+          inputs={<CapitalGainsInputsCard />}
+          result={
         <section className="space-y-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-sm">
-              ≈
-            </span>
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground">
-              Tax estimate
-            </h2>
-            <span className="h-px flex-1 bg-border" />
-          </div>
+          <h2 className="text-base font-semibold tracking-tight">Tax estimate</h2>
 
           {hasActivity ? (
-            <>
               <ResultHero
                 badge="Estimate"
                 badgeIcon={TrendingUp}
@@ -117,7 +112,17 @@ export function CapitalGainsPage() {
                   buildTransfer={() => buildCapitalGainsToIncomeTaxTransfer(result)}
                 />
               </ResultHero>
+          ) : (
+            <div className="rounded-2xl border border-dashed bg-muted/30 px-5 py-8 text-center text-sm text-muted-foreground">
+              Enter sale and cost above to estimate capital gains tax.
+            </div>
+          )}
+        </section>
+          }
+        />
 
+        {hasActivity ? (
+          <section className="space-y-4">
               <div className="grid gap-4 lg:grid-cols-2">
                 <Card>
                   <CardHeader className="pb-2">
@@ -257,8 +262,8 @@ export function CapitalGainsPage() {
                     <CardTitle className="text-base">Per-sale net gain</CardTitle>
                     <CardDescription>Sale − cost − expenses</CardDescription>
                   </CardHeader>
-                  <CardContent className="overflow-x-auto">
-                    <table className="w-full min-w-[28rem] text-left text-sm">
+                  <CardContent className="overflow-x-auto lg:overflow-visible">
+                    <table className="w-full min-w-[28rem] text-left text-sm lg:min-w-0">
                       <thead>
                         <tr className="border-b text-xs text-muted-foreground">
                           <th className="pb-2 pr-3 font-medium">Sale</th>
@@ -323,15 +328,35 @@ export function CapitalGainsPage() {
                   ))}
                 </ul>
               )}
-            </>
-          ) : (
-            <div className="rounded-2xl border border-dashed bg-muted/30 px-5 py-8 text-center text-sm text-muted-foreground">
-              Enter sale and cost above to estimate capital gains tax.
-            </div>
-          )}
-        </section>
+          </section>
+        ) : null}
 
         <ToolExplainer toolId="capital-gains" />
+        <ToolDock
+          label="Tax to pay"
+          amount={formatInr(result.totalTax)}
+          shares={
+            hasActivity
+              ? [
+                  {
+                    id: 'stcg',
+                    name: 'Short-term',
+                    amount: formatInr(result.taxEquityStcg + result.taxOtherStcg),
+                    weight: Math.max(0, result.taxEquityStcg + result.taxOtherStcg),
+                  },
+                  {
+                    id: 'ltcg',
+                    name: 'Long-term',
+                    amount: formatInr(result.taxEquityLtcg + result.taxOtherLtcg),
+                    weight: Math.max(0, result.taxEquityLtcg + result.taxOtherLtcg),
+                  },
+                ]
+              : undefined
+          }
+          hint={
+            hasActivity && result.cess > 0 ? `Includes ${formatInr(result.cess)} cess` : undefined
+          }
+        />
       </div>
     </CapitalGainsFormProvider>
   )

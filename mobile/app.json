@@ -34,7 +34,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 200,
           "dark": {
-            "backgroundColor": "#0b1220"
+            "backgroundColor": "#121815"
           },
           "android": {
             "image": "./assets/splash-icon-android.png",

@@ -25,6 +25,7 @@ import {
   parseRupeesToPaise,
 } from '../format'
 import {
+  deleteTransaction,
   loadAccountRecords,
   loadCategoryRecords,
   loadLabelRecords,
@@ -222,6 +223,23 @@ export function TransactionEditorScreen({
     setWhen(date)
   }
 
+  function confirmDelete() {
+    Alert.alert(
+      'Delete transaction?',
+      'It will be permanently deleted. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => {
+            void deleteTransaction(transaction.id).then(onSaved)
+          },
+        },
+      ],
+    )
+  }
+
   async function save() {
     const amountPaise = parseRupeesToPaise(amountText)
     if (amountPaise === null || amountPaise <= 0) {
@@ -262,7 +280,17 @@ export function TransactionEditorScreen({
           <Ionicons name="chevron-back" size={22} color={colors.primary} />
           <Text style={styles.backText}>Activity</Text>
         </Pressable>
-        <Text style={styles.heading}>Edit transaction</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.heading}>Edit transaction</Text>
+          <Pressable
+            onPress={confirmDelete}
+            style={styles.deleteBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Delete transaction"
+          >
+            <Text style={styles.deleteText}>Delete</Text>
+          </Pressable>
+        </View>
       </View>
 
       <KeyboardAvoidingView
@@ -560,10 +588,29 @@ function makeStyles(colors: ThemeColors) {
     color: colors.primary,
     fontWeight: '600',
   },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.sm,
+  },
   heading: {
+    flex: 1,
     fontSize: font.title,
     fontWeight: '700',
     color: colors.text,
+  },
+  deleteBtn: {
+    flexShrink: 0,
+    minHeight: touchMin - 8,
+    justifyContent: 'center',
+    paddingHorizontal: space.sm,
+    marginRight: -space.sm,
+  },
+  deleteText: {
+    fontSize: font.body,
+    fontWeight: '600',
+    color: colors.danger,
   },
   scroll: {
     padding: space.lg,

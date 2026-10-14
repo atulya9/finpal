@@ -12,7 +12,9 @@ import { EmptyResult } from '@/components/tools/EmptyResult'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { ResultHero } from '@/components/tools/ResultHero'
 import { ResultSectionHeader } from '@/components/tools/ResultSectionHeader'
+import { ToolDock } from '@/components/tools/ToolDock'
 import { ToolExplainer } from '@/components/tools/ToolExplainer'
+import { ToolSplit } from '@/components/tools/ToolSplit'
 import { ToolPageHeader } from '@/components/tools/ToolPageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
@@ -39,7 +41,7 @@ export function TakeHomePage() {
 
   return (
     <TakeHomeFormProvider initialValues={initialValues} onChange={handleChange}>
-      <div className="flex flex-col gap-10">
+      <div className="flex flex-col gap-10 pb-[5.5rem] lg:pb-0">
         <ToolPageHeader
           title="Take-home salary"
           description={
@@ -57,13 +59,13 @@ export function TakeHomePage() {
           }
         />
 
-        <TakeHomeInputsCard />
-
+        <ToolSplit
+          inputs={<TakeHomeInputsCard />}
+          result={
         <section className="space-y-4">
           <ResultSectionHeader title="Take-home estimate" />
 
           {hasCtc ? (
-            <>
               <ResultHero
                 badge="Estimate"
                 badgeIcon={Wallet}
@@ -86,7 +88,15 @@ export function TakeHomePage() {
                   buildTransfer={() => buildTakeHomeToIncomeTaxTransfer(values)}
                 />
               </ResultHero>
+          ) : (
+            <EmptyResult>Enter annual CTC above to see take-home estimate.</EmptyResult>
+          )}
+        </section>
+          }
+        />
 
+        {hasCtc ? (
+          <section className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Card>
                   <CardHeader className="pb-2">
@@ -154,13 +164,11 @@ export function TakeHomePage() {
                   ))}
                 </ul>
               )}
-            </>
-          ) : (
-            <EmptyResult>Enter annual CTC above to see take-home estimate.</EmptyResult>
-          )}
-        </section>
+          </section>
+        ) : null}
 
         <ToolExplainer toolId="take-home" />
+        <ToolDock label="Monthly in-hand" amount={formatInr(result.monthlyTakeHome)} />
       </div>
     </TakeHomeFormProvider>
   )

@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import {
   activeFilterCount,
+  activeMonthCursor,
   budgetGlance,
   defaultFilters,
   filterRange,
   hasActiveFilters,
+  isCurrentMonthCursor,
+  isCurrentMonthView,
+  withCurrentMonth,
   localLastMonthRange,
   localYearRange,
+  monthCursorKey,
   normalizeCustomRange,
   rangeCaption,
+  shiftMonthCursor,
   startOfLocalDay,
   transactionMatchesBudget,
   transactionMatchesFilters,
@@ -115,9 +121,71 @@ describe('normalizeCustomRange', () => {
   })
 })
 
+describe('month cursor', () => {
+  it('keeps the default window on the current month', () => {
+    expect(activeMonthCursor(defaultFilters(now), now)).toBe('2026-08')
+    expect(filterRange(defaultFilters(now), now)).toEqual({
+      from: new Date(2026, 7, 1),
+      to: new Date(2026, 8, 1),
+    })
+    expect(isCurrentMonthCursor('2026-08', now)).toBe(true)
+  })
+
+  it('loads the month the arrows selected', () => {
+    const filters = { ...defaultFilters(now), monthCursor: '2025-10' }
+    expect(filterRange(filters, now)).toEqual({
+      from: new Date(2025, 9, 1),
+      to: new Date(2025, 10, 1),
+    })
+    expect(rangeCaption(filters, now)).toBe('October 2025')
+    expect(shiftMonthCursor('2025-10', -1)).toBe('2025-09')
+    expect(shiftMonthCursor('2025-01', -1)).toBe('2024-12')
+    expect(monthCursorKey(now)).toBe('2026-08')
+  })
+
+  it('treats only this calendar month as the current view', () => {
+    expect(isCurrentMonthView(defaultFilters(now), now)).toBe(true)
+    expect(
+      isCurrentMonthView(
+        { ...defaultFilters(now), monthCursor: '2026-08' },
+        now,
+      ),
+    ).toBe(true)
+    expect(
+      isCurrentMonthView(
+        { ...defaultFilters(now), monthCursor: '2026-07' },
+        now,
+      ),
+    ).toBe(false)
+    expect(
+      isCurrentMonthView(
+        { ...defaultFilters(now), datePreset: 'lastMonth' },
+        now,
+      ),
+    ).toBe(false)
+    expect(
+      isCurrentMonthView({ ...defaultFilters(now), datePreset: 'year' }, now),
+    ).toBe(false)
+  })
+
+  it('returns to this month without clearing other filters', () => {
+    const filters = {
+      ...defaultFilters(now),
+      monthCursor: '2025-10',
+      categoryNames: ['Food'],
+    }
+    const next = withCurrentMonth(filters, now)
+    expect(next.datePreset).toBe('month')
+    expect(next.monthCursor).toBeNull()
+    expect(next.categoryNames).toEqual(['Food'])
+    const current = defaultFilters(now)
+    expect(withCurrentMonth(current, now)).toBe(current)
+  })
+})
+
 describe('rangeCaption', () => {
   it('names the default month and year', () => {
-    expect(rangeCaption(defaultFilters(now), now)).toBe('This month')
+    expect(rangeCaption(defaultFilters(now), now)).toBe('August 2026')
     expect(
       rangeCaption({ ...defaultFilters(now), datePreset: 'lastMonth' }, now),
     ).toBe('Last month')

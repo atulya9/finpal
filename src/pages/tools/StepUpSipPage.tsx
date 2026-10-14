@@ -16,7 +16,9 @@ import {
 } from '@/components/step-up-sip/schema'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { ResultHero } from '@/components/tools/ResultHero'
+import { ToolDock } from '@/components/tools/ToolDock'
 import { ToolExplainer } from '@/components/tools/ToolExplainer'
+import { ToolSplit } from '@/components/tools/ToolSplit'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   loadStepUpSipValues,
@@ -51,10 +53,10 @@ export function StepUpSipPage() {
 
   return (
     <StepUpSipFormProvider initialValues={initialValues} onChange={handleChange}>
-      <div className="flex flex-col gap-10">
+      <div className="flex min-w-0 flex-col gap-10 pb-40 lg:pb-0">
         <div>
           <Link
-            to="/tools"
+            to="/"
             className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="size-3.5" />
@@ -74,21 +76,13 @@ export function StepUpSipPage() {
           </p>
         </div>
 
-        <StepUpSipInputsCard />
-
+        <ToolSplit
+          inputs={<StepUpSipInputsCard />}
+          result={
         <section className="space-y-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-sm">
-              ≈
-            </span>
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground">
-              Projection
-            </h2>
-            <span className="h-px flex-1 bg-border" />
-          </div>
+          <h2 className="text-base font-semibold tracking-tight">Projection</h2>
 
           {hasPlan ? (
-            <>
               <ResultHero
                 badge="Estimate"
                 badgeIcon={TrendingUp}
@@ -154,7 +148,21 @@ export function StepUpSipPage() {
                   />
                 ) : null}
               </ResultHero>
+          ) : (
+            <div className="rounded-2xl border border-dashed bg-muted/30 px-5 py-8 text-center text-sm text-muted-foreground">
+              {!hasAmounts
+                ? 'Enter a monthly SIP or starting corpus to see the projection.'
+                : !hasTenure
+                  ? 'Enter a tenure (years) to see the projection.'
+                  : 'Enter plan details to see the projection.'}
+            </div>
+          )}
+        </section>
+          }
+        />
 
+        {hasPlan ? (
+          <section className="space-y-4">
               <div className="grid gap-4 lg:grid-cols-2 lg:items-stretch">
                 <Card className="flex h-full flex-col">
                   <CardHeader className="pb-2">
@@ -208,11 +216,11 @@ export function StepUpSipPage() {
                         : ''}
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="overflow-x-auto">
+                  <CardContent className="overflow-x-auto lg:overflow-visible">
                     <table
                       className={cn(
                         'w-full text-left text-sm',
-                        showReal ? 'min-w-[52rem]' : 'min-w-[36rem]',
+                        showReal ? 'min-w-[52rem] lg:min-w-0' : 'min-w-[36rem] lg:min-w-0',
                       )}
                     >
                       <thead>
@@ -281,19 +289,40 @@ export function StepUpSipPage() {
                   ))}
                 </ul>
               )}
-            </>
-          ) : (
-            <div className="rounded-2xl border border-dashed bg-muted/30 px-5 py-8 text-center text-sm text-muted-foreground">
-              {!hasAmounts
-                ? 'Enter a monthly SIP or starting corpus to see the projection.'
-                : !hasTenure
-                  ? 'Enter a tenure (years) to see the projection.'
-                  : 'Enter plan details to see the projection.'}
-            </div>
-          )}
-        </section>
+          </section>
+        ) : null}
 
         <ToolExplainer toolId="step-up-sip" />
+        <ToolDock
+          label={showReal ? 'Maturity in today’s ₹' : 'Maturity'}
+          amount={formatInr(showReal ? result.maturityValueReal : result.maturityValue)}
+          shares={
+            hasPlan
+              ? [
+                  {
+                    id: 'invested',
+                    name: 'Invested',
+                    amount: formatInr(showReal ? result.totalOutlayReal : result.totalOutlay),
+                    weight: Math.max(0, showReal ? result.totalOutlayReal : result.totalOutlay),
+                  },
+                  {
+                    id: 'gains',
+                    name:
+                      (showReal ? result.estimatedGainsReal : result.estimatedGains) < 0
+                        ? 'Shortfall'
+                        : 'Gains',
+                    amount: formatInr(
+                      Math.abs(showReal ? result.estimatedGainsReal : result.estimatedGains),
+                    ),
+                    weight: Math.max(
+                      0,
+                      showReal ? result.estimatedGainsReal : result.estimatedGains,
+                    ),
+                  },
+                ]
+              : undefined
+          }
+        />
       </div>
     </StepUpSipFormProvider>
   )

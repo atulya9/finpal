@@ -9,7 +9,9 @@ import { EmptyResult } from '@/components/tools/EmptyResult'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { ResultHero } from '@/components/tools/ResultHero'
 import { ResultSectionHeader } from '@/components/tools/ResultSectionHeader'
+import { ToolDock } from '@/components/tools/ToolDock'
 import { ToolExplainer } from '@/components/tools/ToolExplainer'
+import { ToolSplit } from '@/components/tools/ToolSplit'
 import { ToolPageHeader } from '@/components/tools/ToolPageHeader'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { loadHraValues, saveHraValues } from '@/lib/hra-storage'
@@ -40,7 +42,7 @@ export function HraPage() {
 
   return (
     <HraFormProvider initialValues={initialValues} onChange={handleChange}>
-      <div className="flex flex-col gap-10">
+      <div className="flex flex-col gap-10 pb-[5.5rem] lg:pb-0">
         <ToolPageHeader
           title="HRA exemption"
           description={
@@ -58,13 +60,13 @@ export function HraPage() {
           }
         />
 
-        <HraInputsCard />
-
+        <ToolSplit
+          inputs={<HraInputsCard />}
+          result={
         <section className="space-y-4">
           <ResultSectionHeader title="Exemption result" />
 
           {hasInputs ? (
-            <>
               <ResultHero
                 badge="Estimate"
                 badgeIcon={Building2}
@@ -89,7 +91,15 @@ export function HraPage() {
                   buildTransfer={() => buildHraToIncomeTaxTransfer(values)}
                 />
               </ResultHero>
+          ) : (
+            <EmptyResult>Enter basic, HRA, and rent above to see the exemption.</EmptyResult>
+          )}
+        </section>
+          }
+        />
 
+        {hasInputs ? (
+          <section className="space-y-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Card>
                   <CardHeader className="pb-2">
@@ -152,13 +162,11 @@ export function HraPage() {
                   ))}
                 </ul>
               )}
-            </>
-          ) : (
-            <EmptyResult>Enter basic, HRA, and rent above to see the exemption.</EmptyResult>
-          )}
-        </section>
+          </section>
+        ) : null}
 
         <ToolExplainer toolId="hra" />
+        <ToolDock label="HRA exemption" amount={formatInr(result.exemptHra)} />
       </div>
     </HraFormProvider>
   )

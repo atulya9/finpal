@@ -16,7 +16,7 @@ export const TOOL_IDS = [
 
 export type ToolId = (typeof TOOL_IDS)[number]
 
-export type ToolCategory = 'income' | 'salary' | 'investments' | 'compliance'
+export type ToolCategory = 'income' | 'salary' | 'loans' | 'investments' | 'compliance'
 
 export type ToolMeta = {
   id: ToolId
@@ -119,7 +119,7 @@ export const TOOL_META: Record<ToolId, ToolMeta> = {
     shortName: 'Loan EMI',
     description:
       'Estimate fixed monthly EMI, total interest, and year-wise principal vs interest for a reducing-balance loan.',
-    category: 'salary',
+    category: 'loans',
     highlights: ['Fixed EMI', 'Amortization', 'Principal vs interest'],
     seoTitle: 'Loan EMI calculator · Finpal',
     seoDescription:
@@ -191,6 +191,7 @@ export function getToolMetaByPath(path: string): ToolMeta | undefined {
 export const categoryLabels: Record<ToolCategory, string> = {
   income: 'Income tax',
   salary: 'Salary & benefits',
+  loans: 'Loans',
   investments: 'Investments',
   compliance: 'Compliance',
 }
@@ -198,6 +199,7 @@ export const categoryLabels: Record<ToolCategory, string> = {
 export const categoryOrder: ToolCategory[] = [
   'income',
   'salary',
+  'loans',
   'investments',
   'compliance',
 ]

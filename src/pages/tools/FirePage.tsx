@@ -6,7 +6,9 @@ import { FireChart } from '@/components/fire/FireChart'
 import { FireFormProvider, FireInputsCard } from '@/components/fire/FireForm'
 import { toFireInput, type FireFormValues } from '@/components/fire/schema'
 import { ResultHero } from '@/components/tools/ResultHero'
+import { ToolDock } from '@/components/tools/ToolDock'
 import { ToolExplainer } from '@/components/tools/ToolExplainer'
+import { ToolSplit } from '@/components/tools/ToolSplit'
 import { TransferAppliedBanner } from '@/components/tools/TransferAppliedBanner'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { loadFireValues, saveFireValues } from '@/lib/fire-storage'
@@ -52,10 +54,10 @@ export function FirePage() {
 
   return (
     <FireFormProvider initialValues={boot.values} onChange={handleChange}>
-      <div className="flex min-w-0 flex-col gap-10">
+      <div className="flex min-w-0 flex-col gap-10 pb-40 lg:pb-0">
         <div>
           <Link
-            to="/tools"
+            to="/"
             className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="size-3.5" />
@@ -76,21 +78,14 @@ export function FirePage() {
           />
         ) : null}
 
-        <FireInputsCard />
-
+        <ToolSplit
+          layout="stack"
+          inputs={<FireInputsCard />}
+          result={
         <section className="space-y-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-7 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-sm">
-              ≈
-            </span>
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground">
-              FIRE estimate
-            </h2>
-            <span className="h-px flex-1 bg-border" />
-          </div>
+          <h2 className="text-base font-semibold tracking-tight">FIRE estimate</h2>
 
           {hasPlan ? (
-            <>
               <ResultHero
                 badge="Estimate"
                 badgeIcon={Flame}
@@ -112,7 +107,17 @@ export function FirePage() {
                     : `Not reached in range · spend ${formatInr(result.annualExpensesToday)}/yr`
                 }
               />
+          ) : (
+            <div className="rounded-2xl border border-dashed bg-muted/30 px-5 py-8 text-center text-sm text-muted-foreground">
+              Add expenses and at least one withdrawal rate to estimate FIRE.
+            </div>
+          )}
+        </section>
+          }
+        />
 
+        {hasPlan ? (
+          <section className="space-y-4">
               <Card className="min-w-0 overflow-hidden">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">Growth path</CardTitle>
@@ -320,15 +325,33 @@ export function FirePage() {
                   ))}
                 </ul>
               ) : null}
-            </>
-          ) : (
-            <div className="rounded-2xl border border-dashed bg-muted/30 px-5 py-8 text-center text-sm text-muted-foreground">
-              Add expenses and at least one withdrawal rate to estimate FIRE.
-            </div>
-          )}
-        </section>
+          </section>
+        ) : null}
 
         <ToolExplainer toolId="fire" />
+        <ToolDock
+          label="FIRE"
+          amount={hasPlan ? undefined : '—'}
+          figures={
+            hasPlan
+              ? result.targets.map((target) => {
+                  const age =
+                    target.yearsToReach != null
+                      ? result.currentAge + target.yearsToReach
+                      : null
+                  const name = target.label.trim()
+                    ? `${target.label.trim()} · ${target.ratePercent}%`
+                    : `${target.ratePercent}%`
+                  return {
+                    id: target.id,
+                    name,
+                    value: age != null ? `Age ${age}` : '—',
+                    quiet: age == null,
+                  }
+                })
+              : undefined
+          }
+        />
       </div>
     </FireFormProvider>
   )

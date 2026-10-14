@@ -10,6 +10,11 @@ export type IgnoreStatus = 'active' | 'ignored'
 
 export type ActivityFilters = {
   datePreset: DatePreset
+  /**
+   * `YYYY-MM` when the month arrows have moved off the current month.
+   * Null means the current local month. Ignored unless datePreset is `month`.
+   */
+  monthCursor: string | null
   /** Inclusive local start (used when datePreset is custom). */
   customFrom: Date
   /** Inclusive local end (used when datePreset is custom). */
@@ -50,6 +55,7 @@ export function defaultFilters(now = new Date()): ActivityFilters {
   const month = localMonthRange(now)
   return {
     datePreset: 'month',
+    monthCursor: null,
     customFrom: month.from,
     customTo: addLocalDays(month.to, -1),
     categoryNames: [],
@@ -85,14 +91,74 @@ export function filterRange(
     )
     return { from, to: addLocalDays(to, 1) }
   }
-  return localMonthRange(now)
+  return monthRangeFromCursor(activeMonthCursor(filters, now))
+}
+
+/** `YYYY-MM` for a local date. */
+export function monthCursorKey(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  return `${y}-${m}`
+}
+
+export function activeMonthCursor(
+  filters: ActivityFilters,
+  now = new Date(),
+): string {
+  if (filters.datePreset === 'month' && filters.monthCursor) {
+    return filters.monthCursor
+  }
+  return monthCursorKey(now)
+}
+
+export function shiftMonthCursor(cursor: string, delta: number): string {
+  const [year, month] = cursor.split('-').map(Number)
+  return monthCursorKey(new Date(year!, (month ?? 1) - 1 + delta, 1))
+}
+
+export function isCurrentMonthCursor(cursor: string, now = new Date()): boolean {
+  return cursor === monthCursorKey(now)
+}
+
+/** Activity is on this calendar month, not a past month or another duration. */
+export function isCurrentMonthView(
+  filters: ActivityFilters,
+  now = new Date(),
+): boolean {
+  return (
+    filters.datePreset === 'month' &&
+    (filters.monthCursor == null ||
+      isCurrentMonthCursor(filters.monthCursor, now))
+  )
+}
+
+/** Drop a past month or another duration. Search and other facets stay. */
+export function withCurrentMonth(
+  filters: ActivityFilters,
+  now = new Date(),
+): ActivityFilters {
+  if (isCurrentMonthView(filters, now)) return filters
+  return { ...filters, datePreset: 'month', monthCursor: null }
+}
+
+function monthRangeFromCursor(cursor: string): { from: Date; to: Date } {
+  const [year, month] = cursor.split('-').map(Number)
+  const from = new Date(year!, (month ?? 1) - 1, 1)
+  return { from, to: new Date(from.getFullYear(), from.getMonth() + 1, 1) }
+}
+
+export function monthCursorTitle(cursor: string): string {
+  const { from } = monthRangeFromCursor(cursor)
+  return from.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
 }
 
 export function rangeCaption(
   filters: ActivityFilters,
   now = new Date(),
 ): string {
-  if (filters.datePreset === 'month') return 'This month'
+  if (filters.datePreset === 'month') {
+    return monthCursorTitle(activeMonthCursor(filters, now))
+  }
   if (filters.datePreset === 'lastMonth') return 'Last month'
   if (filters.datePreset === 'year') return String(now.getFullYear())
   const { from, to } = normalizeCustomRange(

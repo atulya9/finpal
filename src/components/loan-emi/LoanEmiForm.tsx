@@ -15,11 +15,12 @@ import {
   type UseFormReturn,
 } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { ChevronDown, RotateCcw, Trash2 } from 'lucide-react'
+import { ChevronDown, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { CurrencyInput } from '@/components/ui/currency-input'
 import { Input } from '@/components/ui/input'
+import { PercentInput } from '@/components/ui/percent-input'
 import { Label } from '@/components/ui/label'
 import { AddKindMenu } from '@/components/tools/AddKindMenu'
 import { CashflowLineSection } from '@/components/tools/CashflowLineSection'
@@ -37,6 +38,35 @@ import {
 } from './schema'
 
 type PrepayKind = 'every' | 'after'
+
+function AddLineButton({
+  id,
+  label,
+  onClick,
+}: {
+  id: string
+  label: string
+  onClick: () => void
+}) {
+  return (
+    <Button
+      id={id}
+      type="button"
+      variant="outline"
+      size="sm"
+      className="w-full gap-1.5"
+      onClick={() => {
+        onClick()
+        setTimeout(() => {
+          document.getElementById(id)?.scrollIntoView({ block: 'nearest' })
+        }, 0)
+      }}
+    >
+      <Plus className="size-3.5" />
+      {label}
+    </Button>
+  )
+}
 
 function prepayIndicesOfKind(
   lines: Array<{ schedule?: string } | undefined> | undefined,
@@ -215,13 +245,10 @@ export function LoanEmiInputsCard() {
           type="button"
           onClick={() => persistPrepayOpen(!prepayOpen)}
           aria-expanded={prepayOpen}
-          className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg text-left transition-colors hover:opacity-90"
+          className="flex w-full cursor-pointer items-center gap-3 rounded-lg text-left"
         >
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-sm">
-            +
-          </span>
           <span className="min-w-0 flex-1">
-            <span className="text-sm font-semibold uppercase tracking-wide text-foreground">
+            <span className="block text-base font-semibold tracking-tight text-foreground">
               Additional payments
             </span>
             {!prepayOpen && (
@@ -233,7 +260,6 @@ export function LoanEmiInputsCard() {
               </span>
             )}
           </span>
-          <span className="h-px min-w-4 flex-1 bg-border" />
           <ChevronDown
             className={cn(
               'size-4 shrink-0 text-muted-foreground transition-transform',
@@ -251,22 +277,24 @@ export function LoanEmiInputsCard() {
                   Recurring every N months, or one-time after a year + month
                 </CardDescription>
               </div>
-              <AddKindMenu
-                label="Add prepayment"
-                options={[
-                  {
-                    value: 'every' as const,
-                    label: 'Recurring',
-                    description: 'Every N months for the loan tenure',
-                  },
-                  {
-                    value: 'after' as const,
-                    label: 'One-time',
-                    description: 'Once after a year + month from start',
-                  },
-                ]}
-                onSelect={appendPrepay}
-              />
+              {isLg ? (
+                <AddKindMenu
+                  label="Add prepayment"
+                  options={[
+                    {
+                      value: 'every' as const,
+                      label: 'Recurring',
+                      description: 'Every N months for the loan tenure',
+                    },
+                    {
+                      value: 'after' as const,
+                      label: 'One-time',
+                      description: 'Once after a year + month from start',
+                    },
+                  ]}
+                  onSelect={appendPrepay}
+                />
+              ) : null}
             </CardHeader>
             <CardContent className="space-y-6">
               <fieldset className="rounded-lg border bg-muted/10 p-3">
@@ -308,8 +336,21 @@ export function LoanEmiInputsCard() {
               <CashflowLineSection
                 title="Recurring"
                 description="Applied after the EMI every N months (e.g. 12 = months 12, 24, …)."
-                empty="No recurring prepayments — add from the menu above."
+                empty={
+                  isLg
+                    ? 'No recurring prepayments — add from the menu above.'
+                    : 'No recurring prepayments yet.'
+                }
                 count={recurringIdx.length}
+                action={
+                  isLg ? null : (
+                    <AddLineButton
+                      id="add-recurring-prepayment"
+                      label="Add recurring"
+                      onClick={() => appendPrepay('every')}
+                    />
+                  )
+                }
               >
                 {!isLg ? (
                   <div className="space-y-3">
@@ -355,8 +396,21 @@ export function LoanEmiInputsCard() {
               <CashflowLineSection
                 title="One-time"
                 description="Paid once after that year and month from loan start (year 1 month 6 = 6th instalment)."
-                empty="No one-time prepayments — add from the menu above."
+                empty={
+                  isLg
+                    ? 'No one-time prepayments — add from the menu above.'
+                    : 'No one-time prepayments yet.'
+                }
                 count={onceIdx.length}
+                action={
+                  isLg ? null : (
+                    <AddLineButton
+                      id="add-onetime-prepayment"
+                      label="Add one-time"
+                      onClick={() => appendPrepay('after')}
+                    />
+                  )
+                }
               >
                 {!isLg ? (
                   <div className="space-y-3">
@@ -662,39 +716,15 @@ function PercentField({
         control={control}
         name={name}
         render={({ field }) => (
-          <div className="relative">
-            <Input
-              id={name}
-              type="number"
-              inputMode="decimal"
-              step="0.05"
-              min={0}
-              max={100}
-              className={cn('pr-8 tabular-nums', error && 'border-destructive')}
-              value={
-                field.value == null
-                  ? ''
-                  : Number.isFinite(field.value as number)
-                    ? (field.value as number)
-                    : ''
-              }
-              onChange={(e) => {
-                const v = e.target.value
-                if (v === '' || v === '-') {
-                  field.onChange(null)
-                  return
-                }
-                const num = Number(v)
-                if (Number.isFinite(num)) field.onChange(num)
-              }}
-              onBlur={field.onBlur}
-              ref={field.ref}
-              aria-invalid={Boolean(error)}
-            />
-            <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
-              %
-            </span>
-          </div>
+          <PercentInput
+            id={name}
+            className={cn(error && 'border-destructive')}
+            value={typeof field.value === 'number' ? field.value : null}
+            onChange={field.onChange}
+            onBlur={field.onBlur}
+            ref={field.ref}
+            aria-invalid={Boolean(error)}
+          />
         )}
       />
       {error ? <p className="text-xs text-destructive">{error}</p> : null}

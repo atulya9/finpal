@@ -56,6 +56,25 @@ export type MonthSummary = {
   accounts: AccountSpend[]
 }
 
+/** Local calendar year of a stored timestamp. Null when it is not a real date. */
+export function calendarYear(iso: string): number | null {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return null
+  const year = date.getFullYear()
+  if (!Number.isInteger(year) || year <= 1900 || year >= 3000) return null
+  return year
+}
+
+/** Unique local years, newest first. */
+export function calendarYearsFromTimestamps(isos: readonly string[]): number[] {
+  const years = new Set<number>()
+  for (const iso of isos) {
+    const year = calendarYear(iso)
+    if (year != null) years.add(year)
+  }
+  return [...years].sort((a, b) => b - a)
+}
+
 export function monthKey(d: Date): string {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')
@@ -75,6 +94,31 @@ export function monthBucket(from: Date): MonthBucket {
     }),
     shortLabel: start.toLocaleDateString('en-IN', { month: 'short' }),
   }
+}
+
+const MONTH_ABBR = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const
+
+export function monthAbbr(monthIndex: number): string {
+  return MONTH_ABBR[monthIndex] ?? ''
+}
+
+/** January through December, or through the current month when `year` is this year. */
+export function yearBuckets(year: number, now = new Date()): MonthBucket[] {
+  const lastMonth = year === now.getFullYear() ? now.getMonth() : 11
+  return monthsThrough(new Date(year, 0, 1), new Date(year, lastMonth, 1))
 }
 
 /** Inclusive first month through inclusive last month. */

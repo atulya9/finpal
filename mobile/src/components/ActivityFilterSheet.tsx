@@ -103,7 +103,7 @@ export function ActivityFilterSheet({
 
   function setPreset(datePreset: DatePreset) {
     setIosField(null)
-    setDraft((prev) => ({ ...prev, datePreset }))
+    setDraft((prev) => ({ ...prev, datePreset, monthCursor: null }))
   }
 
   function openDate(which: 'from' | 'to') {
@@ -217,7 +217,11 @@ export function ActivityFilterSheet({
                   <Chip
                     key={item.value}
                     label={item.label}
-                    on={draft.datePreset === item.value}
+                    on={
+                      item.value === 'month'
+                        ? draft.datePreset === 'month' && draft.monthCursor == null
+                        : draft.datePreset === item.value
+                    }
                     onPress={() => setPreset(item.value)}
                   />
                 ))}

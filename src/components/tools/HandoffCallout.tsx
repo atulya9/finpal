@@ -40,7 +40,7 @@ export function HandoffCallout({
   return (
     <div
       className={cn(
-        'flex flex-col gap-3 rounded-xl border border-primary/25 bg-primary/8 p-3.5 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-4',
+        'flex flex-col gap-3 rounded-xl border border-primary/25 bg-primary/8 p-3.5 shadow-sm @min-[34rem]:flex-row @min-[34rem]:items-center @min-[34rem]:justify-between @min-[34rem]:gap-4 @min-[34rem]:p-4',
         className,
       )}
     >
@@ -62,7 +62,7 @@ export function HandoffCallout({
         type="button"
         size="default"
         disabled={disabled}
-        className="w-full shrink-0 gap-1.5 sm:w-auto"
+        className="w-full shrink-0 gap-1.5 @min-[34rem]:w-auto"
         onClick={() => {
           writeToolTransfer(buildTransfer())
           navigate(TOOL_PATHS[target])

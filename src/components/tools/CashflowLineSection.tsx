@@ -10,12 +10,15 @@ export function CashflowLineSection({
   empty,
   count,
   children,
+  action,
 }: {
   title: string
   description: string
   empty: string
   count: number
   children: ReactNode
+  /** Add control under the rows, so the next add stays next to the latest line. */
+  action?: ReactNode
 }) {
   return (
     <section className="space-y-3">
@@ -30,6 +33,7 @@ export function CashflowLineSection({
       ) : (
         children
       )}
+      {action}
     </section>
   )
 }
