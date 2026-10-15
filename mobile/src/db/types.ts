@@ -6,8 +6,8 @@ export type TxConfidence = 'high' | 'medium' | 'low'
 
 export type CategoryKind = 'spend' | 'income' | 'either'
 export type AccountType = 'cash' | 'bank' | 'credit_card' | 'wallet' | 'other'
-/** How a budget window recurs. `none` is a single custom start–end range. */
-export type BudgetRepeat = 'none' | 'monthly' | 'yearly'
+/** How a repeating budget steps to its next window. `span` repeats the exact number of days. */
+export type BudgetEvery = 'week' | 'month' | 'year' | 'span'
 
 /** Shipped institution marks. Unknown / custom accounts use `emoji` instead. */
 export const ACCOUNT_ICON_KEYS = [
@@ -104,6 +104,8 @@ export type AccountRow = {
   icon_key: string | null
   emoji: string | null
   archived_at: string | null
+  /** Set when this account was merged into another. Null on a visible account and on a deleted one. */
+  merged_into_id: string | null
   created_at: string
   updated_at: string
 }
@@ -112,9 +114,12 @@ export type BudgetRow = {
   id: string
   category_id: string | null
   amount_paise: number
-  repeat: BudgetRepeat
   starts_at: string
-  ends_at: string | null
+  ends_at: string
+  repeats: number
+  every: BudgetEvery
+  active_from: string | null
+  until_at: string | null
   color: string
   display_order: number | null
   created_at: string

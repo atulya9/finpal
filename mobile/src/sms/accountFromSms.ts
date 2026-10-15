@@ -102,6 +102,27 @@ export function findAccountForSms(
 }
 
 /**
+ * True when this text belongs to an account the user deleted.
+ * A deleted placeholder does not block a text that names the bank.
+ * A text with no bank mark does not bring a deleted account back.
+ */
+export function isSuppressedSmsAccount(
+  draft: { last4: string; icon_key: string | null; type?: AccountType | null },
+  tombstones: readonly {
+    id: string
+    last4: string | null
+    iconKey?: string | null
+    type?: AccountType | null
+  }[],
+): boolean {
+  if (tombstones.length === 0) return false
+  const sameMark = tombstones.filter((row) => (row.iconKey ?? null) === (draft.icon_key ?? null))
+  if (findAccountForSms(draft, sameMark)) return true
+  if (draft.icon_key) return false
+  return findAccountForSms(draft, tombstones) != null
+}
+
+/**
  * Fill a bank mark onto a placeholder row created before the sender was known.
  * A name or mark the user already set stays as it is.
  */

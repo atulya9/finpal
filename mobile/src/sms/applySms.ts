@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
-import { loadAccountRecords } from '../db/accounts'
+import { loadAccountLinkRows } from '../db/accounts'
+import { matchableIdentities, survivorAccountId } from '../db/accountLink'
 import { ensureCategoryId } from '../db/categories'
 import { getDb } from '../db/client'
 import { addTransactionLabel, createLabel } from '../db/labels'
@@ -7,7 +8,7 @@ import { loadSmsRules } from '../db/smsRules'
 import { isAccountIconKey, type TxInstrument, type TxKind } from '../db/types'
 import { newId, nowIso } from '../db/util'
 import { decideSmsCapture, type IncomingSms, type OpenSms } from './capture'
-import type { SavedAccountRef, SmsBook } from './draft'
+import type { SmsBook } from './draft'
 import { blockedSenderPrefixes, enrichSms, type SmsEnrichment, type SmsEnrichmentFacts } from './enrich'
 import { backfillSmsAccounts, linkBookAccounts } from './linkAccounts'
 import { smsMatchSince } from './matchWindow'
@@ -45,18 +46,6 @@ function parseInstrument(value: string | null): TxInstrument | null {
   return null
 }
 
-function toSaved(
-  row: Awaited<ReturnType<typeof loadAccountRecords>>[number],
-): SavedAccountRef {
-  return {
-    id: row.id,
-    last4: row.last4,
-    iconKey:
-      row.icon_key && isAccountIconKey(row.icon_key) ? row.icon_key : null,
-    type: row.type,
-  }
-}
-
 function isUnique(err: unknown): boolean {
   const message = err instanceof Error ? err.message : String(err)
   return /unique/i.test(message)
@@ -85,8 +74,28 @@ async function loadRecentSms(
     counterparty_last4: string | null
   }>(
     `SELECT t.id, t.origin_ref, t.kind, t.direction, t.amount_paise,
-            COALESCE(t.account_last4, a.last4) AS account_last4, a.icon_key AS account_icon_key,
-            cp.icon_key AS counterparty_icon_key, t.received_at, t.sms_body,
+            COALESCE(t.account_last4, a.last4) AS account_last4,
+            CASE
+              WHEN a.last4 IS NOT NULL AND a.last4 = COALESCE(t.account_last4, a.last4) THEN a.icon_key
+              ELSE COALESCE(
+                (SELECT al.icon_key FROM accounts al
+                 WHERE al.merged_into_id = t.account_id
+                   AND al.last4 = COALESCE(t.account_last4, a.last4)
+                 LIMIT 1),
+                a.icon_key
+              )
+            END AS account_icon_key,
+            CASE
+              WHEN cp.last4 IS NOT NULL AND cp.last4 = COALESCE(t.counterparty_last4, cp.last4) THEN cp.icon_key
+              ELSE COALESCE(
+                (SELECT cl.icon_key FROM accounts cl
+                 WHERE cl.merged_into_id = t.counterparty_account_id
+                   AND cl.last4 = COALESCE(t.counterparty_last4, cp.last4)
+                 LIMIT 1),
+                cp.icon_key
+              )
+            END AS counterparty_icon_key,
+            t.received_at, t.sms_body,
             t.upi_ref, t.instrument, t.ignored_at, t.confirmed_at,
             COALESCE(t.counterparty_last4, cp.last4) AS counterparty_last4
      FROM transactions t
@@ -143,11 +152,12 @@ function receivedIso(ms: number): string {
 
 async function savedAccountId(db: SQLiteDatabase, id: string | null): Promise<string | null> {
   if (!id) return null
-  const row = await db.getFirstAsync<{ id: string }>(
-    'SELECT id FROM accounts WHERE id = ? AND archived_at IS NULL',
-    id,
-  )
-  return row?.id ?? null
+  const rows = await db.getAllAsync<{
+    id: string
+    archived_at: string | null
+    merged_into_id: string | null
+  }>('SELECT id, archived_at, merged_into_id FROM accounts')
+  return survivorAccountId(id, rows)
 }
 
 async function ensureRuleLabel(name: string | null): Promise<void> {
@@ -545,11 +555,11 @@ export async function applyIncomingSms(message: IncomingSms): Promise<boolean> {
   }
   const since = smsMatchSince(message.receivedAt)
   await backfillSmsAccounts()
-  const [accounts, open] = await Promise.all([
-    loadAccountRecords(),
+  const [linkRows, open] = await Promise.all([
+    loadAccountLinkRows(),
     loadRecentSms(since, parsed.upiRef),
   ])
-  const decision = decideSmsCapture(message, accounts.map(toSaved), open)
+  const decision = decideSmsCapture(message, matchableIdentities(linkRows), open)
   if (decision.type === 'skip') return false
   if (decision.type === 'review') return storeReview(message, decision.review, enrichment)
   try {

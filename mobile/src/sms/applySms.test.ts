@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SCHEMA_SQL, SMS_MESSAGES_TABLE_SQL } from '../db/schema'
 import { saveUserSmsRules } from '../db/smsRules'
+import { deleteAccounts, mergeAccounts } from '../db/accounts'
 import { applyIncomingSms } from './applySms'
 import { clauseToRule } from './ruleClause'
 import type { IncomingSms } from './capture'
@@ -534,5 +535,174 @@ describe('persisted SMS transfers', () => {
     sqlite.exec(SMS_MESSAGES_TABLE_SQL)
     sqlite.exec(SMS_MESSAGES_TABLE_SQL)
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM accounts').get()!.n).toBe(2)
+  })
+})
+
+describe('deleted and merged accounts', () => {
+  function insertAccount(
+    id: string,
+    last4: string,
+    icon: string,
+    name = id,
+    type = 'bank',
+  ) {
+    sqlite.prepare(
+      `INSERT INTO accounts (id, name, type, institution, last4, icon_key, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, '2026-10-06', '2026-10-06')`,
+    ).run(id, name, type, icon, last4, icon)
+  }
+
+  function visibleAccounts() {
+    return sqlite.prepare(
+      `SELECT id, last4, icon_key, type FROM accounts
+       WHERE archived_at IS NULL AND merged_into_id IS NULL
+       ORDER BY icon_key, type`,
+    ).all()
+  }
+
+  it('books a text for any merged account on the keeper', async () => {
+    insertAccount('hdfc', '1111', 'hdfc', 'HDFC Bank')
+    insertAccount('icici', '2222', 'icici', 'ICICI Bank')
+    insertAccount('salary', '3333', 'sbi', 'Salary')
+    await mergeAccounts(['hdfc'], 'icici')
+    await mergeAccounts(['icici'], 'salary')
+    expect(await applyIncomingSms({
+      id: 'hdfc-cafe',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.500.00 debited from A/c XX1111 at CAFE.',
+    })).toBe(true)
+    expect(await applyIncomingSms({
+      id: 'icici-shop',
+      receivedAt: timestamp + 1000,
+      sender: 'JD-ICICIB-T',
+      body: 'Rs.80.00 debited from A/c XX2222 at SHOP.',
+    })).toBe(true)
+    expect(rows().map((row) => row.account_id)).toEqual(['salary', 'salary'])
+    expect(visibleAccounts()).toEqual([
+      { id: 'salary', last4: '3333', icon_key: 'sbi', type: 'bank' },
+    ])
+  })
+
+  it('keeps a transfer between two merged accounts on the keeper', async () => {
+    insertAccount('hdfc', '1111', 'hdfc', 'HDFC Bank')
+    insertAccount('icici', '2222', 'icici', 'ICICI Bank')
+    insertAccount('salary', '3333', 'sbi', 'Salary')
+    await mergeAccounts(['hdfc', 'icici'], 'salary')
+    expect(await applyIncomingSms(debit('d'))).toBe(true)
+    expect(rows()[0]).toMatchObject({
+      kind: 'transfer',
+      account_id: 'salary',
+      counterparty_account_id: null,
+    })
+    expect(visibleAccounts()).toEqual([
+      { id: 'salary', last4: '3333', icon_key: 'sbi', type: 'bank' },
+    ])
+  })
+
+  it('books a transfer from a merged account onto the keeper', async () => {
+    insertAccount('hdfc', '1111', 'hdfc', 'HDFC Bank')
+    insertAccount('icici', '2222', 'icici', 'ICICI Bank')
+    insertAccount('salary', '3333', 'sbi', 'Salary')
+    await mergeAccounts(['hdfc'], 'salary')
+    expect(await applyIncomingSms(debit('d', '123456789012'))).toBe(true)
+    expect(rows()[0]).toMatchObject({
+      kind: 'transfer',
+      account_id: 'salary',
+      counterparty_account_id: 'icici',
+    })
+    expect(visibleAccounts()).toEqual([
+      { id: 'icici', last4: '2222', icon_key: 'icici', type: 'bank' },
+      { id: 'salary', last4: '3333', icon_key: 'sbi', type: 'bank' },
+    ])
+  })
+
+  it('does not bring a deleted account back, and still accepts a different account with that suffix', async () => {
+    insertAccount('hdfc', '1111', 'hdfc', 'HDFC Bank')
+    await deleteAccounts(['hdfc'])
+    expect(await applyIncomingSms({
+      id: 'again',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.500.00 debited from A/c XX1111 at CAFE.',
+    })).toBe(true)
+    expect(rows()[0]).toMatchObject({ account_id: null, account_last4: '1111', kind: 'spend' })
+    expect(visibleAccounts()).toEqual([])
+
+    expect(await applyIncomingSms({
+      id: 'other-bank',
+      receivedAt: timestamp + 1000,
+      sender: 'JD-ICICIB-T',
+      body: 'Rs.40.00 debited from A/c XX1111 at SHOP.',
+    })).toBe(true)
+    expect(await applyIncomingSms({
+      id: 'card',
+      receivedAt: timestamp + 2000,
+      sender: 'VM-HDFCBK-S',
+      body: 'INR 250.00 spent on credit card XX1111 at CAFE. Avl limit INR 1,000.00',
+    })).toBe(true)
+    expect(visibleAccounts()).toEqual([
+      { id: expect.any(String), last4: '1111', icon_key: 'hdfc', type: 'credit_card' },
+      { id: expect.any(String), last4: '1111', icon_key: 'icici', type: 'bank' },
+    ])
+  })
+
+  it('does not give a deleted account’s text to another bank that shares the suffix', async () => {
+    insertAccount('hdfc', '1111', 'hdfc', 'HDFC Bank')
+    insertAccount('sbi', '1111', 'sbi', 'State Bank of India')
+    expect(await applyIncomingSms({
+      id: 'hdfc-cafe',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.500.00 debited from A/c XX1111 at CAFE.',
+    })).toBe(true)
+    await deleteAccounts(['hdfc'])
+    expect(await applyIncomingSms({
+      id: 'sbi-shop',
+      receivedAt: timestamp + 1000,
+      sender: 'AD-SBIINB-S',
+      body: 'Rs.40.00 debited from A/c XX1111 at SHOP.',
+    })).toBe(true)
+    expect(rows().map((row) => row.account_id)).toEqual([null, 'sbi'])
+    expect(visibleAccounts()).toEqual([
+      { id: 'sbi', last4: '1111', icon_key: 'sbi', type: 'bank' },
+    ])
+  })
+
+  it('does not recreate a deleted card as a bank account when another text arrives', async () => {
+    insertAccount('card', '4242', 'hdfc', 'HDFC', 'credit_card')
+    expect(await applyIncomingSms({
+      id: 'card-cafe',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'INR 250.00 spent on credit card XX4242 at CAFE. Avl limit INR 1,000.00',
+    })).toBe(true)
+    await deleteAccounts(['card'])
+    expect(await applyIncomingSms({
+      id: 'other',
+      receivedAt: timestamp + 1000,
+      sender: 'JD-ICICIB-T',
+      body: 'Rs.40.00 debited from A/c XX2222 at SHOP.',
+    })).toBe(true)
+    expect(rows().find((row) => row.account_last4 === '4242')).toMatchObject({ account_id: null })
+    expect(visibleAccounts()).toEqual([
+      { id: expect.any(String), last4: '2222', icon_key: 'icici', type: 'bank' },
+    ])
+  })
+
+  it('uses an account added again after it was deleted', async () => {
+    insertAccount('hdfc', '1111', 'hdfc', 'HDFC Bank')
+    await deleteAccounts(['hdfc'])
+    insertAccount('salary', '1111', 'hdfc', 'Salary')
+    expect(await applyIncomingSms({
+      id: 'again',
+      receivedAt: timestamp,
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.500.00 debited from A/c XX1111 at CAFE.',
+    })).toBe(true)
+    expect(rows()[0]).toMatchObject({ account_id: 'salary', kind: 'spend' })
+    expect(visibleAccounts()).toEqual([
+      { id: 'salary', last4: '1111', icon_key: 'hdfc', type: 'bank' },
+    ])
   })
 })

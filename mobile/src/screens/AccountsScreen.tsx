@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { AccountIcon } from '../components/AccountIcon'
+import { FadeScaleModal } from '../components/FadeScaleModal'
 import { TourAnchor } from '../components/TourAnchor'
 import { animateLayout } from '../layoutAnim'
 import type { SettingsStackParamList } from '../navigation'
@@ -20,6 +21,7 @@ import {
   deleteAccount,
   deleteAccounts,
   loadAccountRecords,
+  mergeAccounts,
   type AccountRecord,
 } from '../storage'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
@@ -41,6 +43,8 @@ export function AccountsScreen({ onBack }: Props) {
   const [accounts, setAccounts] = useState<AccountRecord[] | null>(null)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [mergeOpen, setMergeOpen] = useState(false)
+  const [mergeTargetId, setMergeTargetId] = useState<string | null>(null)
 
   const reload = useCallback(async () => {
     setAccounts(await loadAccountRecords())
@@ -62,6 +66,11 @@ export function AccountsScreen({ onBack }: Props) {
 
   useAndroidBackPress(
     useCallback(() => {
+      if (mergeOpen) {
+        setMergeOpen(false)
+        setMergeTargetId(null)
+        return true
+      }
       if (selecting) {
         animateLayout(200)
         setSelecting(false)
@@ -70,7 +79,7 @@ export function AccountsScreen({ onBack }: Props) {
       }
       onBack()
       return true
-    }, [onBack, selecting]),
+    }, [mergeOpen, onBack, selecting]),
   )
 
   function enterSelectMode(initial?: string) {
@@ -92,7 +101,7 @@ export function AccountsScreen({ onBack }: Props) {
     const label = formatAccountLabel(item.name)
     Alert.alert(
       'Delete account?',
-      `"${label}" will be removed and cleared on past transactions. This cannot be undone.`,
+      `"${label}" will be removed from Accounts and cleared on past transactions. New texts will not add it back.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -119,7 +128,7 @@ export function AccountsScreen({ onBack }: Props) {
         : `${names.length} accounts`
     Alert.alert(
       list.length === 1 ? 'Delete account?' : `Delete ${list.length} accounts?`,
-      `${preview} will be removed and cleared on past transactions. This cannot be undone.`,
+      `${preview} will be removed from Accounts and cleared on past transactions. New texts will not add them back.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -134,6 +143,30 @@ export function AccountsScreen({ onBack }: Props) {
         },
       ],
     )
+  }
+
+  const selectedAccounts = (accounts ?? []).filter((account) => selected.has(account.id))
+  const mergeTarget = selectedAccounts.find((account) => account.id === mergeTargetId) ?? null
+
+  function openMerge() {
+    if (selected.size < 2) return
+    setMergeTargetId(null)
+    setMergeOpen(true)
+  }
+
+  function runMerge() {
+    if (!mergeTarget) return
+    const others = selectedAccounts.filter((account) => account.id !== mergeTarget.id)
+    if (others.length === 0) return
+    setMergeOpen(false)
+    setMergeTargetId(null)
+    void mergeAccounts(
+      others.map((account) => account.id),
+      mergeTarget.id,
+    ).then((next) => {
+      setAccounts(next)
+      exitSelectMode()
+    })
   }
 
   return (
@@ -168,8 +201,8 @@ export function AccountsScreen({ onBack }: Props) {
         </View>
         <Text style={styles.heading}>Accounts</Text>
         <Text style={styles.subheading}>
-          Banks, cards, wallets, and cash. Create, edit, or delete. Long-press
-          to multi-select.
+          Banks, cards, wallets, and cash. Create, edit, delete, or merge.
+          Long-press to multi-select.
         </Text>
       </View>
 
@@ -263,18 +296,39 @@ export function AccountsScreen({ onBack }: Props) {
 
       <View style={styles.footer}>
         {selecting ? (
-          <Pressable
-            onPress={confirmDeleteSelected}
-            disabled={selectedCount === 0}
-            style={({ pressed }) => [
-              styles.deleteBtn,
-              selectedCount === 0 && styles.btnDisabled,
-              pressed && selectedCount > 0 && styles.pressed,
-            ]}
-          >
-            <Ionicons name="trash-outline" size={20} color={colors.onDanger} />
-            <Text style={styles.deleteBtnText}>Delete selected</Text>
-          </Pressable>
+          <View style={styles.footerActions}>
+            <Pressable
+              onPress={openMerge}
+              disabled={selectedCount < 2}
+              style={({ pressed }) => [
+                styles.mergeBtn,
+                selectedCount < 2 && styles.btnDisabled,
+                pressed && selectedCount >= 2 && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: selectedCount < 2 }}
+              accessibilityLabel="Merge selected accounts"
+              accessibilityHint="Choose the account to keep"
+            >
+              <Ionicons name="git-merge-outline" size={20} color={colors.primary} />
+              <Text style={styles.mergeBtnText}>Merge</Text>
+            </Pressable>
+            <Pressable
+              onPress={confirmDeleteSelected}
+              disabled={selectedCount === 0}
+              style={({ pressed }) => [
+                styles.deleteBtn,
+                selectedCount === 0 && styles.btnDisabled,
+                pressed && selectedCount > 0 && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: selectedCount === 0 }}
+              accessibilityLabel="Delete selected accounts"
+            >
+              <Ionicons name="trash-outline" size={20} color={colors.onDanger} />
+              <Text style={styles.deleteBtnText}>Delete</Text>
+            </Pressable>
+          </View>
         ) : (
           <TourAnchor id="accounts-add">
           <Pressable
@@ -287,6 +341,82 @@ export function AccountsScreen({ onBack }: Props) {
           </TourAnchor>
         )}
       </View>
+
+      <FadeScaleModal
+        visible={mergeOpen}
+        onRequestClose={() => {
+          setMergeOpen(false)
+          setMergeTargetId(null)
+        }}
+        accessibilityLabel="Close merge"
+      >
+        <View style={styles.modalCard}>
+          <Text style={styles.modalTitle}>Keep which account?</Text>
+          <Text style={styles.modalBody}>
+            The others are hidden. New texts for them book on this one, and past
+            transactions move there.
+          </Text>
+          <FlatList
+            data={selectedAccounts}
+            keyExtractor={(item) => item.id}
+            style={styles.modalList}
+            keyboardShouldPersistTaps="handled"
+            renderItem={({ item }) => {
+              const on = item.id === mergeTargetId
+              return (
+                <Pressable
+                  onPress={() => setMergeTargetId(item.id)}
+                  style={[styles.modalRow, on && styles.modalRowOn]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`Keep ${item.name}`}
+                >
+                  <AccountIcon
+                    iconKey={item.icon_key}
+                    emoji={item.emoji}
+                    type={item.type}
+                    name={item.name}
+                    size={36}
+                  />
+                  <View style={styles.rowCopy}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    <Text style={styles.rowMeta} numberOfLines={1}>
+                      {formatAccountSubtitle(item)}
+                    </Text>
+                  </View>
+                  {on ? (
+                    <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
+                  ) : (
+                    <View style={styles.modalCheckSpacer} />
+                  )}
+                </Pressable>
+              )
+            }}
+          />
+          <View style={styles.modalFooter}>
+            <Pressable
+              onPress={runMerge}
+              disabled={!mergeTarget}
+              style={({ pressed }) => [
+                styles.mergeConfirm,
+                !mergeTarget && styles.btnDisabled,
+                pressed && mergeTarget && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !mergeTarget }}
+              accessibilityLabel={
+                mergeTarget ? `Merge into ${mergeTarget.name}` : 'Merge'
+              }
+            >
+              <Text style={styles.mergeConfirmText} numberOfLines={1}>
+                {mergeTarget ? `Merge into ${mergeTarget.name}` : 'Merge'}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </FadeScaleModal>
     </SafeAreaView>
   )
 }
@@ -445,7 +575,29 @@ function makeStyles(colors: ThemeColors) {
     fontSize: font.body,
     fontWeight: '700',
   },
+  footerActions: {
+    flexDirection: 'row',
+    gap: space.sm,
+  },
+  mergeBtn: {
+    flex: 1,
+    minHeight: touchMin + 4,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.sm,
+  },
+  mergeBtnText: {
+    color: colors.primary,
+    fontSize: font.body,
+    fontWeight: '700',
+  },
   deleteBtn: {
+    flex: 1,
     minHeight: touchMin + 4,
     borderRadius: radius.lg,
     backgroundColor: colors.danger,
@@ -453,6 +605,67 @@ function makeStyles(colors: ThemeColors) {
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.sm,
+  },
+  modalCard: {
+    maxHeight: '70%',
+    backgroundColor: colors.surface,
+    borderRadius: radius.xl,
+    overflow: 'hidden',
+  },
+  modalTitle: {
+    fontSize: font.body,
+    fontWeight: '700',
+    color: colors.text,
+    paddingHorizontal: space.lg,
+    paddingTop: space.lg,
+  },
+  modalBody: {
+    fontSize: font.small,
+    color: colors.textMuted,
+    lineHeight: 18,
+    paddingHorizontal: space.lg,
+    paddingTop: space.xs,
+    paddingBottom: space.sm,
+  },
+  modalList: {
+    flexGrow: 0,
+    maxHeight: 320,
+  },
+  modalRow: {
+    minHeight: touchMin + 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    gap: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  modalRowOn: {
+    backgroundColor: colors.primaryMuted,
+  },
+  modalCheckSpacer: {
+    width: 20,
+    height: 20,
+  },
+  modalFooter: {
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+  },
+  mergeConfirm: {
+    minHeight: touchMin + 4,
+    borderRadius: radius.lg,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.md,
+  },
+  mergeConfirmText: {
+    color: colors.onPrimary,
+    fontSize: font.body,
+    fontWeight: '700',
   },
   deleteBtnText: {
     color: colors.onDanger,

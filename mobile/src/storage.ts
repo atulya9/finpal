@@ -61,11 +61,12 @@ export {
   deleteAccount,
   deleteAccounts,
   loadAccountRecords,
+  mergeAccounts,
   updateAccount,
   type AccountInput,
   type AccountRecord,
 } from './db/accounts'
-export type { AccountType, BudgetRepeat, CategoryKind } from './db/types'
+export type { AccountType, BudgetEvery, CategoryKind } from './db/types'
 export {
   countTransactions,
   deleteTransaction,

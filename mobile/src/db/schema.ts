@@ -1,5 +1,5 @@
 export const DB_NAME = 'finpal.db'
-export const SCHEMA_VERSION = 13
+export const SCHEMA_VERSION = 15
 
 export const SEED_CATEGORIES: {
   id: string
@@ -24,19 +24,25 @@ export const SEED_CASH_ACCOUNT = {
 }
 
 export const BUDGETS_TABLE_SQL = `
-CREATE TABLE budgets (
+CREATE TABLE IF NOT EXISTS budgets (
   id            TEXT PRIMARY KEY NOT NULL,
   category_id   TEXT REFERENCES categories(id) ON DELETE SET NULL,
   amount_paise  INTEGER NOT NULL CHECK (amount_paise >= 0),
-  repeat        TEXT NOT NULL CHECK (repeat IN ('none', 'monthly', 'yearly')),
   starts_at     DATETIME NOT NULL,
-  ends_at       DATETIME,
+  ends_at       DATETIME NOT NULL,
+  repeats       INTEGER NOT NULL CHECK (repeats IN (0, 1)),
+  every         TEXT NOT NULL CHECK (every IN ('week', 'month', 'year', 'span')),
+  active_from   DATETIME,
+  until_at      DATETIME,
   color         TEXT NOT NULL,
   display_order INTEGER CHECK (display_order IS NULL OR display_order IN (1, 2, 3)),
   created_at    DATETIME NOT NULL,
   updated_at    DATETIME NOT NULL
 );
-CREATE UNIQUE INDEX budgets_display_order
+`
+
+export const BUDGETS_INDEX_SQL = `
+CREATE UNIQUE INDEX IF NOT EXISTS budgets_display_order
   ON budgets (display_order) WHERE display_order IS NOT NULL;
 `
 
@@ -152,6 +158,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   icon_key      TEXT,
   emoji         TEXT,
   archived_at   DATETIME,
+  merged_into_id TEXT,
   created_at    DATETIME NOT NULL,
   updated_at    DATETIME NOT NULL
 );
@@ -166,20 +173,8 @@ CREATE TABLE IF NOT EXISTS transaction_labels (
   PRIMARY KEY (transaction_id, label_id)
 );
 
-CREATE TABLE IF NOT EXISTS budgets (
-  id            TEXT PRIMARY KEY NOT NULL,
-  category_id   TEXT REFERENCES categories(id) ON DELETE SET NULL,
-  amount_paise  INTEGER NOT NULL CHECK (amount_paise >= 0),
-  repeat        TEXT NOT NULL CHECK (repeat IN ('none', 'monthly', 'yearly')),
-  starts_at     DATETIME NOT NULL,
-  ends_at       DATETIME,
-  color         TEXT NOT NULL,
-  display_order INTEGER CHECK (display_order IS NULL OR display_order IN (1, 2, 3)),
-  created_at    DATETIME NOT NULL,
-  updated_at    DATETIME NOT NULL
-);
-CREATE UNIQUE INDEX IF NOT EXISTS budgets_display_order
-  ON budgets (display_order) WHERE display_order IS NOT NULL;
+${BUDGETS_TABLE_SQL}
+${BUDGETS_INDEX_SQL}
 
 CREATE TABLE IF NOT EXISTS budget_labels (
   budget_id TEXT NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,

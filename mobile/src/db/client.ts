@@ -1,6 +1,8 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite'
+import { scheduleFromLegacy, type BudgetSchedule } from '../budgetSchedule'
 import {
   BUDGET_LABELS_TABLE_SQL,
+  BUDGETS_INDEX_SQL,
   BUDGETS_TABLE_SQL,
   DB_NAME,
   SCHEMA_SQL,
@@ -85,6 +87,22 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
   if (await tableMissing(db, 'sms_rules')) {
     await db.execAsync(SMS_RULES_TABLE_SQL)
   }
+  // Version 14 keeps a merged or deleted account so a later text can follow the merge
+  // or leave the deleted account hidden.
+  if (
+    !(await tableMissing(db, 'accounts')) &&
+    (await columnMissing(db, 'accounts', 'merged_into_id'))
+  ) {
+    await db.execAsync('ALTER TABLE accounts ADD COLUMN merged_into_id TEXT')
+  }
+  // Version 15 stores a budget as a start, an end, and whether that window repeats.
+  if (
+    !(await tableMissing(db, 'budgets')) &&
+    !(await columnMissing(db, 'budgets', 'repeat')) &&
+    (await columnMissing(db, 'budgets', 'repeats'))
+  ) {
+    await migrateBudgetSchedules(db)
+  }
   await db.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`)
 }
 
@@ -119,7 +137,8 @@ async function budgetsTableNeedsRebuild(
   )
   if (cols.length === 0) return true
   const names = new Set(cols.map((c) => c.name))
-  return !names.has('repeat') || !names.has('color') || !names.has('display_order')
+  // Older than the color and pin columns. Version 15 migrates `repeat` in place.
+  return !names.has('color') || !names.has('display_order')
 }
 
 /** Drop kind=invest (folded into transfer). SQLite cannot ALTER a CHECK. */
@@ -164,8 +183,75 @@ async function recreateBudgetsTable(db: SQLiteDatabase): Promise<void> {
   await db.execAsync('DROP TABLE IF EXISTS budget_labels')
   await db.execAsync('DROP TABLE IF EXISTS budgets')
   await db.execAsync(BUDGETS_TABLE_SQL)
+  await db.execAsync(BUDGETS_INDEX_SQL)
   await db.execAsync(BUDGET_LABELS_TABLE_SQL)
   await db.execAsync('PRAGMA foreign_keys = ON')
+}
+
+type LegacyBudgetRow = {
+  id: string
+  category_id: string | null
+  amount_paise: number
+  repeat: string
+  starts_at: string
+  ends_at: string | null
+  color: string
+  display_order: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** Copy monthly, yearly, and custom budgets onto start, end, and repeats. */
+async function migrateBudgetSchedules(db: SQLiteDatabase): Promise<void> {
+  const rows = await db.getAllAsync<LegacyBudgetRow>('SELECT * FROM budgets')
+  const createNext = BUDGETS_TABLE_SQL.replace(
+    'CREATE TABLE IF NOT EXISTS budgets',
+    'CREATE TABLE budgets_v15',
+  )
+  await db.execAsync('PRAGMA foreign_keys = OFF')
+  await db.execAsync('DROP TABLE IF EXISTS budgets_v15')
+  await db.execAsync(createNext)
+  for (const row of rows) {
+    const schedule = scheduleFromLegacy({
+      repeat: row.repeat,
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+    }) ?? fallbackSchedule(row.starts_at, row.ends_at)
+    await db.runAsync(
+      `INSERT INTO budgets_v15 (
+         id, category_id, amount_paise, starts_at, ends_at, repeats, every,
+         active_from, until_at, color, display_order, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      row.id,
+      row.category_id,
+      row.amount_paise,
+      schedule.startsAt,
+      schedule.endsAt,
+      schedule.repeats ? 1 : 0,
+      schedule.every,
+      schedule.activeFrom,
+      schedule.untilAt,
+      row.color,
+      row.display_order,
+      row.created_at,
+      row.updated_at,
+    )
+  }
+  await db.execAsync('DROP TABLE budgets')
+  await db.execAsync('ALTER TABLE budgets_v15 RENAME TO budgets')
+  await db.execAsync(BUDGETS_INDEX_SQL)
+  await db.execAsync('PRAGMA foreign_keys = ON')
+}
+
+function fallbackSchedule(startsAt: string, endsAt: string | null): BudgetSchedule {
+  return {
+    startsAt,
+    endsAt: endsAt && endsAt.length > 0 ? endsAt : startsAt,
+    repeats: false,
+    every: 'span',
+    activeFrom: null,
+    untilAt: null,
+  }
 }
 
 async function seedDefaults(db: SQLiteDatabase): Promise<void> {

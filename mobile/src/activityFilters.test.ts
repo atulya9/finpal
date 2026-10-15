@@ -61,9 +61,12 @@ function budget(
 ): BudgetRecord {
   return {
     amountPaise: 10_000_00,
-    repeat: 'monthly',
+    repeats: true,
+    every: 'month',
     startsAt: new Date(2026, 7, 1).toISOString(),
-    endsAt: null,
+    endsAt: new Date(2026, 7, 31).toISOString(),
+    activeFrom: null,
+    untilAt: null,
     color: '#0369a1',
     displayOrder: null,
     categoryId: null,

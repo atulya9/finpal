@@ -4,6 +4,7 @@ import {
   accountIdentityPatch,
   accountTypeForSms,
   findAccountForSms,
+  isSuppressedSmsAccount,
   type SmsAccountRef,
 } from './accountFromSms'
 
@@ -112,6 +113,29 @@ describe('findAccountForSms', () => {
       'hdfc-card',
     )
     expect(findAccountForSms({ last4: '1111', icon_key: 'hdfc', type: 'credit_card' }, [bank])).toBeNull()
+  })
+})
+
+describe('isSuppressedSmsAccount', () => {
+  const deleted = { id: 'gone', last4: '1111', iconKey: 'hdfc' as const, type: 'bank' as const }
+
+  it('blocks the same bank account and a text that does not name a bank', () => {
+    const draft = { last4: '1111', icon_key: 'hdfc' as const, type: 'bank' as const }
+    expect(isSuppressedSmsAccount(draft, [deleted])).toBe(true)
+    expect(isSuppressedSmsAccount({ ...draft, icon_key: null }, [deleted])).toBe(true)
+  })
+
+  it('does not block another bank, a card, or a bank named after a placeholder was deleted', () => {
+    expect(
+      isSuppressedSmsAccount({ last4: '1111', icon_key: 'icici', type: 'bank' }, [deleted]),
+    ).toBe(false)
+    expect(
+      isSuppressedSmsAccount({ last4: '1111', icon_key: 'hdfc', type: 'credit_card' }, [deleted]),
+    ).toBe(false)
+    const placeholder = { ...deleted, iconKey: null }
+    expect(
+      isSuppressedSmsAccount({ last4: '1111', icon_key: 'hdfc', type: 'bank' }, [placeholder]),
+    ).toBe(false)
   })
 })
 

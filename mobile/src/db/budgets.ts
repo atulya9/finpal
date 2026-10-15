@@ -1,10 +1,10 @@
+import { progressFromSpend, type SpendProgress } from '../budgetProgress'
 import {
   currentBudgetWindow,
-  progressFromSpend,
+  type BudgetSchedule,
   type BudgetWindow,
-  type SpendProgress,
-} from '../budgetProgress'
-import type { BudgetRepeat } from './types'
+} from '../budgetSchedule'
+import type { BudgetEvery } from './types'
 import { getDb } from './client'
 import { newId, nowIso } from './util'
 
@@ -34,12 +34,9 @@ export type BudgetLabel = {
   name: string
 }
 
-export type BudgetRecord = {
+export type BudgetRecord = BudgetSchedule & {
   id: string
   amountPaise: number
-  repeat: BudgetRepeat
-  startsAt: string
-  endsAt: string | null
   color: string
   displayOrder: number | null
   categoryId: string | null
@@ -48,11 +45,8 @@ export type BudgetRecord = {
   labels: BudgetLabel[]
 }
 
-export type BudgetInput = {
+export type BudgetInput = BudgetSchedule & {
   amountPaise: number
-  repeat: BudgetRepeat
-  startsAt: string
-  endsAt: string | null
   color: string
   displayOrder: number | null
   categoryId: string | null
@@ -62,9 +56,12 @@ export type BudgetInput = {
 type BudgetSqlRow = {
   id: string
   amount_paise: number
-  repeat: string
   starts_at: string
-  ends_at: string | null
+  ends_at: string
+  repeats: number | string | null
+  every: string
+  active_from: string | null
+  until_at: string | null
   color: string
   display_order: number | null
   category_id: string | null
@@ -72,11 +69,15 @@ type BudgetSqlRow = {
   category_emoji: string | null
 }
 
-function parseRepeat(value: string): BudgetRepeat {
-  if (value === 'monthly' || value === 'yearly' || value === 'none') {
+function parseEvery(value: string): BudgetEvery {
+  if (value === 'week' || value === 'month' || value === 'year' || value === 'span') {
     return value
   }
-  return 'monthly'
+  return 'span'
+}
+
+function parseRepeats(value: number | string | null): boolean {
+  return value === 1 || value === '1'
 }
 
 function parseDisplayOrder(value: number | null): number | null {
@@ -90,13 +91,31 @@ export function pickUnusedBudgetColor(used: string[]): string {
   return free ?? BUDGET_COLORS[used.length % BUDGET_COLORS.length]!
 }
 
+/**
+ * Glance slot for a budget that is about to be created.
+ * The first budgets are shown. Once three exist, a new one stays off the glance
+ * even when a display slot is free.
+ */
+export function displayOrderForNewBudget(
+  existing: readonly { displayOrder: number | null }[],
+): number | null {
+  if (existing.length >= 3) return null
+  const taken = new Set(existing.map((budget) => budget.displayOrder))
+  if (!taken.has(1)) return 1
+  if (!taken.has(2)) return 2
+  return 3
+}
+
 function toRecord(row: BudgetSqlRow): BudgetRecord {
   return {
     id: row.id,
     amountPaise: row.amount_paise,
-    repeat: parseRepeat(row.repeat),
     startsAt: row.starts_at,
     endsAt: row.ends_at,
+    repeats: parseRepeats(row.repeats),
+    every: parseEvery(row.every),
+    activeFrom: row.active_from,
+    untilAt: row.until_at,
     color: row.color,
     displayOrder: parseDisplayOrder(row.display_order),
     categoryId: row.category_id,
@@ -107,8 +126,8 @@ function toRecord(row: BudgetSqlRow): BudgetRecord {
 }
 
 const SELECT_SQL = `
-  SELECT b.id, b.amount_paise, b.repeat, b.starts_at, b.ends_at,
-         b.color, b.display_order,
+  SELECT b.id, b.amount_paise, b.starts_at, b.ends_at, b.repeats, b.every,
+         b.active_from, b.until_at, b.color, b.display_order,
          b.category_id, c.name AS category_name, c.emoji AS category_emoji
   FROM budgets b
   LEFT JOIN categories c ON c.id = b.category_id
@@ -277,21 +296,24 @@ export async function createBudget(
   const now = nowIso()
   const existing = await loadBudgetRecords()
   const color = input.color || pickUnusedBudgetColor(existing.map((b) => b.color))
-  const displayOrder = parseDisplayOrder(input.displayOrder)
+  const displayOrder = parseDisplayOrder(input.displayOrder) ?? displayOrderForNewBudget(existing)
   const id = newId()
   await db.withExclusiveTransactionAsync(async (txn) => {
     await claimDisplayOrder(txn, displayOrder)
     await txn.runAsync(
       `INSERT INTO budgets
-        (id, category_id, amount_paise, repeat, starts_at, ends_at,
-         color, display_order, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, category_id, amount_paise, starts_at, ends_at, repeats, every,
+         active_from, until_at, color, display_order, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       input.categoryId,
       input.amountPaise,
-      input.repeat,
       input.startsAt,
       input.endsAt,
+      input.repeats ? 1 : 0,
+      input.every,
+      input.activeFrom,
+      input.untilAt,
       color,
       displayOrder,
       now,
@@ -313,15 +335,18 @@ export async function updateBudget(
     await claimDisplayOrder(txn, displayOrder, id)
     await txn.runAsync(
       `UPDATE budgets
-       SET category_id = ?, amount_paise = ?, repeat = ?,
-           starts_at = ?, ends_at = ?, color = ?, display_order = ?,
-           updated_at = ?
+       SET category_id = ?, amount_paise = ?, starts_at = ?, ends_at = ?,
+           repeats = ?, every = ?, active_from = ?, until_at = ?,
+           color = ?, display_order = ?, updated_at = ?
        WHERE id = ?`,
       input.categoryId,
       input.amountPaise,
-      input.repeat,
       input.startsAt,
       input.endsAt,
+      input.repeats ? 1 : 0,
+      input.every,
+      input.activeFrom,
+      input.untilAt,
       input.color,
       displayOrder,
       now,

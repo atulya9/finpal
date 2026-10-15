@@ -42,6 +42,21 @@ it('migrates version 11 without rewriting existing accounts, amounts, or bank te
   expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(0)
 })
 
+it('adds merged_into_id without rewriting an existing account', async () => {
+  const oldSchema = SCHEMA_SQL.replace('\n  merged_into_id TEXT,\n', '\n')
+  expect(oldSchema).not.toContain('merged_into_id')
+  sqlite.exec(oldSchema)
+  sqlite.exec('PRAGMA user_version = 13')
+  sqlite.exec(`INSERT INTO accounts (id, name, type, last4, icon_key, created_at, updated_at)
+    VALUES ('old-account', 'HDFC', 'bank', '1111', 'hdfc', '2026-10-01', '2026-10-01')`)
+  const { getDb } = await import('./client')
+  await getDb()
+  const columns = sqlite.prepare('PRAGMA table_info(accounts)').all() as { name: string }[]
+  expect(columns.some((column) => column.name === 'merged_into_id')).toBe(true)
+  expect(sqlite.prepare('SELECT name, last4 FROM accounts').get()).toEqual({ name: 'HDFC', last4: '1111' })
+  expect(sqlite.prepare('PRAGMA user_version').get()!.user_version).toBe(SCHEMA_VERSION)
+})
+
 it('creates the SMS provenance table for a fresh install', async () => {
   const { getDb } = await import('./client')
   await getDb()

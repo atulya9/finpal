@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -17,6 +18,14 @@ import DateTimePicker, {
 } from '@react-native-community/datetimepicker'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
+import {
+  describeSchedule,
+  inferEvery,
+  localDayIso,
+  presetRange,
+  sameLocalDay,
+  type BudgetPreset,
+} from '../budgetSchedule'
 import {
   formatCategoryLabel,
   formatPaiseAsInr,
@@ -31,7 +40,6 @@ import {
   loadLabelRecords,
   pickUnusedBudgetColor,
   updateBudget,
-  type BudgetRepeat,
   type BudgetRecord,
   type CategoryRecord,
   type LabelRecord,
@@ -49,12 +57,10 @@ import { useTheme, useThemedStyles } from '../ThemeContext'
 import { useTour } from '../TourContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
-type Preset = 'monthly' | 'yearly' | 'custom'
-
-const PRESETS: { value: Preset; label: string }[] = [
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'yearly', label: 'Yearly' },
-  { value: 'custom', label: 'Custom' },
+const PRESETS: { value: BudgetPreset; label: string }[] = [
+  { value: 'week', label: 'This week' },
+  { value: 'month', label: 'This month' },
+  { value: 'year', label: 'This year' },
 ]
 
 type Props = {
@@ -73,14 +79,12 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
   const [categoryId, setCategoryId] = useState<string | null>(
     editing?.categoryId ?? null,
   )
-  const [preset, setPreset] = useState<Preset>(() =>
-    editing ? repeatToPreset(editing.repeat) : 'monthly',
-  )
+  const [repeats, setRepeats] = useState(editing ? editing.repeats : true)
   const [startsAt, setStartsAt] = useState<Date>(() =>
-    editing?.startsAt ? new Date(editing.startsAt) : startOfMonth(),
+    editing ? new Date(editing.startsAt) : presetRange('month', new Date()).startsAt,
   )
-  const [endsAt, setEndsAt] = useState<Date | null>(
-    editing?.endsAt ? new Date(editing.endsAt) : null,
+  const [endsAt, setEndsAt] = useState<Date>(() =>
+    editing ? new Date(editing.endsAt) : presetRange('month', new Date()).endsAt,
   )
   const [iosField, setIosField] = useState<'start' | 'end' | null>(null)
   const [categories, setCategories] = useState<CategoryRecord[]>([])
@@ -142,18 +146,27 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
     }
   }, [tourStep])
 
-  function applyPreset(next: Preset) {
-    setPreset(next)
-    const now = new Date()
-    if (next === 'monthly') setStartsAt(startOfMonth(now))
-    else if (next === 'yearly') setStartsAt(startOfYear(now))
-    else setStartsAt(now)
+  function applyPreset(next: BudgetPreset) {
+    const range = presetRange(next, new Date())
+    setStartsAt(range.startsAt)
+    setEndsAt(range.endsAt)
+    setRepeats(true)
   }
+
+  const scheduleUnchanged = Boolean(
+    editing
+    && repeats === editing.repeats
+    && sameLocalDay(startsAt, editing.startsAt)
+    && sameLocalDay(endsAt, editing.endsAt),
+  )
+  const scheduleHint = describeSchedule(startsAt, endsAt, repeats, {
+    activeFrom: scheduleUnchanged ? editing?.activeFrom ?? null : null,
+    untilAt: scheduleUnchanged ? editing?.untilAt ?? null : null,
+  })
 
   const openAndroidDate = useCallback(
     (which: 'start' | 'end') => {
-      const current =
-        which === 'start' ? startsAt : (endsAt ?? new Date())
+      const current = which === 'start' ? startsAt : endsAt
       DateTimePickerAndroid.open({
         value: current,
         mode: 'date',
@@ -184,22 +197,24 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
       Alert.alert('Amount', 'Enter a positive budget amount.')
       return
     }
-    if (preset === 'custom' && !endsAt) {
-      Alert.alert('Dates', 'Custom budgets need a start and an end date.')
-      return
-    }
-    if (endsAt && endsAt.getTime() < startsAt.getTime()) {
-      Alert.alert('Dates', 'End date cannot be before start date.')
+    const startDay = new Date(startsAt.getFullYear(), startsAt.getMonth(), startsAt.getDate())
+    const endDay = new Date(endsAt.getFullYear(), endsAt.getMonth(), endsAt.getDate())
+    if (endDay < startDay) {
+      Alert.alert('Dates', 'End date cannot be before the start.')
       return
     }
 
+    const kept = editing && scheduleUnchanged ? editing : null
     const input = {
       amountPaise,
-      repeat: presetToRepeat(preset),
+      repeats,
+      every: kept ? kept.every : inferEvery(startsAt, endsAt),
       categoryId,
       labelIds: [...labelIds],
-      startsAt: startsAt.toISOString(),
-      endsAt: endsAt ? endsAt.toISOString() : null,
+      startsAt: localDayIso(startsAt),
+      endsAt: localDayIso(endsAt),
+      activeFrom: kept ? kept.activeFrom : null,
+      untilAt: kept ? kept.untilAt : null,
       color,
       displayOrder,
     }
@@ -363,26 +378,29 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Repeats</Text>
-            <View style={styles.segment}>
+            <Text style={styles.label}>Dates</Text>
+            <View style={styles.chipCloud}>
               {PRESETS.map((opt) => {
-                const on = preset === opt.value
+                const range = presetRange(opt.value, new Date())
+                const on = repeats
+                  && sameLocalDay(startsAt, range.startsAt)
+                  && sameLocalDay(endsAt, range.endsAt)
                 return (
                   <Pressable
                     key={opt.value}
                     onPress={() => applyPreset(opt.value)}
-                    style={[styles.segmentBtn, on && styles.segmentOn]}
+                    style={[styles.chip, on && styles.chipOn]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={opt.label}
                   >
-                    <Text
-                      style={[styles.segmentText, on && styles.segmentTextOn]}
-                    >
+                    <Text style={[styles.chipText, on && styles.chipTextOn]}>
                       {opt.label}
                     </Text>
                   </Pressable>
                 )
               })}
             </View>
-            <Text style={styles.hint}>{presetHint(preset)}</Text>
           </View>
 
           <View style={styles.field}>
@@ -396,39 +414,34 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>
-              Ends{preset === 'custom' ? '' : ' (optional)'}
-            </Text>
-            <View style={styles.dateRow}>
-              <Pressable
-                onPress={() => openDate('end')}
-                style={styles.dateBtn}
-              >
-                <Text style={styles.dateBtnText}>
-                  {endsAt ? formatDay(endsAt) : 'Open-ended'}
-                </Text>
-              </Pressable>
-              {endsAt ? (
-                <Pressable
-                  onPress={() => setEndsAt(null)}
-                  style={styles.clearBtn}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear end date"
-                >
-                  <Text style={styles.clearBtnText}>Clear</Text>
-                </Pressable>
-              ) : null}
+            <Text style={styles.label}>Ends</Text>
+            <Pressable
+              onPress={() => openDate('end')}
+              style={styles.dateBtn}
+            >
+              <Text style={styles.dateBtnText}>{formatDay(endsAt)}</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.switchRow}>
+            <View style={styles.switchCopy}>
+              <Text style={styles.label}>Repeats</Text>
+              <Text style={styles.hint}>{scheduleHint}</Text>
             </View>
+            <Switch
+              value={repeats}
+              onValueChange={setRepeats}
+              trackColor={{ false: colors.segmentTrack, true: colors.primary }}
+              thumbColor={repeats ? colors.onPrimary : colors.knob}
+              ios_backgroundColor={colors.segmentTrack}
+              accessibilityLabel={`Repeats, ${repeats ? 'on' : 'off'}`}
+            />
           </View>
 
           {Platform.OS === 'ios' && iosField ? (
             <View style={styles.iosPickerWrap}>
               <DateTimePicker
-                value={
-                  iosField === 'start'
-                    ? startsAt
-                    : (endsAt ?? new Date())
-                }
+                value={iosField === 'start' ? startsAt : endsAt}
                 mode="date"
                 display="spinner"
                 themeVariant={scheme}
@@ -460,36 +473,6 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
       </KeyboardAvoidingView>
     </SafeAreaView>
   )
-}
-
-function repeatToPreset(repeat: BudgetRepeat): Preset {
-  if (repeat === 'yearly') return 'yearly'
-  if (repeat === 'none') return 'custom'
-  return 'monthly'
-}
-
-function presetToRepeat(preset: Preset): BudgetRepeat {
-  if (preset === 'yearly') return 'yearly'
-  if (preset === 'custom') return 'none'
-  return 'monthly'
-}
-
-function presetHint(preset: Preset): string {
-  if (preset === 'monthly') {
-    return 'Resets each calendar month. End date stops the series.'
-  }
-  if (preset === 'yearly') {
-    return 'Resets each calendar year. End date stops the series.'
-  }
-  return 'One window from start to end. Does not repeat.'
-}
-
-function startOfMonth(d = new Date()): Date {
-  return new Date(d.getFullYear(), d.getMonth(), 1)
-}
-
-function startOfYear(d = new Date()): Date {
-  return new Date(d.getFullYear(), 0, 1)
 }
 
 function formatDay(d: Date): string {
@@ -554,6 +537,15 @@ function makeStyles(colors: ThemeColors) {
     color: colors.textMuted,
     lineHeight: 18,
   },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+  },
+  switchCopy: {
+    flex: 1,
+    gap: space.xs,
+  },
   input: {
     minHeight: touchMin,
     borderWidth: 1,
@@ -606,37 +598,7 @@ function makeStyles(colors: ThemeColors) {
   colorDotOn: {
     borderColor: colors.text,
   },
-  segment: {
-    flexDirection: 'row',
-    backgroundColor: colors.segmentTrack,
-    borderRadius: radius.lg,
-    padding: 3,
-  },
-  segmentBtn: {
-    flex: 1,
-    minHeight: touchMin - 4,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentOn: {
-    backgroundColor: colors.segmentFill,
-  },
-  segmentText: {
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  segmentTextOn: {
-    color: colors.text,
-  },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-  },
   dateBtn: {
-    flex: 1,
     minHeight: touchMin,
     borderWidth: 1,
     borderColor: colors.border,
@@ -649,16 +611,6 @@ function makeStyles(colors: ThemeColors) {
     fontSize: font.body,
     color: colors.text,
     fontWeight: '500',
-  },
-  clearBtn: {
-    minHeight: touchMin,
-    paddingHorizontal: space.sm,
-    justifyContent: 'center',
-  },
-  clearBtnText: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.primary,
   },
   iosPickerWrap: {
     alignItems: 'center',

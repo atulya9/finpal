@@ -4,10 +4,14 @@ import type { BudgetProgress } from '../storage'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { displayAccent, font, space, type ThemeColors } from '../theme'
 
+/** Light red accent for a full bar. `displayAccent` swaps in the dark twin. */
+const OVER_ACCENT = '#dc2626'
+
 export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
   const { scheme } = useTheme()
   const { styles } = useThemedStyles(makeStyles)
   const accent = displayAccent(item.budget.color, scheme)
+  const barColor = item.over ? displayAccent(OVER_ACCENT, scheme) : accent
   const title = formatBudgetScope(item.budget)
   const remaining = formatPaiseCompact(Math.abs(item.remainingPaise))
   const hero = item.over ? `over by ${remaining}` : `${remaining} left`
@@ -37,7 +41,7 @@ export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
             styles.fill,
             {
               width: `${Math.round(item.ratio * 100)}%`,
-              backgroundColor: accent,
+              backgroundColor: barColor,
             },
           ]}
         />

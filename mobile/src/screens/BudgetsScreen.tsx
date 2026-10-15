@@ -18,6 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons, MaterialIcons } from '@expo/vector-icons'
 import { TourAnchor } from '../components/TourAnchor'
+import { formatBudgetWhen } from '../budgetSchedule'
 import { formatBudgetScope, formatPaiseAsInr } from '../format'
 import { animateLayout } from '../layoutAnim'
 import type { SettingsStackParamList } from '../navigation'
@@ -27,7 +28,6 @@ import {
   loadBudgetRecords,
   setBudgetDisplayOrder,
   type BudgetRecord,
-  type BudgetRepeat,
 } from '../storage'
 import {
   displayAccent,
@@ -691,29 +691,7 @@ function budgetTitle(item: BudgetRecord): string {
 }
 
 function budgetMeta(item: BudgetRecord): string {
-  const kind = repeatLabel(item.repeat)
-  const start = formatDay(item.startsAt)
-  if (item.repeat === 'none' && item.endsAt) {
-    return `${kind} · ${start} – ${formatDay(item.endsAt)}`
-  }
-  if (item.endsAt) return `${kind} · from ${start} until ${formatDay(item.endsAt)}`
-  return `${kind} · from ${start}`
-}
-
-function repeatLabel(repeat: BudgetRepeat): string {
-  if (repeat === 'yearly') return 'Yearly'
-  if (repeat === 'none') return 'Custom'
-  return 'Monthly'
-}
-
-function formatDay(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleDateString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  })
+  return formatBudgetWhen(item)
 }
 
 function makeStyles(colors: ThemeColors) {

@@ -126,17 +126,17 @@ export const TOURS: Record<TourId, Tour> = {
   budgets: {
     id: 'budgets',
     title: 'Budgets',
-    summary: 'A monthly cap for a category. Pin up to three and they show on Activity.',
+    summary: 'A cap for a category over a date range. Pin up to three and they show on Activity.',
     steps: [
       {
         place: { tab: 'Settings', screen: 'Budgets' },
         anchor: 'budgets-add',
-        body: 'Tap New budget. A budget is a monthly cap for a category, or for all spending.',
+        body: 'Tap New budget. A budget caps a category, or all spending, between two dates.',
       },
       {
         place: { tab: 'Settings', screen: 'BudgetEditor' },
         anchor: 'budget-amount',
-        body: 'Type the amount for the month.',
+        body: 'Type the amount for this budget.',
       },
       {
         place: { tab: 'Settings', screen: 'BudgetEditor' },
@@ -146,7 +146,7 @@ export const TOURS: Record<TourId, Tour> = {
       {
         place: { tab: 'Settings', screen: 'BudgetEditor' },
         anchor: 'budget-save',
-        body: 'Tap Add budget. It repeats monthly until you change that.',
+        body: 'Tap Add budget. It repeats each month until you turn that off.',
       },
       {
         place: { tab: 'Settings', screen: 'Budgets' },

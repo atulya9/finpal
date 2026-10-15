@@ -91,6 +91,11 @@ describe('displayAccent', () => {
     expect(displayAccent('#0369a1', 'dark')).toBe('#38bdf8')
   })
 
+  it('keeps the red accent in light mode and uses its bright twin in dark mode', () => {
+    expect(displayAccent('#dc2626', 'light')).toBe('#dc2626')
+    expect(displayAccent('#dc2626', 'dark')).toBe('#f87171')
+  })
+
   it('lifts an unknown hex toward white in dark mode', () => {
     const next = displayAccent('#123456', 'dark')
     expect(next).not.toBe('#123456')
