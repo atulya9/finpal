@@ -14,7 +14,7 @@
       "package": "site.finpal.app",
       "permissions": ["RECEIVE_SMS", "READ_SMS"],
       "adaptiveIcon": {
-        "backgroundColor": "#0369A1",
+        "backgroundColor": "#1C2430",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

@@ -399,7 +399,7 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
         ]}
         ListHeaderComponent={
           <View>
-            <View style={[styles.monthRow, monthMode && styles.monthRowCentered]}>
+            <View style={styles.monthRow}>
               {monthMode ? (
                 <TourAnchor id="activity-month" style={styles.monthSwitcher}>
                   <StepChevron
@@ -437,6 +437,7 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
                     })
                   }
                   style={styles.monthAction}
+                  hitSlop={{ top: 6, bottom: 6, right: space.lg }}
                   accessibilityRole="button"
                   accessibilityLabel={`Open ${range.from.getFullYear()} in History`}
                 >
@@ -446,6 +447,7 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
                   <Pressable
                     onPress={exitSelectMode}
                     style={styles.monthAction}
+                    hitSlop={{ top: 6, bottom: 6, right: space.lg }}
                     accessibilityRole="button"
                     accessibilityLabel="Cancel selection"
                   >
@@ -833,7 +835,7 @@ function makeStyles(colors: ThemeColors) {
     flexShrink: 0,
     minHeight: touchMin - 8,
     justifyContent: 'center',
-    paddingHorizontal: space.sm,
+    paddingLeft: space.sm,
   },
   monthActionText: {
     fontSize: font.body,
@@ -845,11 +847,8 @@ function makeStyles(colors: ThemeColors) {
     paddingTop: space.lg,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.sm,
-  },
-  monthRowCentered: {
-    justifyContent: 'center',
-    gap: space.md,
+    // Arrows start at the amount's inset. History stays on the trailing edge.
+    justifyContent: 'flex-start',
   },
   monthLead: { flex: 1, minWidth: 0 },
   monthSwitcher: {
@@ -878,6 +877,7 @@ function makeStyles(colors: ThemeColors) {
     flexDirection: 'row',
     alignItems: 'center',
     flexShrink: 0,
+    marginLeft: 'auto',
   },
   hero: {
     marginTop: space.sm,
