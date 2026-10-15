@@ -103,7 +103,8 @@ describe('buildPrerenderedHtml', () => {
     const html = buildPrerenderedHtml(MINIMAL_TEMPLATE, '/')
     expect(html).toContain(`<title>${SITE_TITLE}</title>`)
     expect(html).toContain('id="root"')
-    expect(html).toContain('Finance tools that stay on your device')
+    expect(html).toContain('Tax, salary, and loan calculators for India.')
+    expect(html).toContain('Coming soon: An expense tracker for everyday spending, as its own phone app.')
   })
 
   it('keeps the crawlable article when built from the real shell', () => {

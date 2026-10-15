@@ -17,7 +17,6 @@ import {
 } from '../tools/registry'
 import { routeSeoForPath, type RouteSeo } from './seo-route'
 import { publicSitemapPaths } from './sitemap'
-import { SITE_DESCRIPTION, SITE_NAME } from './site'
 
 /** Public routes written as static HTML under dist/ (same set as sitemap). */
 export function publicPrerenderPaths(): string[] {
@@ -155,12 +154,12 @@ function renderHomeBody(): string {
   })
   return `
 <article class="seo-prerender">
-  <h1>Finance tools that stay on your device</h1>
-  <p>${escapeHtml(SITE_DESCRIPTION)}</p>
-  <p>${escapeHtml(SITE_NAME)} runs entirely in your browser. Optional saves use localStorage on this device only.</p>
-  <h2>Tools</h2>
+  <h1>Tax, salary, and loan calculators for India.</h1>
+  <p>A private sketch of tax, pay, a loan, or savings goals. All data stays on device.</p>
+  <p>Coming soon: An expense tracker for everyday spending, as its own phone app.</p>
+  <h2>The calculators</h2>
   ${listHtml(tools)}
-  <p><a href="/tools">Browse all tools</a></p>
+  <p>Estimates only. Not tax, legal, or lending advice.</p>
 </article>`.trim()
 }
 
