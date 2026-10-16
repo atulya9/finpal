@@ -1,0 +1,61 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import { parseNotificationPrefs, type NotificationPrefs, type SummaryCadence } from './prefs'
+import { readNativePrefs, syncNativeSchedule, writeNativePrefs } from './native'
+import { armSchedules, missedSummarySlots, scheduledAlarms } from './schedule'
+
+const STORAGE_KEY = 'finpal.notifications.v1'
+
+export async function loadNotificationPrefs(): Promise<NotificationPrefs> {
+  try {
+    const native = await readNativePrefs()
+    if (native) return parseNotificationPrefs(JSON.parse(native) as unknown)
+  } catch {
+    // Fall through to AsyncStorage. A bad native blob must not block the screen.
+  }
+  try {
+    const raw = await AsyncStorage.getItem(STORAGE_KEY)
+    return parseNotificationPrefs(raw ? JSON.parse(raw) as unknown : null)
+  } catch {
+    return parseNotificationPrefs(null)
+  }
+}
+
+async function persist(prefs: NotificationPrefs): Promise<void> {
+  const json = JSON.stringify(prefs)
+  await writeNativePrefs(json)
+  await AsyncStorage.setItem(STORAGE_KEY, json)
+}
+
+export async function syncNotificationAlarms(
+  prefs: NotificationPrefs,
+  now = new Date(),
+): Promise<void> {
+  await syncNativeSchedule(scheduledAlarms(prefs, now))
+}
+
+/** User save. Rearms a schedule that changed so it does not ping for a period already over. */
+export async function saveNotificationPrefs(
+  previous: NotificationPrefs,
+  next: NotificationPrefs,
+  now = new Date(),
+): Promise<NotificationPrefs> {
+  const armed = armSchedules(previous, next, now)
+  await persist(armed)
+  await syncNotificationAlarms(armed, now)
+  return armed
+}
+
+export async function markSummarySent(
+  cadence: SummaryCadence,
+  slot: number,
+): Promise<NotificationPrefs> {
+  const prefs = await loadNotificationPrefs()
+  if (prefs.sent[cadence] === slot) return prefs
+  const next = { ...prefs, sent: { ...prefs.sent, [cadence]: slot } }
+  await persist(next)
+  return next
+}
+
+export async function missedSummaries(now = new Date()) {
+  return missedSummarySlots(await loadNotificationPrefs(), now)
+}

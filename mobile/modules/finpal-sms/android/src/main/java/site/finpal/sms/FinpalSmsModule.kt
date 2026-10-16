@@ -1,5 +1,9 @@
 package site.finpal.sms
 
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.provider.Telephony
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -8,7 +12,7 @@ class FinpalSmsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("FinpalSms")
 
-    Events("onSms")
+    Events("onSms", "onSummaryDue", "onOpen", "onLedger")
 
     OnCreate {
       shared = this@FinpalSmsModule
@@ -65,6 +69,77 @@ class FinpalSmsModule : Module() {
     AsyncFunction("readInboxAfter") { date: Double, id: String, limit: Int ->
       inboxPage(date.toLong().coerceAtLeast(0L), id, limit)
     }
+
+    AsyncFunction("readPrefs") {
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      NotifyStore.readPrefs(context)
+    }
+
+    AsyncFunction("writePrefs") { json: String ->
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      NotifyStore.writePrefs(context, json)
+      null
+    }
+
+    AsyncFunction("syncSchedule") { json: String ->
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      NotifyScheduler.sync(context, json)
+      null
+    }
+
+    AsyncFunction("present") { json: String ->
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      NotifyPoster.present(context, json)
+      null
+    }
+
+    AsyncFunction("takeOpen") {
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      NotifyStore.takeOpen(context)
+    }
+
+    AsyncFunction("setUiReady") { ready: Boolean ->
+      FinpalSmsModule.uiReady = ready
+      null
+    }
+
+    AsyncFunction("canNotify") {
+      val context = appContext.reactContext ?: return@AsyncFunction false
+      NotifyPoster.canNotify(context)
+    }
+
+    AsyncFunction("canExactAlarm") {
+      val context = appContext.reactContext ?: return@AsyncFunction false
+      NotifyScheduler.canExact(context)
+    }
+
+    AsyncFunction("openExactAlarmSettings") {
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      if (Build.VERSION.SDK_INT >= 31) {
+        val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+          data = Uri.parse("package:${context.packageName}")
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+      }
+      null
+    }
+
+    AsyncFunction("openNotificationSettings") {
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      context.startActivity(intent)
+      null
+    }
+
+    AsyncFunction("clearDrain") {
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      NotifyScheduler.clearDrain(context)
+      null
+    }
   }
 
   private fun inboxPage(afterDate: Long, afterId: String, limit: Int, offset: Int = 0): List<Map<String, Any>> {
@@ -103,8 +178,23 @@ class FinpalSmsModule : Module() {
     sendEvent("onSms")
   }
 
+  fun emitSummary(cadence: String, windowAt: Double) {
+    sendEvent("onSummaryDue", mapOf("cadence" to cadence, "windowAt" to windowAt))
+  }
+
+  fun emitOpen() {
+    sendEvent("onOpen")
+  }
+
+  fun emitLedger() {
+    sendEvent("onLedger")
+  }
+
   companion object {
     @Volatile
     var shared: FinpalSmsModule? = null
+
+    @Volatile
+    var uiReady: Boolean = false
   }
 }

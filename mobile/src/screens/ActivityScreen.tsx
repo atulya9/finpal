@@ -41,6 +41,11 @@ import {
 } from '../activityFilters'
 import { transactionMatchesSearch } from '../activitySearch'
 import { animateLayout } from '../layoutAnim'
+import {
+  subscribeNotificationDestination,
+  takeNotificationDestination,
+} from '../notifications/destination'
+import { filtersCoveringWindow } from '../notifications/schedule'
 import type { ActivityStackParamList, TabParamList } from '../navigation'
 import { showActivityHint, showExploreTutorial } from '../onboarding'
 import {
@@ -57,6 +62,7 @@ import {
   loadCategoryRecords,
   loadLabelRecords,
   loadSettings,
+  loadTransactionById,
   loadTransactions,
   updateSettings,
   type AccountRecord,
@@ -154,6 +160,28 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
     setReviewOnly(false)
     navigation.setParams({ month: undefined })
   }, [month, navigation])
+
+  useEffect(() => {
+    function apply() {
+      const destination = takeNotificationDestination()
+      if (!destination) return
+      if (destination.kind === 'range') {
+        const next = filtersCoveringWindow(destination.from, destination.to)
+        if (!next) return
+        setReviewOnly(false)
+        setSelecting(false)
+        setSelected(new Set())
+        setFilterOpen(false)
+        setFilters(next)
+        return
+      }
+      void loadTransactionById(destination.id).then((row) => {
+        if (row) navigation.navigate('TransactionEditor', { transaction: row })
+      })
+    }
+    apply()
+    return subscribeNotificationDestination(apply)
+  }, [navigation])
 
   const [appliedReset, setAppliedReset] = useState(resetKey)
   if (appliedReset !== resetKey) {

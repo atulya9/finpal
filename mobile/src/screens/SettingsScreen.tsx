@@ -8,6 +8,8 @@ import { BottomSheet } from '../components/BottomSheet'
 import type { SettingsStackParamList } from '../navigation'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { showTutorialPrompt } from '../onboarding'
+import { notificationPrefsLabel } from '../notifications/prefs'
+import { loadNotificationPrefs } from '../notifications/store'
 import { readSmsAccess } from '../sms/permissions'
 import {
   loadAccountRecords,
@@ -58,6 +60,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
     rules: 0,
   })
   const [smsOn, setSmsOn] = useState<boolean | null>(null)
+  const [notifyLabel, setNotifyLabel] = useState('Off')
   const reloadProgress = useRef<ReloadProgress>({ phase: 'reading', done: 0, total: 0 })
   const { colors, styles } = useThemedStyles(makeStyles)
   const {
@@ -74,6 +77,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
       void readSmsAccess().then((access) => {
         setSmsOn(access.platform === 'android' ? access.receive && access.read : null)
       })
+      void loadNotificationPrefs().then((prefs) => setNotifyLabel(notificationPrefsLabel(prefs)))
       void Promise.all([
         loadCategoryRecords(),
         loadAccountRecords(),
@@ -250,6 +254,12 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
             detail="If a text matches, set the category or name"
             value={String(counts.rules)}
             onPress={() => navigation.navigate('SmsRules')}
+          />
+          <SettingsRow
+            title="Notifications"
+            detail="Alerts for parsed bank texts"
+            value={notifyLabel}
+            onPress={() => navigation.navigate('Notifications')}
           />
           <SettingsRow
             title="Reload texts"

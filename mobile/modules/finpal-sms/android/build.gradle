@@ -13,3 +13,9 @@ android {
     versionName "1.0.0"
   }
 }
+
+dependencies {
+  // Headless summary wakes use React Native's background task service.
+  // The app already packages react-android; this is only for compilation.
+  compileOnly "com.facebook.react:react-android"
+}

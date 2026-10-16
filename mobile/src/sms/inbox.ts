@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo'
+import { notifyLiveBooking } from '../notifications/liveHook'
 import { applyIncomingSms } from './applySms'
 import type { IncomingSms } from './capture'
 import { readSmsAccess } from './permissions'
@@ -63,8 +64,11 @@ async function drainOnce(onChange: () => void): Promise<boolean> {
   let changed = false
   for (const message of batch) {
     try {
-      changed = (await applyIncomingSms(message)) || changed
+      const booked = await applyIncomingSms(message)
+      changed = booked || changed
       done.push(message.id)
+      // Manual entries never come through here. Reloads are not source `live`.
+      if (booked && message.source === 'live') await notifyLiveBooking(message.id)
     } catch {
       break
     }

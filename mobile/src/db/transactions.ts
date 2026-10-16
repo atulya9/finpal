@@ -76,16 +76,11 @@ export async function loadTransactionYears(): Promise<number[]> {
   return calendarYearsFromTimestamps(rows.map((row) => row.received_at))
 }
 
-export async function loadTransactions(
-  range?: TransactionRange,
+async function queryTransactions(
+  where: string,
+  params: string[],
 ): Promise<ManualTransaction[]> {
   const db = await getDb()
-  const params: string[] = []
-  let where = '1 = 1'
-  if (range) {
-    where += ' AND t.received_at >= ? AND t.received_at < ?'
-    params.push(range.from.toISOString(), range.to.toISOString())
-  }
   const rows = await db.getAllAsync<TxListRow>(
     `SELECT t.id, t.amount_paise, t.direction, t.kind, t.note, t.merchant, t.received_at,
             c.name AS category, c.emoji AS category_emoji,
@@ -143,6 +138,23 @@ export async function loadTransactions(
     smsBody: r.sms_body ?? '',
     createdAt: r.received_at,
   }))
+}
+
+export async function loadTransactions(
+  range?: TransactionRange,
+): Promise<ManualTransaction[]> {
+  const params: string[] = []
+  let where = '1 = 1'
+  if (range) {
+    where += ' AND t.received_at >= ? AND t.received_at < ?'
+    params.push(range.from.toISOString(), range.to.toISOString())
+  }
+  return queryTransactions(where, params)
+}
+
+export async function loadTransactionById(id: string): Promise<ManualTransaction | null> {
+  const rows = await queryTransactions('t.id = ?', [id])
+  return rows[0] ?? null
 }
 
 export async function countTransactions(): Promise<number> {

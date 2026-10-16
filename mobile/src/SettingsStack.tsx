@@ -8,6 +8,7 @@ import { BudgetsScreen } from './screens/BudgetsScreen'
 import { CategoriesScreen } from './screens/CategoriesScreen'
 import { CategoryEditorScreen } from './screens/CategoryEditorScreen'
 import { LabelsScreen } from './screens/LabelsScreen'
+import { NotificationsScreen } from './screens/NotificationsScreen'
 import { PrivacyScreen } from './screens/PrivacyScreen'
 import { SmsRulesScreen } from './screens/SmsRulesScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
@@ -82,6 +83,11 @@ export function SettingsStack({
       <Stack.Screen name="Privacy">
         {({ navigation }) => (
           <PrivacyScreen onBack={() => navigation.goBack()} />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="Notifications">
+        {({ navigation }) => (
+          <NotificationsScreen onBack={() => navigation.goBack()} />
         )}
       </Stack.Screen>
       <Stack.Screen name="Tutorial">

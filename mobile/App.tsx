@@ -25,6 +25,7 @@ import { ScrollableTabBar } from './src/components/ScrollableTabBar'
 import { TourOverlay } from './src/components/TourOverlay'
 import { TourProvider } from './src/TourContext'
 import { EntryScreen } from './src/screens/EntryScreen'
+import { useNotifications } from './src/notifications/useNotifications'
 import { useSmsCapture } from './src/sms/useSmsCapture'
 import { StartScreen } from './src/screens/StartScreen'
 import { ThemeProvider, useTheme } from './src/ThemeContext'
@@ -150,6 +151,7 @@ function ThemedApp({
   }, [setActivityRefresh])
   useSmsCapture(onSmsBooked)
   const navigationRef = useNavigationContainerRef<TabParamList>()
+  useNotifications(navigationRef, onSmsBooked)
   const [activityResetKey, setActivityResetKey] = useState(0)
   const returnActivityToCurrentMonth = useCallback(() => {
     popActivityStackToHome(navigationRef)

@@ -17,9 +17,16 @@ class SmsReceiveReceiver : BroadcastReceiver() {
       if (intent?.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
       val items = messagesFrom(intent)
       if (items.isEmpty()) return
-      SmsQueue.append(context.applicationContext, items)
-      Handler(Looper.getMainLooper()).post {
-        FinpalSmsModule.shared?.emitPending()
+      val app = context.applicationContext
+      SmsQueue.append(app, items)
+      // A text broadcast cannot start the JS runtime on Android 12+. If the app is
+      // open, tell it. If the user asked for a per-text alert, wake shortly after.
+      if (FinpalSmsModule.uiReady && FinpalSmsModule.shared != null) {
+        Handler(Looper.getMainLooper()).post {
+          FinpalSmsModule.shared?.emitPending()
+        }
+      } else if (NotifyStore.perTransactionEnabled(app)) {
+        NotifyScheduler.scheduleDrain(app)
       }
     } catch (_: Exception) {
       // A bad PDU must not take the process down. The text stays in the inbox.
