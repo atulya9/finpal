@@ -1,3 +1,4 @@
+import type { SQLiteDatabase } from 'expo-sqlite'
 import {
   createAccountRecord,
   loadAccountLinkRows,
@@ -10,6 +11,7 @@ import {
   type AccountLinkRow,
 } from '../db/accountLink'
 import { getDb } from '../db/client'
+import { normalizeLast4 } from '../db/accountFields'
 import { isAccountIconKey, type AccountIconKey, type AccountType } from '../db/types'
 import { nowIso } from '../db/util'
 import {
@@ -47,19 +49,24 @@ async function ensure(
   last4: string | null,
   iconKey: AccountIconKey | null,
   type: AccountType,
+  database?: SQLiteDatabase,
 ): Promise<Ensured> {
-  const draft = accountDraftForSms({ last4, iconKey, type })
-  if (!draft) return { id: null, rows, suppressed: false }
-  const foundId = findAccountForSms(draft, matchableIdentities(rows))
+  const suffix = normalizeLast4(last4)
+  if (!suffix || suffix.length < 3) return { id: null, rows, suppressed: false }
+  // Matching a saved account needs only a unique, compatible suffix. Creating
+  // an account still requires four visible digits; never invent a missing digit.
+  const identity = { last4: suffix, icon_key: iconKey, type }
+  const draft = accountDraftForSms({ last4: suffix, iconKey, type })
+  const foundId = findAccountForSms(identity, matchableIdentities(rows))
   if (foundId) {
     const survivorId = survivorAccountId(foundId, rows)
     if (!survivorId) return { id: null, rows, suppressed: true }
     const survivor = rows.find((row) => row.id === survivorId)
     // Fill a placeholder only when the text matched that visible account itself.
-    if (survivor && foundId === survivor.id) {
+    if (survivor && foundId === survivor.id && draft) {
       const patch = accountIdentityPatch(toRef(survivor), draft)
       if (patch) {
-        await patchAccountIdentity(survivor.id, patch)
+        await patchAccountIdentity(survivor.id, patch, database)
         rows = rows.map((row) =>
           row.id === survivor.id
             ? { ...row, name: patch.name, institution: patch.institution, icon_key: patch.icon_key }
@@ -69,10 +76,11 @@ async function ensure(
     }
     return { id: survivorId, rows, suppressed: false }
   }
-  if (isSuppressedSmsAccount(draft, tombstoneIdentities(rows))) {
+  if (isSuppressedSmsAccount(identity, tombstoneIdentities(rows))) {
     return { id: null, rows, suppressed: true }
   }
-  const created = await createAccountRecord(draft)
+  if (!draft) return { id: null, rows, suppressed: false }
+  const created = await createAccountRecord(draft, database)
   if (!created) return { id: null, rows, suppressed: false }
   return {
     id: created.id,
@@ -87,8 +95,8 @@ function keptAccountId(id: string | null, rows: readonly AccountLinkRow[]): stri
 }
 
 /** Attach saved accounts to a booked text, creating any that the text names. */
-export async function linkBookAccounts(book: SmsBook): Promise<SmsBook> {
-  let rows = await loadAccountLinkRows()
+export async function linkBookAccounts(book: SmsBook, database?: SQLiteDatabase): Promise<SmsBook> {
+  let rows = await loadAccountLinkRows(database)
   let accountId = keptAccountId(book.accountId, rows)
   if (book.accountLast4) {
     const primary = await ensure(
@@ -96,6 +104,7 @@ export async function linkBookAccounts(book: SmsBook): Promise<SmsBook> {
       book.accountLast4,
       book.institution,
       accountTypeForSms(book.creditCard),
+      database,
     )
     rows = primary.rows
     if (primary.suppressed || primary.id) accountId = primary.id
@@ -107,6 +116,7 @@ export async function linkBookAccounts(book: SmsBook): Promise<SmsBook> {
       book.counterpartyLast4,
       book.counterpartyInstitution,
       accountTypeForSms(book.counterpartyIsCard),
+      database,
     )
     rows = other.rows
     if (other.suppressed || other.id) counterpartyAccountId = other.id

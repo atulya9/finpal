@@ -1,11 +1,12 @@
 import type { SmsRule } from './smsRule'
+import { MERCHANT_CATALOG } from './merchantCatalog'
 
 /**
  * Shipped rename rules. The shape is the same as a user rule.
  * Fragments are matched as whole words after legal suffixes are removed.
  * A handle such as `swiggy` matches the part before `@`.
  */
-export const SHIPPED_MERCHANT_RULES: readonly SmsRule[] = [
+export const LEGACY_MERCHANT_RULES: readonly SmsRule[] = [
   {
     id: 'shipped.bigbasket',
     source: 'shipped',
@@ -61,3 +62,11 @@ export const SHIPPED_MERCHANT_RULES: readonly SmsRule[] = [
     then: { action: 'label', merchant: 'IRCTC', category: 'travel' },
   },
 ]
+
+/** Compatibility view for rule tooling; merchant identity resolution uses typed aliases. */
+export const SHIPPED_MERCHANT_RULES: readonly SmsRule[] = MERCHANT_CATALOG.map(merchant => ({
+  id: `shipped.${merchant.id.replace('merchant:', '')}`,
+  source: 'shipped',
+  when: { merchantContains: merchant.aliases.map(alias => alias.value) },
+  then: { action: 'label', merchant: merchant.name, ...(merchant.category ? { category: merchant.category } : {}) },
+}))

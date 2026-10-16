@@ -9,6 +9,8 @@ import { applyIncomingSms } from './applySms'
 import { clauseToRule } from './ruleClause'
 import type { IncomingSms } from './capture'
 import { SMS_UNREFERENCED_PAIR_WINDOW_MS } from './matchWindow'
+import { replaceSmsLedger } from './reloadLedger'
+import { backfillSmsAccounts } from './linkAccounts'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock('../db/client', () => ({ getDb: async () => state.db }))
@@ -44,7 +46,7 @@ function credit(id: string, ref = '', receivedAt = timestamp + 1000): IncomingSm
 }
 function rows() {
   return sqlite.prepare('SELECT * FROM transactions ORDER BY received_at').all() as {
-    id: string; kind: string; direction: string; account_id: string; counterparty_account_id: string;
+    id: string; amount_paise: number; kind: string; direction: string; account_id: string; counterparty_account_id: string;
     account_last4: string; counterparty_last4: string; sms_body: string; upi_ref: string | null;
     balance_after_paise: number | null; note: string | null; ignored_at: string | null;
   }[]
@@ -63,6 +65,166 @@ beforeEach(() => {
   state.db = adapter()
 })
 afterEach(() => sqlite.close())
+
+describe('durable SMS events and reversals', () => {
+  const spend = () => ({ ...debit('purchase', '123456789012'), body: 'Rs.500.00 debited from A/c XX1111 at CAFE. Ref 123456789012.' })
+  const reversal = (amount = '100.00') => ({ ...debit('return', '123456789012', timestamp + 1000), body: `Rs.${amount} reversed to A/c XX1111. Ref 123456789012.` })
+
+  it('keeps a return to a different account for review', async () => {
+    await applyIncomingSms(spend())
+    await applyIncomingSms({ ...reversal(), body: 'Rs.100.00 reversed and credited to A/c XX2222. Ref 123456789012.' })
+    expect(rows()).toHaveLength(2)
+    expect(rows()[0]).toMatchObject({ amount_paise: 50000, ignored_at: null })
+    expect(rows()[1]).toMatchObject({ kind: 'unknown', account_last4: '2222' })
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_reversal_links').get()!.n).toBe(0)
+  })
+
+  it('does not reconcile a reversal across different payment instruments', async () => {
+    await applyIncomingSms({ ...spend(), body: spend().body + ' UPI.' })
+    await applyIncomingSms({ ...reversal(), body: reversal().body + ' NEFT.' })
+    expect(rows()).toHaveLength(2)
+    expect(rows()[0]).toMatchObject({ amount_paise: 50000, ignored_at: null })
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_reversal_links').get()!.n).toBe(0)
+  })
+
+  for (const reversalFirst of [false, true]) {
+    it(`applies a partial return ${reversalFirst ? 'before' : 'after'} its debit`, async () => {
+      const messages = reversalFirst ? [reversal(), spend()] : [spend(), reversal()]
+      for (const message of messages) await applyIncomingSms(message)
+      expect(rows()).toHaveLength(1)
+      expect(rows()[0]).toMatchObject({ kind: 'spend', amount_paise: 40000, ignored_at: null })
+      expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_events').get()!.n).toBe(2)
+      expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(2)
+      expect(await applyIncomingSms(reversal())).toBe(false)
+      expect(rows()[0]!.amount_paise).toBe(40000)
+    })
+  }
+
+  it('preserves full reversals when replaying saved events', async () => {
+    await applyIncomingSms(spend())
+    await applyIncomingSms(reversal('500.00'))
+    expect(rows()[0]!.ignored_at).not.toBeNull()
+    const messages = sqlite.prepare('SELECT message_id AS id, sender, body, received_at AS receivedAt FROM sms_events').all() as unknown as IncomingSms[]
+    await replaceSmsLedger(messages, () => {})
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toMatchObject({ amount_paise: 50000 })
+    expect(rows()[0]!.ignored_at).not.toBeNull()
+  })
+
+  it('leaves an incompatible reversal for review', async () => {
+    await applyIncomingSms(spend())
+    await applyIncomingSms({ ...reversal('500.00'), sender: 'VM-ICICIT-S' })
+    expect(rows().find(row => row.kind === 'spend')).toMatchObject({ amount_paise: 50000, ignored_at: null })
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM transactions WHERE confirmed_at IS NULL').get()!.n).toBe(1)
+  })
+
+  it('deduplicates exact live/inbox delivery while retaining separate payments', async () => {
+    const original = { ...spend(), source: 'live' as const, body: 'Rs.500.00 spent on HDFC Bank Credit Card XX1111 at CAFE.' }
+    await applyIncomingSms(original)
+    expect(await applyIncomingSms({ ...original, id: 'provider:123', source: 'inbox' })).toBe(false)
+    expect(rows()).toHaveLength(1)
+    await applyIncomingSms({ ...original, id: 'second-payment', receivedAt: timestamp + 1000 })
+    expect(rows()).toHaveLength(2)
+  })
+
+  it('books repayment receipts to a card destination without counting income', async () => {
+    await applyIncomingSms({ ...credit('paid'), sender: 'VM-ICICIT-S', body: 'Payment of Rs 5,000.00 has been received on your ICICI Bank Credit Card XX2222 through Bharat Bill Payment System.' })
+    expect(rows()[0]).toMatchObject({ kind: 'transfer', account_id: null, counterparty_last4: '2222' })
+    expect(sqlite.prepare('SELECT type FROM accounts').get()).toMatchObject({ type: 'credit_card' })
+  })
+
+  it('rolls back every ledger, event, and account change if a reload fails', async () => {
+    await applyIncomingSms(spend())
+    const before = sqlite.prepare('SELECT * FROM transactions').all()
+    const accounts = sqlite.prepare('SELECT * FROM accounts').all()
+    sqlite.exec("CREATE TRIGGER reject_reload BEFORE INSERT ON sms_messages WHEN NEW.message_id='broken' BEGIN SELECT RAISE(ABORT, 'test reload failure'); END;")
+    await expect(replaceSmsLedger([{ ...spend(), id: 'fresh' }, { ...spend(), id: 'broken', body: 'Rs.100.00 debited from A/c XX9999.' }], () => {})).rejects.toThrow('test reload failure')
+    expect(sqlite.prepare('SELECT * FROM transactions').all()).toEqual(before)
+    expect(sqlite.prepare('SELECT * FROM accounts').all()).toEqual(accounts)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_events').get()!.n).toBe(1)
+  })
+})
+
+describe('short account masks on review items', () => {
+  const review = (): IncomingSms => ({
+    id: 'short-review', sender: 'VM-ICICIT-S', receivedAt: timestamp,
+    body: 'Transaction of Rs.500.00 on ICICI Bank A/c XX321. UPI Ref 123456789012.',
+  })
+
+  function saveAccount(id: string, suffix: string, bank = 'icici', type = 'bank') {
+    sqlite.prepare(`INSERT INTO accounts (id, name, type, last4, icon_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, '2026-10-06', '2026-10-06')`).run(id, id, type, suffix, bank)
+  }
+
+  it('links a new review to the unique saved bank account without confirming it', async () => {
+    saveAccount('icici', '6321')
+    await applyIncomingSms(review())
+    expect(rows()[0]).toMatchObject({ account_id: 'icici', account_last4: '321', kind: 'unknown', amount_paise: 50000 })
+    expect(sqlite.prepare('SELECT confirmed_at FROM transactions').get()!.confirmed_at).toBeNull()
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM accounts').get()!.n).toBe(1)
+    const event = sqlite.prepare('SELECT parsed_json FROM sms_events').get()!
+    expect(JSON.parse(String(event.parsed_json)).accountLast4).toBe('321')
+  })
+
+  it.each([
+    { name: 'two matching ICICI bank accounts', accounts: [['first', '6321', 'icici', 'bank'], ['second', '1321', 'icici', 'bank']] },
+    { name: 'only another bank with the same ending', accounts: [['other', '6321', 'hdfc', 'bank']] },
+    { name: 'only a credit card at the same bank', accounts: [['card', '6321', 'icici', 'credit_card']] },
+    { name: 'no saved matching account', accounts: [] },
+  ])('leaves a review unassigned with $name', async ({ accounts }) => {
+    for (const [id, suffix, bank, type] of accounts) saveAccount(id!, suffix!, bank!, type!)
+    await applyIncomingSms(review())
+    expect(rows()[0]).toMatchObject({ account_id: null, account_last4: '321', kind: 'unknown' })
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM accounts').get()!.n).toBe(accounts.length)
+  })
+
+  it('uses bank and account type to choose among shared endings', async () => {
+    saveAccount('icici-card', '6321', 'icici', 'credit_card')
+    saveAccount('hdfc', '6321', 'hdfc')
+    saveAccount('icici-bank', '6321')
+    await applyIncomingSms(review())
+    expect(rows()[0]!.account_id).toBe('icici-bank')
+  })
+
+  it('repairs an existing review after an account is learned, without changing its other fields', async () => {
+    await applyIncomingSms(review())
+    const before = sqlite.prepare('SELECT * FROM transactions').get()!
+    expect(before.account_id).toBeNull()
+    saveAccount('icici', '6321')
+    expect(await backfillSmsAccounts()).toBe(true)
+    const after = sqlite.prepare('SELECT * FROM transactions').get()!
+    expect(after.account_id).toBe('icici')
+    const unchanged = (row: typeof before) => Object.fromEntries(Object.entries(row).filter(([key]) => key !== 'account_id' && key !== 'updated_at'))
+    expect(unchanged(after)).toEqual(unchanged(before))
+    expect(await backfillSmsAccounts()).toBe(false)
+  })
+
+  it('leaves an existing review unassigned when the suffix is ambiguous', async () => {
+    await applyIncomingSms(review())
+    saveAccount('first', '6321')
+    saveAccount('second', '1321')
+    expect(await backfillSmsAccounts()).toBe(false)
+    expect(rows()[0]!.account_id).toBeNull()
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM accounts').get()!.n).toBe(2)
+  })
+
+  it('does not recreate or attach an account that was deleted', async () => {
+    saveAccount('icici', '6321')
+    await deleteAccounts(['icici'])
+    await applyIncomingSms(review())
+    expect(rows()[0]!.account_id).toBeNull()
+    expect(await backfillSmsAccounts()).toBe(false)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM accounts WHERE archived_at IS NULL').get()!.n).toBe(0)
+  })
+
+  it('follows a uniquely matched merged identity to its surviving account', async () => {
+    saveAccount('icici', '6321')
+    saveAccount('salary', '3333', 'sbi')
+    await mergeAccounts(['icici'], 'salary')
+    await applyIncomingSms(review())
+    expect(rows()[0]).toMatchObject({ account_id: 'salary', account_last4: '321', kind: 'unknown' })
+  })
+})
 
 describe('persisted SMS transfers', () => {
   for (const ref of ['', '123456789012']) {

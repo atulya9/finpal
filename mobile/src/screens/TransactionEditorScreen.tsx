@@ -18,6 +18,7 @@ import DateTimePicker, {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { AccountIcon } from '../components/AccountIcon'
+import { RememberMerchantModal } from '../components/RememberMerchantModal'
 import {
   formatCategoryLabel,
   formatPaiseForInput,
@@ -45,6 +46,7 @@ import {
   kindForPurpose,
   purposeLabel,
   purposeOf,
+  classificationForPurpose,
 } from '../txnKind'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 import { parseLinkedSms } from '../sms/smsText'
@@ -148,6 +150,10 @@ export function TransactionEditorScreen({
     () => new Set(transaction.labels),
   )
   const [ignored, setIgnored] = useState(transaction.ignored)
+  const [pendingSave, setPendingSave] = useState<ManualTransaction | null>(null)
+  const [applyToPast, setApplyToPast] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   const scrollRef = useRef<ScrollView>(null)
 
   useAndroidBackPress(
@@ -240,7 +246,8 @@ export function TransactionEditorScreen({
     )
   }
 
-  async function save() {
+  function save() {
+    if (savingRef.current || pendingSave) return
     const amountPaise = parseRupeesToPaise(amountText)
     if (amountPaise === null || amountPaise <= 0) {
       Alert.alert('Amount', 'Enter a positive amount.')
@@ -250,7 +257,7 @@ export function TransactionEditorScreen({
     const to = accounts.find((a) => a.id === toAccountId) ?? null
     const picked = categories.find((c) => c.name === category)
     const savedCategory = category
-    await updateTransaction({
+    const next: ManualTransaction = {
       ...transaction,
       amountPaise,
       direction: directionForPurpose(purpose),
@@ -264,8 +271,29 @@ export function TransactionEditorScreen({
       ...applyAccountSides(accountSideFrom(from), accountSideFrom(to)),
       ignored,
       createdAt: when.toISOString(),
-    })
-    onSaved()
+    }
+    Keyboard.dismiss()
+    if (transaction.enrichment?.merchantKey) {
+      setApplyToPast(false)
+      setPendingSave(next)
+    } else void commitSave(next, false)
+  }
+
+  async function commitSave(next: ManualTransaction, remember: boolean) {
+    if (savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    try {
+      await updateTransaction(next, { pinSelections: true,
+        ...(remember ? { rememberMerchant: true, applyToPast } : {}) })
+      setPendingSave(null)
+      onSaved()
+    } catch {
+      Alert.alert('Could not save', 'Your changes were not saved. Please try again.')
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
   }
 
   return (
@@ -316,7 +344,7 @@ export function TransactionEditorScreen({
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Note</Text>
+            <Text style={styles.label}>{transaction.enrichment ? 'Name or note' : 'Note'}</Text>
             <TextInput
               value={note}
               onChangeText={setNote}
@@ -324,11 +352,22 @@ export function TransactionEditorScreen({
               placeholderTextColor={colors.textMuted}
               style={styles.input}
             />
+            {transaction.enrichment?.fields?.displayMerchant ? (
+              <Text style={styles.hint}>{note !== transaction.note ? 'Your change to this transaction.' : enrichmentCaption(transaction.enrichment.fields.displayMerchant.source)}</Text>
+            ) : null}
           </View>
 
           <View style={styles.field}>
             <Text style={styles.label}>Category</Text>
             <View style={styles.chipCloud}>
+              <Pressable
+                onPress={() => setCategory('')}
+                style={[styles.chip, category === '' && styles.chipOn]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: category === '' }}
+              >
+                <Text style={[styles.chipText, category === '' && styles.chipTextOn]}>Uncategorised</Text>
+              </Pressable>
               {categories.map((item) => {
                 const on = category === item.name
                 return (
@@ -346,6 +385,16 @@ export function TransactionEditorScreen({
                 )
               })}
             </View>
+            {transaction.enrichment?.fields?.category ? (
+              <Text style={styles.hint}>
+                {category !== transaction.category ? 'Your change to this transaction.'
+                  : transaction.enrichment.fields.category.confidence === 'unknown'
+                    ? transaction.enrichment.fields.category.source === 'catalogue'
+                      ? transaction.enrichment.fields.category.reason
+                      : 'Choose a category when the payee alone does not identify the purchase.'
+                    : enrichmentCaption(transaction.enrichment.fields.category.source)}
+              </Text>
+            ) : null}
           </View>
 
           {purpose === 'transfer' ? (
@@ -425,8 +474,10 @@ export function TransactionEditorScreen({
                   <Pressable
                     key={value}
                     onPress={() => {
+                      const next = classificationForPurpose({ kind: purpose, direction: directionForPurpose(purpose), accountId, counterpartyAccountId: toAccountId, accountLast4: null, counterpartyLast4: null }, value)
+                      setAccountId(next.accountId)
+                      setToAccountId(value === 'transfer' ? next.counterpartyAccountId : null)
                       setPurpose(value)
-                      if (value !== 'transfer') setToAccountId(null)
                     }}
                     style={[styles.purposeBtn, on && styles.segmentOn]}
                     accessibilityRole="radio"
@@ -546,15 +597,37 @@ export function TransactionEditorScreen({
 
         <View style={styles.footer}>
           <Pressable
-            onPress={() => void save()}
+            onPress={save}
+            disabled={saving}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: saving }}
             style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}
           >
             <Text style={styles.saveBtnText}>Save</Text>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+      {pendingSave ? <RememberMerchantModal
+        transaction={pendingSave}
+        merchantName={transaction.enrichment?.merchantName ?? transaction.merchant ?? 'this merchant'}
+        direction={transaction.enrichment?.sourceDirection ?? transaction.direction}
+        applyToPast={applyToPast}
+        onApplyToPast={setApplyToPast}
+        saving={saving}
+        onClose={() => { if (!saving) setPendingSave(null) }}
+        onRemember={() => { if (pendingSave) void commitSave(pendingSave, true) }}
+        onSaveOnly={() => { if (pendingSave) void commitSave(pendingSave, false) }}
+      /> : null}
     </SafeAreaView>
   )
+}
+
+function enrichmentCaption(source: string): string {
+  if (source === 'catalogue') return 'Recognised by Finpal.'
+  if (source === 'remembered') return 'From your saved merchant preference.'
+  if (source === 'rule') return 'From your rule.'
+  if (source === 'edit') return 'Your correction to this transaction.'
+  return 'From the bank text.'
 }
 
 function makeStyles(colors: ThemeColors) {

@@ -62,7 +62,7 @@ describe('rule clauses', () => {
     expect(summarizeRule(rule)).toBe('If merchant is bundl technologies, label is swiggy')
     const hit = enrichSms({ ...facts, merchant: 'Bundl Technologies Pvt. Ltd.' }, [rule])
     expect(hit.labelName).toBe('swiggy')
-    expect(hit.displayMerchant).toBeNull()
+    expect(hit.displayMerchant).toBe('Swiggy')
     expect(enrichSms({ ...facts, merchant: 'Bundl Technologies India' }, [rule]).labelName).toBeNull()
   })
 })

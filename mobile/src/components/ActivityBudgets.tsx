@@ -11,6 +11,8 @@ type Props = {
   active: BudgetProgress[]
   inactive: BudgetRecord[]
   expanded: boolean
+  /** Historical month shown by Activity, when different from this month. */
+  periodLabel?: string
   /** Fill leftover glance slots with unpinned / selected budgets. */
   fillCollapsed?: boolean
   onToggle: () => void
@@ -20,6 +22,7 @@ export function ActivityBudgets({
   active,
   inactive,
   expanded,
+  periodLabel,
   fillCollapsed = false,
   onToggle,
 }: Props) {
@@ -31,6 +34,9 @@ export function ActivityBudgets({
   const visibleInactive = expanded ? inactive : glance.inactive
   const extra = glance.extra
   const totalCount = active.length + inactive.length
+  const inactiveMessage = periodLabel
+    ? `Not active in ${periodLabel}`
+    : 'Not in a current period'
 
   if (totalCount === 0) return null
 
@@ -41,9 +47,9 @@ export function ActivityBudgets({
       ))}
       {visibleInactive.length > 0 ? (
         <View style={styles.inactiveSection}>
-          <Text style={styles.sectionTitle}>Not in a current period</Text>
+          <Text style={styles.sectionTitle}>{inactiveMessage}</Text>
           {visibleInactive.map((item) => (
-            <InactiveRow key={item.id} item={item} />
+            <InactiveRow key={item.id} item={item} message={inactiveMessage} />
           ))}
         </View>
       ) : null}
@@ -69,7 +75,7 @@ export function ActivityBudgets({
   )
 }
 
-function InactiveRow({ item }: { item: BudgetRecord }) {
+function InactiveRow({ item, message }: { item: BudgetRecord; message: string }) {
   const { scheme } = useTheme()
   const { styles } = useThemedStyles(makeStyles)
   const title = formatBudgetScope(item)
@@ -78,14 +84,14 @@ function InactiveRow({ item }: { item: BudgetRecord }) {
     <View
       style={styles.inactiveRow}
       accessibilityRole="text"
-      accessibilityLabel={`${title}, not in a current period`}
+      accessibilityLabel={`${title}, ${message}`}
     >
       <View style={[styles.dot, { backgroundColor: accent }]} />
       <View style={styles.inactiveMain}>
         <Text style={styles.inactiveTitle} numberOfLines={1}>
           {title}
         </Text>
-        <Text style={styles.inactiveMeta}>Not in a current period</Text>
+        <Text style={styles.inactiveMeta}>{message}</Text>
       </View>
       <Text style={styles.inactiveAmount}>
         {formatPaiseAsInr(item.amountPaise)}

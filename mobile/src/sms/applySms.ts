@@ -1,21 +1,23 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { loadAccountLinkRows } from '../db/accounts'
 import { matchableIdentities, survivorAccountId } from '../db/accountLink'
-import { ensureCategoryId } from '../db/categories'
 import { getDb } from '../db/client'
-import { addTransactionLabel, createLabel } from '../db/labels'
+import { addTransactionLabel, ensureLabel } from '../db/labels'
 import { loadSmsRules } from '../db/smsRules'
 import { isAccountIconKey, type TxInstrument, type TxKind } from '../db/types'
 import { newId, nowIso } from '../db/util'
 import { decideSmsCapture, type IncomingSms, type OpenSms } from './capture'
 import type { SmsBook } from './draft'
-import { blockedSenderPrefixes, enrichSms, type SmsEnrichment, type SmsEnrichmentFacts } from './enrich'
-import { backfillSmsAccounts, linkBookAccounts } from './linkAccounts'
+import { blockedSenderPrefixes, enrichSms, type SmsEnrichment } from './enrich'
+import { enrichmentFacts } from './enrichmentFacts'
+import { messageEnrichment, enrichmentCategoryId, applyEnrichmentProjection } from '../db/smsEnrichment'
+import { linkBookAccounts } from './linkAccounts'
 import { smsMatchSince } from './matchWindow'
 import { linkedSmsText } from './smsText'
 import { AMOUNT_CAP_PAISE, parseSms, type SmsParse, type SmsReview } from './parseSms'
 import type { SmsRule } from './smsRule'
-import { classifySender, type SenderClass } from './sender'
+import { readParsedEvent, saveSmsEvent, seenSmsEvent } from './events'
+import { reconcileSmsReversals } from './reversals'
 
 const INSTRUMENTS: readonly TxInstrument[] = [
   'upi',
@@ -54,8 +56,8 @@ function isUnique(err: unknown): boolean {
 async function loadRecentSms(
   sinceIso: string,
   reference: string | null,
+  db: SQLiteDatabase,
 ): Promise<OpenSms[]> {
-  const db = await getDb()
   const rows = await db.getAllAsync<{
     id: string
     origin_ref: string | null
@@ -114,9 +116,10 @@ async function loadRecentSms(
     sender: string
     body: string
     received_at: number
+    parsed_json: string | null
   }>(
-    `SELECT message_id, transaction_id, sender, body, received_at
-     FROM sms_messages WHERE transaction_id IN (${rows.map(() => '?').join(',')})`,
+    `SELECT m.message_id, m.transaction_id, m.sender, m.body, m.received_at, e.parsed_json
+     FROM sms_messages m LEFT JOIN sms_events e ON e.message_id = m.message_id WHERE m.transaction_id IN (${rows.map(() => '?').join(',')})`,
     ...rows.map((row) => row.id),
   ) : []
   return rows.map((row) => ({
@@ -137,6 +140,7 @@ async function loadRecentSms(
     smsBody: row.sms_body,
     messages: messages.filter((sms) => sms.transaction_id === row.id).map((sms) => ({
       id: sms.message_id, sender: sms.sender, body: sms.body, receivedAt: sms.received_at,
+      parsed: (() => { const p = readParsedEvent(sms.parsed_json, sms.sender, sms.body); return p.outcome === 'movement' ? p : undefined })(),
     })),
     upiRef: row.upi_ref,
     instrument: parseInstrument(row.instrument),
@@ -160,9 +164,9 @@ async function savedAccountId(db: SQLiteDatabase, id: string | null): Promise<st
   return survivorAccountId(id, rows)
 }
 
-async function ensureRuleLabel(name: string | null): Promise<void> {
+async function ensureRuleLabel(db: SQLiteDatabase, name: string | null): Promise<void> {
   if (!name) return
-  await createLabel(name)
+  await ensureLabel(db, name)
 }
 
 async function attachRuleLabel(
@@ -282,6 +286,7 @@ async function insertReview(
 }
 
 async function storeReview(
+  db: SQLiteDatabase,
   message: IncomingSms,
   review: SmsReview,
   enrichment: SmsEnrichment,
@@ -310,36 +315,22 @@ async function storeReview(
       counterpartyIsCard: false,
       creditCard: review.creditCard,
       confidence: 'low',
-    })
+    }, db)
     accountId = linked.accountId
   }
-  const db = await getDb()
   const chosenAccount = await savedAccountId(db, enrichment.accountId)
   if (chosenAccount) accountId = chosenAccount
-  const categoryId = enrichment.categoryName
-    ? await ensureCategoryId(db, enrichment.categoryName)
-    : null
+  const categoryId = await enrichmentCategoryId(db, enrichment, 'unknown')
   const note = enrichment.displayMerchant ?? review.merchant
-  await ensureRuleLabel(enrichment.labelName)
-  try {
-    await db.withExclusiveTransactionAsync(async (txn) => {
-      const id = await insertReview(txn, message, review, amountPaise, accountId, note, categoryId)
-      await attachRuleLabel(txn, id, enrichment)
-      await txn.runAsync(
-        `INSERT INTO sms_messages (message_id, transaction_id, sender, body, received_at)
-         VALUES (?, ?, ?, ?, ?)`,
-        message.id,
-        id,
-        message.sender,
-        message.body,
-        Date.parse(receivedIso(message.receivedAt)),
-      )
-    })
-    return true
-  } catch (err) {
-    if (isUnique(err)) return false
-    throw err
-  }
+  await ensureRuleLabel(db, enrichment.labelName)
+  const id = await insertReview(db, message, review, amountPaise, accountId, note, categoryId)
+  await attachRuleLabel(db, id, enrichment)
+  await db.runAsync(
+    `INSERT INTO sms_messages (message_id, transaction_id, sender, body, received_at) VALUES (?, ?, ?, ?, ?)`,
+    message.id, id, message.sender, message.body, Date.parse(receivedIso(message.receivedAt)),
+  )
+  await applyEnrichmentProjection(db, id, message.id, enrichment)
+  return true
 }
 
 async function appendSms(db: SQLiteDatabase, id: string, sender: string, smsBody: string): Promise<void> {
@@ -432,50 +423,6 @@ async function replaceSms(
   )
 }
 
-async function voidSms(ids: readonly string[]): Promise<void> {
-  if (ids.length === 0) return
-  const db = await getDb()
-  const now = nowIso()
-  await db.withExclusiveTransactionAsync(async (txn) => {
-    for (const id of ids) {
-      await txn.runAsync(
-        `UPDATE transactions
-         SET ignored_at = ?, updated_at = ?
-         WHERE id = ? AND origin = 'sms' AND ignored_at IS NULL`,
-        now,
-        now,
-        id,
-      )
-    }
-  })
-}
-
-function factsOf(
-  parsed: Exclude<SmsParse, { outcome: 'ignore' }>,
-  body: string,
-  sender: SenderClass,
-): SmsEnrichmentFacts {
-  const shared = { family: sender.family, header: sender.header, body }
-  if (parsed.outcome === 'reversal') {
-    return {
-      ...shared,
-      merchant: null,
-      accountLast4: parsed.accountLast4,
-      direction: null,
-      instrument: null,
-      amountPaise: parsed.amountPaise,
-    }
-  }
-  return {
-    ...shared,
-    merchant: parsed.merchant,
-    accountLast4: parsed.accountLast4,
-    direction: parsed.direction,
-    instrument: parsed.instrument,
-    amountPaise: parsed.amountPaise,
-  }
-}
-
 function asStoredReview(parsed: Exclude<SmsParse, { outcome: 'ignore' }>): SmsReview {
   if (parsed.outcome === 'review') return parsed
   if (parsed.outcome === 'movement') {
@@ -501,7 +448,7 @@ function asStoredReview(parsed: Exclude<SmsParse, { outcome: 'ignore' }>): SmsRe
     accountLast4: parsed.accountLast4,
     counterpartyLast4: null,
     merchant: null,
-    instrument: null,
+    instrument: parsed.instrument ?? null,
     upiRef: parsed.upiRef,
     balanceAfterPaise: null,
     creditCard: false,
@@ -531,85 +478,86 @@ function withRule(book: SmsBook, enrichment: SmsEnrichment): SmsBook {
   }
 }
 
-/** Parse one queued text and persist its original identity with the ledger change. */
+/** A single message and its effects commit together. */
 export async function applyIncomingSms(message: IncomingSms): Promise<boolean> {
-  if (!message.id) return false
   const db = await getDb()
-  // Retries of either bank leg must deduplicate even after the pairing window.
+  let changed = false
+  try {
+    await db.withExclusiveTransactionAsync(async (txn) => {
+      changed = await applySmsInTransaction(message, txn)
+    })
+    return changed
+  } catch (error) {
+    if (isUnique(error)) return false
+    throw error
+  }
+}
+
+/** The reload owns the outer transaction; every helper uses that same connection. */
+export async function applySmsInTransaction(
+  message: IncomingSms,
+  db: SQLiteDatabase,
+  options: { replay?: boolean; rules?: readonly SmsRule[] } = {},
+): Promise<boolean> {
+  if (!message.id) return false
+  if (!options.replay && await seenSmsEvent(db, message)) return false
   const seen = await db.getFirstAsync<{ id: string }>(
     `SELECT message_id AS id FROM sms_messages WHERE message_id = ?
      UNION ALL SELECT id FROM transactions WHERE origin = 'sms' AND origin_ref = ? LIMIT 1`,
-    message.id,
-    message.id,
+    message.id, message.id,
   )
   if (seen) return false
-  const rules = await loadSmsRules()
+  const rules = options.rules ?? await loadSmsRules(db)
   const parsed = parseSms(message, { blockedSenderPrefixes: blockedSenderPrefixes(rules) })
   if (parsed.outcome === 'ignore') return false
-  const sender = classifySender(message.sender)
-  const enrichment = enrichSms(factsOf(parsed, message.body, sender), rules)
-  if (enrichment.action === 'ignore') return false
-  if (parsed.outcome === 'review' || enrichment.action === 'review') {
-    await backfillSmsAccounts()
-    return storeReview(message, asStoredReview(parsed), enrichment)
+  await saveSmsEvent(db, message, parsed)
+  const enrichment = await messageEnrichment(db, message.id, enrichmentFacts(parsed, message.sender, message.body)!, rules)
+  if (enrichment.action === 'ignore') {
+    await db.runAsync("UPDATE sms_events SET outcome='ignored' WHERE message_id=?", message.id)
+    return false
   }
-  const since = smsMatchSince(message.receivedAt)
-  await backfillSmsAccounts()
+  if (enrichment.action === 'review') {
+    await db.runAsync("UPDATE sms_events SET outcome='review' WHERE message_id=?", message.id)
+    return storeReview(db, message, asStoredReview(parsed), enrichment)
+  }
+  if (parsed.outcome === 'reversal') {
+    const matched = await reconcileSmsReversals(db)
+    const linked = await db.getFirstAsync<{ event_id: string }>('SELECT event_id FROM sms_reversal_links WHERE event_id = ?', message.id)
+    if (!linked) await storeReview(db, message, { ...asStoredReview(parsed), direction: 'credit' }, enrichment)
+    return matched || !linked
+  }
+  if (parsed.outcome === 'review') {
+    return storeReview(db, message, asStoredReview(parsed), enrichment)
+  }
   const [linkRows, open] = await Promise.all([
-    loadAccountLinkRows(),
-    loadRecentSms(since, parsed.upiRef),
+    loadAccountLinkRows(db), loadRecentSms(smsMatchSince(message.receivedAt), parsed.upiRef, db),
   ])
   const decision = decideSmsCapture(message, matchableIdentities(linkRows), open)
   if (decision.type === 'skip') return false
-  if (decision.type === 'review') return storeReview(message, decision.review, enrichment)
-  try {
-    if (decision.type === 'void') {
-      await voidSms(decision.ids)
-      return true
-    }
-    const shaped = decision.type === 'attach' ? null : withRule(decision.book, enrichment)
-    let book = shaped ? await linkBookAccounts(shaped) : null
-    const chosenAccount = book ? await savedAccountId(db, enrichment.accountId) : null
-    if (book && chosenAccount) book = { ...book, accountId: chosenAccount }
-    const categoryName = book && book.kind !== 'transfer' ? enrichment.categoryName : null
-    const categoryId = categoryName ? await ensureCategoryId(db, categoryName) : null
-    await ensureRuleLabel(enrichment.labelName)
-    await db.withExclusiveTransactionAsync(async (txn) => {
-      let id: string
-      if (decision.type === 'attach') {
-        id = decision.id
-        await appendSms(txn, id, message.sender, message.body)
-      } else if (decision.type === 'replace' && book) {
-        id = decision.id
-        await replaceSms(txn, id, book, message.sender, message.body, rules)
-      } else if (decision.type === 'insert' && book) {
-        id = await insertSms(
-          txn,
-          decision.originRef,
-          message.receivedAt,
-          book,
-          enrichment,
-          categoryId,
-          message.sender,
-          message.body,
-        )
-      } else {
-        throw new Error('Missing SMS book')
-      }
-      await attachRuleLabel(txn, id, enrichment)
-      await txn.runAsync(
-        `INSERT INTO sms_messages (message_id, transaction_id, sender, body, received_at)
-         VALUES (?, ?, ?, ?, ?)`,
-        message.id,
-        id,
-        message.sender,
-        message.body,
-        Date.parse(receivedIso(message.receivedAt)),
-      )
-    })
-    return true
-  } catch (err) {
-    if (isUnique(err)) return false
-    throw err
-  }
+  if (decision.type === 'review') return storeReview(db, message, decision.review, enrichment)
+  if (decision.type === 'void') return false // Reversals are handled from durable events above.
+  const shaped = decision.type === 'attach' ? null : withRule(decision.book, enrichment)
+  let book = shaped ? await linkBookAccounts(shaped, db) : null
+  const chosenAccount = book ? await savedAccountId(db, enrichment.accountId) : null
+  if (book && chosenAccount) book = { ...book, accountId: chosenAccount }
+  const categoryId = book ? await enrichmentCategoryId(db, enrichment, book.kind) : null
+  await ensureRuleLabel(db, enrichment.labelName)
+  let id: string
+  if (decision.type === 'attach') {
+    id = decision.id
+    await appendSms(db, id, message.sender, message.body)
+  } else if (decision.type === 'replace' && book) {
+    id = decision.id
+    await replaceSms(db, id, book, message.sender, message.body, rules)
+  } else if (decision.type === 'insert' && book) {
+    id = await insertSms(db, decision.originRef, message.receivedAt, book, enrichment, categoryId, message.sender, message.body)
+  } else throw new Error('Missing SMS book')
+  await attachRuleLabel(db, id, enrichment)
+  await db.runAsync(
+    `INSERT INTO sms_messages (message_id, transaction_id, sender, body, received_at) VALUES (?, ?, ?, ?, ?)`,
+    message.id, id, message.sender, message.body, Date.parse(receivedIso(message.receivedAt)),
+  )
+  await applyEnrichmentProjection(db, id, message.id, enrichment)
+  await reconcileSmsReversals(db)
+  return true
 }

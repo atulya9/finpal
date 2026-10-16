@@ -50,13 +50,14 @@ function readBatch(value: unknown): IncomingSms[] {
       sender: typeof row.sender === 'string' ? row.sender : '',
       body: typeof row.body === 'string' ? row.body : '',
       receivedAt: Number.isFinite(receivedAt) ? receivedAt : 0,
+      source: 'live',
     })
   }
   return out
 }
 
-async function drainOnce(onChange: () => void): Promise<void> {
-  if (!native) return
+async function drainOnce(onChange: () => void): Promise<boolean> {
+  if (!native) return false
   const batch = readBatch(await native.peekPending())
   const done: string[] = []
   let changed = false
@@ -70,6 +71,7 @@ async function drainOnce(onChange: () => void): Promise<void> {
   }
   if (done.length > 0) await native.ack(done)
   if (changed) onChange()
+  return batch.length > 0 && done.length === batch.length
 }
 
 function enqueue(task: () => Promise<void>): Promise<void> {
@@ -91,6 +93,6 @@ export function drainIfAllowed(onChange: () => void): Promise<void> {
       await native.clearPending()
       return
     }
-    await drainOnce(onChange)
+    while (!smsReloadInProgress() && await drainOnce(onChange)) { /* All pages must be acknowledged before draining the next. */ }
   })
 }

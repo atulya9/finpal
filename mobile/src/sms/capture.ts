@@ -17,6 +17,9 @@ export type IncomingSms = {
   body: string
   /** Android SMS timestamp, epoch milliseconds. */
   receivedAt: number
+  source?: 'live' | 'inbox' | 'saved'
+  /** Immutable extraction retained with the source event. */
+  parsed?: SmsMovement
 }
 
 /** A recent SMS row, plus its original bank texts rather than ledger directions. */
@@ -54,7 +57,7 @@ function originalLegs(row: OpenSms): Leg[] {
   // Rows from before message IDs were stored can still recover the real direction
   // and full masks from their retained bank text. Do not infer a transfer's first
   // SMS direction from its canonical debit direction.
-  const messages: { sender: string; body: string; receivedAt?: number }[] = [...(row.messages ?? [])]
+  const messages: { sender: string; body: string; receivedAt?: number; parsed?: SmsMovement }[] = [...(row.messages ?? [])]
   for (const text of parseLinkedSms(row.smsBody ?? '')) {
     if (!messages.some((message) => message.sender.trim() === text.sender &&
         message.body.trim().slice(0, 4000) === text.body)) {
@@ -63,7 +66,7 @@ function originalLegs(row: OpenSms): Leg[] {
   }
   const legs: Leg[] = []
   for (const message of messages) {
-    const parsed = parseSms(message)
+    const parsed = 'parsed' in message && message.parsed ? { outcome: 'movement' as const, ...message.parsed } : parseSms(message)
     if (parsed.outcome === 'movement') {
       legs.push({ movement: parsed, receivedAt: message.receivedAt })
     }

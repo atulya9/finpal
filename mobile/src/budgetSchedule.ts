@@ -4,16 +4,16 @@ export type BudgetPreset = 'week' | 'month' | 'year'
 
 /** The window a budget counts, plus how that window repeats. */
 export type BudgetSchedule = {
-  /** Inclusive start of the first window. */
+  /** Inclusive start of a reference window; repeating windows extend in both directions. */
   startsAt: string
-  /** Inclusive end of the first window. */
+  /** Inclusive end of the reference window (the actual end for a one-off budget). */
   endsAt: string
   repeats: boolean
   /** Set from the dates. A preset never asks the user to pick this. */
   every: BudgetEvery
   /**
-   * Inclusive first day that counts, when that is after `startsAt`.
-   * Only the first window is clipped. Later windows use the full shape.
+   * Explicit inclusive first day that counts. Null allows past repeating windows.
+   * Retained for legacy budgets with a deliberately clipped start.
    */
   activeFrom: string | null
   /** Inclusive last day of the series. Null means it keeps repeating. */
@@ -180,9 +180,11 @@ export function describeSchedule(
   const every = inferEvery(from, to)
   const lines = [repeatSentence(every, from, to)]
   const active = extra.activeFrom ? parseDate(extra.activeFrom) : null
-  if (active && startOfLocalDay(active).getTime() > from.getTime()) {
+  if (active) {
     const period = every === 'month' ? 'month' : every === 'year' ? 'year' : 'window'
     lines.push(`The first ${period} starts ${formatLong(startOfLocalDay(active))}.`)
+  } else {
+    lines.push('Also applies to past periods.')
   }
   const until = extra.untilAt ? parseDate(extra.untilAt) : null
   if (until) lines.push(`Stops ${formatLong(startOfLocalDay(until))}.`)
@@ -198,18 +200,19 @@ export function formatBudgetWhen(budget: BudgetSchedule): string {
   const startLabel = formatLong(startOfLocalDay(start))
   const until = budget.untilAt ? parseDate(budget.untilAt) : null
   const untilLabel = until ? ` until ${formatLong(startOfLocalDay(until))}` : ''
+  const fromLabel = budget.activeFrom ? ` · from ${startLabel}` : ''
   if (!budget.repeats) {
     return `${startLabel} – ${formatLong(startOfLocalDay(end))}`
   }
   if (budget.every === 'month' && !isFullMonth(startOfLocalDay(templateStart), startOfLocalDay(end))) {
-    return `Each month · ${ordinal(templateStart.getDate())}–${ordinal(end.getDate())}${untilLabel}`
+    return `Each month · ${ordinal(templateStart.getDate())}–${ordinal(end.getDate())}${fromLabel}${untilLabel}`
   }
-  if (budget.every === 'month') return `Each month · from ${startLabel}${untilLabel}`
-  if (budget.every === 'year') return `Each year · from ${startLabel}${untilLabel}`
-  if (budget.every === 'week') return `Each week · from ${startLabel}${untilLabel}`
+  if (budget.every === 'month') return `Each month${fromLabel}${untilLabel}`
+  if (budget.every === 'year') return `Each year${fromLabel}${untilLabel}`
+  if (budget.every === 'week') return `Each week${fromLabel}${untilLabel}`
   const days = inclusiveDays(startOfLocalDay(templateStart), startOfLocalDay(end))
   const length = days === 1 ? 'day' : `${days} days`
-  return `Every ${length} · from ${startLabel}${untilLabel}`
+  return `Every ${length}${fromLabel}${untilLabel}`
 }
 
 export function localDayIso(day: Date): string {
@@ -250,10 +253,8 @@ function singleWindow(parsed: Parsed): DayWindow | null {
 }
 
 function indexContaining(parsed: Parsed, now: Date): number | null {
-  if (now < parsed.start) return null
   const guess = guessIndex(parsed, startOfLocalDay(now))
   for (const index of [guess, guess - 1, guess + 1]) {
-    if (index < 0) continue
     const window = clipPeriod(parsed, index)
     if (window && now >= window.from && now < window.to) return index
   }
@@ -266,8 +267,8 @@ function periodOverlapping(parsed: Parsed, rangeFrom: Date, rangeTo: Date): DayW
     if (!window || window.from >= rangeTo || window.to <= rangeFrom) return null
     return window
   }
-  const guess = Math.max(0, guessIndex(parsed, rangeFrom))
-  for (let index = Math.max(0, guess - 1); index < guess + 48; index += 1) {
+  const guess = guessIndex(parsed, rangeFrom)
+  for (let index = guess - 1; index < guess + 48; index += 1) {
     const raw = rawPeriod(parsed, index)
     if (!raw || raw.from >= rangeTo) return null
     const window = clipPeriod(parsed, index)
@@ -279,7 +280,6 @@ function periodOverlapping(parsed: Parsed, rangeFrom: Date, rangeTo: Date): DayW
 }
 
 function guessIndex(parsed: Parsed, day: Date): number {
-  if (day < parsed.start) return 0
   if (parsed.every === 'month') {
     return (day.getFullYear() - parsed.start.getFullYear()) * 12
       + (day.getMonth() - parsed.start.getMonth())
@@ -295,7 +295,7 @@ function clipPeriod(parsed: Parsed, index: number): DayWindow | null {
   if (!raw) return null
   let from = raw.from
   let to = raw.to
-  if (index === 0 && parsed.activeFrom && parsed.activeFrom > from) from = parsed.activeFrom
+  if (parsed.activeFrom && parsed.activeFrom > from) from = parsed.activeFrom
   if (parsed.until) {
     const untilEx = addLocalDays(parsed.until, 1)
     if (untilEx <= from) return null
@@ -306,7 +306,7 @@ function clipPeriod(parsed: Parsed, index: number): DayWindow | null {
 }
 
 function rawPeriod(parsed: Parsed, index: number): DayWindow | null {
-  if (index < 0) return null
+  // Negative indices are the same recurring pattern before its reference dates.
   if (parsed.every === 'month') {
     const anchor = new Date(parsed.start.getFullYear(), parsed.start.getMonth() + index, 1)
     // February 1–28 and September 1–30 are whole months. Later months run through

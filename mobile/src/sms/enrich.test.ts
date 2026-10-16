@@ -48,11 +48,11 @@ describe('enrichSms', () => {
   })
 
   it.each([
-    ['BUNDL TECHNOLOGIES PRIVATE LIMITED', 'Swiggy', 'food'],
+    ['BUNDL TECHNOLOGIES PRIVATE LIMITED', 'Swiggy', null],
     ['ZOMATO LIMITED', 'Zomato', 'food'],
     ['BLINK COMMERCE PRIVATE LIMITED', 'Blinkit', 'groceries'],
     ['UBER INDIA SYSTEMS PRIVATE LIMITED', 'Uber', 'travel'],
-    ['ANI TECHNOLOGIES PVT LTD', 'Ola', 'travel'],
+    ['ANI TECHNOLOGIES PVT LTD', 'Ola Cabs', 'travel'],
     ['FLIPKART INTERNET PRIVATE LIMITED', 'Flipkart', 'shopping'],
     ['IRCTC', 'IRCTC', 'travel'],
   ] as const)('maps %s to %s', (merchant, display, category) => {
@@ -83,7 +83,7 @@ describe('enrichSms', () => {
     expect(enrichSms({ ...facts, merchant: 'Innovative Retail Pvt. Ltd.' }, user)).toMatchObject({
       action: 'keep',
       displayMerchant: 'My Kirana',
-      categoryName: null,
+      categoryName: 'groceries',
       ruleId: 'mine',
     })
   })

@@ -33,8 +33,8 @@ export async function loadAccountRecords(): Promise<AccountRecord[]> {
 }
 
 /** Every account row, including ones hidden by a delete or a merge. */
-export async function loadAccountLinkRows(): Promise<AccountLinkRow[]> {
-  const db = await getDb()
+export async function loadAccountLinkRows(database?: SQLiteDatabase): Promise<AccountLinkRow[]> {
+  const db = database ?? await getDb()
   const rows = await db.getAllAsync<AccountLinkRow>(
     `SELECT id, name, type, institution, last4, icon_key, emoji, archived_at, merged_into_id
      FROM accounts
@@ -53,11 +53,12 @@ export async function createAccount(
 /** Insert one account and return it. Null when the name or type is unusable. */
 export async function createAccountRecord(
   input: AccountInput,
+  database?: SQLiteDatabase,
 ): Promise<AccountRecord | null> {
   const parsed = parseAccountInput(input)
   if (!parsed) return null
 
-  const db = await getDb()
+  const db = database ?? await getDb()
   const now = nowIso()
   const id = newId()
   await db.runAsync(
@@ -81,8 +82,9 @@ export async function createAccountRecord(
 export async function patchAccountIdentity(
   id: string,
   patch: { name: string; institution: string | null; icon_key: string | null },
+  database?: SQLiteDatabase,
 ): Promise<void> {
-  const db = await getDb()
+  const db = database ?? await getDb()
   await db.runAsync(
     `UPDATE accounts
      SET name = ?, institution = ?, icon_key = ?, updated_at = ?

@@ -94,7 +94,7 @@ function matchAccount(
 
 function counterpartyType(movement: SmsMovement): AccountType | null {
   if (!movement.counterpartyLast4) return null
-  return movement.cardPayment ? 'credit_card' : 'bank'
+  return movement.cardPayment && movement.direction === 'debit' ? 'credit_card' : 'bank'
 }
 
 function bookMovement(movement: SmsMovement, accounts: readonly SavedAccountRef[]): SmsBook {
@@ -156,7 +156,7 @@ function bookMovement(movement: SmsMovement, accounts: readonly SavedAccountRef[
     balanceAfterPaise: movement.balanceAfterPaise,
     institution: movement.direction === 'debit' ? movement.institution : source?.iconKey ?? null,
     counterpartyInstitution: movement.direction === 'credit' ? movement.institution : destination?.iconKey ?? null,
-    counterpartyIsCard: movement.cardPayment || (movement.direction === 'credit' && movement.creditCard),
+    counterpartyIsCard: (movement.direction === 'debit' && movement.cardPayment) || (movement.direction === 'credit' && movement.creditCard),
     creditCard: movement.direction === 'debit' ? movement.creditCard : false,
     confidence: source && destination && !ambiguous ? 'high' : 'medium',
   }
@@ -307,10 +307,16 @@ export function mergeTransfer(
   }
 }
 
-/** A reversal voids the original only when both sides quote the same reference. */
+/** Only a compatible full return can void a debit. Partial returns are adjustments. */
 export function reversalMatches(
-  booked: { upiRef: string | null },
-  reversal: { upiRef: string | null },
+  booked: { upiRef: string | null; amountPaise: number; direction?: 'debit' | 'credit'; accountLast4?: string | null; institution?: AccountIconKey | null; instrument?: TxInstrument | null },
+  reversal: { upiRef: string | null; amountPaise: number | null; accountLast4?: string | null; institution?: AccountIconKey | null; instrument?: TxInstrument | null },
 ): boolean {
-  return Boolean(booked.upiRef && reversal.upiRef && booked.upiRef === reversal.upiRef)
+  if (!booked.upiRef || booked.upiRef !== reversal.upiRef || booked.amountPaise !== reversal.amountPaise) return false
+  if (booked.direction === 'credit') return false
+  if (booked.institution && reversal.institution && booked.institution !== reversal.institution) return false
+  if (booked.instrument && reversal.instrument && booked.instrument !== 'other' && reversal.instrument !== 'other' &&
+      booked.instrument !== reversal.instrument) return false
+  if (booked.accountLast4 && reversal.accountLast4 && !sameSuffix(booked.accountLast4, reversal.accountLast4)) return false
+  return true
 }

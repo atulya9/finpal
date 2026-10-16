@@ -1,3 +1,4 @@
+import type { SQLiteDatabase } from 'expo-sqlite'
 import type { TxInstrument } from './types'
 import { getDb } from './client'
 import { newId, nowIso } from './util'
@@ -98,8 +99,8 @@ function parseStored(id: string, whenJson: string, thenJson: string): SmsRule | 
 }
 
 /** User rules in the order they should run. Shipped names are not in this table. */
-export async function loadSmsRules(): Promise<SmsRule[]> {
-  const db = await getDb()
+export async function loadSmsRules(database?: SQLiteDatabase): Promise<SmsRule[]> {
+  const db = database ?? await getDb()
   const rows = await db.getAllAsync<{ id: string; when_json: string; then_json: string }>(
     `SELECT id, when_json, then_json FROM sms_rules ORDER BY position ASC, created_at ASC`,
   )
@@ -115,10 +116,15 @@ export async function saveUserSmsRules(rules: readonly SmsRuleInput[]): Promise<
     const normalized = normalizeSmsRule(rule)
     return normalized ? [normalized] : []
   })
+  const { refreshSmsEnrichment } = await import('./smsEnrichment')
+  // Capture the previous rules' provenance before replacing them, so legacy
+  // automatic values are not mistaken for transaction edits under the new list.
+  await refreshSmsEnrichment()
   const db = await getDb()
   const now = nowIso()
   await db.withExclusiveTransactionAsync(async (txn) => {
     await txn.runAsync('DELETE FROM sms_rules')
+    await txn.runAsync('UPDATE sms_enrichments SET catalogue_version=0')
     for (let index = 0; index < stored.length; index++) {
       const rule = stored[index]
       if (!rule) continue
@@ -134,5 +140,6 @@ export async function saveUserSmsRules(rules: readonly SmsRuleInput[]): Promise<
       )
     }
   })
+  await refreshSmsEnrichment()
   return stored
 }

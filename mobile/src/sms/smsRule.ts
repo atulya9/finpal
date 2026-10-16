@@ -1,4 +1,6 @@
 import type { TxInstrument } from '../db/types'
+import type { TxPurpose } from '../types'
+import type { MerchantCategoryKey } from './merchantCatalog'
 
 /**
  * A condition on an already-read SMS. Amount is only a filter.
@@ -53,9 +55,38 @@ export type SmsEnrichment = {
   displayMerchant: string | null
   categoryName: string | null
   labelName: string | null
+  /** Existing local labels remembered for this merchant; rule labels are additive. */
+  labelIds?: string[]
   accountId: string | null
   ruleId: string | null
+  merchantId?: string | null
+  merchantKey?: string | null
+  catalogueVersion?: number
+  categoryKey?: MerchantCategoryKey | null
+  /** A saved local category, including an explicit cleared category. */
+  categoryId?: string | null
+  kind?: TxPurpose
+  ignored?: boolean
+  sourceDirection?: 'debit' | 'credit' | null
+  fields?: Partial<Record<'displayMerchant' | 'category' | 'label' | 'account' | 'kind' | 'ignored', EnrichmentEvidence>>
 }
+
+export type EnrichmentEvidence = {
+  source: 'catalogue' | 'rule' | 'remembered' | 'edit' | 'raw'
+  id: string | null
+  confidence: 'high' | 'unknown'
+  reason: string
+}
+
+/** Presence is significant: null explicitly clears a field instead of falling back. */
+export type EnrichmentValues = {
+  displayMerchant?: string | null
+  categoryId?: string | null
+  kind?: TxPurpose
+  ignored?: boolean
+}
+
+export type MerchantPreference = EnrichmentValues & { key: string; labelIds?: string[] }
 
 export type SmsEnrichmentFacts = {
   family: string | null
@@ -66,4 +97,5 @@ export type SmsEnrichmentFacts = {
   direction: 'debit' | 'credit' | null
   instrument: TxInstrument | null
   amountPaise: number | null
+  kind?: 'spend' | 'income' | 'transfer' | 'unknown'
 }

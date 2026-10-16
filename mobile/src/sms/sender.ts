@@ -26,55 +26,58 @@ const DLT_HEADER_ONLY = /^[A-Z0-9]{3,9}(?:-[STPG])?$/i
 const DLT_LEGACY = /^[A-Z]{2}[A-Z0-9]{4,7}$/
 
 type BankFamily = {
-  /** Registered prefix. The whole header may add at most 3 more characters. */
+  /** Family is for display/rules; only these exact registered headers may book. */
   prefix: string
+  headers?: readonly string[]
   iconKey: AccountIconKey | null
 }
 
 /**
- * Longest prefix wins. Short stubs are omitted on purpose: `FED` treated
- * `VM-FEDEX-S` as a bank.
+ * Exact headers grant booking authority. A shared brand prefix does not:
+ * insurance, mutual funds, and wallets may use the same brand as a bank.
  */
 const BANK_FAMILIES: readonly BankFamily[] = [
-  { prefix: 'HDFC', iconKey: 'hdfc' },
-  { prefix: 'PAYZAP', iconKey: 'hdfc' },
-  { prefix: 'ICICI', iconKey: 'icici' },
+  { prefix: 'HDFC', headers: ['HDFC', 'HDFCBK', 'HDFCBANK', 'HDFCBN'], iconKey: 'hdfc' },
+  { prefix: 'ICICI', headers: ['ICICI', 'ICICIB', 'ICICIBK', 'ICICIBANK', 'ICICIT', 'ICICIS', 'ICICIO', 'ICICBK', 'ICIBNK'], iconKey: 'icici' },
   { prefix: 'ICBANK', iconKey: 'icici' },
   { prefix: 'ATMSBI', iconKey: 'sbi' },
   { prefix: 'CBSSBI', iconKey: 'sbi' },
-  { prefix: 'SBI', iconKey: 'sbi' },
-  { prefix: 'AXIS', iconKey: 'axis' },
+  { prefix: 'SBI', headers: ['SBI', 'SBIBK', 'SBIBNK', 'SBIINB', 'SBIUPI', 'SBIPSG', 'SBICMP', 'SBICRD', 'SBICGV', 'SBIDGT', 'SBIISD', 'SBYONO'], iconKey: 'sbi' },
+  { prefix: 'AXIS', headers: ['AXIS', 'AXISBK', 'AXISB', 'AXISMR'], iconKey: 'axis' },
   { prefix: 'AXSFIN', iconKey: 'axis' },
-  { prefix: 'KOTAK', iconKey: 'kotak' },
+  { prefix: 'KOTAK', headers: ['KOTAK', 'KOTAKB', 'KOTAKBANK'], iconKey: 'kotak' },
   { prefix: 'KTKREM', iconKey: 'kotak' },
-  { prefix: 'IDFC', iconKey: 'idfc' },
+  { prefix: 'IDFC', headers: ['IDFC', 'IDFCBK', 'IDFCFB', 'IDFCIT', 'IDFCTS', 'IDFCCM'], iconKey: 'idfc' },
   { prefix: 'YESBNK', iconKey: 'yesbank' },
   { prefix: 'YESBK', iconKey: 'yesbank' },
-  { prefix: 'INDUS', iconKey: 'indusind' },
+  { prefix: 'INDUS', headers: ['INDUS', 'INDUSA', 'INDUSB', 'INDUSO'], iconKey: 'indusind' },
+  { prefix: 'PNBBNK', iconKey: 'pnb' },
   { prefix: 'PNBSMS', iconKey: 'pnb' },
   { prefix: 'PNBINB', iconKey: 'pnb' },
   { prefix: 'BOBSMS', iconKey: 'bob' },
   { prefix: 'BOBTXN', iconKey: 'bob' },
   { prefix: 'BOBIBK', iconKey: 'bob' },
-  { prefix: 'BARB', iconKey: 'bob' },
+  { prefix: 'BARB', headers: ['BARB', 'BARBSM', 'BARBNK'], iconKey: 'bob' },
   { prefix: 'CANBNK', iconKey: 'canara' },
+  { prefix: 'CNRBNK', iconKey: 'canara' },
   { prefix: 'CAANBK', iconKey: 'canara' },
   { prefix: 'UNIONB', iconKey: 'union' },
-  { prefix: 'UBIN', iconKey: 'union' },
+  { prefix: 'UBISMS', iconKey: 'union' },
+  { prefix: 'UBIN', headers: ['UBIN', 'UBINBK'], iconKey: 'union' },
   { prefix: 'BOIIND', iconKey: 'boi' },
   { prefix: 'BOIBNK', iconKey: 'boi' },
   { prefix: 'BOISMS', iconKey: 'boi' },
   { prefix: 'INDBNK', iconKey: 'indianbank' },
   { prefix: 'FEDBNK', iconKey: 'federal' },
   { prefix: 'FEDBK', iconKey: 'federal' },
-  { prefix: 'HSBC', iconKey: 'hsbc' },
+  { prefix: 'HSBC', headers: ['HSBC', 'HSBCIN', 'HSBCIM', 'HSBCBK'], iconKey: 'hsbc' },
   { prefix: 'SCBANK', iconKey: 'stanchart' },
   { prefix: 'SCBLIN', iconKey: 'stanchart' },
-  { prefix: 'CITIB', iconKey: 'citi' },
-  { prefix: 'DBSBN', iconKey: 'dbs' },
+  { prefix: 'CITIB', headers: ['CITIB', 'CITIBK'], iconKey: 'citi' },
+  { prefix: 'DBSBN', headers: ['DBSBN', 'DBSBNK'], iconKey: 'dbs' },
   { prefix: 'RBLBNK', iconKey: 'rbl' },
   { prefix: 'RBLCRD', iconKey: 'rbl' },
-  { prefix: 'AMEX', iconKey: 'amex' },
+  { prefix: 'AMEX', headers: ['AMEX', 'AMEXIN', 'AMEXBK'], iconKey: 'amex' },
   { prefix: 'ONECRD', iconKey: 'onecard' },
   { prefix: 'PAYTMB', iconKey: 'paytm' },
   { prefix: 'AUBANK', iconKey: null },
@@ -91,7 +94,7 @@ function headerMatches(header: string, prefix: string): boolean {
 function familyFor(header: string): BankFamily | null {
   let best: BankFamily | null = null
   for (const family of BANK_FAMILIES) {
-    if (!headerMatches(header, family.prefix)) continue
+    if (!(family.headers ?? [family.prefix]).includes(header)) continue
     if (!best || family.prefix.length > best.prefix.length) best = family
   }
   return best
@@ -130,6 +133,8 @@ export function classifySender(sender?: string | null): SenderClass {
     if (suffix === 'P') return { trust: 'untrusted', iconKey: null, header: header ?? null, family: null }
     return classifyHeader(header ?? upper)
   }
+
+  if (DLT_HEADER_ONLY.test(upper) && familyFor(upper)) return classifyHeader(upper)
 
   if (!DLT_LEGACY.test(upper)) return { trust: 'untrusted', iconKey: null, header: null, family: null }
 

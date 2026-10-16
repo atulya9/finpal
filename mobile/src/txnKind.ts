@@ -97,6 +97,30 @@ export function directionForPurpose(purpose: TxPurpose): TxDirection {
   return purpose === 'income' ? 'credit' : 'debit'
 }
 
+/** Transfers store source → destination; credits start with the receiving account. */
+export function classificationForPurpose<T extends {
+  kind: TxKind; direction: TxDirection; accountId: string | null; counterpartyAccountId: string | null;
+  accountLast4: string | null; counterpartyLast4: string | null;
+}>(row: T, purpose: TxPurpose): T {
+  if (row.kind === purpose) return row
+  const swap = purpose === 'transfer' && row.kind !== 'transfer' && row.direction === 'credit'
+  const bankSide = row.kind === 'transfer' && purpose !== 'transfer'
+    ? purpose === 'income' ? row.counterpartyAccountId ?? row.accountId : row.accountId ?? row.counterpartyAccountId
+    : null
+  return {
+    ...row, kind: purpose, direction: directionForPurpose(purpose),
+    ...(swap ? {
+      accountId: row.counterpartyAccountId, counterpartyAccountId: row.accountId,
+      accountLast4: row.counterpartyLast4, counterpartyLast4: row.accountLast4,
+    } : {}),
+    ...(row.kind === 'transfer' && purpose !== 'transfer' ? {
+      accountId: bankSide,
+      accountLast4: bankSide === row.counterpartyAccountId ? row.counterpartyLast4 : row.accountLast4,
+      counterpartyAccountId: null, counterpartyLast4: null,
+    } : {}),
+  }
+}
+
 export function isCashflow(row: Pick<ManualTransaction, 'kind' | 'direction'>): boolean {
   const purpose = purposeOf(row)
   return purpose === 'spend' || purpose === 'income'

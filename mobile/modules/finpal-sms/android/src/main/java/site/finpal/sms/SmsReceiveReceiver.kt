@@ -6,7 +6,6 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.provider.Telephony
-import java.util.UUID
 
 /**
  * New texts only. Do not abort the broadcast: the user's messaging app still
@@ -44,7 +43,7 @@ internal fun messagesFrom(intent: Intent): List<SmsQueue.Item> {
     val text = body.toString().take(SmsQueue.MAX_BODY).trim()
     if (text.isEmpty()) return@mapNotNull null
     SmsQueue.Item(
-      id = UUID.randomUUID().toString(),
+      id = smsIdentity(sender, text, times[sender] ?: now),
       sender = sender,
       body = text,
       receivedAt = times[sender] ?: now,

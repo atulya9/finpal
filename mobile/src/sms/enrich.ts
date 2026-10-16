@@ -1,70 +1,18 @@
 import type { SenderClass } from './sender'
 import { senderMatchesPrefix } from './sender'
 import { SHIPPED_MERCHANT_RULES } from './merchantDictionary'
-import type { SmsEnrichment, SmsEnrichmentFacts, SmsRule, SmsRuleWhen } from './smsRule'
+import type { SmsEnrichment, SmsEnrichmentFacts, SmsRule, SmsRuleWhen, EnrichmentValues, MerchantPreference, EnrichmentEvidence } from './smsRule'
+import { merchantTokens, merchantHit, resolveMerchant, type MerchantHit } from './merchantIdentity'
+import { MERCHANT_CATALOG_VERSION } from './merchantCatalog'
 
 export type { SmsEnrichment, SmsEnrichmentFacts, SmsRule, SmsRuleThen, SmsRuleWhen } from './smsRule'
 
-const LEGAL_TOKENS = new Set(['PRIVATE', 'PVT', 'LTD', 'LIMITED', 'LLP', 'INC', 'CORP', 'CO', 'PLC'])
-
 const KEEP: SmsEnrichment = {
-  action: 'keep',
-  displayMerchant: null,
-  categoryName: null,
-  labelName: null,
-  accountId: null,
-  ruleId: null,
+  action: 'keep', displayMerchant: null, categoryName: null, labelName: null, accountId: null, ruleId: null,
 }
 
-/** Uppercase words with legal suffixes removed, for dictionary matching. */
-export function merchantTokens(raw: string): string[] {
-  return raw
-    .toUpperCase()
-    .replace(/&/g, ' AND ')
-    .replace(/[^A-Z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter((token) => token.length > 0 && !LEGAL_TOKENS.has(token))
-}
-
-/** The local part of a VPA. `swiggy@ybl` is `swiggy`. */
-export function vpaHandle(raw: string): string | null {
-  const match = /([A-Za-z0-9][A-Za-z0-9._-]*)@/.exec(raw)
-  if (!match?.[1]) return null
-  return match[1].toLowerCase()
-}
-
-function phraseIn(haystack: readonly string[], needle: readonly string[]): boolean {
-  if (needle.length === 0 || needle.length > haystack.length) return false
-  for (let start = 0; start <= haystack.length - needle.length; start++) {
-    if (needle.every((word, index) => haystack[start + index] === word)) return true
-  }
-  return false
-}
-
-function handleMatches(handle: string, fragment: string): boolean {
-  if (handle === fragment) return true
-  // `ola.stores` matches `ola`. `olacabs` does not, so short names stay exact.
-  return fragment.length >= 4 && (handle.startsWith(`${fragment}.`) || handle.startsWith(`${fragment}_`) || handle.startsWith(`${fragment}-`))
-}
-
-export type MerchantHit = { matched: boolean; length: number }
-
-/** Longest matching fragment. Length breaks ties between shipped rules. */
-export function merchantHit(raw: string | null, fragments: readonly string[] | undefined): MerchantHit {
-  if (!raw || !fragments || fragments.length === 0) return { matched: false, length: 0 }
-  const tokens = merchantTokens(raw)
-  const handle = vpaHandle(raw)
-  let length = 0
-  for (const fragment of fragments) {
-    const words = merchantTokens(fragment)
-    const key = words.join(' ')
-    if (!key) continue
-    const nameMatched = phraseIn(tokens, words)
-    const handleMatched = Boolean(handle && handleMatches(handle, key.toLowerCase().replace(/\s+/g, '')))
-    if (nameMatched || handleMatched) length = Math.max(length, key.length)
-  }
-  return { matched: length > 0, length }
-}
+export { merchantTokens, merchantHit, vpaHandle } from './merchantIdentity'
+export type { MerchantHit } from './merchantIdentity'
 
 function specificity(when: SmsRuleWhen): number {
   let count = 0
@@ -157,35 +105,117 @@ function fromThen(rule: SmsRule): SmsEnrichment {
   }
 }
 
-/**
- * User rules win in the order the user arranged them.
- * Shipped rules then prefer more conditions, and a longer merchant fragment.
- * The raw merchant is not rewritten here.
- */
+/** Resolve names and categories independently, preserving the first user match per field. */
 export function enrichSms(
   facts: SmsEnrichmentFacts,
   userRules: readonly SmsRule[],
   shipped: readonly SmsRule[] = SHIPPED_MERCHANT_RULES,
+  options: { remembered?: MerchantPreference; overrides?: EnrichmentValues } = {},
 ): SmsEnrichment {
+  const identity = resolveMerchant(facts.merchant)
+  const evidence = (source: EnrichmentEvidence['source'], id: string | null, reason: string): EnrichmentEvidence => ({
+    source, id, confidence: source === 'raw' ? 'unknown' : 'high', reason,
+  })
+  const result: SmsEnrichment = {
+    ...KEEP, merchantId: identity.id, merchantKey: identity.key, catalogueVersion: MERCHANT_CATALOG_VERSION,
+    sourceDirection: facts.direction,
+    fields: {
+      displayMerchant: evidence('raw', null, 'Original payee from the bank text'),
+      category: evidence('raw', null, 'No confident spending category'),
+    },
+  }
+  const fields = result.fields!
+  if (shipped === SHIPPED_MERCHANT_RULES) {
+    const merchant = identity.record
+    if (merchant) {
+      result.displayMerchant = merchant.name
+      result.ruleId = `shipped.${merchant.id.replace('merchant:', '')}`
+      fields.displayMerchant = evidence('catalogue', merchant.id, identity.reason)
+      if (merchant.category && facts.direction === 'debit' && (!facts.kind || facts.kind === 'spend')) {
+        result.categoryKey = merchant.category
+        result.categoryName = merchant.category
+        fields.category = evidence('catalogue', merchant.id, 'Known merchant service and completed expense')
+      } else {
+        fields.category = { ...evidence('catalogue', merchant.id, merchant.caution ?? 'Category depends on the transaction purpose'), confidence: 'unknown' }
+      }
+    }
+  } else {
+    let best: { rule: SmsRule; score: number; length: number; index: number } | null = null
+    for (const [index, rule] of shipped.entries()) {
+      const hit = ruleMatches(rule, facts)
+      if (!hit) continue
+      const score = specificity(rule.when)
+      if (!best || score > best.score || score === best.score && hit.length > best.length) best = { rule, score, length: hit.length, index }
+    }
+    if (best) {
+      Object.assign(result, fromThen(best.rule))
+      if (result.displayMerchant !== null) fields.displayMerchant = evidence('catalogue', best.rule.id, 'Matched shipped rule')
+      if (result.categoryName !== null) fields.category = evidence('catalogue', best.rule.id, 'Matched shipped rule')
+    }
+  }
+
+  function overlay(values: EnrichmentValues, source: 'remembered' | 'edit') {
+    if (Object.hasOwn(values, 'displayMerchant')) {
+      result.displayMerchant = values.displayMerchant ?? ''
+      fields.displayMerchant = evidence(source, identity.key, source === 'edit' ? 'Your edit to this transaction' : 'Your saved merchant preference')
+    }
+    if (Object.hasOwn(values, 'categoryId')) {
+      result.categoryId = values.categoryId ?? null
+      result.categoryName = null
+      result.categoryKey = null
+      fields.category = evidence(source, identity.key, source === 'edit' ? 'Your edit to this transaction' : 'Your saved merchant preference')
+    }
+    if (values.kind) {
+      result.kind = values.kind
+      fields.kind = evidence(source, identity.key, source === 'edit' ? 'Your transaction type' : 'Your saved transaction type')
+    }
+    if (typeof values.ignored === 'boolean') {
+      result.ignored = values.ignored
+      fields.ignored = evidence(source, identity.key, source === 'edit' ? 'Your ignored setting' : 'Your saved ignored setting')
+    }
+  }
+  if (options.remembered && options.remembered.key === identity.key) {
+    overlay(options.remembered, 'remembered')
+    if (options.remembered.labelIds) {
+      result.labelIds = [...new Set(options.remembered.labelIds)]
+      if (result.labelIds.length) fields.label = evidence('remembered', identity.key, 'Your saved merchant labels')
+    }
+  }
+  let first = true
+  const claimed = new Set<string>()
   for (const rule of userRules) {
-    if (rule.source === 'shipped') continue
-    if (ruleMatches(rule, facts)) return fromThen(rule)
+    if (rule.source === 'shipped' || !ruleMatches(rule, facts)) continue
+    if (first) {
+      result.action = rule.then.action === 'label' ? 'keep' : rule.then.action
+      result.ruleId = rule.id
+      if (rule.then.action === 'transfer') {
+        result.kind = 'transfer'
+        fields.kind = evidence('rule', rule.id, 'Your transfer rule')
+      }
+      first = false
+      if (rule.then.action === 'ignore' || rule.then.action === 'review') break
+    }
+    if (rule.then.action !== 'label') continue
+    const then = rule.then
+    if (then.merchant?.trim() && !claimed.has('name')) {
+      result.displayMerchant = then.merchant.trim(); claimed.add('name')
+      fields.displayMerchant = evidence('rule', rule.id, 'Your merchant naming rule')
+    }
+    if (then.category?.trim() && !claimed.has('category')) {
+      result.categoryName = then.category.trim(); result.categoryKey = null; delete result.categoryId; claimed.add('category')
+      fields.category = evidence('rule', rule.id, 'Your category rule')
+    }
+    if (then.label?.trim() && !claimed.has('label')) {
+      result.labelName = then.label.trim(); claimed.add('label')
+      fields.label = evidence('rule', rule.id, 'Your label rule')
+    }
+    if (then.accountId?.trim() && !claimed.has('account')) {
+      result.accountId = then.accountId.trim(); claimed.add('account')
+      fields.account = evidence('rule', rule.id, 'Your account rule')
+    }
   }
-  let best: { rule: SmsRule; score: number; length: number; index: number } | null = null
-  for (let index = 0; index < shipped.length; index++) {
-    const rule = shipped[index]
-    if (!rule) continue
-    const hit = ruleMatches(rule, facts)
-    if (!hit) continue
-    const score = specificity(rule.when)
-    const better =
-      !best ||
-      score > best.score ||
-      (score === best.score && hit.length > best.length) ||
-      (score === best.score && hit.length === best.length && index < best.index)
-    if (better) best = { rule, score, length: hit.length, index }
-  }
-  return best ? fromThen(best.rule) : KEEP
+  if (options.overrides) overlay(options.overrides, 'edit')
+  return result
 }
 
 /**

@@ -37,6 +37,9 @@ export type IgnoreReason =
   | 'not_financial'
 
 export type SmsMovement = {
+  /** Completed event type, distinct from its ledger purpose. */
+  eventType?: 'payment' | 'repayment' | 'refund'
+  templateId?: string
   direction: 'debit' | 'credit'
   amountPaise: number
   instrument: TxInstrument
@@ -63,6 +66,7 @@ export type SmsReversal = {
   upiRef: string | null
   accountLast4: string | null
   institution: AccountIconKey | null
+  instrument?: TxInstrument
 }
 
 /** A text worth keeping, without enough confidence to book it. */
@@ -101,6 +105,8 @@ export type ParseSmsOptions = {
 }
 
 const OTP_PATTERNS: readonly RegExp[] = [
+  /\b(?:otp|one[- ]time\s+password|verification\s+code)\s*:?\s*\d{3,8}\b/i,
+  /\b(?:use|enter)\s+\d{3,8}\s+as\s+(?:your\s+)?otp\b/i,
   /\b\d{3,8}\s+is\s+(?:(?:the|your|an?|a|secret)\s+)?(?:otp|one[- ]time\s+password|verification\s+code)\b/i,
   /\b(?:otp|one[- ]time\s+password|verification\s+code)\b[^\n]{0,60}?(?:\bis\b|:)\s*\d{3,8}\b/i,
   /\b(?:use|enter)\s+(?:otp|one[- ]time\s+password)\s*:?\s*\d{3,8}\b/i,
@@ -113,7 +119,7 @@ const FAILED_PATTERNS: readonly RegExp[] = [
 
 /** Summaries and maturity notices. These stay above templates and shared shapes. */
 const HARD_NOT_TRANSACTION_PATTERNS: readonly RegExp[] = [
-  /\b(?:fixed deposit|matures on|maturity date)\b/i,
+  /\b(?:matures on|maturity date)\b/i,
   /\bspent\b[^\n]{0,80}\b(?:this|last|past|previous)\s+(?:month|week|year)\b/i,
   /\bspend\s+(?:analysis|summary|report|insights)\b/i,
   /\bin the (?:last|past)\s+\d+\s+days\b/i,
@@ -155,6 +161,7 @@ const UPCOMING_PATTERNS: readonly RegExp[] = [
 
 const CREDIT_PATTERNS: readonly RegExp[] = [
   /\bcredited\b/i,
+  /\bdeposited\b/i,
   // SBI: "has credit of Rs 100", sometimes with a reference before "of".
   // "credit limit" and "credit card" are not incoming money.
   /\bhas\s+(?:a\s+)?credit\b(?!\s+(?:limit|card)\b)(?:\s+\S+){0,8}?\s+of\s+(?:rs\.?|inr|₹)/i,
@@ -177,7 +184,7 @@ const DEBIT_VERBS: readonly RegExp[] = [
 
 const BALANCE_CLAUSE_PATTERNS: readonly RegExp[] = [
   /\b(?:avl|avbl|available|total|updated|remaining)\.?\s*(?:available\s+|credit\s+)?(?:bal(?:ance)?|lmt|limit)\b[^\d\n]{0,40}(?:(?:rs|inr|₹)\.?\s*[:.]?\s*)?[\d,]+(?:\.\d{1,2})?/gi,
-  /\b(?:balance|credit\s+limit)\s*(?:is|:)\s*(?:rs\.?|inr|₹)?\s*[\d,]+(?:\.\d{1,2})?/gi,
+  /\b(?:balance|credit\s+limit)\s*(?:is|of|:)\s*(?:rs\.?|inr|₹)?\s*[\d,]+(?:\.\d{1,2})?/gi,
   /\boutstanding\b[^\d\n]{0,20}(?:rs\.?|inr|₹)?\s*[\d,]+(?:\.\d{1,2})?/gi,
 ]
 
@@ -189,7 +196,7 @@ const AMOUNT_PATTERNS: readonly RegExp[] = [
 ]
 
 const SELF_TRANSFER =
-  /\b(?:(?:own|self)\s+(?:a\/c|acct|account)|to\s+your\s+(?:own\s+)?(?:a\/c|acct|account)|transfer(?:red)?\s+to\s+self)\b/i
+  /\b(?:(?:own|self)\s+(?:a\/c|ac|acct|account)|transfer(?:red)?\s+to\s+self)\b/i
 
 function matchesAny(patterns: readonly RegExp[], text: string): boolean {
   return patterns.some((pattern) => pattern.test(text))
@@ -224,6 +231,9 @@ function leftmostAmount(text: string): { paise: number; index: number } | null {
     for (const match of masked.matchAll(new RegExp(pattern.source, 'gi'))) {
       const raw = match[1]
       if (!raw || match.index === undefined) continue
+      // A regexp must consume the whole monetary token, never the first two decimals.
+      const tail = masked.slice(match.index + match[0].length)
+      if (/^(?:[\d,]|\.\d)/.test(tail) || /^\s*(?:USD|EUR|GBP|AED|EGP)\b/i.test(tail)) continue
       const paise = rupeeTextToPaise(raw)
       if (paise === null) continue
       if (!best || match.index < best.index) best = { paise, index: match.index }
@@ -246,10 +256,11 @@ function upiRefOf(text: string): string | null {
     /\bupi\s*(?:ref(?:erence)?|txn|id)?\.?\s*(?:no|number)?\.?\s*:?\s*([A-Z]{0,5}\d{9,16})\b/i,
     /\bref(?:erence)?[.\s:-]*(?:no|number)?[.\s:-]*([A-Z]{0,5}\d{9,16})\b/i,
     /\butr\.?\s*(?:no|number)?\.?\s*:?\s*([A-Z]{0,5}\d{9,16})\b/i,
+    /\b(?:rrn|utr|ref(?:erence)?(?:\s+(?:no|number))?)\s*[.:-]?\s*([A-Z0-9]{9,35})\b/i,
   ]
   for (const pattern of patterns) {
     const match = pattern.exec(text)
-    if (match?.[1]) return match[1]
+    if (match?.[1] && /\d/.test(match[1])) return match[1].toUpperCase()
   }
   return null
 }
@@ -266,6 +277,7 @@ function cleanMerchant(raw: string): string | null {
   const packed = /^upi\/(?:p2[amp]|p2p)\/\d+\/([a-z0-9 .&'@_-]+)/i.exec(text)
   if (packed?.[1]) text = packed[1]
   text = text.replace(/\b(?:standing instruction|txn|transaction)\b.*$/i, '')
+  text = text.replace(/\s+(?:queries?\s*:|write to\b|for queries\b|for assistance\b).*$/i, '')
   text = withoutContactEmails(text)
   const vpa = leadingVpa(text)
   text = vpa ?? stripSentenceTail(text).replace(/[\s,;:-]+$/g, '').replace(/\s+/g, ' ').trim()
@@ -412,7 +424,7 @@ function merchantBeforeLimit(text: string): string | null {
 
 type AccountRole = 'debit' | 'credit' | 'unknown'
 
-type AccountMention = { last4: string; index: number; role: AccountRole }
+type AccountMention = { last4: string; index: number; role: AccountRole; external: boolean }
 
 /**
  * The account next to the debit verb is the one debited, even when it is
@@ -444,21 +456,32 @@ function accountMentions(text: string): AccountMention[] {
   // Up to two filler words so "credit card payment XX9999" still yields 9999.
   // A 9–12 digit run without a mask is a UPI reference, not an account.
   const pattern =
-    /\b(?:a\/c|acct|account|creditcard|card)(?:\s*(?:no\.?|number))?(?:\s+(?![xX*\d])[a-z]+){0,2}\s*[.:*-]?\s*((?:[xX*]*\d+){1,6})\b/gi
+    /\b(?:a\/c|ac|acct|account|creditcard|card)(?:\s*(?:no\.?|number))?(?:\s+(?![xX*\d])[a-z]+){0,2}\s*[.:*-]?\s*([xX*\d]+(?:-[xX*\d]+)*)\b/gi
   const found: AccountMention[] = []
   for (const match of text.matchAll(pattern)) {
     const token = match[1]
     if (!token || match.index === undefined) continue
-    const digits = token.replace(/\D/g, '')
+    const digits = /\d+$/.exec(token)?.[0] ?? ''
     // A masked XX321 is the bank showing only three digits. A bare 3-digit run is not an account.
     if (digits.length < 4 && (digits.length < 3 || !/[xX*]{2,}/.test(token))) continue
     if (digits.length > 8 && !/[xX*]/.test(token)) continue
     const last4 = digits.slice(-4)
     if (found.some((item) => item.last4 === last4)) continue
     const end = match.index + match[0].length
-    found.push({ last4, index: match.index, role: roleAt(text, match.index, end) })
+    const before = text.slice(Math.max(0, match.index - 45), match.index)
+    const external = /\b(?:sender|beneficiary|payee)\s*$/i.test(before) ||
+      /\bfrom\s+(?:[A-Z]+\s+)?$/i.test(before) && /\bcredited\b/i.test(text.slice(0, match.index))
+    found.push({ last4, index: match.index, role: roleAt(text, match.index, end), external })
   }
-  return found
+  // Some bank templates put the customer's bare mask immediately after the verb.
+  const bare = /\b(credited|debited)\s+(?:to|from)\s+(?:your\s+)?([xX*]{2,}\d{3,4})\b/gi
+  for (const match of text.matchAll(bare)) {
+    const last4 = /\d+$/.exec(match[2]!)![0]
+    if (!found.some((item) => item.last4 === last4)) found.push({
+      last4, index: match.index!, role: match[1]!.toLowerCase() === 'credited' ? 'credit' : 'debit', external: false,
+    })
+  }
+  return found.sort((left, right) => left.index - right.index)
 }
 
 function accountsFor(
@@ -469,9 +492,9 @@ function accountsFor(
   const first = mentions[0]
   if (!first) return { accountLast4: null, counterpartyLast4: null }
   const primary =
-    mentions.find((item) => item.role === direction) ??
-    mentions.find((item) => item.role === 'unknown') ??
-    first
+    mentions.find((item) => !item.external && item.role === direction) ??
+    mentions.find((item) => !item.external && item.role === 'unknown')
+  if (!primary) return { accountLast4: null, counterpartyLast4: first.last4 }
   const other =
     mentions.find((item) => item.last4 !== primary.last4 && item.role !== 'unknown' && item.role !== direction) ??
     mentions.find((item) => item.last4 !== primary.last4)
@@ -488,7 +511,8 @@ function instrumentOf(text: string, cardPayment: boolean): TxInstrument {
 
 /** Debit-card alerts stay on the bank account. Limit wording is a credit card. */
 function isCreditCardAccount(text: string, cardPayment: boolean): boolean {
-  if (cardPayment || /\bdebit\s+card\b/i.test(text)) return false
+  if (/\bdebit\s+card\b/i.test(text)) return false
+  if (cardPayment) return /\breceived\b/i.test(text) && !/\bdebited\b/i.test(text)
   if (/\bcredit\s*card\b/i.test(text)) return true
   if (/\b(?:avl|available)\s+(?:credit\s+)?(?:limit|lmt)\b/i.test(text)) return true
   if (/\bcredit\s+limit\b/i.test(text)) return true
@@ -501,7 +525,8 @@ function isCardPayment(text: string): boolean {
   if (/\b(?:bill\s+)?payment\s+(?:towards|against|for|to)\s+(?:your\s+)?credit\s+card\b/i.test(text)) {
     return true
   }
-  return /\bpayment\s+received\b/i.test(text) && /\bcard\b/i.test(text)
+  return /\b(?:payment\b[^\n]{0,90}\breceived|received\b[^\n]{0,50}\bpayment)\b/i.test(text) &&
+    /\b(?:credit\s+card|card\s+ending)\b/i.test(text)
 }
 
 function stripFuture(text: string): string {
@@ -515,7 +540,7 @@ function stripFuture(text: string): string {
 type BodyClass =
   | { kind: 'ignore'; reason: IgnoreReason }
   | { kind: 'review'; review: ReviewBody }
-  | { kind: 'reversal'; amountPaise: number | null; upiRef: string | null; accountLast4: string | null }
+  | { kind: 'reversal'; amountPaise: number | null; upiRef: string | null; accountLast4: string | null; instrument: TxInstrument }
   | { kind: 'movement'; movement: Omit<SmsMovement, 'institution'> }
 
 const EMPTY_REVIEW: ReviewBody = {
@@ -539,6 +564,7 @@ function movementFrom(
   const cardPayment = isCardPayment(text)
   const accounts = accountsFor(text, direction)
   return {
+    eventType: cardPayment ? 'repayment' : /\brefund(?:ed)?\b/i.test(text) ? 'refund' : 'payment',
     direction,
     amountPaise,
     instrument: instrumentOf(text, cardPayment),
@@ -599,8 +625,10 @@ function fromTemplate(text: string, family: string | null): BodyClass | null {
   if (!hit) return null
   const paise = rupeeTextToPaise(hit.amountRaw)
   if (paise == null) return null
-  const index = text.indexOf(hit.amountRaw)
-  const located = { paise, index: index >= 0 ? index : 0 }
+  const located = { paise, index: hit.amountIndex }
+  if (/^(?:[\d,]|\.\d)/.test(text.slice(hit.amountIndex + hit.amountRaw.length))) {
+    return { kind: 'review', review: reviewFromAmount(text, hit.direction, located, false) }
+  }
   if (paise > AMOUNT_CAP_PAISE) {
     return { kind: 'review', review: reviewFromAmount(text, hit.direction, located, false) }
   }
@@ -609,6 +637,7 @@ function fromTemplate(text: string, family: string | null): BodyClass | null {
     kind: 'movement',
     movement: {
       ...movement,
+      templateId: hit.id,
       instrument:
         movement.instrument === 'other' && hit.instrument !== 'other' ? hit.instrument : movement.instrument,
     },
@@ -623,9 +652,28 @@ function classifyBody(body: string, family: string | null): BodyClass {
   const text = body.replace(/\u00a0/g, ' ').trim()
   if (!text) return { kind: 'ignore', reason: 'empty' }
   if (matchesAny(OTP_PATTERNS, text)) return { kind: 'ignore', reason: 'otp' }
-  if (matchesAny(FAILED_PATTERNS, text)) return { kind: 'ignore', reason: 'failed' }
+  const returned = /\b(?:has been|have been|was|is)\s+(?:successfully\s+)?(?:reversed|refunded)\b|\b(?:refund(?:ed)?|reversed)\b.{0,40}\b(?:credited|processed)\b/i.test(text)
+  const futureReturn = /\b(?:will|would|shall)\s+(?:be\s+)?(?:credited|refunded|reversed|received)\b|\brefund\b.{0,30}\b(?:initiated|requested|in process)\b/i.exec(text)
+  if (futureReturn) {
+    const completedPrefix = text.slice(0, futureReturn.index)
+    // A later cashback/refund promise must not erase a completed payment.
+    if (leftmostAmount(completedPrefix) &&
+        /\b(?:debited|spent|withdrawn|sent|paid|credited|deposited|received)\b/i.test(completedPrefix)) {
+      return classifyBody(completedPrefix, family)
+    }
+    return { kind: 'ignore', reason: 'upcoming' }
+  }
+  if (!returned && matchesAny(FAILED_PATTERNS, text)) return { kind: 'ignore', reason: 'failed' }
   if (matchesAny(HARD_NOT_TRANSACTION_PATTERNS, text)) return { kind: 'ignore', reason: 'not_transaction' }
   if (matchesAny(CARD_BILL_PATTERNS, text)) return { kind: 'ignore', reason: 'card_bill' }
+
+  // An outgoing bank confirmation names an external beneficiary being credited.
+  // Its sender does not prove that beneficiary is another account of this customer.
+  if (/\byour\s+(?:neft|rtgs|imps)\s+transaction\b/i.test(text) &&
+      /\bcredited\s+to\s+(?!your\b)/i.test(text)) {
+    const review = reviewFromAmount(text, 'debit', leftmostAmount(text), true)
+    return { kind: 'review', review: { ...review, accountLast4: null, counterpartyLast4: accountMentions(text)[0]?.last4 ?? null } }
+  }
 
   if (matchesAny(REVERSAL_PATTERNS, text)) {
     const amount = leftmostAmount(text)
@@ -633,7 +681,8 @@ function classifyBody(body: string, family: string | null): BodyClass {
       kind: 'reversal',
       amountPaise: amount?.paise ?? null,
       upiRef: upiRefOf(text),
-      accountLast4: accountsFor(text, 'debit').accountLast4,
+      accountLast4: accountsFor(text, 'credit').accountLast4 ?? accountsFor(text, 'debit').accountLast4,
+      instrument: instrumentOf(text, false),
     }
   }
 
@@ -645,7 +694,7 @@ function classifyBody(body: string, family: string | null): BodyClass {
   if (templated) return templated
 
   const amount = leftmostAmount(text)
-  const direction = isDebit ? 'debit' : matchesAny(CREDIT_PATTERNS, text) ? 'credit' : null
+  const direction = returned ? 'credit' : isDebit ? 'debit' : matchesAny(CREDIT_PATTERNS, text) ? 'credit' : null
   // A real debit or credit keeps its amount when the text also says "cashback".
   if (!direction && matchesAny(SOFT_PROMO_PATTERNS, text)) return { kind: 'ignore', reason: 'not_transaction' }
   if (amount && amount.paise > AMOUNT_CAP_PAISE) {
@@ -661,10 +710,10 @@ function classifyBody(body: string, family: string | null): BodyClass {
     return { kind: 'movement', movement: movementFrom(text, 'debit', amount.paise, amount.index) }
   }
 
+  if (amount) return { kind: 'review', review: reviewFromAmount(text, null, amount, true) }
   if (/\b(?:avl|available)\s*(?:bal|balance|limit)\b|\bbalance\s+is\b|\bcredit\s+limit\b/i.test(text)) {
     return { kind: 'ignore', reason: 'balance_only' }
   }
-  if (amount) return { kind: 'review', review: reviewFromAmount(text, null, amount, true) }
   return { kind: 'ignore', reason: 'not_financial' }
 }
 
@@ -674,6 +723,8 @@ function asMovement(
 ): SmsParse {
   return {
     outcome: 'movement',
+    eventType: movement.eventType,
+    templateId: movement.templateId,
     direction: movement.direction,
     amountPaise: movement.amountPaise,
     instrument: movement.instrument,
@@ -722,6 +773,7 @@ function gate(trust: SenderTrust, institution: AccountIconKey | null, body: Body
       upiRef: body.upiRef,
       accountLast4: body.accountLast4,
       institution,
+      instrument: body.instrument,
     }
   }
   return asMovement(body.movement, institution)

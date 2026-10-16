@@ -256,9 +256,14 @@ describe('mergeTransfer', () => {
 })
 
 describe('reversalMatches', () => {
-  it('matches on the reference only', () => {
-    expect(reversalMatches({ upiRef: '210987654321' }, { upiRef: '210987654321' })).toBe(true)
-    expect(reversalMatches({ upiRef: '210987654321' }, { upiRef: '999999999999' })).toBe(false)
-    expect(reversalMatches({ upiRef: null }, { upiRef: null })).toBe(false)
+  it('requires a full amount and compatible debit identity', () => {
+    const debit = { upiRef: '210987654321', amountPaise: 50000, direction: 'debit' as const, institution: 'hdfc' as const, accountLast4: '1111' }
+    expect(reversalMatches(debit, { ...debit })).toBe(true)
+    expect(reversalMatches(debit, { ...debit, upiRef: '999999999999' })).toBe(false)
+    expect(reversalMatches(debit, { ...debit, amountPaise: 10000 })).toBe(false)
+    expect(reversalMatches(debit, { ...debit, institution: 'icici' })).toBe(false)
+    expect(reversalMatches(debit, { ...debit, accountLast4: '2222' })).toBe(false)
+    expect(reversalMatches({ ...debit, direction: 'credit' }, debit)).toBe(false)
+    expect(reversalMatches({ ...debit, upiRef: null }, { ...debit, upiRef: null })).toBe(false)
   })
 })

@@ -1,5 +1,7 @@
 import { getDb } from '../db/client'
-import { applyIncomingSms } from './applySms'
+import { applySmsInTransaction } from './applySms'
+import { loadSmsRules } from '../db/smsRules'
+import type { SQLiteDatabase } from 'expo-sqlite'
 import type { IncomingSms } from './capture'
 
 export type SmsReloadProgress = {
@@ -9,7 +11,7 @@ export type SmsReloadProgress = {
   total: number
 }
 
-export type SmsReloadSource = 'inbox' | 'saved'
+export type SmsReloadSource = 'inbox' | 'saved' | 'combined'
 
 export type SmsReloadCounts = {
   messages: number
@@ -47,19 +49,16 @@ function notifyLedgerRefresh(): void {
   for (const listener of listeners) listener()
 }
 
-async function clearSmsTransactions(): Promise<void> {
-  const db = await getDb()
-  await db.withExclusiveTransactionAsync(async (txn) => {
-    await txn.runAsync(
-      `DELETE FROM transaction_labels
-       WHERE transaction_id IN (SELECT id FROM transactions WHERE origin = 'sms')`,
-    )
-    await txn.runAsync(
-      `DELETE FROM sms_messages
-       WHERE transaction_id IN (SELECT id FROM transactions WHERE origin = 'sms')`,
-    )
-    await txn.runAsync(`DELETE FROM transactions WHERE origin = 'sms'`)
-  })
+async function clearSmsTransactions(txn: SQLiteDatabase): Promise<void> {
+  await txn.runAsync(
+    `DELETE FROM transaction_labels
+     WHERE transaction_id IN (SELECT id FROM transactions WHERE origin = 'sms')`,
+  )
+  await txn.runAsync(
+    `DELETE FROM sms_messages
+     WHERE transaction_id IN (SELECT id FROM transactions WHERE origin = 'sms')`,
+  )
+  await txn.runAsync(`DELETE FROM transactions WHERE origin = 'sms'`)
 }
 
 /** Replace SMS-booked rows by reading these texts again, oldest first. */
@@ -68,15 +67,18 @@ export async function replaceSmsLedger(
   onProgress: (progress: SmsReloadProgress) => void,
 ): Promise<number> {
   const ordered = messages.slice().sort((a, b) => a.receivedAt - b.receivedAt || a.id.localeCompare(b.id))
-  await clearSmsTransactions()
-  onProgress({ done: 0, total: ordered.length })
+  const db = await getDb()
   let booked = 0
-  for (let index = 0; index < ordered.length; index++) {
-    const message = ordered[index]
-    if (message && (await applyIncomingSms(message))) booked += 1
-    onProgress({ done: index + 1, total: ordered.length })
-    if ((index + 1) % 25 === 0) notifyLedgerRefresh()
-  }
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await clearSmsTransactions(txn)
+    const rules = await loadSmsRules(txn)
+    onProgress({ done: 0, total: ordered.length })
+    for (let index = 0; index < ordered.length; index++) {
+      const message = ordered[index]
+      if (message && await applySmsInTransaction(message, txn, { replay: true, rules })) booked += 1
+      onProgress({ done: index + 1, total: ordered.length })
+    }
+  })
   notifyLedgerRefresh()
   return booked
 }
@@ -146,7 +148,9 @@ export function describeSmsReload(source: SmsReloadSource, counts: SmsReloadCoun
     ]
   }
   const lines = [
-    source === 'inbox'
+    source === 'combined'
+      ? `Read ${phrase(counts.messages, 'text', 'texts')} from this phone and Finpal's saved messages.`
+      : source === 'inbox'
       ? `Read ${phrase(counts.messages, 'message', 'messages')} on this phone.`
       : `Read ${phrase(counts.messages, 'text', 'texts')} already saved in Finpal. This install could not open the phone inbox.`,
   ]

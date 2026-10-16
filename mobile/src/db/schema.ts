@@ -1,5 +1,5 @@
 export const DB_NAME = 'finpal.db'
-export const SCHEMA_VERSION = 15
+export const SCHEMA_VERSION = 19
 
 export const SEED_CATEGORIES: {
   id: string
@@ -108,6 +108,97 @@ CREATE TABLE IF NOT EXISTS sms_messages (
 CREATE INDEX IF NOT EXISTS sms_messages_transaction ON sms_messages (transaction_id);
 `
 
+/** Source events survive deletion/rebuilding of the derived ledger. */
+export const SMS_EVENTS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS sms_events (
+  message_id TEXT PRIMARY KEY NOT NULL,
+  sender TEXT NOT NULL,
+  body TEXT NOT NULL,
+  received_at INTEGER NOT NULL,
+  source TEXT NOT NULL DEFAULT 'legacy',
+  outcome TEXT NOT NULL,
+  parsed_json TEXT,
+  parser_version INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS sms_events_received ON sms_events (received_at);
+CREATE INDEX IF NOT EXISTS sms_events_identity ON sms_events (sender, received_at);
+CREATE TABLE IF NOT EXISTS sms_reversal_links (
+  event_id TEXT PRIMARY KEY NOT NULL REFERENCES sms_events(message_id),
+  transaction_id TEXT NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  original_amount_paise INTEGER NOT NULL CHECK (original_amount_paise > 0)
+);
+`
+
+/** Enrichment is a replaceable projection; per-message edits survive ledger rebuilds. */
+export const SMS_ENRICHMENT_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS merchant_category_mappings (
+  category_key TEXT PRIMARY KEY NOT NULL,
+  category_id TEXT REFERENCES categories(id) ON DELETE SET NULL
+);
+CREATE TABLE IF NOT EXISTS merchant_preferences (
+  merchant_key TEXT PRIMARY KEY NOT NULL,
+  display_name TEXT,
+  name_set INTEGER NOT NULL DEFAULT 0 CHECK (name_set IN (0, 1)),
+  category_id TEXT REFERENCES categories(id) ON DELETE SET NULL,
+  category_set INTEGER NOT NULL DEFAULT 0 CHECK (category_set IN (0, 1)),
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sms_enrichments (
+  message_id TEXT PRIMARY KEY NOT NULL REFERENCES sms_events(message_id),
+  merchant_id TEXT,
+  merchant_key TEXT,
+  catalogue_version INTEGER NOT NULL DEFAULT 0,
+  result_json TEXT NOT NULL DEFAULT '{}',
+  applied_note TEXT,
+  applied_category_id TEXT REFERENCES categories(id) ON DELETE SET NULL,
+  applied_label TEXT,
+  override_name TEXT,
+  name_set INTEGER NOT NULL DEFAULT 0 CHECK (name_set IN (0, 1)),
+  override_category_id TEXT REFERENCES categories(id) ON DELETE SET NULL,
+  category_set INTEGER NOT NULL DEFAULT 0 CHECK (category_set IN (0, 1)),
+  override_labels_json TEXT,
+  override_kind TEXT CHECK (override_kind IN ('spend','income','transfer')),
+  override_ignored INTEGER CHECK (override_ignored IN (0,1)),
+  base_kind TEXT CHECK (base_kind IN ('spend','income','transfer','unknown')),
+  base_ignored_at TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sms_enrichments_merchant ON sms_enrichments (merchant_key);
+`
+
+/** Remember existing label IDs so rename/delete behaviour follows the label catalogue. */
+export const MERCHANT_PREFERENCE_LABELS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS merchant_preference_labels (
+  merchant_key TEXT NOT NULL REFERENCES merchant_preferences(merchant_key) ON DELETE CASCADE,
+  label_id TEXT NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+  PRIMARY KEY (merchant_key, label_id)
+);
+`
+
+/** Effective dates retain older choices when a new preference is future-only. */
+export const MERCHANT_PREFERENCE_REVISIONS_TABLE_SQL = `
+CREATE TABLE IF NOT EXISTS merchant_preference_revisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  merchant_key TEXT NOT NULL REFERENCES merchant_preferences(merchant_key) ON DELETE CASCADE,
+  direction TEXT CHECK (direction IN ('debit','credit')),
+  applies_from INTEGER NOT NULL,
+  display_name TEXT,
+  name_set INTEGER NOT NULL DEFAULT 0,
+  category_id TEXT REFERENCES categories(id) ON DELETE SET NULL,
+  category_set INTEGER NOT NULL DEFAULT 0,
+  kind TEXT CHECK (kind IN ('spend','income','transfer')),
+  ignored INTEGER CHECK (ignored IN (0,1)),
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS merchant_preference_revisions_lookup ON merchant_preference_revisions (merchant_key,id DESC);
+CREATE TABLE IF NOT EXISTS merchant_preference_revision_labels (
+  revision_id INTEGER NOT NULL REFERENCES merchant_preference_revisions(id) ON DELETE CASCADE,
+  label_id TEXT NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+  PRIMARY KEY (revision_id,label_id)
+);
+`
+
 export const TRANSACTIONS_INDEX_SQL = `
 CREATE INDEX IF NOT EXISTS transactions_received_at
   ON transactions (received_at DESC);
@@ -185,4 +276,8 @@ CREATE TABLE IF NOT EXISTS budget_labels (
 ${TRANSACTIONS_INDEX_SQL}
 
 ${SMS_MESSAGES_TABLE_SQL}
+${SMS_EVENTS_TABLE_SQL}
+${SMS_ENRICHMENT_TABLE_SQL}
+${MERCHANT_PREFERENCE_LABELS_TABLE_SQL}
+${MERCHANT_PREFERENCE_REVISIONS_TABLE_SQL}
 `

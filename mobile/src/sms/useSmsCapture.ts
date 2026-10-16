@@ -3,6 +3,7 @@ import { AppState } from 'react-native'
 import { drainIfAllowed, registerSmsPump, subscribeSms } from './inbox'
 import { subscribeLedgerRefresh } from './reloadLedger'
 import { backfillSmsAccounts } from './linkAccounts'
+import { refreshSmsEnrichment } from '../db/smsEnrichment'
 
 /** Listen for new bank texts and refresh Activity when one is booked. */
 export function useSmsCapture(onChange: () => void): void {
@@ -11,6 +12,7 @@ export function useSmsCapture(onChange: () => void): void {
       void (async () => {
         try {
           if (await backfillSmsAccounts()) onChange()
+          if (await refreshSmsEnrichment()) onChange()
         } catch {
           // A failed backfill still leaves new texts to drain.
         }

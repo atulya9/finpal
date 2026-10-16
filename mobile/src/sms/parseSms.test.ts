@@ -265,7 +265,7 @@ describe('parseSms', () => {
         body: 'Rs.500.00 debited from A/c XX1111 at Innovative Retail Pvt. Ltd. Queries: alerts@hdfcbank.com',
       }),
     )
-    expect(parsed.merchant?.startsWith('Innovative Retail Pvt. Ltd.')).toBe(true)
+    expect(parsed.merchant).toBe('Innovative Retail Pvt. Ltd.')
     expect(parsed.merchant?.includes('@')).toBe(false)
     expect(
       enrichSms(
@@ -619,6 +619,7 @@ describe('parseSms', () => {
     ).toEqual({
       outcome: 'reversal',
       amountPaise: 5000,
+      instrument: 'upi',
       upiRef: '210987654321',
       accountLast4: null,
       institution: 'hdfc',

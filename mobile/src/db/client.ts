@@ -10,6 +10,10 @@ import {
   SEED_CASH_ACCOUNT,
   SEED_CATEGORIES,
   SMS_MESSAGES_TABLE_SQL,
+  SMS_EVENTS_TABLE_SQL,
+  SMS_ENRICHMENT_TABLE_SQL,
+  MERCHANT_PREFERENCE_LABELS_TABLE_SQL,
+  MERCHANT_PREFERENCE_REVISIONS_TABLE_SQL,
   SMS_RULES_TABLE_SQL,
   TRANSACTIONS_INDEX_SQL,
   TRANSACTIONS_TABLE_SQL,
@@ -82,6 +86,42 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
 
   // Version 12 retains each original SMS leg independently of ledger direction.
   await db.execAsync(SMS_MESSAGES_TABLE_SQL)
+  await db.execAsync(SMS_EVENTS_TABLE_SQL)
+  await db.execAsync(SMS_ENRICHMENT_TABLE_SQL)
+  // Version 18 remembers multiple labels alongside a merchant's name/category.
+  await db.execAsync(MERCHANT_PREFERENCE_LABELS_TABLE_SQL)
+  await db.execAsync(MERCHANT_PREFERENCE_REVISIONS_TABLE_SQL)
+  for (const [column, definition] of [
+    ['override_kind', "TEXT CHECK (override_kind IN ('spend','income','transfer'))"],
+    ['override_ignored', 'INTEGER CHECK (override_ignored IN (0,1))'],
+    ['base_kind', "TEXT CHECK (base_kind IN ('spend','income','transfer','unknown'))"],
+    ['base_ignored_at', 'TEXT'],
+  ]) if (await columnMissing(db, 'sms_enrichments', column!)) {
+    await db.execAsync(`ALTER TABLE sms_enrichments ADD COLUMN ${column} ${definition}`)
+  }
+  if (current > 0 && current < 19) {
+    // Previous preferences applied to all dates. Preserve that scope without
+    // inferring a transaction type or ignored setting from old automatic output.
+    await db.execAsync(`INSERT INTO merchant_preference_revisions
+      (merchant_key,applies_from,display_name,name_set,category_id,category_set,created_at)
+      SELECT merchant_key,0,display_name,name_set,category_id,category_set,updated_at FROM merchant_preferences p
+      WHERE NOT EXISTS (SELECT 1 FROM merchant_preference_revisions r WHERE r.merchant_key=p.merchant_key);
+      INSERT OR IGNORE INTO merchant_preference_revision_labels (revision_id,label_id)
+      SELECT r.id,l.label_id FROM merchant_preference_labels l JOIN merchant_preference_revisions r USING(merchant_key);`)
+  }
+  if (current > 0 && current < 17) {
+    // A missing previous default may have been deleted deliberately. Remember
+    // that choice instead of silently recreating it during enrichment.
+    for (const key of ['food', 'groceries', 'travel', 'shopping', 'bills']) {
+      await db.runAsync(`INSERT OR IGNORE INTO merchant_category_mappings (category_key, category_id)
+        VALUES (?, (SELECT id FROM categories WHERE archived_at IS NULL AND (id = ? OR name = ? COLLATE NOCASE) ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END LIMIT 1))`,
+      key, `cat:${key}`, key, `cat:${key}`)
+    }
+  }
+  if (current < 16) {
+    await db.execAsync(`INSERT OR IGNORE INTO sms_events (message_id, sender, body, received_at, outcome)
+      SELECT message_id, sender, body, received_at, 'legacy' FROM sms_messages`)
+  }
   await db.execAsync(TRANSACTIONS_INDEX_SQL)
   // Version 13 stores user SMS rules. Shipped merchant names stay in code.
   if (await tableMissing(db, 'sms_rules')) {

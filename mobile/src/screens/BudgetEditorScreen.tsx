@@ -404,7 +404,7 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Starts</Text>
+            <Text style={styles.label}>{repeats ? 'Period start' : 'Starts'}</Text>
             <Pressable
               onPress={() => openDate('start')}
               style={styles.dateBtn}
@@ -414,7 +414,7 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Ends</Text>
+            <Text style={styles.label}>{repeats ? 'Period end' : 'Ends'}</Text>
             <Pressable
               onPress={() => openDate('end')}
               style={styles.dateBtn}

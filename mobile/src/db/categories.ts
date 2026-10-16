@@ -156,6 +156,11 @@ export async function updateCategory(
     )
 
     if (toRow && toRow.id !== fromRow.id) {
+      await txn.runAsync('UPDATE merchant_category_mappings SET category_id=? WHERE category_id=?', toRow.id, fromRow.id)
+      await txn.runAsync('UPDATE merchant_preferences SET category_id=? WHERE category_id=?', toRow.id, fromRow.id)
+      await txn.runAsync('UPDATE merchant_preference_revisions SET category_id=? WHERE category_id=?', toRow.id, fromRow.id)
+      await txn.runAsync('UPDATE sms_enrichments SET applied_category_id=? WHERE applied_category_id=?', toRow.id, fromRow.id)
+      await txn.runAsync('UPDATE sms_enrichments SET override_category_id=? WHERE override_category_id=?', toRow.id, fromRow.id)
       await txn.runAsync(
         'UPDATE transactions SET category_id = ?, updated_at = ? WHERE category_id = ?',
         toRow.id,

@@ -10,6 +10,7 @@ import {
 } from './labels'
 import type { AccountType, TxKind } from './types'
 import { nowIso } from './util'
+import { loadTransactionEnrichments, refreshSmsEnrichmentInTransaction, rememberTransactionEdits, type SaveEnrichmentOptions } from './smsEnrichment'
 
 export type TransactionRange = {
   from: Date
@@ -113,6 +114,7 @@ export async function loadTransactions(
   )
 
   const labelsByTxn = await loadLabelsForTransactions(rows.map((r) => r.id))
+  const enrichments = await loadTransactionEnrichments(db, rows.map(r => r.id))
   return rows.map((r) => ({
     id: r.id,
     amountPaise: r.amount_paise,
@@ -120,6 +122,7 @@ export async function loadTransactions(
     kind: parseKind(r.kind, r.direction),
     note: r.note ?? '',
     merchant: r.merchant,
+    enrichment: enrichments.get(r.id),
     category: r.category ?? '',
     categoryEmoji: r.category_emoji,
     labels: labelsByTxn.get(r.id) ?? [],
@@ -191,12 +194,16 @@ export async function insertTransaction(
   }
 }
 
-export async function updateTransaction(row: ManualTransaction): Promise<void> {
+export async function updateTransaction(row: ManualTransaction, options: SaveEnrichmentOptions = {}): Promise<void> {
   const db = await getDb()
   const now = nowIso()
   const kind = kindForPurpose(purposeOf(row))
-  const categoryId = await ensureCategoryId(db, row.category)
   await db.withExclusiveTransactionAsync(async (txn) => {
+    await refreshSmsEnrichmentInTransaction(txn)
+    const categoryId = await ensureCategoryId(txn, row.category)
+    const before = await txn.getFirstAsync<{ note: string | null; category_id: string | null }>('SELECT note, category_id FROM transactions WHERE id=?', row.id)
+    const labels = await txn.getAllAsync<{ name: string }>('SELECT l.name FROM labels l JOIN transaction_labels tl ON tl.label_id=l.id WHERE tl.transaction_id=?', row.id)
+    if (before) await rememberTransactionEdits(txn, { ...before, labels: labels.map(label => label.name) }, { ...row, kind }, categoryId, options)
     await txn.runAsync(
       `UPDATE transactions
        SET amount_paise = ?,
@@ -225,6 +232,7 @@ export async function updateTransaction(row: ManualTransaction): Promise<void> {
       row.id,
     )
     await replaceTransactionLabels(txn, row.id, row.labels)
+    await refreshSmsEnrichmentInTransaction(txn)
   })
 }
 

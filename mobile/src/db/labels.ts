@@ -41,6 +41,17 @@ export async function createLabel(name: string): Promise<LabelRecord[]> {
   return loadLabelRecords()
 }
 
+/** Ensure a rule label inside the caller's existing transaction. */
+export async function ensureLabel(db: SQLiteDatabase, name: string): Promise<void> {
+  const key = normalizeName(name)
+  if (!key) return
+  const found = await db.getFirstAsync<{ id: string }>('SELECT id FROM labels WHERE name = ? COLLATE NOCASE', key)
+  if (found) return
+  const now = nowIso()
+  await db.runAsync('UPDATE labels SET sort_order = sort_order + 1, updated_at = ?', now)
+  await db.runAsync('INSERT INTO labels (id, name, sort_order, created_at, updated_at) VALUES (?, ?, 0, ?, ?)', newId(), key, now, now)
+}
+
 /**
  * Rename a label. Merges into `to` if that name already exists
  * (repoints transaction_labels, dropping duplicate pairs).
@@ -69,6 +80,13 @@ export async function updateLabel(
     )
 
     if (toRow && toRow.id !== fromRow.id) {
+      await txn.runAsync(`INSERT OR IGNORE INTO merchant_preference_labels (merchant_key,label_id)
+        SELECT merchant_key,? FROM merchant_preference_labels WHERE label_id=?`, toRow.id, fromRow.id)
+      await txn.runAsync('DELETE FROM merchant_preference_labels WHERE label_id=?', fromRow.id)
+      await txn.runAsync(`INSERT OR IGNORE INTO merchant_preference_revision_labels (revision_id,label_id)
+        SELECT revision_id,? FROM merchant_preference_revision_labels WHERE label_id=?`, toRow.id, fromRow.id)
+      await txn.runAsync('DELETE FROM merchant_preference_revision_labels WHERE label_id=?', fromRow.id)
+      await remapEnrichmentLabels(txn, fromRow.id, toRow.id, fromKey, toKey)
       await txn.runAsync(
         `DELETE FROM transaction_labels
          WHERE label_id = ?
@@ -98,6 +116,44 @@ export async function updateLabel(
   })
 
   return loadLabelRecords()
+}
+
+/** Keep stable selections and automatic-label provenance intact when labels merge. */
+async function remapEnrichmentLabels(db: SQLiteDatabase, fromId: string, toId: string, fromName: string, toName: string): Promise<void> {
+  const rows = await db.getAllAsync<{ message_id: string; override_labels_json: string | null; result_json: string }>(
+    'SELECT message_id,override_labels_json,result_json FROM sms_enrichments')
+  function remap(raw: string | null, keys: string[], legacyNames = false): string | null {
+    if (!raw) return raw
+    try {
+      const value: unknown = JSON.parse(raw)
+      let changed = false
+      const replace = (items: unknown, names = false) => {
+        if (!Array.isArray(items)) return items
+        return [...new Set(items.map(id => {
+          const matches = names ? typeof id === 'string' && namesMatch(id, fromName) : id === fromId
+          if (!matches) return id
+          changed = true
+          return names ? toName : toId
+        }))]
+      }
+      if (Array.isArray(value) && legacyNames) {
+        const next = replace(value, true)
+        return changed ? JSON.stringify(next) : raw
+      }
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        const next = value as Record<string, unknown>
+        for (const key of keys) if (Object.hasOwn(next, key)) next[key] = replace(next[key])
+        return changed ? JSON.stringify(next) : raw
+      }
+    } catch { /* Preserve damaged optional metadata for the normal safe fallback. */ }
+    return raw
+  }
+  for (const row of rows) {
+    const selection = remap(row.override_labels_json, ['overrideIds', 'retainedIds'], true)
+    const result = remap(row.result_json, ['labelIds', 'appliedLabelIds'])!
+    if (selection !== row.override_labels_json || result !== row.result_json) await db.runAsync(
+      'UPDATE sms_enrichments SET override_labels_json=?,result_json=?,catalogue_version=0 WHERE message_id=?', selection, result, row.message_id)
+  }
 }
 
 export async function deleteLabel(name: string): Promise<LabelRecord[]> {

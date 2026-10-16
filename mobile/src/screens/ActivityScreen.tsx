@@ -170,20 +170,25 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
   const range = useMemo(() => filterRange(filters), [filters])
   const rangeFrom = range.from.getTime()
   const rangeTo = range.to.getTime()
+  const budgetMonthFrom =
+    (filters.datePreset === 'month' && !isCurrentMonthView(filters)) || filters.datePreset === 'lastMonth'
+      ? rangeFrom
+      : null
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (isActive: () => boolean) => {
     const [txns, budgets, nextCategories, nextLabels, nextAccounts, settings] =
       await Promise.all([
         loadTransactions({
           from: new Date(rangeFrom),
           to: new Date(rangeTo),
         }),
-        loadAllBudgetProgress(),
+        loadAllBudgetProgress(undefined, budgetMonthFrom === null ? undefined : new Date(budgetMonthFrom)),
         loadCategoryRecords(),
         loadLabelRecords(),
         loadAccountRecords(),
         loadSettings(),
       ])
+    if (!isActive()) return
     setRows(txns)
     setHints(settings)
     setBudgetActive(budgets.active)
@@ -191,17 +196,19 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
     setCategories(nextCategories)
     setLabels(nextLabels)
     setAccounts(nextAccounts)
-  }, [rangeFrom, rangeTo])
+  }, [rangeFrom, rangeTo, budgetMonthFrom])
 
   const refreshBudgets = useCallback(async () => {
-    const budgets = await loadAllBudgetProgress()
+    const budgets = await loadAllBudgetProgress(undefined, budgetMonthFrom === null ? undefined : new Date(budgetMonthFrom))
     setBudgetActive(budgets.active)
     setBudgetInactive(budgets.inactive)
-  }, [])
+  }, [budgetMonthFrom])
 
   useFocusEffect(
     useCallback(() => {
-      void reload()
+      let active = true
+      void reload(() => active)
+      return () => { active = false }
     }, [reload, refreshKey]),
   )
 
@@ -554,7 +561,8 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
               active={shownBudgetActive}
               inactive={shownBudgetInactive}
               expanded={budgetsExpanded}
-              fillCollapsed={filters.budgetIds.length > 0}
+              periodLabel={budgetMonthFrom === null ? undefined : periodLabel}
+              fillCollapsed={filters.budgetIds.length > 0 || (budgetMonthFrom !== null && shownBudgetActive.length === 0)}
               onToggle={() => {
                 animateLayout(200)
                 setBudgetsExpanded((open) => !open)

@@ -59,43 +59,43 @@ class FinpalSmsModule : Module() {
     }
 
     AsyncFunction("readInboxPage") { offset: Int, limit: Int ->
-      val context = appContext.reactContext ?: return@AsyncFunction emptyList<Map<String, Any>>()
-      val safeOffset = offset.coerceAtLeast(0)
-      val safeLimit = limit.coerceIn(1, 200)
-      val cursor = context.contentResolver.query(
-        Telephony.Sms.Inbox.CONTENT_URI,
-        arrayOf(Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE),
-        null,
-        null,
-        "${Telephony.Sms.DATE} ASC",
-      ) ?: throw SecurityException("SMS inbox is not readable")
-      try {
-        val idCol = cursor.getColumnIndexOrThrow(Telephony.Sms._ID)
-        val addressCol = cursor.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
-        val bodyCol = cursor.getColumnIndexOrThrow(Telephony.Sms.BODY)
-        val dateCol = cursor.getColumnIndexOrThrow(Telephony.Sms.DATE)
-        val out = mutableListOf<Map<String, Any>>()
-        var index = 0
-        val end = safeOffset + safeLimit
-        while (cursor.moveToNext()) {
-          if (index >= end) break
-          if (index >= safeOffset) {
-            val body = cursor.getString(bodyCol) ?: ""
-            out.add(
-              mapOf(
-                "id" to cursor.getLong(idCol).toString(),
-                "sender" to (cursor.getString(addressCol) ?: ""),
-                "body" to body,
-                "receivedAt" to cursor.getLong(dateCol).toDouble(),
-              ),
-            )
-          }
-          index += 1
-        }
-        out
-      } finally {
-        cursor.close()
+      inboxPage(0L, "0", limit, offset.coerceAtLeast(0))
+    }
+
+    AsyncFunction("readInboxAfter") { date: Double, id: String, limit: Int ->
+      inboxPage(date.toLong().coerceAtLeast(0L), id, limit)
+    }
+  }
+
+  private fun inboxPage(afterDate: Long, afterId: String, limit: Int, offset: Int = 0): List<Map<String, Any>> {
+    val context = appContext.reactContext ?: return emptyList()
+    val safeLimit = limit.coerceIn(1, 200)
+    val cursor = context.contentResolver.query(
+      Telephony.Sms.Inbox.CONTENT_URI,
+      arrayOf(Telephony.Sms._ID, Telephony.Sms.ADDRESS, Telephony.Sms.BODY, Telephony.Sms.DATE, Telephony.Sms.DATE_SENT),
+      "${Telephony.Sms.DATE} > ? OR (${Telephony.Sms.DATE} = ? AND ${Telephony.Sms._ID} > ?)",
+      arrayOf(afterDate.toString(), afterDate.toString(), afterId),
+      "${Telephony.Sms.DATE} ASC, ${Telephony.Sms._ID} ASC",
+    ) ?: throw SecurityException("SMS inbox is not readable")
+    cursor.use {
+      val out = mutableListOf<Map<String, Any>>()
+      var skipped = 0
+      while (out.size < safeLimit && cursor.moveToNext()) {
+        if (skipped++ < offset) continue
+        val sender = cursor.getString(1) ?: ""
+        val body = (cursor.getString(2) ?: "").take(SmsQueue.MAX_BODY).trim()
+        val receivedAt = cursor.getLong(3)
+        val sentAt = cursor.getLong(4).takeIf { it > 0L } ?: receivedAt
+        out.add(mapOf(
+          "id" to smsIdentity(sender, body, sentAt),
+          "sender" to sender,
+          "body" to body,
+          "receivedAt" to sentAt.toDouble(),
+          "cursorDate" to receivedAt.toDouble(),
+          "cursorId" to cursor.getLong(0).toString(),
+        ))
       }
+      return out
     }
   }
 

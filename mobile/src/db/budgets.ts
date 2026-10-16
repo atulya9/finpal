@@ -1,6 +1,7 @@
 import { progressFromSpend, type SpendProgress } from '../budgetProgress'
 import {
   currentBudgetWindow,
+  monthBudgetWindow,
   type BudgetSchedule,
   type BudgetWindow,
 } from '../budgetSchedule'
@@ -198,10 +199,13 @@ async function replaceBudgetLabels(
 async function progressFor(
   records: BudgetRecord[],
   now: Date,
+  viewedMonth?: Date,
 ): Promise<BudgetProgress[]> {
   const items: BudgetProgress[] = []
   for (const budget of records) {
-    const window = currentBudgetWindow(budget, now)
+    const window = viewedMonth
+      ? monthBudgetWindow(budget, viewedMonth, now)
+      : currentBudgetWindow(budget, now)
     if (!window) continue
     const spentPaise = await sumSpendInWindow(
       window.from.toISOString(),
@@ -218,12 +222,13 @@ async function progressFor(
   return items
 }
 
-/** Every budget: live-window progress first, then those outside a window. */
+/** Every budget for its live window, or for the historical month being viewed. */
 export async function loadAllBudgetProgress(
   now = new Date(),
+  viewedMonth?: Date,
 ): Promise<{ active: BudgetProgress[]; inactive: BudgetRecord[] }> {
   const records = await loadBudgetRecords()
-  const active = await progressFor(records, now)
+  const active = await progressFor(records, now, viewedMonth)
   const liveIds = new Set(active.map((item) => item.budget.id))
   return {
     active,
@@ -240,6 +245,7 @@ async function sumSpendInWindow(
   const db = await getDb()
   const conds = [
     'ignored_at IS NULL',
+    'confirmed_at IS NOT NULL',
     "kind = 'spend'",
     'received_at >= ?',
     'received_at < ?',

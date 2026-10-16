@@ -1,4 +1,14 @@
 import type { AccountType, TxKind } from './db/types'
+import type { SmsEnrichment } from './sms/smsRule'
+
+export type TransactionEnrichment = {
+  merchantId: string | null
+  merchantKey: string | null
+  merchantName: string | null
+  remembered: boolean
+  sourceDirection?: TxDirection | null
+  fields: SmsEnrichment['fields']
+}
 
 /**
  * UI projection of a visible ledger row (Add / Activity).
@@ -20,6 +30,7 @@ export type ManualTransaction = {
   note: string
   /** Counterparty as the bank printed it, when the note shows another name. */
   merchant?: string | null
+  enrichment?: TransactionEnrichment
   /** Single category name (e.g. travel). Empty if unset. */
   category: string
   categoryEmoji: string | null

@@ -43,6 +43,9 @@ export function HomePage() {
           className="relative isolate grid min-w-0 grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] items-center gap-4 rounded-[1.75rem] border border-primary/15 bg-accent/40 p-4 sm:gap-6 sm:p-6"
         >
           <div className="min-w-0 py-1">
+            <p className="mb-3 inline-flex rounded-full border border-primary/15 bg-background px-3 py-1 text-[10px] font-semibold whitespace-nowrap text-primary shadow-sm sm:text-[11px]">
+              Coming soon
+            </p>
             <p className="text-[10px] font-semibold tracking-[0.14em] text-primary uppercase sm:text-[11px]">
               Finpal mobile
             </p>
@@ -61,7 +64,7 @@ export function HomePage() {
             </p>
           </div>
 
-          <figure className="relative w-full max-w-[14rem] justify-self-end">
+          <figure className="w-full max-w-[14rem] justify-self-end">
             <img
               src="/tracker-activity-light.png"
               alt="Finpal expense tracker with spending, accounts, labels, and budgets"
@@ -76,9 +79,6 @@ export function HomePage() {
               height={2622}
               className="hidden w-full rounded-[1.3rem] border border-foreground/10 shadow-[0_14px_30px_-12px_rgba(0,0,0,0.6)] dark:block"
             />
-            <figcaption className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-primary/15 bg-background px-3 py-1 text-[10px] font-semibold whitespace-nowrap text-primary shadow-sm sm:text-[11px]">
-              Coming soon
-            </figcaption>
           </figure>
         </section>
       </div>
