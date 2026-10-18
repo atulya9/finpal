@@ -12,13 +12,13 @@ describe('SMS templates', () => {
 
   it.each(
     SMS_TEMPLATES.flatMap((template) =>
-      template.examples.map((example) => [template.id, example.sender, example.body] as const),
+      template.examples.map((example) => [template.id, example.sender, example.body, template.direction] as const),
     ),
-  )('%s reads %s', (_id, sender, body) => {
+  )('%s reads %s', (_id, sender, body, direction) => {
     const parsed = parseSms({ sender, body })
     expect(parsed.outcome).toBe('movement')
     if (parsed.outcome !== 'movement') return
-    expect(parsed.direction).toBe('debit')
+    expect(parsed.direction).toBe(direction)
     expect(parsed.amountPaise).toBeGreaterThan(0)
   })
 })

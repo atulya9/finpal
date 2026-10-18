@@ -1,21 +1,26 @@
 # Finpal mobile
 
-Expo (React Native) app — **tracker-first**, not a WebView of finpal.site.
+A **tracker-first**, fully **on-device** expense tracker for Android and iOS, built as an Expo (React Native) app. It is a native app, not a WebView of finpal.site. **No financial data leaves the device** — parsing, the ledger, and every other calculation run locally.
 
-Current shell (#85):
+## What's in the app
 
-- Bottom tabs (**horizontally scrollable**): **Add** · **Activity** · **Settings**
-- **Add:** one free-form field (`500 travel` / `shopping 12.50`); category chips; date-time; Expense | Income; iOS keyboard opens on numbers/punctuation (switch to letters); Android uses default
-- Amounts as **integer paise**; Settings chooses default startup (Add vs Activity)
-- Long-press a row in Activity to delete
-- Tools calculators stay on the website for now (not in the app shell)
+- **SQLite ledger** (`src/db/`, `expo-sqlite`, `finpal.db`); every amount is stored as an **integer paise** value.
+- **Tabs: Add · Activity · Settings** (horizontally scrollable bottom tabs in `App.tsx`; screens under `src/screens/`):
+  - **Add** — one free-form entry field (`500 travel` / `shopping 12.50`), category chips, date-time, Expense | Income.
+  - **Activity** — searchable, filterable list by Type (Expense / Income / Transfer); the transactions list shows accounts, labels, and categories, and long-pressing a row lets you edit or delete it.
+  - **Settings** — app preferences plus **Customize**, where you manage categories, labels, accounts, and budgets.
+- Transactions have a **purpose** (`kind`: spend, income, transfer) plus debit/credit amounts. Transfers need from/to accounts and never count toward spend, income, or budgets.
 
-We **do not use Expo Go**. Build a real `site.finpal.app` binary onto simulators.
+## Bank message capture (on device)
+
+- **Android:** the local Expo module in `mobile/modules/finpal-sms` receives bank SMS and bank notification texts and hands them to the on-device parser under `src/sms/`.
+- **iOS:** bank text messages can be shared from Apple **Shortcuts** into the app (an App Intent in `modules/finpal-sms/ios-app/LogBankMessageIntent.swift`); setup is in Settings.
+- Recognised bank wordings live in `mobile/src/sms/templates.ts` — see ["Adding a bank SMS template"](../CONTRIBUTING.md#adding-a-bank-sms-template) to extend them.
 
 ## Prerequisites
 
 - **iOS:** Xcode + Simulator (`xcode-select -s /Applications/Xcode.app/Contents/Developer`)
-- **Android:** Android Studio, SDK, an AVD, and **JDK 21** (Gradle 8.x does not like Android Studio’s JBR 25)
+- **Android:** Android Studio, SDK, an AVD, and **JDK 21** (Gradle 8.x does not like Android Studio's JBR 25)
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 21)
@@ -56,6 +61,21 @@ Or rebuild/reinstall:
 ```bash
 npm run ios
 npm run android
+```
+
+## Tests
+
+`mobile/package.json` has no test script; mobile tests run through the repo-root Vitest config (this is what CI does):
+
+```bash
+# from the repo root
+npm run test -- --config vitest.mobile.config.ts
+```
+
+Typecheck:
+
+```bash
+npx tsc --noEmit   # from mobile/
 ```
 
 Bundle id / application id: `site.finpal.app`.

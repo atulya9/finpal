@@ -7,8 +7,8 @@ Guidance for coding agents (and humans) working in this repository.
 **Finpal** is a private, **on-device** finance toolkit for Indian taxpayers and planners.
 
 - **Website** (`finpal.site`): planning calculators only. No SMS/ledger UI on the web.
-- **Mobile** (`mobile/`): Expo React Native app — tracker-first product surface (blank scaffold today).
-- Calculations and (eventually) the ledger stay on the user’s device. No backend for user financial data.
+- **Mobile** (`mobile/`): Expo React Native app — tracker-first expense tracker with an on-device SQLite ledger and bank-message capture (see `mobile/AGENTS.md`).
+- Calculations and the ledger stay on the user’s device. No backend for user financial data.
 - Optional website persistence is **localStorage on this device** — never invent a server API for tax/loan/FIRE inputs.
 - Estimates only — not tax, legal, or lending advice. UI copy should stay modest (planning sketches, not bank quotes).
 - Tax rules and examples are aimed at **FY 2026–27** (assessment year 2027–28) unless the task says otherwise.
@@ -19,7 +19,7 @@ Guidance for coding agents (and humans) working in this repository.
 | Layer | Choice |
 |--------|--------|
 | Website | Vite 8, React 19, TypeScript |
-| Mobile | Expo (React Native) under `mobile/` — blank for now |
+| Mobile | Expo (React Native) under `mobile/` — tracker-first, on-device ledger (see `mobile/AGENTS.md`) |
 | Website routing | React Router (`BrowserRouter` in `src/App.tsx`) |
 | Website UI | Tailwind CSS v4, shadcn-style primitives under `src/components/ui/` |
 | Forms | React Hook Form + Zod (`@hookform/resolvers`) |
@@ -70,7 +70,7 @@ src/                     # Website + pure calculation engines
   lib/                   # format, storage, tool-transfer, chart-format
   tools/catalog.ts       # Tool index metadata
   App.tsx                # Website routes
-mobile/                  # Expo React Native app (blank scaffold)
+mobile/                  # Expo React Native app (on-device tracker)
 ```
 **Rule of thumb:** business math lives in `src/<domain>/`, not in page components. Pages compose UI, call `compute*`, and persist form values.
 

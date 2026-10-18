@@ -18,8 +18,18 @@ Private, **on-device** finance toolkit for Indian taxpayers. Calculations run in
 ## Stack
 
 - **Website** (`/`): Vite + React 19 + TypeScript, Tailwind CSS v4, React Router, calculators on Cloudflare Pages
-- **Mobile** (`mobile/`): Expo (React Native) — blank app for now; expense tracker will be built here, not as a WebView of the site
+- **Mobile** (`mobile/`): Expo (React Native) — native app, described below; not a WebView of the site
 - Pure calculation engines under `src/*` (shared with mobile later)
+
+## Mobile app
+
+[`mobile/`](mobile/README.md) is a **tracker-first, on-device expense tracker** (Expo React Native):
+
+- SQLite ledger (`expo-sqlite`) with amounts stored as **integer paise**
+- Add / Activity / Settings tabs; categories, labels, accounts, and budgets
+- On-device bank message capture — Android via a local native module (`mobile/modules/finpal-sms`), iOS via Apple Shortcuts — parsed on device by `mobile/src/sms/parseSms.ts` (bank wordings in `mobile/src/sms/templates.ts`)
+
+**No financial data leaves the device.** See [`mobile/README.md`](mobile/README.md) for setup and commands.
 
 ## Scripts
 
@@ -165,3 +175,13 @@ No server-side storage of user tax data. Optional local persistence uses **local
 ## Disclaimer
 
 Estimates only — not tax advice. Rules are simplified sketches for FY 2026–27 (assessment year 2027–28). Always verify with a qualified professional or the Income Tax Department.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, tests, branch/commit conventions, privacy rules, and how to add a bank SMS template.
+
+## License
+
+Copyright (C) 2026 Atulya Tibrewal
+
+Finpal is free software under the GNU Affero General Public License v3.0 only (AGPL-3.0-only). See [LICENSE](LICENSE).

@@ -3,7 +3,7 @@ Pod::Spec.new do |s|
   s.version        = '1.0.0'
   s.summary        = 'On-device bank text capture'
   s.description    = 'Queues bank texts from Android SMS and iOS Shortcuts'
-  s.license        = 'MIT'
+  s.license        = 'AGPL-3.0-only'
   s.author         = 'Finpal'
   s.homepage       = 'https://finpal.site'
   s.platforms      = { :ios => '16.4' }
