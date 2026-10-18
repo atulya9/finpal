@@ -14,13 +14,35 @@ export function readParsedEvent(raw: string | null, sender: string, body: string
   return parseSms({ sender, body })
 }
 
+/**
+ * One SMS can run more than one Message automation (a UPI debit contains both
+ * "debited" and "UPI"). Each run is stamped when it runs, so the same text
+ * arrives again a few seconds later under a new id.
+ */
+export const SHORTCUT_REPEAT_WINDOW_MS = 2 * 60 * 1000
+
 /** Exact content/time across acquisition paths, never same-amount payment matching. */
 export async function seenSmsEvent(db: SQLiteDatabase, message: IncomingSms): Promise<boolean> {
+  const sender = message.sender.trim().toUpperCase()
+  const body = message.body.trim()
   const found = await db.getFirstAsync<{ message_id: string }>(
     `SELECT message_id FROM sms_events WHERE message_id = ? OR
-      (? IS NOT NULL AND source <> ? AND sender = ? AND body = ? AND received_at = ?) LIMIT 1`,
-    message.id, message.source ?? null, message.source ?? 'legacy',
-    message.sender.trim().toUpperCase(), message.body.trim(), message.receivedAt,
+      (? IS NOT NULL AND source <> ? AND sender = ? AND body = ? AND received_at = ?) OR
+      (? = 'shortcut' AND source = 'shortcut' AND sender = ? AND body = ? AND ABS(received_at - ?) <= ?) LIMIT 1`,
+    message.id, message.source ?? null, message.source ?? 'legacy', sender, body, message.receivedAt,
+    message.source ?? null, sender, body, message.receivedAt, SHORTCUT_REPEAT_WINDOW_MS,
+  )
+  return found != null
+}
+
+/** True when this exact text is already stored from any path. Used before a paste. */
+export async function seenSmsBody(db: SQLiteDatabase, body: string): Promise<boolean> {
+  const text = body.trim()
+  if (!text) return false
+  const found = await db.getFirstAsync<{ found: number }>(
+    `SELECT 1 AS found FROM sms_events WHERE body = ?
+     UNION ALL SELECT 1 FROM sms_messages WHERE body = ? LIMIT 1`,
+    text, text,
   )
   return found != null
 }

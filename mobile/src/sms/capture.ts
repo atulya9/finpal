@@ -10,14 +10,14 @@ import { SMS_UNREFERENCED_PAIR_WINDOW_MS } from './matchWindow'
 import { parseSms, type SmsMovement, type SmsReview } from './parseSms'
 import { parseLinkedSms } from './smsText'
 
-/** One text handed over by the Android listener, retained with its ledger row. */
+/** One bank text from Android SMS or an iPhone Shortcut, retained with its ledger row. */
 export type IncomingSms = {
   id: string
   sender: string
   body: string
-  /** Android SMS timestamp, epoch milliseconds. */
+  /** Inbox or Shortcut timestamp, epoch milliseconds. */
   receivedAt: number
-  source?: 'live' | 'inbox' | 'saved'
+  source?: 'live' | 'inbox' | 'saved' | 'shortcut'
   /** Immutable extraction retained with the source event. */
   parsed?: SmsMovement
 }

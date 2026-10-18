@@ -6,6 +6,7 @@ import { SCHEMA_SQL, SMS_MESSAGES_TABLE_SQL } from '../db/schema'
 import { saveUserSmsRules } from '../db/smsRules'
 import { deleteAccounts, mergeAccounts } from '../db/accounts'
 import { applyIncomingSms } from './applySms'
+import { seenSmsBody } from './events'
 import { clauseToRule } from './ruleClause'
 import type { IncomingSms } from './capture'
 import { SMS_UNREFERENCED_PAIR_WINDOW_MS } from './matchWindow'
@@ -125,6 +126,23 @@ describe('durable SMS events and reversals', () => {
     expect(rows()).toHaveLength(1)
     await applyIncomingSms({ ...original, id: 'second-payment', receivedAt: timestamp + 1000 })
     expect(rows()).toHaveLength(2)
+  })
+
+  it('books one SMS once when two Message automations hand it over', async () => {
+    const run = { ...spend(), sender: '', source: 'shortcut' as const }
+    expect(await applyIncomingSms({ ...run, id: 'sms:debited-run' })).toBe(true)
+    expect(await applyIncomingSms({ ...run, id: 'sms:upi-run', receivedAt: run.receivedAt + 3000 })).toBe(false)
+    expect(rows()).toHaveLength(1)
+    const nextDay = run.receivedAt + 24 * 60 * 60 * 1000
+    expect(await applyIncomingSms({ ...run, id: 'sms:next-day', receivedAt: nextDay })).toBe(true)
+    expect(rows()).toHaveLength(2)
+  })
+
+  it('finds a stored text by body before a paste books it again', async () => {
+    const run = { ...spend(), sender: '', source: 'shortcut' as const }
+    await applyIncomingSms({ ...run, id: 'sms:from-shortcut' })
+    expect(await seenSmsBody(state.db as SQLiteDatabase, `  ${run.body} `)).toBe(true)
+    expect(await seenSmsBody(state.db as SQLiteDatabase, 'Rs.1.00 debited from A/c XX1111.')).toBe(false)
   })
 
   it('books repayment receipts to a card destination without counting income', async () => {

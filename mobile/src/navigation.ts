@@ -34,6 +34,7 @@ export type SettingsStackParamList = {
   Labels: undefined
   SmsRules: undefined
   Privacy: undefined
+  Shortcuts: undefined
   Notifications: undefined
   Tutorial: undefined
 }

@@ -1,5 +1,8 @@
 {
-  "platforms": ["android"],
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["FinpalSmsModule"]
+  },
   "android": {
     "modules": ["site.finpal.sms.FinpalSmsModule"]
   }

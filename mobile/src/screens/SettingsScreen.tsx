@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
@@ -10,6 +10,7 @@ import { useTheme, useThemedStyles } from '../ThemeContext'
 import { showTutorialPrompt } from '../onboarding'
 import { notificationPrefsLabel } from '../notifications/prefs'
 import { loadNotificationPrefs } from '../notifications/store'
+import { bankTextRows, type BankTextRow } from '../sms/bankTexts'
 import { readSmsAccess } from '../sms/permissions'
 import {
   loadAccountRecords,
@@ -174,6 +175,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
       : reload.phase === 'reading'
         ? `Reading message ${reload.done.toLocaleString('en-IN')} of ${reload.total.toLocaleString('en-IN')}`
         : `Processed ${reload.done.toLocaleString('en-IN')} of ${reload.total.toLocaleString('en-IN')} messages`
+  const textPlatform = Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'other'
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -243,29 +245,20 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
 
         <Text style={styles.groupLabel}>Bank texts</Text>
         <View style={styles.group}>
-          <SettingsRow
-            title="SMS access"
-            detail="Read bank texts on this phone"
-            value={smsOn == null ? '' : smsOn ? 'On' : 'Off'}
-            onPress={() => navigation.navigate('Privacy')}
-          />
-          <SettingsRow
-            title="Rules"
-            detail="If a text matches, set the category or name"
-            value={String(counts.rules)}
-            onPress={() => navigation.navigate('SmsRules')}
-          />
-          <SettingsRow
-            title="Notifications"
-            detail="Alerts for parsed bank texts"
-            value={notifyLabel}
-            onPress={() => navigation.navigate('Notifications')}
-          />
-          <SettingsRow
-            title="Reload texts"
-            detail="Replaces SMS entries. Entries you typed stay."
-            onPress={startReload}
-          />
+          {bankTextRows(textPlatform).map((row) => (
+            <BankTextRowView
+              key={row}
+              row={row}
+              smsOn={smsOn}
+              rules={counts.rules}
+              notifyLabel={notifyLabel}
+              onShortcuts={() => navigation.navigate('Shortcuts')}
+              onPrivacy={() => navigation.navigate('Privacy')}
+              onRules={() => navigation.navigate('SmsRules')}
+              onNotifications={() => navigation.navigate('Notifications')}
+              onReload={startReload}
+            />
+          ))}
         </View>
         {reload ? (
           <View style={styles.progressBlock} accessibilityRole="progressbar">
@@ -401,6 +394,75 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
             )}
       </BottomSheet>
     </SafeAreaView>
+  )
+}
+
+function BankTextRowView({
+  row,
+  smsOn,
+  rules,
+  notifyLabel,
+  onShortcuts,
+  onPrivacy,
+  onRules,
+  onNotifications,
+  onReload,
+}: {
+  row: BankTextRow
+  smsOn: boolean | null
+  rules: number
+  notifyLabel: string
+  onShortcuts: () => void
+  onPrivacy: () => void
+  onRules: () => void
+  onNotifications: () => void
+  onReload: () => void
+}) {
+  if (row === 'shortcuts') {
+    return (
+      <SettingsRow
+        title="Shortcuts"
+        detail="When a new bank text arrives"
+        onPress={onShortcuts}
+      />
+    )
+  }
+  if (row === 'sms-access') {
+    return (
+      <SettingsRow
+        title="SMS access"
+        detail="Read bank texts on this phone"
+        value={smsOn == null ? '' : smsOn ? 'On' : 'Off'}
+        onPress={onPrivacy}
+      />
+    )
+  }
+  if (row === 'rules') {
+    return (
+      <SettingsRow
+        title="Rules"
+        detail="If a text matches, set the category or name"
+        value={String(rules)}
+        onPress={onRules}
+      />
+    )
+  }
+  if (row === 'notifications') {
+    return (
+      <SettingsRow
+        title="Notifications"
+        detail="Alerts for parsed bank texts"
+        value={notifyLabel}
+        onPress={onNotifications}
+      />
+    )
+  }
+  return (
+    <SettingsRow
+      title="Reload texts"
+      detail="Replaces SMS entries. Entries you typed stay."
+      onPress={onReload}
+    />
   )
 }
 

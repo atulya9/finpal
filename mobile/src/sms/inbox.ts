@@ -4,6 +4,7 @@ import { applyIncomingSms } from './applySms'
 import type { IncomingSms } from './capture'
 import { readSmsAccess } from './permissions'
 import { smsReloadInProgress } from './reloadLedger'
+import { normalizeShortcutDelivery } from './shortcut'
 
 type SmsSubscription = { remove: () => void }
 
@@ -46,13 +47,19 @@ function readBatch(value: unknown): IncomingSms[] {
     const row = item as Record<string, unknown>
     if (typeof row.id !== 'string' || row.id.length === 0) continue
     const receivedAt = typeof row.receivedAt === 'number' ? row.receivedAt : Number(row.receivedAt)
-    out.push({
+    const message: IncomingSms = {
       id: row.id,
       sender: typeof row.sender === 'string' ? row.sender : '',
       body: typeof row.body === 'string' ? row.body : '',
       receivedAt: Number.isFinite(receivedAt) ? receivedAt : 0,
-      source: 'live',
-    })
+      source: row.source === 'shortcut' ? 'shortcut' : 'live',
+    }
+    if (message.source === 'shortcut') {
+      const normalized = normalizeShortcutDelivery(message)
+      if (normalized) out.push(normalized)
+      continue
+    }
+    out.push(message)
   }
   return out
 }
@@ -87,15 +94,22 @@ function enqueue(task: () => Promise<void>): Promise<void> {
   return run
 }
 
-/** Drop queued texts when SMS access is off. Book them when it is on. */
+/**
+ * Book queued texts. Android drops the queue when SMS access is off.
+ * iPhone has no inbox permission, so Shortcut texts are still booked.
+ */
 export function drainIfAllowed(onChange: () => void): Promise<void> {
   return enqueue(async () => {
     if (!native) return
-    if (smsReloadInProgress()) return
     const access = await readSmsAccess()
-    if (!access.receive) {
-      await native.clearPending()
-      return
+    // Android turns capture off by dropping the queue. iPhone has no inbox
+    // permission; a Shortcut text stays until it is booked.
+    if (access.platform === 'android') {
+      if (smsReloadInProgress()) return
+      if (!access.receive) {
+        await native.clearPending()
+        return
+      }
     }
     while (!smsReloadInProgress() && await drainOnce(onChange)) { /* All pages must be acknowledged before draining the next. */ }
   })
