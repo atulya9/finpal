@@ -4,11 +4,11 @@ import { TOOL_META, TOOL_ORDER } from '../tools/registry'
 import { SITE_ORIGIN, absoluteUrl } from './site'
 
 /**
- * Public indexable paths for sitemap.xml (home, tools index, each tool).
+ * Public indexable paths for sitemap.xml (home, tools index, privacy, each tool).
  * Settings and legacy redirects are intentionally omitted.
  */
 export function publicSitemapPaths(): string[] {
-  return ['/', '/tools', ...TOOL_ORDER.map((id) => TOOL_META[id].path)]
+  return ['/', '/tools', '/privacy', ...TOOL_ORDER.map((id) => TOOL_META[id].path)]
 }
 
 export type SitemapUrlEntry = {

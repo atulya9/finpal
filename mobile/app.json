@@ -8,10 +8,13 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "site.finpal.app"
+      "bundleIdentifier": "site.finpal.app",
+      "version": "1.0.0",
+      "buildNumber": "1"
     },
     "android": {
       "package": "site.finpal.app",
+      "versionCode": 1,
       "permissions": ["RECEIVE_SMS", "READ_SMS"],
       "adaptiveIcon": {
         "backgroundColor": "#1C2430",
@@ -30,6 +33,7 @@
       }
     },
     "plugins": [
+      "./plugins/withReleaseSigning",
       "@react-native-community/datetimepicker",
       "expo-sqlite",
       [

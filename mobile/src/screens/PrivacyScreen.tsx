@@ -104,9 +104,9 @@ export function PrivacyScreen({ onBack }: Props) {
           <View style={styles.copy}>
             <Text style={styles.cardTitle}>SMS</Text>
             <Text style={styles.cardBody}>
-              New bank texts can be added to Activity. This also covers texts
-              already on the phone. This version only uses new texts, and the
-              message is not kept.
+              Bank texts can be added to Activity, including texts already on
+              the phone via Reload texts. The original text is saved on this
+              device with the transaction. Nothing is uploaded.
             </Text>
           </View>
           <Switch

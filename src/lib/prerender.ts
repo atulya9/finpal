@@ -17,6 +17,12 @@ import {
 } from '../tools/registry'
 import { routeSeoForPath, type RouteSeo } from './seo-route'
 import { publicSitemapPaths } from './sitemap'
+import {
+  PRIVACY_CONTACT_URL,
+  PRIVACY_EFFECTIVE_DATE,
+  PRIVACY_INTRO,
+  PRIVACY_SECTIONS,
+} from './privacy-policy'
 
 /** Public routes written as static HTML under dist/ (same set as sitemap). */
 export function publicPrerenderPaths(): string[] {
@@ -176,11 +182,32 @@ function renderToolsIndexBody(): string {
 </article>`.trim()
 }
 
+function renderPrivacyBody(): string {
+  const sectionsHtml = PRIVACY_SECTIONS.map((section) => {
+    const paragraphs = section.paragraphs
+      .map((p) => `<p>${escapeHtml(p)}</p>`)
+      .join('')
+    return `<section><h2>${escapeHtml(section.title)}</h2>${paragraphs}</section>`
+  }).join('\n  ')
+
+  return `
+<article class="seo-prerender">
+  <p><a href="/">All tools</a></p>
+  <h1>Privacy policy</h1>
+  <p>Effective date: ${escapeHtml(PRIVACY_EFFECTIVE_DATE)}</p>
+  <p>${escapeHtml(PRIVACY_INTRO)}</p>
+  ${sectionsHtml}
+  <h2>Contact</h2>
+  <p>For privacy questions, open an issue on <a href="${escapeAttr(PRIVACY_CONTACT_URL)}">Finpal’s GitHub repository</a>. Issues are public; do not include bank texts or other private financial details.</p>
+</article>`.trim()
+}
+
 /** Static HTML placed inside #root for crawlers (replaced when React mounts). */
 export function prerenderBodyHtml(pathname: string): string {
   const pathNorm = pathname.replace(/\/+$/, '') || '/'
   if (pathNorm === '/') return renderHomeBody()
   if (pathNorm === '/tools') return renderToolsIndexBody()
+  if (pathNorm === '/privacy') return renderPrivacyBody()
   const tool = getToolMetaByPath(pathNorm)
   if (tool) return renderToolBody(tool.id)
   return renderHomeBody()

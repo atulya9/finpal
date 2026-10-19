@@ -96,6 +96,12 @@ const STATIC_SEO: Record<string, Omit<RouteSeo, 'path' | 'canonicalUrl'>> = {
       }),
     },
   },
+  '/privacy': {
+    title: `Privacy policy · ${SITE_NAME}`,
+    description:
+      'How Finpal handles website calculator inputs and Android and iOS app data: on-device storage, bank SMS access, local notifications, backups, and deletion.',
+    noindex: false,
+  },
   '/settings': {
     title: `Settings · ${SITE_NAME}`,
     description:

@@ -11,6 +11,7 @@ import {
 } from '@/lib/prerender'
 import { SITE_ORIGIN, SITE_TITLE } from '@/lib/site'
 import { routeSeoForPath } from '@/lib/seo-route'
+import { PRIVACY_EFFECTIVE_DATE, PRIVACY_SECTIONS } from '@/lib/privacy-policy'
 
 const MINIMAL_TEMPLATE = `<!doctype html>
 <html lang="en-IN">
@@ -34,10 +35,11 @@ const MINIMAL_TEMPLATE = `<!doctype html>
 `
 
 describe('publicPrerenderPaths', () => {
-  it('matches home, tools index, and every tool', () => {
+  it('matches home, tools index, privacy, and every tool', () => {
     const paths = publicPrerenderPaths()
     expect(paths).toContain('/')
     expect(paths).toContain('/tools')
+    expect(paths).toContain('/privacy')
     for (const id of TOOL_ORDER) {
       expect(paths).toContain(TOOL_META[id].path)
     }
@@ -87,6 +89,24 @@ describe('prerenderBodyHtml', () => {
     expect(prerenderBodyHtml('/')).toContain('Income tax calculator')
     expect(prerenderBodyHtml('/tools')).toContain(TOOL_META.fire.path)
   })
+
+  it('includes the complete privacy policy without JS', () => {
+    const body = prerenderBodyHtml('/privacy')
+    expect(body).toContain('<h1>Privacy policy</h1>')
+    expect(body).toContain(`Effective date: ${PRIVACY_EFFECTIVE_DATE}`)
+    expect(body).toContain('RECEIVE_SMS and READ_SMS')
+    expect(body).toContain('Apple Shortcuts')
+    expect(body).toContain('SQLite')
+    expect(body).toContain('Cloudflare')
+    expect(body).toContain('href="https://github.com/atulya9/finpal/issues"')
+    for (const section of PRIVACY_SECTIONS) {
+      expect(body).toContain(`<h2>${escapeHtml(section.title)}</h2>`)
+      for (const paragraph of section.paragraphs) {
+        expect(body).toContain(`<p>${escapeHtml(paragraph)}</p>`)
+      }
+    }
+    expect(prerenderBodyHtml('/privacy/')).toBe(body)
+  })
 })
 
 describe('buildPrerenderedHtml', () => {
@@ -114,5 +134,17 @@ describe('buildPrerenderedHtml', () => {
     expect(html).toMatch(/html\.js\s+\.seo-prerender/)
     expect(html).toContain("classList.add('js')")
     expect(html).not.toMatch(/<html\b[^>]*\bclass=["'][^"']*\bjs\b/)
+  })
+
+  it('builds a public privacy page with its own metadata and static policy', () => {
+    const html = buildPrerenderedHtml(indexHtml, '/privacy')
+    const seo = routeSeoForPath('/privacy')
+    expect(html).toContain('<title>Privacy policy · Finpal</title>')
+    expect(html).toContain(`<meta name="description" content="${escapeHtml(seo.description)}" />`)
+    expect(html).toContain(`<link rel="canonical" href="${SITE_ORIGIN}/privacy" />`)
+    expect(html).toContain(`<meta property="og:url" content="${SITE_ORIGIN}/privacy" />`)
+    expect(html).toMatch(/name="robots"[^>]*content="index, follow"/)
+    expect(html).toContain(prerenderBodyHtml('/privacy'))
+    expect(html).not.toContain('finpal-json-ld')
   })
 })

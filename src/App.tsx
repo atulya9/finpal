@@ -9,6 +9,9 @@ import { TOOL_PAGES } from '@/tools/routes'
 const SettingsPage = lazy(() =>
   import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
 )
+const PrivacyPage = lazy(() =>
+  import('@/pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })),
+)
 
 export default function App() {
   return (
@@ -23,6 +26,7 @@ export default function App() {
             return <Route key={id} path={path} element={<Page />} />
           })}
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="privacy" element={<PrivacyPage />} />
           {/* Legacy path */}
           <Route path="calculator" element={<Navigate to="/tools/income-tax" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

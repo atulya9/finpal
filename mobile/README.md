@@ -49,6 +49,8 @@ Generated folders `mobile/ios/` and `mobile/android/` are local build output (gi
 npx expo prebuild --clean
 ```
 
+See [RELEASING.md](RELEASING.md) for signed Android releases and signing-key setup.
+
 ## Day-to-day (after the app is already installed)
 
 ```bash

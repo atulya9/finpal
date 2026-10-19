@@ -32,7 +32,8 @@
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "prebuild": "expo prebuild"
+    "prebuild": "expo prebuild",
+    "version:bump": "node scripts/bump-version.mjs"
   },
   "private": true
 }

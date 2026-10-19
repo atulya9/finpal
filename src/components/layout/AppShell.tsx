@@ -77,7 +77,10 @@ export function AppShell() {
       </main>
 
       <footer className="border-t py-4 text-center text-xs text-muted-foreground">
-        Finpal · all tools run on your device. Your data never leaves this browser.
+        Finpal · all tools run on your device. Your data never leaves this browser.{' '}
+        <NavLink to="/privacy" className="underline-offset-4 hover:text-foreground hover:underline">
+          Privacy
+        </NavLink>
       </footer>
     </div>
   )

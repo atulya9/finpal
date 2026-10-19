@@ -1,0 +1,72 @@
+# Android releases
+
+GitHub Actions builds a signed APK and AAB on its Ubuntu runner and publishes them to GitHub Releases when a `v*` tag is pushed. No EAS or third-party build service is used. Public repositories have free hosted runners; private repositories use their Actions minutes allowance.
+
+## One-time signing setup
+
+On a trusted machine, outside this repository, create the upload keystore:
+
+```bash
+keytool -genkeypair -v -storetype PKCS12 -keystore finpal-upload.jks -alias finpal-upload -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Choose a strong password and a certificate name other than `Android Debug`. PKCS12 uses the same password for the store and key, so use that password for both password secrets below.
+
+In the repository's **Settings → Environments**, create a GitHub Environment named `release`. Set its deployment branches and tags to **Selected branches and tags**, with only a **Tag** rule matching `v*` (no branch rules). Optionally add a required reviewer to approve builds before signing secrets are available.
+
+Encode the file and set these four secrets in that environment, not as repository secrets. Replace `OWNER/REPO` with this repository. The password commands prompt for values; do not put passwords in shell commands or source files.
+
+```bash
+base64 < finpal-upload.jks | tr -d '\n' > finpal-upload.jks.base64
+gh secret set ANDROID_UPLOAD_KEYSTORE_BASE64 --env release --repo OWNER/REPO < finpal-upload.jks.base64
+gh secret set ANDROID_UPLOAD_STORE_PASSWORD --env release --repo OWNER/REPO
+gh secret set ANDROID_UPLOAD_KEY_ALIAS --env release --repo OWNER/REPO --body finpal-upload
+gh secret set ANDROID_UPLOAD_KEY_PASSWORD --env release --repo OWNER/REPO
+```
+
+Read the upload certificate fingerprint, then set the non-secret variable below. At the variable prompt, paste only the `SHA256` fingerprint from `keytool`, not the label. Colon-separated or plain hex and either letter case work. The workflow requires this variable and checks both the APK and AAB against it. A repository variable with the same name also works, but the release environment is preferred.
+
+```bash
+keytool -list -v -keystore finpal-upload.jks -alias finpal-upload
+gh variable set ANDROID_UPLOAD_CERT_SHA256 --env release --repo OWNER/REPO
+```
+
+Keep an offline backup of the keystore, alias, and passwords outside GitHub. Keep the same signing key for every release: losing it means you cannot update the installed app. Never commit the keystore, its base64 copy, or passwords.
+
+## Publish a release
+
+From `mobile/`:
+
+```bash
+npm run version:bump -- 1.1.0
+```
+
+This sets the app, package, and lockfile versions, increments `android.versionCode`, and sets `ios.buildNumber` to the same build number. It also sets `ios.version` to the numeric part of the version (`1.1.0-rc.1` → `1.1.0`), because Apple rejects prerelease or build suffixes; Android and the release tag keep the full version. It preserves `app.json` formatting. The helper also works from the repository root as `node mobile/scripts/bump-version.mjs 1.1.0`.
+
+Commit the version bump on your feature branch and merge it through the usual PR flow. From the repository root:
+
+```bash
+git add mobile/app.json mobile/package.json mobile/package-lock.json
+git commit -m "chore(mobile): bump version to 1.1.0"
+# After merging, tag the merged commit:
+git tag v1.1.0
+git push origin v1.1.0
+```
+
+The tag must equal `v` plus `expo.version` in `mobile/app.json`. The workflow checks that the native build numbers match and that the Android code is a positive integer, runs mobile tests and typechecking, regenerates Android through Expo config plugins, and builds both files. It checks both signing certificate fingerprints and rejects an APK signed with the debug certificate. The release contains `finpal-1.1.0.apk`, `finpal-1.1.0.aab`, and `SHA256SUMS.txt`. Versions containing `-` (for example `1.1.0-rc.1`) are marked as prereleases.
+
+To build without publishing a release, run **Android release** manually against an existing `v*` tag, for example `gh workflow run release-android.yml --ref v1.1.0`. The environment rule blocks branch runs, including the default branch selected by the Actions tab. Manual tag runs still need the signing secrets and fingerprint variable, and upload the three files as an Actions artifact instead.
+
+Native folders are generated output; do not edit them. Local `npx expo run:android --variant release` uses debug signing when `FINPAL_UPLOAD_STORE_FILE` is unset. For local upload-key signing, set `FINPAL_UPLOAD_STORE_FILE`, `FINPAL_UPLOAD_STORE_PASSWORD`, `FINPAL_UPLOAD_KEY_ALIAS`, and `FINPAL_UPLOAD_KEY_PASSWORD` as environment variables or Gradle properties (properties take precedence).
+
+## Verify a download
+
+Download the APK, AAB, and `SHA256SUMS.txt` from the same release into one directory, then run:
+
+```bash
+sha256sum --check SHA256SUMS.txt
+# macOS:
+shasum -a 256 --check SHA256SUMS.txt
+```
+
+Both files should report `OK`. The APK can be installed directly; the AAB is a bundle for store distribution. Checksums detect corrupted downloads, not a compromised release page.

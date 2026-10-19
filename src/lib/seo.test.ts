@@ -45,6 +45,15 @@ describe('routeSeoForPath', () => {
     expect(descriptions.size).toBe(TOOL_ORDER.length)
   })
 
+  it('returns public privacy metadata and normalizes trailing slashes', () => {
+    const seo = routeSeoForPath('/privacy/')
+    expect(seo.path).toBe('/privacy')
+    expect(seo.title).toBe('Privacy policy · Finpal')
+    expect(seo.description).toContain('Android and iOS app data')
+    expect(seo.canonicalUrl).toBe(`${SITE_ORIGIN}/privacy`)
+    expect(seo.noindex).toBe(false)
+  })
+
   it('marks settings as noindex', () => {
     const seo = routeSeoForPath('/settings')
     expect(seo.noindex).toBe(true)
@@ -109,6 +118,20 @@ describe('applyDocumentSeo', () => {
     }
     const app = parsed['@graph']?.find((n) => n['@type'] === 'WebApplication')
     expect(app?.name).toBe(TOOL_META.hra.name)
+  })
+
+  it('updates calculator metadata to privacy metadata on navigation', () => {
+    applyDocumentSeo(routeSeoForPath('/tools/hra'))
+    const seo = routeSeoForPath('/privacy')
+    applyDocumentSeo(seo)
+    expect(document.title).toBe(seo.title)
+    expect(
+      document.head.querySelector('meta[name="description"]')?.getAttribute('content'),
+    ).toBe(seo.description)
+    expect(
+      document.head.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+    ).toBe(`${SITE_ORIGIN}/privacy`)
+    expect(document.getElementById('finpal-json-ld')).toBeNull()
   })
 
   it('sets noindex robots on settings', () => {

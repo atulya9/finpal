@@ -8,14 +8,15 @@ import {
 import { SITE_ORIGIN } from '@/lib/site'
 
 describe('publicSitemapPaths', () => {
-  it('includes home, tools index, and every registered tool path', () => {
+  it('includes home, tools index, privacy, and every registered tool path', () => {
     const paths = publicSitemapPaths()
     expect(paths[0]).toBe('/')
     expect(paths[1]).toBe('/tools')
+    expect(paths).toContain('/privacy')
     for (const id of TOOL_ORDER) {
       expect(paths).toContain(TOOL_META[id].path)
     }
-    expect(paths).toHaveLength(2 + TOOL_ORDER.length)
+    expect(paths).toHaveLength(3 + TOOL_ORDER.length)
   })
 
   it('does not include settings or legacy calculator path', () => {
@@ -32,6 +33,7 @@ describe('buildSitemapXml', () => {
     expect(xml).toContain('xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"')
     expect(xml).toContain(`<loc>${SITE_ORIGIN}/</loc>`)
     expect(xml).toContain(`<loc>${SITE_ORIGIN}/tools</loc>`)
+    expect(xml).toContain(`<loc>${SITE_ORIGIN}/privacy</loc>`)
     for (const id of TOOL_ORDER) {
       expect(xml).toContain(`<loc>${SITE_ORIGIN}${TOOL_META[id].path}</loc>`)
     }

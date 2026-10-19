@@ -1,0 +1,183 @@
+name: Android release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+
+      - name: Install website test runner
+        run: npm ci
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm ci
+
+      - name: Test
+        run: npm run test -- --config vitest.mobile.config.ts
+
+      - name: Typecheck
+        working-directory: mobile
+        run: npx tsc --noEmit
+
+      - name: Verify native build numbers
+        run: |
+          node <<'NODE'
+          const { version, android, ios } = require('./mobile/app.json').expo
+          if (!Number.isInteger(android?.versionCode) || android.versionCode <= 0) {
+            console.error('::error::expo.android.versionCode must be a positive integer')
+            process.exit(1)
+          }
+          if (ios?.buildNumber !== String(android.versionCode)) {
+            console.error('::error::expo.ios.buildNumber must equal String(expo.android.versionCode)')
+            process.exit(1)
+          }
+          const core = /^(\d+\.\d+\.\d+)/.exec(version ?? '')?.[1]
+          if (!core || ios?.version !== core) {
+            console.error('::error::expo.ios.version must be the numeric MAJOR.MINOR.PATCH of expo.version (run npm run version:bump)')
+            process.exit(1)
+          }
+          NODE
+
+      - name: Verify version
+        id: version
+        run: |
+          VERSION=$(node -p "require('./mobile/app.json').expo.version")
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME must match v$VERSION from mobile/app.json"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Decode upload keystore
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          for SECRET in ANDROID_UPLOAD_KEYSTORE_BASE64 ANDROID_UPLOAD_STORE_PASSWORD ANDROID_UPLOAD_KEY_ALIAS ANDROID_UPLOAD_KEY_PASSWORD; do
+            if [[ -z "${!SECRET}" ]]; then
+              echo "::error::Missing required GitHub secret: $SECRET"
+              exit 1
+            fi
+          done
+          umask 077
+          printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+
+      - name: Generate Android project
+        working-directory: mobile
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Build signed APK and AAB
+        working-directory: mobile/android
+        env:
+          FINPAL_UPLOAD_STORE_FILE: ${{ runner.temp }}/upload.jks
+          FINPAL_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          FINPAL_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          FINPAL_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease bundleRelease --no-daemon
+
+      - name: Verify APK and AAB signatures
+        env:
+          ANDROID_UPLOAD_CERT_SHA256: ${{ vars.ANDROID_UPLOAD_CERT_SHA256 }}
+        run: |
+          if [[ -z "$ANDROID_UPLOAD_CERT_SHA256" ]]; then
+            echo "::error::Missing required GitHub variable: ANDROID_UPLOAD_CERT_SHA256"
+            exit 1
+          fi
+          normalize_fingerprint() {
+            printf '%s' "$1" | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]'
+          }
+          EXPECTED_SHA256=$(normalize_fingerprint "$ANDROID_UPLOAD_CERT_SHA256")
+          if [[ ! "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::ANDROID_UPLOAD_CERT_SHA256 must be a SHA-256 fingerprint (64 hex digits, optionally colon-separated)"
+            exit 1
+          fi
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -mindepth 2 -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)
+          if [[ -z "$APKSIGNER" ]]; then
+            echo "::error::apksigner was not found in the Android SDK build-tools"
+            exit 1
+          fi
+          "$APKSIGNER" verify --print-certs mobile/android/app/build/outputs/apk/release/app-release.apk | tee "$RUNNER_TEMP/apk-certs.txt"
+          if grep -qiE 'CN[[:space:]]*=[[:space:]]*Android Debug' "$RUNNER_TEMP/apk-certs.txt"; then
+            echo "::error::Refusing to publish an APK signed with the Android debug certificate"
+            exit 1
+          fi
+          APK_SHA256=$(sed -n 's/^Signer #1 certificate SHA-256 digest:[[:space:]]*//p' "$RUNNER_TEMP/apk-certs.txt")
+          if [[ "$(normalize_fingerprint "$APK_SHA256")" != "$EXPECTED_SHA256" ]]; then
+            echo "::error::APK signing certificate does not match ANDROID_UPLOAD_CERT_SHA256"
+            exit 1
+          fi
+          keytool -printcert -jarfile mobile/android/app/build/outputs/bundle/release/app-release.aab | tee "$RUNNER_TEMP/aab-certs.txt"
+          AAB_SHA256=$(awk '/^[[:space:]]*SHA256:/ { print $2; exit }' "$RUNNER_TEMP/aab-certs.txt")
+          if [[ "$(normalize_fingerprint "$AAB_SHA256")" != "$EXPECTED_SHA256" ]]; then
+            echo "::error::AAB signing certificate does not match ANDROID_UPLOAD_CERT_SHA256"
+            exit 1
+          fi
+
+      - name: Prepare release files
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p release-artifacts
+          mv mobile/android/app/build/outputs/apk/release/app-release.apk "release-artifacts/finpal-$VERSION.apk"
+          mv mobile/android/app/build/outputs/bundle/release/app-release.aab "release-artifacts/finpal-$VERSION.aab"
+          cd release-artifacts
+          sha256sum "finpal-$VERSION.apk" "finpal-$VERSION.aab" > SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@5be0e66d93ac7ed76da52eca8bb058f665c3a5fe # v2.4.2
+        with:
+          generate_release_notes: true
+          prerelease: ${{ contains(steps.version.outputs.version, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            release-artifacts/*.apk
+            release-artifacts/*.aab
+            release-artifacts/SHA256SUMS.txt
+
+      - name: Upload manual build
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: finpal-${{ steps.version.outputs.version }}
+          if-no-files-found: error
+          path: |
+            release-artifacts/*.apk
+            release-artifacts/*.aab
+            release-artifacts/SHA256SUMS.txt
+
+      - name: Remove upload keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
