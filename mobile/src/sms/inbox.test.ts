@@ -12,6 +12,7 @@ vi.mock('expo', () => ({ requireOptionalNativeModule: () => ({
   clearPending: async () => { state.pending = [] },
 }) }))
 vi.mock('./permissions', () => ({ readSmsAccess: async () => state.access }))
+vi.mock('../db/client', () => ({ trackDbWork: <T>(fn: () => Promise<T>) => fn() }))
 vi.mock('./reloadLedger', () => ({ smsReloadInProgress: () => false }))
 vi.mock('./applySms', () => ({ applyIncomingSms: async (message: { id: string; sender: string; source?: string }) => {
   if (state.fail && message.id === 'message:3') throw new Error('storage unavailable')

@@ -14,7 +14,7 @@ import { replaceSmsLedger } from './reloadLedger'
 import { backfillSmsAccounts } from './linkAccounts'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
-vi.mock('../db/client', () => ({ getDb: async () => state.db }))
+vi.mock('../db/client', () => ({ getDb: async () => state.db, trackDbWork: <T>(fn: () => Promise<T>) => fn() }))
 
 let sqlite: DatabaseSync
 function adapter(): SQLiteDatabase {

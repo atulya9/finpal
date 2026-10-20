@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
+import { trackDbWork } from '../db/client'
 import { drainIfAllowed, registerSmsPump, subscribeSms } from './inbox'
 import { subscribeLedgerRefresh } from './reloadLedger'
 import { backfillSmsAccounts } from './linkAccounts'
@@ -9,7 +10,7 @@ import { refreshSmsEnrichment } from '../db/smsEnrichment'
 export function useSmsCapture(onChange: () => void): void {
   useEffect(() => {
     const run = () => {
-      void (async () => {
+      void trackDbWork(async () => {
         try {
           if (await backfillSmsAccounts()) onChange()
           if (await refreshSmsEnrichment()) onChange()
@@ -17,7 +18,7 @@ export function useSmsCapture(onChange: () => void): void {
           // A failed backfill still leaves new texts to drain.
         }
         await drainIfAllowed(onChange)
-      })()
+      })
     }
     const unregister = registerSmsPump(run)
     const unregisterRefresh = subscribeLedgerRefresh(onChange)

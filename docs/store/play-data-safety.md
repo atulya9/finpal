@@ -1,6 +1,7 @@
 # Google Play — Data safety answers
 
 - [ ] **BLOCKING:** https://finpal.site/privacy must be **deployed and live before submitting**, with accurate SMS retention, deletion, and backup disclosures.
+- [ ] Re-verify against current Apple/Google definitions before submitting.
 
 Draft answers for the Play Console **Data safety** form and the separate
 **SMS and Call Log permissions declaration**, plus foreground-service checks.
@@ -21,8 +22,19 @@ Everything below was checked against the code on 2026-10-19:
   queue (`mobile/modules/finpal-sms/android/src/main/java/site/finpal/sms/SmsQueue.kt`).
   Deleting a transaction does not delete its `sms_events` text. There is no Trash
   feature.
-- No outgoing share/export/CSV feature. Pasting text and iOS Shortcuts are local
-  inputs. Opening `finpal.site` in the browser attaches no ledger or SMS data;
+- Settings → "Backup & restore" lets the user export the whole ledger
+  (transactions, accounts, categories, labels, budgets, retained bank-message
+  text, SMS rules) plus app preferences into one `.finpal` file. By default the
+  file is not encrypted: anyone who gets the file can read the ledger and saved
+  bank texts. The user can turn on "Encrypt with a passphrase"; then the file
+  is encrypted on the device with that passphrase (scrypt key derivation,
+  AES-256-GCM), Finpal never stores the passphrase, and a lost passphrase means
+  the backup cannot be opened. The file is handed to the OS share sheet and the
+  user chooses where it goes (Files, Google Drive, email, etc.). Finpal makes
+  no network request and has no server; nothing is uploaded by Finpal and the
+  file is never sent to the developer. Pasting text and iOS Shortcuts are still
+  local inputs.
+  Opening `finpal.site` in the browser attaches no ledger or SMS data;
   merchant-source URLs in the code are static reference metadata, not uploads.
 - **Backup caveat:** Finpal never sends data off the device; the user's own OS
   backup may copy it to their account. Android Auto Backup is not disabled
@@ -37,7 +49,10 @@ Google's own rule: a user data type is **"collected"** only when it is
 **transmitted off the user's device**. Data that is read with a permission but
 then processed entirely on the device is **not** collected and must **not** be
 declared on this form. Finpal reads and stores SMS text locally without uploading
-it, so the expected collection/sharing answers are **No**. The user's own OS
+it, so the expected collection/sharing answers are **No**. The user-initiated
+export is not a Finpal upload either: the file leaves the device only through
+the OS share sheet to a destination the user picks, and is never sent to the
+developer. The user's own OS
 backup is separate from a Finpal upload; do not promise that no copy can ever
 leave the phone.
 
@@ -55,10 +70,16 @@ user data?"
 Reasoning for the reviewer-facing free text (if the form offers one):
 
 > Finpal processes and stores the expense ledger, full SMS text, and settings
-> locally. Finpal never sends data off the device; the user's own OS backup may
-> copy it to their account. Finpal has no server holding user data and no access
-> to those backups. On-device processing is not "collection" under Google's
-> Data safety definition.
+> locally. Finpal makes no upload: data leaves the device only when the user
+> exports a `.finpal` backup — by default unencrypted, or optionally encrypted
+> on the device with a passphrase the user chooses — handed to the OS share
+> sheet so the user chooses where it goes, or when their own OS backup copies
+> data to their account. The export file is never sent to the developer.
+> Finpal has no server holding user data, makes no network request, and has no
+> access to those backups or to the user's chosen export destination. On-device
+> processing and a user-initiated export to the user's own destination are not
+> "collection" or "sharing" by the developer under Google's Data safety
+> definition.
 
 After this answer the console marks the app "No user data collected or shared"
 and skips the detailed questions. The per-type answers below are for the case
@@ -77,6 +98,10 @@ collected just because a permission exists).
 | App info & performance (crash logs, diagnostics) | **No** | **No** | No crash-reporting or analytics SDK exists in the app. |
 | Device or other IDs (advertising ID, etc.) | **No** | **No** | No SDK requests any identifier; there is no advertising to attribute. |
 | Location, Personal info, Health, Photos/videos, Audio, Files & documents, Contacts | **No** | **No** | No collection or sharing by Finpal. Texts or notes may contain personal details locally; there is no location, media, or contacts access feature. |
+
+The user-initiated backup export does not change these answers: the
+`.finpal` file goes to a destination the user picks through the OS share
+sheet, never to the developer.
 
 ### Security / deletion questions
 
@@ -100,7 +125,8 @@ may still exist.
   creation."
 
 Finpal does not sell user data, share it for advertising, or send it to third
-parties. This is not a claim that OS backups are disabled.
+parties; the backup export goes only where the user sends it. This is not a
+claim that OS backups are disabled.
 
 ---
 
@@ -136,8 +162,10 @@ No Call Log permission is requested. Other Android permissions are covered below
 > date, merchant, and account) in the user's personal ledger. This only works if
 > the app can receive new texts (RECEIVE_SMS) and read existing inbox texts when
 > the user taps Settings → Reload messages (READ_SMS). The parser identifies
-> bank transactions locally. Message text is stored on the phone. Finpal never
-> sends data off the device; the user's own OS backup may copy it to their account.
+> bank transactions locally. Message text is stored on the phone. Finpal does
+> not upload data; it leaves the device only when the user exports a backup and
+> chooses where to save it, or when their own OS backup copies it to their
+> account.
 
 ### Permitted use case
 
@@ -169,19 +197,26 @@ not implement that change. Suggested disclosure for maintainer review:
 > With your permission, Finpal reads new SMS texts, including in the background,
 > to find bank transactions for your expense ledger. When you tap Settings →
 > Reload messages, it also reads existing inbox texts. Message text and parsed
-> transactions are stored on your phone. Finpal never sends data off the device;
-> your own OS backup may copy it to your Google account. You can revoke SMS
-> access in Android settings through Privacy. Revoking access or deleting a
-> transaction does not delete the saved source texts.
+> transactions are stored on your phone. Finpal uploads nothing by itself; data
+> leaves the phone only when you export a backup file and choose where to send
+> it, or through your own OS backup, which may copy it to your Google account.
+> You can revoke SMS access in Android settings through Privacy.
+> Revoking access or deleting a transaction does not delete the saved source
+> texts.
 
 ### Where does the SMS data go?
 
 **Answer: local SQLite databases and the native pending queue.** Full SMS text
 is retained, not just parsed fields. Deleting a transaction leaves its source
 text in `sms_events`; uninstalling removes Finpal's local data. Finpal has no
-server, sync, or outgoing export feature. The user's own OS backup may copy the
-database, including bank texts, to their account and is not erased by in-app
-transaction deletion or uninstalling.
+server and no sync. Settings → "Backup & restore" can export the whole ledger,
+including bank texts, into one `.finpal` file. By default the file is not
+encrypted: anyone who gets it can read the ledger, while the user can turn on
+"Encrypt with a passphrase" before exporting. The file is handed to the OS
+share sheet and the user picks where it goes, and it is never sent to the
+developer. The user's own OS backup
+may copy the database, including bank texts, to their account and is not erased
+by in-app transaction deletion or uninstalling.
 
 ---
 
@@ -238,6 +273,7 @@ declaration. **Confirm in Console** whether it is required for this release's
    currently calls it directly; check the Reload messages request path too.
 5. **Foreground service.** Confirm the Console declaration for `shortService`
    and removal of the invalid `FOREGROUND_SERVICE_SHORT_SERVICE` manifest entry.
-6. **Future changes.** Reassess both forms if sync, outgoing export, crash
-   reporting, or another network feature is added; do not reuse these answers
-   without reviewing what the release actually transmits.
+6. **Future changes.** Reassess both forms if a sync, crash-reporting, or other
+   network feature is added, or if the backup export or restore flow changes;
+   do not reuse these answers without reviewing what the release actually
+   transmits.

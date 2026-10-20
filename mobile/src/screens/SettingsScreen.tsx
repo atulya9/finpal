@@ -241,6 +241,11 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
             value={String(counts.labels)}
             onPress={() => navigation.navigate('Labels')}
           />
+          <SettingsRow
+            title="Backup & restore"
+            detail="Export an encrypted file or restore a backup"
+            onPress={() => navigation.navigate('Backup')}
+          />
         </View>
 
         <Text style={styles.groupLabel}>Bank texts</Text>

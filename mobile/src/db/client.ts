@@ -24,8 +24,29 @@ import { nowIso } from './util'
 
 let dbPromise: Promise<SQLiteDatabase> | null = null
 let openedForVersion = 0
+let restoring = false
+let inFlightWork = 0
+
+/** Track SMS/background writers. UI writes holding a cached connection remain untracked. */
+export async function trackDbWork<T>(fn: () => Promise<T>): Promise<T> {
+  inFlightWork += 1
+  try {
+    return await fn()
+  } finally {
+    inFlightWork -= 1
+  }
+}
+
+export async function waitForDbIdle(timeoutMs = 5000): Promise<void> {
+  const startedAt = Date.now()
+  while (inFlightWork > 0) {
+    if (Date.now() - startedAt >= timeoutMs) throw new Error('Finpal is busy; try again')
+    await new Promise<void>((resolve) => setTimeout(resolve, 50))
+  }
+}
 
 export function getDb(): Promise<SQLiteDatabase> {
+  if (restoring) return Promise.reject(new Error('Restoring backup'))
   if (!dbPromise || openedForVersion !== SCHEMA_VERSION) {
     openedForVersion = SCHEMA_VERSION
     dbPromise = openAndMigrate().catch((err) => {
@@ -35,6 +56,23 @@ export function getDb(): Promise<SQLiteDatabase> {
     })
   }
   return dbPromise
+}
+
+/** Block new ledger access until reload. Call the returned function only if the copy fails. */
+export function beginRestore(): () => void {
+  if (restoring) throw new Error('Restoring backup')
+  restoring = true
+  return () => { restoring = false }
+}
+
+/** Reopen and migrate the restored ledger on the next getDb(). */
+export async function closeDbForRestore(): Promise<void> {
+  try {
+    if (dbPromise) await (await dbPromise).closeAsync()
+  } finally {
+    dbPromise = null
+    openedForVersion = 0
+  }
 }
 
 async function openAndMigrate(): Promise<SQLiteDatabase> {
@@ -51,7 +89,7 @@ async function openAndMigrate(): Promise<SQLiteDatabase> {
   return db
 }
 
-async function migrate(db: SQLiteDatabase): Promise<void> {
+export async function migrate(db: SQLiteDatabase): Promise<void> {
   const row = await db.getFirstAsync<{ user_version: number }>(
     'PRAGMA user_version',
   )

@@ -1,4 +1,4 @@
-import { getDb } from '../db/client'
+import { getDb, trackDbWork } from '../db/client'
 import { applySmsInTransaction } from './applySms'
 import { loadSmsRules } from '../db/smsRules'
 import type { SQLiteDatabase } from 'expo-sqlite'
@@ -62,7 +62,14 @@ async function clearSmsTransactions(txn: SQLiteDatabase): Promise<void> {
 }
 
 /** Replace SMS-booked rows by reading these texts again, oldest first. */
-export async function replaceSmsLedger(
+export function replaceSmsLedger(
+  messages: readonly IncomingSms[],
+  onProgress: (progress: SmsReloadProgress) => void,
+): Promise<number> {
+  return trackDbWork(() => rebuildSmsLedger(messages, onProgress))
+}
+
+async function rebuildSmsLedger(
   messages: readonly IncomingSms[],
   onProgress: (progress: SmsReloadProgress) => void,
 ): Promise<number> {

@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { loadAccountLinkRows } from '../db/accounts'
 import { matchableIdentities, survivorAccountId } from '../db/accountLink'
-import { getDb } from '../db/client'
+import { getDb, trackDbWork } from '../db/client'
 import { addTransactionLabel, ensureLabel } from '../db/labels'
 import { loadSmsRules } from '../db/smsRules'
 import { isAccountIconKey, type TxInstrument, type TxKind } from '../db/types'
@@ -479,7 +479,11 @@ function withRule(book: SmsBook, enrichment: SmsEnrichment): SmsBook {
 }
 
 /** A single message and its effects commit together. */
-export async function applyIncomingSms(message: IncomingSms): Promise<boolean> {
+export function applyIncomingSms(message: IncomingSms): Promise<boolean> {
+  return trackDbWork(() => bookIncomingSms(message))
+}
+
+async function bookIncomingSms(message: IncomingSms): Promise<boolean> {
   const db = await getDb()
   let changed = false
   try {

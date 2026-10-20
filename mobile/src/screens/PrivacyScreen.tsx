@@ -94,8 +94,8 @@ export function PrivacyScreen({ onBack }: Props) {
         <Text style={styles.heading}>Privacy</Text>
         <Text style={styles.subheading}>
           {android
-            ? 'The switch shows what Android has allowed. Turning one off opens system settings. Nothing is uploaded.'
-            : 'Reading Messages is not available on iPhone. Nothing is uploaded.'}
+            ? "The switch shows what Android has allowed. Turning one off opens system settings. Finpal uploads nothing. Data leaves this phone only in a backup file you export, or in your phone's own Google backup."
+            : "Reading Messages is not available on iPhone. Finpal uploads nothing. Data leaves this phone only in a backup file you export, or in your phone's own iCloud backup."}
         </Text>
       </View>
 
@@ -106,7 +106,9 @@ export function PrivacyScreen({ onBack }: Props) {
             <Text style={styles.cardBody}>
               Bank texts can be added to Activity, including texts already on
               the phone via Reload texts. The original text is saved on this
-              device with the transaction. Nothing is uploaded.
+              device with the transaction. Finpal uploads nothing. Data leaves
+              this phone only in a backup file you export, or in your
+              phone's own {android ? 'Google backup' : 'iCloud backup'}.
             </Text>
           </View>
           <Switch

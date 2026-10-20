@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import { AccountEditorScreen } from './screens/AccountEditorScreen'
 import { AccountsScreen } from './screens/AccountsScreen'
+import { BackupScreen } from './screens/BackupScreen'
 import { BudgetEditorScreen } from './screens/BudgetEditorScreen'
 import { BudgetsScreen } from './screens/BudgetsScreen'
 import { CategoriesScreen } from './screens/CategoriesScreen'
@@ -79,6 +80,11 @@ export function SettingsStack({
       <Stack.Screen name="SmsRules">
         {({ navigation }) => (
           <SmsRulesScreen onBack={() => navigation.goBack()} />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="Backup">
+        {({ navigation }) => (
+          <BackupScreen onBack={() => navigation.goBack()} />
         )}
       </Stack.Screen>
       <Stack.Screen name="Privacy">

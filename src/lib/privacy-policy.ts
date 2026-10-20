@@ -35,9 +35,12 @@ export const PRIVACY_SECTIONS = [
     ],
   },
   {
-    title: 'Export and backups',
+    title: 'Backups you create',
     paragraphs: [
-      'The app has no built-in export, cloud backup, or cloud sync feature. Your phone backup (Google backup on Android, iCloud on iOS) may copy Finpal data, including saved bank texts, to your cloud account, depending on your device and backup settings. Those backups are managed by Google or Apple under your account, not by Finpal.',
+      'In the app, Settings → “Backup & restore” can export your whole ledger — transactions, accounts, categories, labels, budgets, saved bank texts, SMS rules, and app preferences — into one .finpal file. By default the file is not encrypted: anyone who gets it can read your ledger and saved bank texts. You can turn on “Encrypt with a passphrase” before exporting, and then the file is encrypted on your device with that passphrase. Finpal never sees or stores the passphrase, and if you lose it, the backup cannot be opened. Store the backup somewhere private — it is not protected unless you chose passphrase encryption.',
+      'Finpal does not upload that backup anywhere. The app hands the file to your device’s share sheet, and you choose where it goes — Files, Google Drive, iCloud Drive, email, or another place you control. Finpal itself makes no network request and has no server.',
+      'Restoring replaces all data on the phone after you pick a .finpal file, enter its passphrase if the file is encrypted, and confirm from a preview. A backup created by a newer app version is refused.',
+      'Your phone backup (Google backup on Android, iCloud on iOS) may also copy Finpal data, including saved bank texts, to your cloud account, depending on your device and backup settings. Those backups are managed by Google or Apple under your account, not by Finpal.',
     ],
   },
   {

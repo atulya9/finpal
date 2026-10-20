@@ -8,9 +8,10 @@ generated from the codebase).
 | [`play-data-safety.md`](./play-data-safety.md) | Google Play — **Data safety**, **SMS and Call Log permissions**, and **Foreground service permissions** | "No user data collected or shared"; request the "SMS-based money management" exception (approval is up to Play) |
 | [`app-store-privacy.md`](./app-store-privacy.md) | App Store Connect — **App Privacy** questionnaire | "Data Not Collected" |
 
-Shared premise (checked against `mobile/` code on 2026-10-19): no user-data upload,
-analytics/crash/ad SDKs, or outgoing export/share feature was found. Finpal never
-sends data off the device; the user's own OS backup may copy it to their account.
+Shared premise (checked against `mobile/` code on 2026-10-19): no user-data upload or
+analytics/crash/ad SDKs were found. Finpal makes no network request; data leaves the
+device only when the user exports a `.finpal` backup through the OS share sheet to a
+place they choose, or when their own OS backup copies it to their account.
 Full SMS text is retained locally, including after transaction deletion. Local
 processing is not "collection" under either platform's definition.
 

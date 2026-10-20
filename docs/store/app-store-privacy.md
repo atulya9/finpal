@@ -1,6 +1,7 @@
 # App Store Connect — App Privacy ("nutrition labels") answers
 
 - [ ] **BLOCKING:** https://finpal.site/privacy must be **deployed and live before submitting**, with accurate SMS retention, deletion, and backup disclosures.
+- [ ] Re-verify against current Apple/Google definitions before submitting.
 
 Draft answers for App Store Connect **App Privacy**. The maintainer pastes these
 by hand into the console; nothing here is generated or fetched.
@@ -24,9 +25,19 @@ Checked against the code on 2026-10-19:
   (`mobile/modules/finpal-sms/ios-app/LogBankMessageIntent.swift`) or through
   manual paste. The native pending queue also stores message text locally
   (`mobile/modules/finpal-sms/ios/ShortcutSmsQueue.swift`).
-- No outgoing share/export feature (no `Share`, `expo-sharing`, or clipboard
-  write). Opening `finpal.site` in the browser attaches no ledger or SMS data;
-  merchant-source URLs are static reference metadata, not uploads.
+- Settings → "Backup & restore" lets the user export the whole ledger
+  (transactions, accounts, categories, labels, budgets, retained bank-message
+  text, SMS rules) plus app preferences into one `.finpal` file. By default the
+  file is not encrypted: anyone who gets the file can read the ledger and saved
+  bank texts. The user can turn on "Encrypt with a passphrase"; then the file
+  is encrypted on the device with that passphrase (scrypt key derivation,
+  AES-256-GCM), Finpal never stores the passphrase, and a lost passphrase means
+  the backup cannot be opened. The file is handed to the OS share sheet and the
+  user chooses where it goes (Files, iCloud Drive, email, etc.). Finpal makes
+  no network request
+  and has no server; nothing is uploaded by Finpal and the file is never sent
+  to the developer. Opening `finpal.site` in the browser attaches no ledger or
+  SMS data; merchant-source URLs are static reference metadata, not uploads.
 - **Backup caveat:** Finpal never sends data off the device; the user's own OS
   backup may copy it to their account. iCloud backups may include the database
   and bank texts in the user's own Apple account; Android Auto Backup is also
@@ -39,8 +50,11 @@ Checked against the code on 2026-10-19:
 Apple's rule: data is **"collected"** when it is **transmitted off the device**
 and kept longer than needed to service the request in real time. Processing
 data on the device is not collection. No user-data upload is implemented in
-Finpal. The user's own OS backup is separate from collection by Finpal; do not
-promise that no copy can ever leave the phone.
+Finpal. The user-initiated `.finpal` export is not a Finpal upload either: the
+file leaves the device only through the OS share sheet to a destination the
+user picks, and is never sent to the developer. The user's own OS backup is
+separate from collection by
+Finpal; do not promise that no copy can ever leave the phone.
 
 ---
 
@@ -58,8 +72,12 @@ Path: App Store Connect → your app → **App Privacy** → *Get Started*.
 
 The console then finishes the section and shows the "Data Not Collected" label.
 Do not select data types merely because SMS text and transactions are stored
-locally. If a future feature or SDK transmits data, reassess the answers rather
-than treating the answers below as permission to keep the same label.
+locally. The backup export does not change this answer: the transfer is
+user-initiated through the OS share sheet to a destination the user chooses,
+and it is never sent to the developer. If a future feature or SDK transmits
+data, reassess the
+answers rather than treating the answers below as permission to keep the same
+label.
 
 ### Follow-up App Privacy questions
 
@@ -86,6 +104,10 @@ than treating the answers below as permission to keep the same label.
 | Usage Data / Diagnostics (crashes, performance) | No crash or analytics SDK in the app; the app transmits no diagnostics. (iOS-level device diagnostics sent directly to Apple by the operating system, when the user opts in, are Apple's flow — they are not app-collected data and do not change this label.) |
 | Contact Info, Location, Identifiers, Search History, Purchases, Sensors | None is transmitted by Finpal. Purchase details or personal information may exist in local texts/notes, but there is no IDFA/advertising use, location access, or contacts access feature. |
 
+The user-initiated backup export does not change these rows: the
+`.finpal` file goes to a destination the user picks through the OS share
+sheet, never to the developer.
+
 ### Deletion / account questions
 
 - **Does the app allow account creation? — Answer: No.** No Finpal login or
@@ -106,6 +128,8 @@ than treating the answers below as permission to keep the same label.
 - **Shortcuts/App Intents:** run entirely on-device; they pass the bank text from
   the Messages automation into the app's local queue.
 - **Attribution/city data:** none — no attribution SDK, no install tracking.
+- **Backup export:** user-initiated only; Finpal hands the `.finpal` file to
+  the OS share sheet and transmits nothing itself.
 
 If any of this ever changes (a network feature, an SDK that pings home, ad
 support), reassess the label against what is actually transmitted.
@@ -118,16 +142,17 @@ support), reassess the label against what is actually transmitted.
    / data-extraction rules, including device transfer). These docs do not
    disable backup. Policy and user-facing copy must match the shipped behavior.
 2. **Keep the check green over time.** Reassess the "Data Not Collected" label
-   for any future analytics, crash reporter, remote config, sync, or outgoing
-   export feature; review its actual data flow before re-answering.
+   for any future analytics, crash reporter, remote config, or sync feature,
+   and whenever the backup export or restore flow changes; review the actual
+   data flow before re-answering.
 3. **Diagnostics nuance.** Users who opt into Apple's diagnostics sharing send
    system-level data directly to Apple (App Store Connect's "Crashes" section).
    This does **not** count as app-collected data under Apple's rules, but be
    aware it exists and is separate from the label.
 4. **Privacy policy / copy.** Complete the blocking URL checklist above. The
    policy must explain retained full SMS text, the limits of transaction
-   deletion, and OS backups, not claim that messages are discarded or that no
-   copy ever leaves the phone.
+   deletion, OS backups, and the user-initiated backup export, not
+   claim that messages are discarded or that no copy ever leaves the phone.
 5. **Privacy manifest.** Verify the final app and bundled SDK
    `PrivacyInfo.xcprivacy` files, including required-reason API declarations, and
    confirm no collected data types or tracking are declared. Do not assume the

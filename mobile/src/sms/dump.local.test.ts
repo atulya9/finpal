@@ -12,7 +12,7 @@ import { refreshSmsEnrichment } from '../db/smsEnrichment'
 import { MERCHANT_CATALOG_VERSION } from './merchantCatalog'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
-vi.mock('../db/client', () => ({ getDb: async () => state.db }))
+vi.mock('../db/client', () => ({ getDb: async () => state.db, trackDbWork: <T>(fn: () => Promise<T>) => fn() }))
 
 /** Opt-in local replay; the private dump and generated databases never enter the repository. */
 it.skipIf(!process.env.FINPAL_SMS_MESSAGES)('replays the full local SMS dump twice without duplicate entries', async () => {

@@ -1,4 +1,5 @@
 import { requireOptionalNativeModule } from 'expo'
+import { trackDbWork } from '../db/client'
 import { notifyLiveBooking } from '../notifications/liveHook'
 import { applyIncomingSms } from './applySms'
 import type { IncomingSms } from './capture'
@@ -99,7 +100,7 @@ function enqueue(task: () => Promise<void>): Promise<void> {
  * iPhone has no inbox permission, so Shortcut texts are still booked.
  */
 export function drainIfAllowed(onChange: () => void): Promise<void> {
-  return enqueue(async () => {
+  return enqueue(() => trackDbWork(async () => {
     if (!native) return
     const access = await readSmsAccess()
     // Android turns capture off by dropping the queue. iPhone has no inbox
@@ -112,5 +113,5 @@ export function drainIfAllowed(onChange: () => void): Promise<void> {
       }
     }
     while (!smsReloadInProgress() && await drainOnce(onChange)) { /* All pages must be acknowledged before draining the next. */ }
-  })
+  }))
 }

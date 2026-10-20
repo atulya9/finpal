@@ -13,7 +13,7 @@ import { createLabel, updateLabel, deleteLabel, addTransactionLabel } from './la
 import type { IncomingSms } from '../sms/capture'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
-vi.mock('./client', () => ({ getDb: async () => state.db }))
+vi.mock('./client', () => ({ getDb: async () => state.db, trackDbWork: <T>(fn: () => Promise<T>) => fn() }))
 
 let sqlite: DatabaseSync
 let db: SQLiteDatabase
