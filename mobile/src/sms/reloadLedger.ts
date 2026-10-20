@@ -61,6 +61,17 @@ async function clearSmsTransactions(txn: SQLiteDatabase): Promise<void> {
   await txn.runAsync(`DELETE FROM transactions WHERE origin = 'sms'`)
 }
 
+/** Accounts only grow during a replay, so this settles; the cap guards a bug. */
+const MAX_REPLAY_PASSES = 4
+
+/** What a replay can match a text against. Names and timestamps do not change matching. */
+async function accountsSignature(txn: SQLiteDatabase): Promise<string> {
+  const rows = await txn.getAllAsync(
+    `SELECT id, type, last4, icon_key, archived_at, merged_into_id FROM accounts ORDER BY id`,
+  )
+  return JSON.stringify(rows)
+}
+
 /** Replace SMS-booked rows by reading these texts again, oldest first. */
 export function replaceSmsLedger(
   messages: readonly IncomingSms[],
@@ -77,13 +88,25 @@ async function rebuildSmsLedger(
   const db = await getDb()
   let booked = 0
   await db.withExclusiveTransactionAsync(async (txn) => {
-    await clearSmsTransactions(txn)
     const rules = await loadSmsRules(txn)
-    onProgress({ done: 0, total: ordered.length })
-    for (let index = 0; index < ordered.length; index++) {
-      const message = ordered[index]
-      if (message && await applySmsInTransaction(message, txn, { replay: true, rules })) booked += 1
-      onProgress({ done: index + 1, total: ordered.length })
+    // Booking a text can save an account that an earlier text names as its other
+    // end. Read the texts again until the accounts settle, so the next rebuild,
+    // which starts with those accounts, books the same entries.
+    let before = await accountsSignature(txn)
+    for (let pass = 0; pass < MAX_REPLAY_PASSES; pass++) {
+      await clearSmsTransactions(txn)
+      booked = 0
+      // Progress covers the first read; a settling pass must not move the bar back.
+      const report = pass === 0 ? onProgress : () => {}
+      report({ done: 0, total: ordered.length })
+      for (let index = 0; index < ordered.length; index++) {
+        const message = ordered[index]
+        if (message && await applySmsInTransaction(message, txn, { replay: true, rules })) booked += 1
+        report({ done: index + 1, total: ordered.length })
+      }
+      const after = await accountsSignature(txn)
+      if (after === before) break
+      before = after
     }
   })
   notifyLedgerRefresh()

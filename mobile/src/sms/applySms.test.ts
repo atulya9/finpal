@@ -118,6 +118,20 @@ describe('durable SMS events and reversals', () => {
     expect(rows()[0]!.ignored_at).not.toBeNull()
   })
 
+  it('books the same entries when the saved texts are replayed again', async () => {
+    const day = 24 * 60 * 60 * 1000
+    // The first text names XX2222 before any text from that account saves it.
+    const messages = [debit('to-own-account'), { ...spend(), id: 'from-2222', receivedAt: timestamp + 3 * day,
+      body: 'Rs.500.00 debited from A/c XX2222 at CAFE.' }]
+    const ledger = () => sqlite.prepare(`SELECT m.message_id, t.kind, t.account_id, t.counterparty_account_id
+      FROM sms_messages m JOIN transactions t ON t.id = m.transaction_id ORDER BY m.message_id`).all()
+    await replaceSmsLedger(messages, () => {})
+    const first = ledger()
+    expect(first[1]).toMatchObject({ message_id: 'to-own-account', kind: 'transfer' })
+    await replaceSmsLedger(messages, () => {})
+    expect(ledger()).toEqual(first)
+  })
+
   it('leaves an incompatible reversal for review', async () => {
     await applyIncomingSms(spend())
     await applyIncomingSms({ ...reversal('500.00'), sender: 'VM-ICICIT-S' })
