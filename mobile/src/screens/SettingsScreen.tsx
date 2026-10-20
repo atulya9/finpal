@@ -215,7 +215,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scroll}>
         <Text style={styles.lead}>
-          The shape of this ledger. Nothing here is uploaded.
+          The shape of this ledger. Nothing leaves this phone unless you back it up.
         </Text>
 
         <Text style={styles.groupLabel}>Ledger</Text>
@@ -243,7 +243,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
           />
           <SettingsRow
             title="Backup & restore"
-            detail="Export an encrypted file or restore a backup"
+            detail="Google Drive or a backup file"
             onPress={() => navigation.navigate('Backup')}
           />
         </View>

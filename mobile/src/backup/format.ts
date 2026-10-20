@@ -7,6 +7,7 @@ import { decodeUtf8 } from './utf8'
 export const BACKUP_FORMAT_VERSION = 1
 export const BACKUP_FILE_EXTENSION = '.finpal'
 export const MIN_PASSPHRASE_LENGTH = 8
+export const MAX_BACKUP_FILE_BYTES = 100 * 1024 * 1024
 
 export type BackupHeader = {
   format: 1

@@ -2,6 +2,8 @@
 
 GitHub Actions builds a signed APK and AAB on its Ubuntu runner and publishes them to GitHub Releases when a `v*` tag is pushed. No EAS or third-party build service is used. Public repositories have free hosted runners; private repositories use their Actions minutes allowance.
 
+Optional Google Drive backup (OAuth clients, Testing mode, and the Play App Signing SHA-1) is documented in [GOOGLE_DRIVE.md](./GOOGLE_DRIVE.md).
+
 ## One-time signing setup
 
 On a trusted machine, outside this repository, create the upload keystore:

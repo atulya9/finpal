@@ -50,6 +50,12 @@
             "imageWidth": 288
           }
         }
+      ],
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.12256190137-d1cher4nne2ag1ojf8i92rm0lqg8nvd2"
+        }
       ]
     ]
   }

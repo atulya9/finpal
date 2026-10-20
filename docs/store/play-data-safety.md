@@ -1,7 +1,13 @@
 # Google Play — Data safety answers
 
-- [ ] **BLOCKING:** https://finpal.site/privacy must be **deployed and live before submitting**, with accurate SMS retention, deletion, and backup disclosures.
-- [ ] Re-verify against current Apple/Google definitions before submitting.
+- [ ] **BLOCKING:** https://finpal.site/privacy must be **deployed and live before submitting**, with accurate SMS retention, deletion, share-sheet backup, and Google Drive disclosures (policy effective 20 October 2026).
+- [ ] Re-verify against current Play definitions before submitting. Do **not** paste "No user data collected or shared" until the checklist below is done.
+- [ ] Decide whether the user-initiated `.finpal` upload to the user's own Google Drive app-data folder is **"collected"**, and separately whether it is **"shared"**. Cite checked: [Data safety form help](https://support.google.com/googleplay/android-developer/answer/10787469). This draft's reading is not the console answer.
+- [ ] If you declare any type collected or shared, decide **encryption in transit**. Traffic described for this feature is HTTPS to Google (Sign-In SDK / accounts sign-in, and `www.googleapis.com`). Play's question is whether data collected or shared is encrypted in transit, not whether the file is passphrase-encrypted at rest. Confirm the live form and that the SDK does not also send user data outside TLS before answering Yes. If you declare nothing collected or shared, the question should not appear — do not invent a Yes.
+- [ ] If you declare collection, confirm which types Play requires. In doubt: Financial info (purchase history and/or other financial info, and whether user payment info is pulled in by bank SMS text), Messages → SMS or MMS, Personal info → name and email from Google Sign-In, and Files and docs for the `.finpal` file itself. Do not tick a type just to be safe, and do not omit one because this draft left it open.
+- [ ] Check the Google Sign-In SDK's own data collection against Google's published disclosures (Google Play services / Google Sign-In for iOS privacy manifest & Play SDK Index) before submitting. SDK collection has to be included even when Finpal's server list is empty.
+- [ ] Confirm the merged Android manifest's INTERNET permission is expected now.
+- [ ] OAuth brand verification / Testing-mode limits before public release. See `mobile/GOOGLE_DRIVE.md`.
 
 Draft answers for the Play Console **Data safety** form and the separate
 **SMS and Call Log permissions declaration**, plus foreground-service checks.
@@ -9,124 +15,176 @@ The maintainer pastes these by hand into the console.
 
 **Privacy policy URL:** https://finpal.site/privacy
 
-Everything below was checked against the code on 2026-10-19:
+Checked against `mobile/` on 2026-10-20. Ledger, SMS storage, permissions, and
+the Sign-In dependency below were read in this tree. Drive backup behavior is
+the feature the disclosures have to match; re-read
+`mobile/src/backup/googleAuth.ts` before pasting, in case the request list
+changed.
 
-- No user-data network calls found in `mobile/src` or `mobile/modules`, including
-  searches for `fetch`, `XMLHttpRequest`, analytics SDKs, and native networking.
-- No analytics, crash-reporting, advertising, or telemetry SDK in
-  `mobile/package.json`.
-- Ledger is on-device SQLite (`finpal.db`); settings in AsyncStorage. All parsing
-  runs on the device.
+- `@react-native-google-signin/google-signin` is a dependency
+  (`mobile/package.json`). `mobile/app.json` registers its config plugin.
+  Setup and client IDs: `mobile/GOOGLE_DRIVE.md`. IDs in code:
+  `mobile/src/backup/googleAuth.ts`.
+- No analytics, crash-reporting, advertising, or telemetry SDK was found in
+  `mobile/package.json`. That does not describe the Sign-In SDK. Use the
+  checklist.
+- Ledger is on-device SQLite (`finpal.db`); settings in AsyncStorage. Parsing
+  runs on the device. Sign-in tokens are held by the SDK, not stored by Finpal.
 - Full SMS text is stored in `sms_events.body`, `sms_messages.body`, and
   `transactions.sms_body` (`mobile/src/db/schema.ts`), and in the native pending
   queue (`mobile/modules/finpal-sms/android/src/main/java/site/finpal/sms/SmsQueue.kt`).
   Deleting a transaction does not delete its `sms_events` text. There is no Trash
   feature.
-- Settings → "Backup & restore" lets the user export the whole ledger
-  (transactions, accounts, categories, labels, budgets, retained bank-message
-  text, SMS rules) plus app preferences into one `.finpal` file. By default the
-  file is not encrypted: anyone who gets the file can read the ledger and saved
-  bank texts. The user can turn on "Encrypt with a passphrase"; then the file
-  is encrypted on the device with that passphrase (scrypt key derivation,
-  AES-256-GCM), Finpal never stores the passphrase, and a lost passphrase means
-  the backup cannot be opened. The file is handed to the OS share sheet and the
-  user chooses where it goes (Files, Google Drive, email, etc.). Finpal makes
-  no network request and has no server; nothing is uploaded by Finpal and the
-  file is never sent to the developer. Pasting text and iOS Shortcuts are still
-  local inputs.
-  Opening `finpal.site` in the browser attaches no ledger or SMS data;
-  merchant-source URLs in the code are static reference metadata, not uploads.
-- **Backup caveat:** Finpal never sends data off the device; the user's own OS
-  backup may copy it to their account. Android Auto Backup is not disabled
-  (`android.allowBackup` is not set to `false` in `mobile/app.json`). Backups may
-  include the database and bank texts in the user's own Google account; iCloud
-  backups may do the same in their Apple account on iOS. Finpal has no access to
-  those accounts or backups. Confirm the release backup configuration below.
+- Settings → "Backup & restore" can export the whole ledger (transactions,
+  accounts, categories, labels, budgets, retained bank-message text, SMS rules)
+  plus app preferences into one `.finpal` file. By default the file is not
+  encrypted. "Encrypt with a passphrase" encrypts it on device (scrypt,
+  AES-256-GCM). Finpal never stores the passphrase. Share-sheet export lets the
+  user pick the destination. That file is not sent to the developer. Finpal has
+  no server. Pasting text and iOS Shortcuts are still local inputs.
+- The same screen can upload that file to the user's own Google Drive. Off
+  until "Connect Google Drive". Scope only
+  `https://www.googleapis.com/auth/drive.appdata`, plus basic profile/email
+  kept on device by the SDK to show the connected account. Finpal cannot see
+  other Drive files. After connect, requests go only to Google: upload on
+  "Back up to Google Drive", list/download for restore, delete older Finpal
+  backups (newest 5 kept), revoke on "Disconnect". Manual only. Default file
+  is unencrypted (SHA-256 checksum only); passphrase encryption is optional and
+  the passphrase is never sent. Storage is the user's hidden Drive app-data
+  folder. The developer cannot access it. Disconnect does not delete existing
+  files.
+- Opening `finpal.site` in the browser attaches no ledger or SMS data;
+  merchant-source URLs are static reference metadata, not uploads.
+- **OS backup caveat:** Android Auto Backup is not disabled
+  (`android.allowBackup` is not set to `false` in `mobile/app.json`). The
+  user's own Google/Apple backup may copy the database and bank texts. Finpal
+  has no access to those OS backups. Separate from Drive backup.
 
 ## Key definition
 
-Google's own rule: a user data type is **"collected"** only when it is
-**transmitted off the user's device**. Data that is read with a permission but
-then processed entirely on the device is **not** collected and must **not** be
-declared on this form. Finpal reads and stores SMS text locally without uploading
-it, so the expected collection/sharing answers are **No**. The user-initiated
-export is not a Finpal upload either: the file leaves the device only through
-the OS share sheet to a destination the user picks, and is never sent to the
-developer. The user's own OS
-backup is separate from a Finpal upload; do not promise that no copy can ever
-leave the phone.
+Google's rule ([Provide information for Google Play's Data safety section](https://support.google.com/googleplay/android-developer/answer/10787469)):
+a user data type is **"collected"** when it is **transmitted off the user's
+device**, including by libraries or SDKs, whether it goes to you or to a third
+party. On-device processing is not collection. End-to-end encryption is not
+collection only when the data is unreadable by you **and** by any intermediary,
+and only the sender and recipient have the keys. Ephemeral handling (memory
+only, not kept after the request) is still reported in the form but is not
+shown as collection on the store listing; keeping a file is not ephemeral.
+
+**"Sharing"** is transferring collected data to a third party. Play lists
+exceptions that are not sharing, including a **service provider** processing
+data on the developer's instructions, and a **specific user-initiated action**
+where the user reasonably expects the data to be shared (or a prominent
+disclosure and consent under the User Data policy).
+
+Draft reading — confirm on the live page before pasting:
+
+- The Drive upload transmits the `.finpal` file off the device, and Google
+  stores it (newest 5 kept). The default file is not end-to-end encrypted, so
+  the E2E exception does not cover that path. Passphrase mode might be
+  unreadable by Google, but it is optional, so the app can still transmit a
+  readable file. Ephemeral processing does not apply. Under the written
+  "transmit off device" test, this looks like **collection**. That is a
+  reading, not a checked answer.
+- Sharing: Google is not Finpal's service provider (Finpal cannot read the
+  file and does not instruct Google to process it for Finpal). The upload is a
+  specific tap, "Back up to Google Drive", and the user can reasonably expect
+  the file to go to their own Drive. That **may** fall under the user-initiated
+  exception, so sharing might be **No** even if collection is **Yes**. Confirm.
+  Do not paste either combination from this paragraph alone.
+- On-device SMS and the ledger, with no upload, are still not collection.
+  Share-sheet export is the user moving a file, not Finpal transmitting it to
+  Google. OS backup is the user's account backup, not a Finpal transfer.
 
 ---
 
 ## Form 1 — Data safety
 
-Path: Play Console → App content → Data safety → "Does your app collect or share
-user data?"
+Path: Play Console → App content → Data safety.
 
 ### Does your app collect or share any of the required user data types?
 
-**Answer: No — the app does not collect or share any of these data types.**
+**Not settled.** After the checklist, paste one of these:
 
-Reasoning for the reviewer-facing free text (if the form offers one):
+- **Draft A — No**, only if you confirm the Drive upload is neither collected
+  nor shared **and** the Sign-In SDK collects none of the required types. The
+  console then shows "No user data collected or shared" and skips the per-type
+  questions.
+- **Draft B — Yes**, if the upload or the SDK meets Play's definition. You
+  then answer encryption in transit, deletion, and each type.
 
-> Finpal processes and stores the expense ledger, full SMS text, and settings
-> locally. Finpal makes no upload: data leaves the device only when the user
-> exports a `.finpal` backup — by default unencrypted, or optionally encrypted
-> on the device with a passphrase the user chooses — handed to the OS share
-> sheet so the user chooses where it goes, or when their own OS backup copies
-> data to their account. The export file is never sent to the developer.
-> Finpal has no server holding user data, makes no network request, and has no
-> access to those backups or to the user's chosen export destination. On-device
-> processing and a user-initiated export to the user's own destination are not
-> "collection" or "sharing" by the developer under Google's Data safety
-> definition.
+Reviewer-facing text if the form offers a free box. Adjust the first sentence
+so it matches the decision you actually paste; do not leave both claims in:
 
-After this answer the console marks the app "No user data collected or shared"
-and skips the detailed questions. The per-type answers below are for the case
-where a reviewer question or a later code change forces the detailed flow; they
-must stay consistent with the "No" above (do **not** declare any type as
-collected just because a permission exists).
+> Finpal stores the expense ledger, full SMS text, and settings on the device.
+> Optional Google Drive backup, off until the user connects and taps backup,
+> uploads a `.finpal` file to the user's own Drive app-data folder (Drive scope
+> `drive.appdata` only). By default that file is not encrypted; the user can
+> encrypt it on device with a passphrase Finpal never receives. Finpal has no
+> server, does not receive the file, and cannot read the user's Drive. Share
+> sheet export goes only where the user sends it. The phone's own OS backup may
+> copy data to the user's Google or Apple account; Finpal cannot access that.
+> There is no analytics or advertising SDK in the app. Declare collection,
+> sharing, and SDK data per the Data safety definitions after checking the
+> Sign-In SDK's disclosures.
 
 ### Data types, one by one
 
-| Data type | Collected? | Shared? | Why |
-| --- | --- | --- | --- |
-| Financial info (payment info, purchase history, other) | **No** | **No** | Transactions are typed in or parsed from bank texts, then saved to local SQLite. Finpal does not transmit them; see the OS-backup caveat above. |
-| Messages — SMS | **No** | **No** | `RECEIVE_SMS` receives new texts; `READ_SMS` reads existing inbox texts for Settings → Reload messages. Full message text is stored locally, not uploaded by Finpal. Permissions are declared separately (Form 2). |
-| Messages — other user messages, email | **No** | **No** | No email or chat integration; any user-pasted text is processed locally, not uploaded. |
-| App activity (in-app actions, search history, installs) | **No** | **No** | No activity tracking is transmitted by Finpal. |
-| App info & performance (crash logs, diagnostics) | **No** | **No** | No crash-reporting or analytics SDK exists in the app. |
-| Device or other IDs (advertising ID, etc.) | **No** | **No** | No SDK requests any identifier; there is no advertising to attribute. |
-| Location, Personal info, Health, Photos/videos, Audio, Files & documents, Contacts | **No** | **No** | No collection or sharing by Finpal. Texts or notes may contain personal details locally; there is no location, media, or contacts access feature. |
+Fill this in only under Draft B (or if a reviewer opens the detailed flow).
+"Collected?" is blank on purpose.
 
-The user-initiated backup export does not change these answers: the
-`.finpal` file goes to a destination the user picks through the OS share
-sheet, never to the developer.
+| Data type | Collected? | Shared? | Reasoning to confirm |
+| --- | --- | --- | --- |
+| Financial info (user payment info, purchase history, other financial info) | Confirm | Confirm | The file contains the ledger. "Other financial info" is the closest fit. Confirm purchase history, and whether SMS bodies force "user payment info". Not collected if you are on Draft A. |
+| Messages — SMS or MMS | Confirm | Confirm | Full bank SMS text is inside the backup and in local storage. Local storage alone is not collection. If the upload is collected, this type is the one to check first. Permissions are still Form 2. |
+| Messages — email, other in-app messages | Draft: No | Draft: No | No email or chat product. Pasted text is local unless it is inside a backup you have already declared. |
+| Personal info — name, email address | Confirm | Confirm | Sign-In returns them to show the connected account; the SDK keeps them on device. Finpal does not upload them to a Finpal server. Include them if the SDK or the sign-in flow counts as collection. Otherwise omit. |
+| Files and docs | Confirm | Confirm | The `.finpal` file is a document whose contents are the types above. Declare separately only if Play's definitions require it beyond those types. |
+| App activity, App info and performance, Device or other IDs | Confirm via SDK | Confirm via SDK | Not transmitted by Finpal's ledger code. The Sign-In SDK might. Follow Google's disclosure, not a "No" copied from here. |
+| Location, Health, Photos/videos, Audio, Contacts, Web browsing | Draft: No for Finpal's code | Draft: No | No such feature in app code. Re-check the SDK. Calendar and contacts are not used. |
+
+If a type is declared, draft handling (confirm each):
+
+- **Optional, not required.** The app works without connecting Drive. Users
+  choose whether this upload happens. Do not mark it required.
+- **Purpose: App functionality** (backup and restore). Not analytics,
+  advertising, or personalization. "Account management" is doubtful: there is
+  no Finpal account. Confirm you do not need that purpose solely because
+  Google Sign-In is on the screen.
+- **Ephemeral: No** for the backup file (Google keeps it).
+
+The share-sheet export does not, by itself, flip these to Yes.
 
 ### Security / deletion questions
 
-These only appear if a data type is declared as collected. With the "No" answer
-above they should not show. Finpal holds no server-side copy; a user's OS backup
-may still exist.
+Shown when a type is collected or shared. Hidden on a confirmed Draft A.
 
-- **"Is data that is collected encrypted in transit?" — Answer: Not applicable.**
-  Finpal does not transmit user data. Do not claim encryption for a nonexistent
-  Finpal upload or make guarantees about OS-backup transport. If the console
-  forces a Yes/No answer, confirm the live form's guidance rather than guessing.
-- **"Can you provide a way for users to request that their data is deleted?"** —
-  **Answer: Not applicable to developer-held data; Finpal has none.** In-app
-  deletion permanently removes a transaction row, but not its retained
-  `sms_events` text. There is no Trash feature. Uninstalling removes all Finpal
-  local data, including its databases, queues, and settings, but not the original
-  texts in Messages or copies in the user's OS backup. Users manage those
-  backups through their Google account/device settings.
-- **Account deletion URL** — Only asked for apps that allow account creation.
-  Finpal has no accounts or server; answer "the app doesn't allow account
-  creation."
+- **"Is all of the user data collected by your app encrypted in transit?"**
+  Rule to check: the Data safety help section on encryption in transit (device
+  to server, industry-standard protection of data in transit). Draft leaning
+  **if the question is shown:** Yes, because the requests this feature makes
+  are HTTPS to Google. Confirm the Sign-In SDK and Drive client add no
+  cleartext user-data call. Passphrase encryption is at rest and is not this
+  question. OS-backup transport is not Finpal's answer to give. If Draft A
+  stands, do not answer the question.
+- **"Do you provide a way for users to request that their data is deleted?"**
+  Finpal holds no server copy. Disconnect revokes Drive access and does not
+  delete files. The user deletes hidden app data themselves (Google Drive on
+  the web → Settings → Manage apps → Finpal → Delete hidden app data) or via
+  their Google account. In-app deletion removes a transaction row, not retained
+  `sms_events` text. There is no Trash. Uninstall removes local Finpal data,
+  not Messages, OS backups, or Drive files. Whether that user-managed Google
+  deletion counts as a "way to request deletion" for this form is **not**
+  decided here. Confirm the live choices (including the 90-day automatic
+  deletion option, which does **not** match this feature). Do not invent a
+  deletion URL.
+- **Account creation.** Draft: the app does not allow Finpal account creation,
+  so the account-deletion URL should not apply. Google Sign-In does not create
+  a Finpal account. Confirm Play's account-deletion policy is not triggered by
+  this Sign-In before pasting that.
 
-Finpal does not sell user data, share it for advertising, or send it to third
-parties; the backup export goes only where the user sends it. This is not a
-claim that OS backups are disabled.
+Finpal does not sell user data or share it for advertising. That sentence is
+not a Data safety "shared = No" answer.
 
 ---
 
@@ -134,8 +192,7 @@ claim that OS backups are disabled.
 
 Required because the app declares `READ_SMS` and `RECEIVE_SMS`
 (`mobile/app.json` and `mobile/modules/finpal-sms/android/src/main/AndroidManifest.xml`).
-Path: Play Console → App content → "SMS and Call Log permissions" (Play may
-block submissions until this is filled).
+Path: Play Console → App content → "SMS and Call Log permissions".
 
 ### Which permissions does your app request?
 
@@ -143,29 +200,29 @@ block submissions until this is filled).
 
 - `RECEIVE_SMS` — receives **new incoming texts** to identify bank transactions
   locally (`mobile/modules/finpal-sms/android/src/main/java/site/finpal/sms/SmsReceiveReceiver.kt`).
-- `READ_SMS` — reads **existing inbox texts** to identify bank transactions
-  through **Settings → Reload messages** (`mobile/src/sms/reloadInbox.ts`), not
-  merely by turning capture on. The permission is **not scoped to bank SMS**:
-  the native inbox reader reads existing inbox texts, then the local parser
+- `READ_SMS` — reads **existing inbox texts** when the user uses
+  **Settings → Reload messages** (`mobile/src/sms/reloadInbox.ts`), not merely
+  by turning capture on. The permission is **not scoped to bank SMS**: the
+  native inbox reader reads existing inbox texts, then the local parser
   identifies transactions (`FinpalSmsModule.kt`). New incoming texts also enter
-  the native queue before local parsing; do not claim bank-only permission access.
+  the native queue before local parsing; do not claim bank-only permission
+  access.
 
 No Call Log permission is requested. Other Android permissions are covered below.
 
-### What is the core, main, or prominent functionality of the app that uses these permissions?
+### What is the core functionality that uses these permissions?
 
 **Answer:**
 
 > Finpal is a private, on-device expense tracker. Its core feature is automatic
-> expense tracking from bank SMS: when a bank sends the user a debit/credit text,
-> Finpal parses it locally and turns it into a candidate transaction (with amount,
-> date, merchant, and account) in the user's personal ledger. This only works if
-> the app can receive new texts (RECEIVE_SMS) and read existing inbox texts when
-> the user taps Settings → Reload messages (READ_SMS). The parser identifies
-> bank transactions locally. Message text is stored on the phone. Finpal does
-> not upload data; it leaves the device only when the user exports a backup and
-> chooses where to save it, or when their own OS backup copies it to their
-> account.
+> expense tracking from bank SMS: when a bank sends a debit/credit text, Finpal
+> parses it locally into a candidate transaction (amount, date, merchant, and
+> account) in the user's ledger. That needs RECEIVE_SMS for new texts and
+> READ_SMS when the user taps Settings → Reload messages. Message text is stored
+> on the phone. It leaves the phone only if the user exports a backup and
+> chooses where to send it, uploads a backup to their own Google Drive (optional,
+> and off until they connect), or their own OS backup copies it to their account.
+> Finpal has no server that receives the texts.
 
 ### Permitted use case
 
@@ -188,35 +245,36 @@ the demo video described below.
 
 The **Privacy** switch calls the runtime permission prompt directly
 (`mobile/src/screens/PrivacyScreen.tsx`, around lines 66–68). **Settings → Reload
-messages** can also request access if it is missing (`reloadInbox.ts`). The
-current Privacy copy says "the message is not kept" and "only uses new texts";
-both are incorrect. Play expects a prominent disclosure plus an explicit accept
-tap **before** the runtime prompt. Fix the copy and consent flow; these docs do
-not implement that change. Suggested disclosure for maintainer review:
+messages** can also request access if it is missing (`reloadInbox.ts`). As of
+2026-10-20 the Privacy screen says the original text is saved on the device, and
+that data leaves the phone in an export, a Google Drive backup the user
+connects, or the phone's own backup. It does **not** yet show a separate
+prominent disclosure with an explicit accept tap **before** the runtime prompt.
+Play expects that disclosure and tap. Fix the consent flow; these docs do not
+implement it. Suggested disclosure for maintainer review:
 
 > With your permission, Finpal reads new SMS texts, including in the background,
 > to find bank transactions for your expense ledger. When you tap Settings →
 > Reload messages, it also reads existing inbox texts. Message text and parsed
-> transactions are stored on your phone. Finpal uploads nothing by itself; data
-> leaves the phone only when you export a backup file and choose where to send
-> it, or through your own OS backup, which may copy it to your Google account.
-> You can revoke SMS access in Android settings through Privacy.
-> Revoking access or deleting a transaction does not delete the saved source
-> texts.
+> transactions are stored on your phone. Finpal sends that data off the phone
+> only if you export a backup and choose where it goes, or if you connect Google
+> Drive backup and upload one to your own Google Drive. Your own OS backup may
+> also copy it to your Google account. You can revoke SMS access in Android
+> settings through Privacy. Revoking access or deleting a transaction does not
+> delete the saved source texts. Disconnecting Google Drive does not delete
+> backups already stored there.
 
 ### Where does the SMS data go?
 
-**Answer: local SQLite databases and the native pending queue.** Full SMS text
-is retained, not just parsed fields. Deleting a transaction leaves its source
-text in `sms_events`; uninstalling removes Finpal's local data. Finpal has no
-server and no sync. Settings → "Backup & restore" can export the whole ledger,
-including bank texts, into one `.finpal` file. By default the file is not
-encrypted: anyone who gets it can read the ledger, while the user can turn on
-"Encrypt with a passphrase" before exporting. The file is handed to the OS
-share sheet and the user picks where it goes, and it is never sent to the
-developer. The user's own OS backup
-may copy the database, including bank texts, to their account and is not erased
-by in-app transaction deletion or uninstalling.
+**Answer: local SQLite databases and the native pending queue, unless the user
+exports or uploads a backup.** Full SMS text is retained, not just parsed
+fields. Deleting a transaction leaves its source text in `sms_events`.
+Uninstalling removes Finpal's local data, not Drive copies and not OS backups.
+Finpal has no server. Settings → "Backup & restore" can put the ledger,
+including bank texts, in a `.finpal` file (unencrypted unless the user turns on
+a passphrase). The share sheet sends that file only where the user picks.
+Optional Google Drive backup uploads the same file to the user's own Drive
+app-data folder when they ask. It is not sent to the developer.
 
 ---
 
@@ -229,7 +287,8 @@ declaration. **Confirm in Console** whether it is required for this release's
 - **Service type — Answer: `shortService` only.** The native manifest declares
   this for `FinpalNotifyService`; its Kotlin implementation uses
   `FOREGROUND_SERVICE_TYPE_SHORT_SERVICE` on Android 14+. It briefly runs local
-  processing of queued texts and notification summaries, not data upload/sync.
+  processing of queued texts and notification summaries. It is not the Google
+  Drive backup and it does not upload.
 - **Permission — Answer: `FOREGROUND_SERVICE`.** `shortService` needs only this
   foreground-service permission, not a type-specific one.
 - **Manifest issue / open question:**
@@ -242,6 +301,7 @@ declaration. **Confirm in Console** whether it is required for this release's
 
 | Permission | Use / console answer |
 | --- | --- |
+| `INTERNET` | Expected for optional Google Drive backup (Google Sign-In and Drive API). Confirm the merged manifest. Do not remove it. Not an SMS-declaration permission. |
 | `POST_NOTIFICATIONS` | Local transaction alerts and summaries; runtime notification consent, not the SMS declaration. |
 | `SCHEDULE_EXACT_ALARM` | Local scheduled summaries. No Play exact-alarm declaration is needed for this permission; only `USE_EXACT_ALARM` needs that declaration. Check the shipped manifest does not add the latter. |
 | `RECEIVE_BOOT_COMPLETED` | Restores local notification scheduling after restart. |
@@ -251,29 +311,38 @@ declaration. **Confirm in Console** whether it is required for this release's
 
 ## Open questions for the maintainer
 
-1. **`INTERNET` permission in the shipped manifest.** No user-data upload was
-   found, but Expo's default prebuild template may still add
-   `android.permission.INTERNET` to the merged manifest. Check
-   `mobile/android/**/AndroidManifest.xml` after a release prebuild; consider
-   removing it (`tools:node="remove"`) if compatible with the release build.
-   Do not claim the installed app lacks network access without checking.
-2. **Demo video for the SMS declaration.** Record and attach a video showing
-   the **Privacy switch**, disclosure/accept flow and runtime prompt, capture of
-   a new bank SMS, **Settings → Reload messages** reading existing inbox texts,
-   and the resulting ledger. Use synthetic bank messages, not real finances.
-3. **Backup decision.** Disable Android backup (`android.allowBackup: false` /
-   data-extraction rules, including device-transfer behavior) or keep it and
-   disclose it? Also confirm iOS/iCloud backup handling. Check the merged release
-   configuration; under the current defaults, the user's Google/Apple account
-   may hold a copy of the database and bank texts. Update policy and disclosure
-   to match the decision before submitting.
-4. **Disclosure and consent — release blocker.** How will the maintainer replace
-   the false SMS-retention/new-texts-only copy and add a prominent disclosure
-   plus an explicit accept tap before the runtime prompt? The Privacy switch
-   currently calls it directly; check the Reload messages request path too.
-5. **Foreground service.** Confirm the Console declaration for `shortService`
+1. **Collection and sharing (blocking).** Paste Draft A or Draft B only after
+   re-reading Play's collect and sharing definitions, including the
+   user-initiated sharing exception and the end-to-end encryption exception.
+   Then lock encryption-in-transit, deletion, and the data-type rows.
+2. **`INTERNET` in the shipped manifest.** It is expected now. After a release
+   prebuild, confirm `android.permission.INTERNET` is in the merged
+   `mobile/android/**/AndroidManifest.xml` and that nothing strips it with
+   `tools:node="remove"`. Do not claim the installed app has no network access.
+3. **Sign-In SDK disclosures.** Play SDK Index and the iOS privacy manifest,
+   per the checklist at the top. Include whatever Google says the SDK collects.
+4. **OAuth brand verification / Testing mode.** Test users only, and 7-day
+   token expiry, until the Google Auth Platform app is in production. Brand
+   verification (name, logo, https://finpal.site, https://finpal.site/privacy,
+   domain `finpal.site`) before public release. `drive.appdata` is a
+   non-sensitive scope; confirm in the console that no restricted-scope
+   assessment is required. See `mobile/GOOGLE_DRIVE.md`.
+5. **Demo video for the SMS declaration.** Record the **Privacy switch**,
+   disclosure/accept flow and runtime prompt, capture of a new bank SMS,
+   **Settings → Reload messages**, and the resulting ledger. Use synthetic bank
+   messages, not real finances. Drive backup is not part of this video unless
+   you want it as extra context; do not show a real ledger.
+6. **OS backup decision.** Disable Android backup (`android.allowBackup: false`
+   / data-extraction rules, including device transfer) or keep it and disclose
+   it? Also confirm iOS/iCloud. Under current defaults the user's Google/Apple
+   account may hold a copy. Drive backup stays available either way. Match
+   policy and disclosure to the decision.
+7. **Disclosure and consent — release blocker.** Add a prominent SMS disclosure
+   and an explicit accept tap before the runtime prompt. The Privacy switch
+   calls the prompt directly; check the Reload messages path too.
+8. **Foreground service.** Confirm the Console declaration for `shortService`
    and removal of the invalid `FOREGROUND_SERVICE_SHORT_SERVICE` manifest entry.
-6. **Future changes.** Reassess both forms if a sync, crash-reporting, or other
-   network feature is added, or if the backup export or restore flow changes;
-   do not reuse these answers without reviewing what the release actually
-   transmits.
+9. **Account deletion policy.** Confirm Google Sign-In for Drive does not count
+   as in-app account creation. There is no Finpal account to delete.
+10. **Later changes.** Reassess if uploads become automatic, or if analytics,
+    crash reporting, or another network SDK is added.

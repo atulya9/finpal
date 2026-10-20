@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { DriveError, type DriveErrorCode } from './drive'
 import { BackupError, MIN_PASSPHRASE_LENGTH } from './format'
-import { BACKUP_TABLE_LABELS, backupErrorMessage, formatBackupDate, formatBackupDateRange, passphraseValidationMessage } from './messages'
+import { BACKUP_TABLE_LABELS, backupErrorMessage, driveErrorMessage, formatBackupDate, formatBackupDateRange, formatBackupDateTime, formatBackupSize, passphraseValidationMessage } from './messages'
 
 describe('export passphrase validation', () => {
   it.each(['', 'short', ' '.repeat(20), 'a'.repeat(MIN_PASSPHRASE_LENGTH - 1), '😀'.repeat(4)])(
@@ -64,6 +65,56 @@ describe('backup preview dates', () => {
     expect(formatBackupDateRange(null, null)).toBe('No transactions')
     expect(formatBackupDateRange(first, null)).toBe('No transactions')
     expect(formatBackupDate('invalid')).toBe('Unknown date')
+  })
+})
+
+describe('drive backup date and time', () => {
+  const afternoon = new Date(2026, 9, 20, 15, 15).toISOString()
+  const morning = new Date(2026, 9, 20, 3, 5).toISOString()
+
+  it('formats the backup date and time', () => {
+    expect(formatBackupDateTime(afternoon)).toBe('20 Oct 2026, 3:15 pm')
+    expect(formatBackupDateTime(morning)).toBe('20 Oct 2026, 3:05 am')
+  })
+
+  it('uses unknown date for invalid values', () => {
+    expect(formatBackupDateTime('invalid')).toBe('Unknown date')
+    expect(formatBackupDateTime('')).toBe('Unknown date')
+  })
+})
+
+describe('drive errors', () => {
+  it.each([
+    ['auth-required', 'Your Google sign-in expired. Connect Google Drive again.'],
+    ['insufficient-scope', 'Finpal needs permission to use its Google Drive folder. Connect Google Drive again and allow access.'],
+    ['storage-full', 'Your Google Drive is full. Free up space, then try again.'],
+    ['rate-limited', 'Google Drive is busy right now. Wait a minute, then try again.'],
+    ['offline', "You're offline. Check your internet connection, then try again."],
+    ['not-found', 'That backup is no longer in Google Drive. Refresh the list and try again.'],
+    ['too-large', 'This backup is larger than the 100 MB limit for Finpal backups.'],
+    ['play-services', 'Google Drive backup needs Google Play services on this phone.'],
+    ['server', "Google Drive couldn't complete this step. Please try again."],
+  ] as const satisfies ReadonlyArray<readonly [DriveErrorCode, string]>)('explains %s', (code, message) => {
+    expect(driveErrorMessage(new DriveError(code, 'ya29.secret internal'))).toBe(message)
+  })
+
+  it('delegates backup errors and hides anything else', () => {
+    expect(driveErrorMessage(new BackupError('passphrase-required', 'internal'))).toBe('Enter the passphrase for this backup.')
+    expect(driveErrorMessage(new Error('ya29.secret-token'))).toBe("Finpal couldn't complete this step. Please try again.")
+    expect(driveErrorMessage({ code: 'offline' })).toBe("Finpal couldn't complete this step. Please try again.")
+  })
+})
+
+describe('backup size', () => {
+  const mb = 1024 * 1024
+
+  it('rounds kilobytes and shows megabytes to one decimal', () => {
+    expect(formatBackupSize(0)).toBe('0 KB')
+    expect(formatBackupSize(512)).toBe('1 KB')
+    expect(formatBackupSize(512 * 1024)).toBe('512 KB')
+    expect(formatBackupSize(1536)).toBe('2 KB')
+    expect(formatBackupSize(mb)).toBe('1.0 MB')
+    expect(formatBackupSize(Math.round(3.4 * mb))).toBe('3.4 MB')
   })
 })
 
