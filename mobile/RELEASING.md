@@ -53,7 +53,7 @@ git tag v1.1.0
 git push origin v1.1.0
 ```
 
-The tag must equal `v` plus `expo.version` in `mobile/app.json`. The workflow checks that the native build numbers match and that the Android code is a positive integer, runs mobile tests and typechecking, regenerates Android through Expo config plugins, and builds both files. It checks both signing certificate fingerprints and rejects an APK signed with the debug certificate. The release contains `finpal-1.1.0.apk`, `finpal-1.1.0.aab`, and `SHA256SUMS.txt`. Versions containing `-` (for example `1.1.0-rc.1`) are marked as prereleases.
+The tag must equal `v` plus `expo.version` in `mobile/app.json`. The workflow checks that the native build numbers match and that the Android code is a positive integer, runs mobile tests and typechecking, regenerates Android through Expo config plugins, and builds both files. Release builds contain native code for `arm64-v8a` only, so they install on 64-bit ARM phones but not on 32-bit-only phones or x86 emulators. It checks both signing certificate fingerprints and rejects an APK signed with the debug certificate. The release contains `finpal-1.1.0.apk`, `finpal-1.1.0.aab`, and `SHA256SUMS.txt`. Versions containing `-` (for example `1.1.0-rc.1`) are marked as prereleases.
 
 To build without publishing a release, run **Android release** manually against an existing `v*` tag, for example `gh workflow run release-android.yml --ref v1.1.0`. The environment rule blocks branch runs, including the default branch selected by the Actions tab. Manual tag runs still need the signing secrets and fingerprint variable, and upload the three files as an Actions artifact instead.
 

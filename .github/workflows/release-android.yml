@@ -105,7 +105,8 @@ jobs:
           FINPAL_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           FINPAL_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           FINPAL_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease bundleRelease --no-daemon
+        # Release builds target 64-bit ARM phones only. Local and emulator builds keep Expo's default ABIs.
+        run: ./gradlew assembleRelease bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
 
       - name: Verify APK and AAB signatures
         env:
@@ -133,7 +134,13 @@ jobs:
             echo "::error::Refusing to publish an APK signed with the Android debug certificate"
             exit 1
           fi
-          APK_SHA256=$(sed -n 's/^Signer #1 certificate SHA-256 digest:[[:space:]]*//p' "$RUNNER_TEMP/apk-certs.txt")
+          # apksigner prints "Signer #1 certificate ..." when v1 signing is present and
+          # "V2 Signer: certificate ..." (or V3) when minSdk lets Gradle skip v1.
+          APK_SHA256=$(sed -nE 's/^(Signer #1|V[0-9]+(\.[0-9]+)? Signer:) certificate SHA-256 digest:[[:space:]]*//p' "$RUNNER_TEMP/apk-certs.txt" | head -n 1)
+          if [[ -z "$APK_SHA256" ]]; then
+            echo "::error::Could not read the APK signing certificate from apksigner output"
+            exit 1
+          fi
           if [[ "$(normalize_fingerprint "$APK_SHA256")" != "$EXPECTED_SHA256" ]]; then
             echo "::error::APK signing certificate does not match ANDROID_UPLOAD_CERT_SHA256"
             exit 1
