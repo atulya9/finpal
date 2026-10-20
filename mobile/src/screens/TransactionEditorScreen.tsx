@@ -49,7 +49,6 @@ import {
   classificationForPurpose,
 } from '../txnKind'
 import { useAndroidBackPress } from '../useAndroidBackPress'
-import { parseLinkedSms } from '../sms/smsText'
 
 type Props = {
   transaction: ManualTransaction
@@ -538,8 +537,8 @@ export function TransactionEditorScreen({
 
           <View style={styles.field}>
             <Text style={styles.label}>SMS</Text>
-            {transaction.smsBody ? (
-              parseLinkedSms(transaction.smsBody).map((leg, index) => (
+            {transaction.smsTexts.length > 0 ? (
+              transaction.smsTexts.map((leg, index) => (
                 <View key={`${leg.sender}-${index}`} style={styles.smsBlock}>
                   {leg.sender ? (
                     <Text selectable style={styles.smsSender}>

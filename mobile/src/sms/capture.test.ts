@@ -130,7 +130,13 @@ describe('decideSmsCapture', () => {
           accountLast4: '1111',
           counterpartyLast4: '2222',
           confirmed: false,
-          smsBody: 'From VM-HDFCBK-S\n\nYour A/c XX1111 is debited by Rs.5,000.00 and credited to A/c XX2222.',
+          messages: [{
+            id: 'debit-review',
+            sender: 'VM-HDFCBK-S',
+            body: 'Your A/c XX1111 is debited by Rs.5,000.00 and credited to A/c XX2222.',
+            receivedAt: 1_800_000_000_000,
+            source: 'live',
+          }],
         }),
       ],
     )
@@ -212,7 +218,13 @@ describe('decideSmsCapture', () => {
         row({
           id: 'row-transfer',
           receivedAt: 1_800_000_000_000,
-          smsBody: 'From VM-HDFCBK-S\nRs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS.',
+          messages: [{
+            id: 'debit-leg',
+            sender: 'VM-HDFCBK-S',
+            body: 'Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS.',
+            receivedAt: 1_800_000_000_000,
+            source: 'live',
+          }],
           kind: 'transfer',
           direction: 'debit',
           amountPaise: 500000,

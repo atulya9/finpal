@@ -29,9 +29,12 @@ export type BackupContents = {
   settings: unknown
 }
 
+export const PRE_RELEASE_BACKUP_MESSAGE =
+  "This backup is from a pre-release build of Finpal and can't be restored."
+
 export class BackupError extends Error {
   constructor(
-    readonly code: 'not-a-backup' | 'unsupported-format' | 'newer-schema' | 'wrong-passphrase-or-corrupt' | 'weak-passphrase' | 'passphrase-required',
+    readonly code: 'not-a-backup' | 'unsupported-format' | 'newer-schema' | 'pre-release' | 'migration-failed' | 'wrong-passphrase-or-corrupt' | 'weak-passphrase' | 'passphrase-required',
     message: string,
   ) {
     super(message)
@@ -258,10 +261,15 @@ export async function openBackup(input: {
   file: Uint8Array
   passphrase?: string
   maxSchemaVersion: number
+  /** Refuse headers older than this. Omit to accept any non-negative schema the container can read. */
+  minSchemaVersion?: number
   onProgress?: (fraction: number) => void
 }): Promise<{ header: BackupHeader; contents: BackupContents }> {
   const { file } = input
   const header = readBackupHeader(file)
+  if (input.minSchemaVersion !== undefined && header.schemaVersion < input.minSchemaVersion) {
+    throw new BackupError('pre-release', PRE_RELEASE_BACKUP_MESSAGE)
+  }
   if (header.schemaVersion > input.maxSchemaVersion) {
     throw new BackupError('newer-schema', 'Update Finpal to restore this backup.')
   }

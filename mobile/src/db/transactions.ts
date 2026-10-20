@@ -41,7 +41,6 @@ type TxListRow = {
   counterparty_type: string | null
   ignored_at: string | null
   confirmed_at: string | null
-  sms_body: string | null
 }
 
 const TX_KINDS: readonly TxKind[] = [
@@ -97,8 +96,7 @@ async function queryTransactions(
             cp.last4 AS counterparty_last4,
             cp.type AS counterparty_type,
             t.ignored_at,
-            t.confirmed_at,
-            t.sms_body
+            t.confirmed_at
      FROM transactions t
      LEFT JOIN categories c ON c.id = t.category_id
      LEFT JOIN accounts a ON a.id = t.account_id
@@ -108,8 +106,28 @@ async function queryTransactions(
     ...params,
   )
 
-  const labelsByTxn = await loadLabelsForTransactions(rows.map((r) => r.id))
-  const enrichments = await loadTransactionEnrichments(db, rows.map(r => r.id))
+  const ids = rows.map((r) => r.id)
+  const labelsByTxn = await loadLabelsForTransactions(ids)
+  const enrichments = await loadTransactionEnrichments(db, ids)
+  const textRows = ids.length === 0 ? [] : await db.getAllAsync<{
+    transaction_id: string
+    sender: string
+    body: string
+  }>(
+    `SELECT m.transaction_id, e.sender, e.body
+     FROM sms_messages m
+     JOIN sms_events e ON e.message_id = m.message_id
+     WHERE m.transaction_id IN (${ids.map(() => '?').join(',')})
+     ORDER BY e.received_at, m.message_id`,
+    ...ids,
+  )
+  const textsByTxn = new Map<string, { sender: string; body: string }[]>()
+  for (const text of textRows) {
+    const list = textsByTxn.get(text.transaction_id)
+    const leg = { sender: text.sender, body: text.body }
+    if (list) list.push(leg)
+    else textsByTxn.set(text.transaction_id, [leg])
+  }
   return rows.map((r) => ({
     id: r.id,
     amountPaise: r.amount_paise,
@@ -135,7 +153,7 @@ async function queryTransactions(
     counterpartyAccountType: parseAccountType(r.counterparty_type),
     ignored: r.ignored_at != null,
     confirmed: r.confirmed_at != null,
-    smsBody: r.sms_body ?? '',
+    smsTexts: textsByTxn.get(r.id) ?? [],
     createdAt: r.received_at,
   }))
 }

@@ -13,7 +13,6 @@ import { enrichmentFacts } from './enrichmentFacts'
 import { messageEnrichment, enrichmentCategoryId, applyEnrichmentProjection } from '../db/smsEnrichment'
 import { linkBookAccounts } from './linkAccounts'
 import { smsMatchSince } from './matchWindow'
-import { linkedSmsText } from './smsText'
 import { AMOUNT_CAP_PAISE, parseSms, type SmsParse, type SmsReview } from './parseSms'
 import type { SmsRule } from './smsRule'
 import { readParsedEvent, saveSmsEvent, seenSmsEvent } from './events'
@@ -68,7 +67,6 @@ async function loadRecentSms(
     account_icon_key: string | null
     counterparty_icon_key: string | null
     received_at: string
-    sms_body: string | null
     upi_ref: string | null
     instrument: string | null
     ignored_at: string | null
@@ -97,7 +95,7 @@ async function loadRecentSms(
                 cp.icon_key
               )
             END AS counterparty_icon_key,
-            t.received_at, t.sms_body,
+            t.received_at,
             t.upi_ref, t.instrument, t.ignored_at, t.confirmed_at,
             COALESCE(t.counterparty_last4, cp.last4) AS counterparty_last4
      FROM transactions t
@@ -118,8 +116,10 @@ async function loadRecentSms(
     received_at: number
     parsed_json: string | null
   }>(
-    `SELECT m.message_id, m.transaction_id, m.sender, m.body, m.received_at, e.parsed_json
-     FROM sms_messages m LEFT JOIN sms_events e ON e.message_id = m.message_id WHERE m.transaction_id IN (${rows.map(() => '?').join(',')})`,
+    `SELECT m.message_id, m.transaction_id, e.sender, e.body, e.received_at, e.parsed_json
+     FROM sms_messages m JOIN sms_events e ON e.message_id = m.message_id
+     WHERE m.transaction_id IN (${rows.map(() => '?').join(',')})
+     ORDER BY e.received_at, m.message_id`,
     ...rows.map((row) => row.id),
   ) : []
   return rows.map((row) => ({
@@ -137,7 +137,6 @@ async function loadRecentSms(
     counterpartyInstitution: row.counterparty_icon_key && isAccountIconKey(row.counterparty_icon_key)
       ? row.counterparty_icon_key : null,
     receivedAt: Date.parse(row.received_at),
-    smsBody: row.sms_body,
     messages: messages.filter((sms) => sms.transaction_id === row.id).map((sms) => ({
       id: sms.message_id, sender: sms.sender, body: sms.body, receivedAt: sms.received_at,
       parsed: (() => { const p = readParsedEvent(sms.parsed_json, sms.sender, sms.body); return p.outcome === 'movement' ? p : undefined })(),
@@ -195,8 +194,6 @@ async function insertSms(
   book: SmsBook,
   enrichment: SmsEnrichment,
   categoryId: string | null,
-  sender: string,
-  smsBody: string,
 ): Promise<string> {
   const id = newId()
   const now = nowIso()
@@ -206,13 +203,13 @@ async function insertSms(
        received_at, created_at, updated_at,
        account_id, counterparty_account_id, category_id,
        merchant, note, instrument, upi_ref, account_last4, counterparty_last4,
-       sms_body, balance_after_paise, confidence, confirmed_at, ignored_at
+       balance_after_paise, confidence, confirmed_at, ignored_at
      ) VALUES (
        ?, ?, ?, ?, 'sms', ?,
        ?, ?, ?,
        ?, ?, ?,
        ?, ?, ?, ?, ?, ?,
-       ?, ?, ?, ?, NULL
+       ?, ?, ?, NULL
      )`,
     id,
     book.amountPaise,
@@ -231,7 +228,6 @@ async function insertSms(
     book.upiRef,
     book.accountLast4,
     book.counterpartyLast4,
-    linkedSmsText(null, { sender, body: smsBody }),
     book.balanceAfterPaise,
     book.confidence,
     now,
@@ -257,13 +253,13 @@ async function insertReview(
        received_at, created_at, updated_at,
        account_id, counterparty_account_id, category_id,
        merchant, note, instrument, upi_ref, account_last4, counterparty_last4,
-       sms_body, balance_after_paise, confidence, confirmed_at, ignored_at
+       balance_after_paise, confidence, confirmed_at, ignored_at
      ) VALUES (
        ?, ?, ?, 'unknown', 'sms', ?,
        ?, ?, ?,
        ?, NULL, ?,
        ?, ?, ?, NULL, ?, ?,
-       ?, ?, 'low', NULL, NULL
+       ?, 'low', NULL, NULL
      )`,
     id,
     amountPaise,
@@ -279,7 +275,6 @@ async function insertReview(
     review.instrument,
     review.accountLast4,
     review.counterpartyLast4,
-    linkedSmsText(null, { sender: message.sender, body: message.body }),
     review.balanceAfterPaise,
   )
   return id
@@ -326,24 +321,16 @@ async function storeReview(
   const id = await insertReview(db, message, review, amountPaise, accountId, note, categoryId)
   await attachRuleLabel(db, id, enrichment)
   await db.runAsync(
-    `INSERT INTO sms_messages (message_id, transaction_id, sender, body, received_at) VALUES (?, ?, ?, ?, ?)`,
-    message.id, id, message.sender, message.body, Date.parse(receivedIso(message.receivedAt)),
+    'INSERT INTO sms_messages (message_id, transaction_id) VALUES (?, ?)',
+    message.id, id,
   )
   await applyEnrichmentProjection(db, id, message.id, enrichment)
   return true
 }
 
-async function appendSms(db: SQLiteDatabase, id: string, sender: string, smsBody: string): Promise<void> {
-  const existing = await db.getFirstAsync<{ sms_body: string | null }>(
-    'SELECT sms_body FROM transactions WHERE id = ? AND origin = ?',
-    id,
-    'sms',
-  )
-  const next = linkedSmsText(existing?.sms_body ?? null, { sender, body: smsBody })
-  if (!next || next === existing?.sms_body) return
+async function touchSms(db: SQLiteDatabase, id: string): Promise<void> {
   await db.runAsync(
-    `UPDATE transactions SET sms_body = ?, updated_at = ? WHERE id = ? AND origin = 'sms'`,
-    next,
+    `UPDATE transactions SET updated_at = ? WHERE id = ? AND origin = 'sms'`,
     nowIso(),
     id,
   )
@@ -353,17 +340,14 @@ async function replaceSms(
   db: SQLiteDatabase,
   id: string,
   book: SmsBook,
-  sender: string,
-  smsBody: string,
   rules: readonly SmsRule[],
 ): Promise<void> {
   const now = nowIso()
   const existing = await db.getFirstAsync<{
-    sms_body: string | null
     note: string | null
     merchant: string | null
   }>(
-    'SELECT sms_body, note, merchant FROM transactions WHERE id = ? AND origin = ?',
+    'SELECT note, merchant FROM transactions WHERE id = ? AND origin = ?',
     id,
     'sms',
   )
@@ -400,7 +384,6 @@ async function replaceSms(
          upi_ref = ?,
          account_last4 = ?,
          counterparty_last4 = ?,
-         sms_body = ?,
          balance_after_paise = ?,
          confidence = ?,
          updated_at = ?
@@ -415,7 +398,6 @@ async function replaceSms(
     book.upiRef,
     book.accountLast4,
     book.counterpartyLast4,
-    linkedSmsText(existing?.sms_body ?? null, { sender, body: smsBody }),
     book.balanceAfterPaise,
     book.confidence,
     now,
@@ -549,17 +531,17 @@ export async function applySmsInTransaction(
   let id: string
   if (decision.type === 'attach') {
     id = decision.id
-    await appendSms(db, id, message.sender, message.body)
+    await touchSms(db, id)
   } else if (decision.type === 'replace' && book) {
     id = decision.id
-    await replaceSms(db, id, book, message.sender, message.body, rules)
+    await replaceSms(db, id, book, rules)
   } else if (decision.type === 'insert' && book) {
-    id = await insertSms(db, decision.originRef, message.receivedAt, book, enrichment, categoryId, message.sender, message.body)
+    id = await insertSms(db, decision.originRef, message.receivedAt, book, enrichment, categoryId)
   } else throw new Error('Missing SMS book')
   await attachRuleLabel(db, id, enrichment)
   await db.runAsync(
-    `INSERT INTO sms_messages (message_id, transaction_id, sender, body, received_at) VALUES (?, ?, ?, ?, ?)`,
-    message.id, id, message.sender, message.body, Date.parse(receivedIso(message.receivedAt)),
+    'INSERT INTO sms_messages (message_id, transaction_id) VALUES (?, ?)',
+    message.id, id,
   )
   await applyEnrichmentProjection(db, id, message.id, enrichment)
   await reconcileSmsReversals(db)

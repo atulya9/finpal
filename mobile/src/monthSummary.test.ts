@@ -40,7 +40,7 @@ function tx(
     counterpartyAccountLast4: null,
     counterpartyAccountType: null,
     ignored: false,
-    smsBody: '',
+    smsTexts: [],
     ...partial,
     direction,
     kind: partial.kind ?? (direction === 'credit' ? 'income' : 'spend'),

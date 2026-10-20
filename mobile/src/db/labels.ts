@@ -80,9 +80,6 @@ export async function updateLabel(
     )
 
     if (toRow && toRow.id !== fromRow.id) {
-      await txn.runAsync(`INSERT OR IGNORE INTO merchant_preference_labels (merchant_key,label_id)
-        SELECT merchant_key,? FROM merchant_preference_labels WHERE label_id=?`, toRow.id, fromRow.id)
-      await txn.runAsync('DELETE FROM merchant_preference_labels WHERE label_id=?', fromRow.id)
       await txn.runAsync(`INSERT OR IGNORE INTO merchant_preference_revision_labels (revision_id,label_id)
         SELECT revision_id,? FROM merchant_preference_revision_labels WHERE label_id=?`, toRow.id, fromRow.id)
       await txn.runAsync('DELETE FROM merchant_preference_revision_labels WHERE label_id=?', fromRow.id)

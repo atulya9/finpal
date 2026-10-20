@@ -1,14 +1,13 @@
 /// <reference types="node" />
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import type { SQLiteDatabase } from 'expo-sqlite'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { SCHEMA_VERSION } from './schema'
+import { BASELINE_SCHEMA_VERSION, SCHEMA_VERSION, SEED_CASH_ACCOUNT, SEED_CATEGORIES } from './schema'
 
 const state = vi.hoisted(() => ({ open: vi.fn() }))
 vi.mock('expo-sqlite', () => ({ openDatabaseAsync: state.open }))
-vi.mock('./legacy', () => ({ importLegacyIfNeeded: async () => {} }))
-vi.mock('./promote', () => ({ promoteLabelsToCategories: async () => {} }))
 
 let directory: string
 let databases: DatabaseSync[]
@@ -19,7 +18,7 @@ beforeEach(() => {
   state.open.mockReset().mockImplementation(async () => {
     const sqlite = new DatabaseSync(join(directory, 'ledger.db'))
     databases.push(sqlite)
-    return {
+    const db = {
       execAsync: async (sql: string) => sqlite.exec(sql),
       getFirstAsync: async (sql: string, ...params: (string | number | null)[]) =>
         sqlite.prepare(sql).get(...params) ?? null,
@@ -27,8 +26,19 @@ beforeEach(() => {
         sqlite.prepare(sql).all(...params),
       runAsync: async (sql: string, ...params: (string | number | null)[]) =>
         sqlite.prepare(sql).run(...params),
+      withTransactionAsync: async (task: (txn: SQLiteDatabase) => Promise<void>) => {
+        sqlite.exec('BEGIN')
+        try {
+          await task(db as unknown as SQLiteDatabase)
+          sqlite.exec('COMMIT')
+        } catch (error) {
+          sqlite.exec('ROLLBACK')
+          throw error
+        }
+      },
       closeAsync: vi.fn(async () => sqlite.close()),
     }
+    return db
   })
 })
 afterEach(() => {
@@ -37,14 +47,13 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-it('closes the cached ledger and runs migrations when it next opens', async () => {
+it('reopens after closeDbForRestore on a new connection at the current schema', async () => {
   const { getDb, closeDbForRestore } = await import('./client')
   const first = await getDb()
   expect(await getDb()).toBe(first)
   expect(state.open).toHaveBeenCalledTimes(1)
+  expect(await first.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION })
 
-  // Stand in for an older-schema backup copied over the open ledger.
-  await first.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION - 1}; ALTER TABLE accounts DROP COLUMN merged_into_id`)
   await closeDbForRestore()
   expect(first.closeAsync).toHaveBeenCalledTimes(1)
   expect(databases[0].isOpen).toBe(false)
@@ -53,9 +62,45 @@ it('closes the cached ledger and runs migrations when it next opens', async () =
   expect(reopened).not.toBe(first)
   expect(state.open).toHaveBeenCalledTimes(2)
   expect(await reopened.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION })
-  expect(await reopened.getAllAsync<{ name: string }>('PRAGMA table_info(accounts)'))
-    .toEqual(expect.arrayContaining([expect.objectContaining({ name: 'merged_into_id' })]))
   expect(await getDb()).toBe(reopened)
+})
+
+it('rejects a pre-release database', async () => {
+  const { getDb, closeDbForRestore } = await import('./client')
+  const db = await getDb()
+  await db.execAsync('PRAGMA user_version = 19')
+  await closeDbForRestore()
+  await expect(getDb()).rejects.toMatchObject({ name: 'SchemaError', code: 'pre-release' })
+})
+
+it('seeds categories and cash on a fresh database', async () => {
+  const { getDb } = await import('./client')
+  const db = await getDb()
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION })
+  const categories = await db.getAllAsync<{ id: string }>('SELECT id FROM categories ORDER BY sort_order')
+  expect(categories.map((row) => row.id)).toEqual(SEED_CATEGORIES.map((row) => row.id))
+  const cash = await db.getFirstAsync<{ id: string; name: string; type: string }>(
+    'SELECT id, name, type FROM accounts',
+  )
+  expect(cash).toEqual({ id: SEED_CASH_ACCOUNT.id, name: SEED_CASH_ACCOUNT.name, type: SEED_CASH_ACCOUNT.type })
+})
+
+it('keeps the migration list aligned with the schema version', async () => {
+  const { MIGRATIONS } = await import('./client')
+  expect(BASELINE_SCHEMA_VERSION + MIGRATIONS.length).toBe(SCHEMA_VERSION)
+})
+
+it('rejects an sms link that has no source event', async () => {
+  const { getDb } = await import('./client')
+  const db = await getDb()
+  await db.runAsync(
+    `INSERT INTO transactions (
+       id, amount_paise, direction, kind, origin, received_at, created_at, updated_at, confirmed_at
+     ) VALUES ('tx', 100, 'debit', 'spend', 'manual', '2026-10-06', '2026-10-06', '2026-10-06', '2026-10-06')`,
+  )
+  await expect(db.runAsync(
+    "INSERT INTO sms_messages (message_id, transaction_id) VALUES ('missing', 'tx')",
+  )).rejects.toThrow(/foreign key/i)
 })
 
 it('does not open a ledger just to close it, and can be called twice', async () => {

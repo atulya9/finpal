@@ -213,14 +213,15 @@ export async function refreshSmsEnrichment(): Promise<boolean> {
 export async function refreshSmsEnrichmentInTransaction(txn: SQLiteDatabase): Promise<boolean> {
   let changed = false
   const rows = await txn.getAllAsync<ProjectionRow & { primary_message_id: string; message_id: string; sender: string; body: string; parsed_json: string | null }>(
-    `SELECT t.*, m.message_id, m.sender, m.body, e.parsed_json,
+    `SELECT t.*, m.message_id, e.sender, e.body, e.parsed_json,
       COALESCE((SELECT message_id FROM sms_messages WHERE transaction_id=t.id AND message_id=t.origin_ref),
-        (SELECT message_id FROM sms_messages WHERE transaction_id=t.id ORDER BY received_at, message_id LIMIT 1)) AS primary_message_id
+        (SELECT m2.message_id FROM sms_messages m2 JOIN sms_events e2 ON e2.message_id=m2.message_id
+         WHERE m2.transaction_id=t.id ORDER BY e2.received_at, m2.message_id LIMIT 1)) AS primary_message_id
      FROM transactions t JOIN sms_messages m ON m.transaction_id=t.id
      JOIN sms_events e ON e.message_id=m.message_id
      LEFT JOIN sms_enrichments s ON s.message_id=m.message_id
      WHERE t.origin='sms' AND (s.message_id IS NULL OR s.catalogue_version <> ?)
-     ORDER BY CASE WHEN t.origin_ref=m.message_id THEN 0 ELSE 1 END, m.received_at, m.message_id`, MERCHANT_CATALOG_VERSION)
+     ORDER BY CASE WHEN t.origin_ref=m.message_id THEN 0 ELSE 1 END, e.received_at, m.message_id`, MERCHANT_CATALOG_VERSION)
   const rules = await loadSmsRules(txn)
   const handled = new Set<string>()
   for (const row of rows) {
@@ -246,11 +247,12 @@ export async function loadTransactionEnrichments(db: SQLiteDatabase, ids: string
   if (ids.length === 0) return new Map()
   const rows = await db.getAllAsync<{ transaction_id: string; merchant: string | null; merchant_id: string | null; merchant_key: string | null; result_json: string; remembered: number }>(
     `SELECT m.transaction_id, t.merchant, s.merchant_id, s.merchant_key, s.result_json,
-       EXISTS(SELECT 1 FROM merchant_preferences p WHERE p.merchant_key=s.merchant_key) AS remembered
+       EXISTS(SELECT 1 FROM merchant_preference_revisions p WHERE p.merchant_key=s.merchant_key) AS remembered
      FROM sms_messages m JOIN sms_enrichments s ON s.message_id=m.message_id
+     JOIN sms_events e ON e.message_id=m.message_id
      JOIN transactions t ON t.id=m.transaction_id
      WHERE t.id IN (${ids.map(() => '?').join(',')})
-     ORDER BY CASE WHEN t.origin_ref=m.message_id THEN 0 ELSE 1 END, m.received_at, m.message_id`, ...ids)
+     ORDER BY CASE WHEN t.origin_ref=m.message_id THEN 0 ELSE 1 END, e.received_at, m.message_id`, ...ids)
   const map = new Map<string, TransactionEnrichment>()
   for (const row of rows) {
     if (map.has(row.transaction_id)) continue
@@ -269,8 +271,9 @@ export async function rememberTransactionEdits(
   db: SQLiteDatabase, before: { note: string | null; category_id: string | null; labels: string[] },
   row: ManualTransaction, categoryId: string | null, options: SaveEnrichmentOptions,
 ): Promise<void> {
-  const messages = await db.getAllAsync<{ message_id: string }>(`SELECT m.message_id FROM sms_messages m JOIN transactions t ON t.id=m.transaction_id
-    WHERE transaction_id=? ORDER BY CASE WHEN t.origin_ref=m.message_id THEN 0 ELSE 1 END,m.received_at,m.message_id`, row.id)
+  const messages = await db.getAllAsync<{ message_id: string }>(`SELECT m.message_id FROM sms_messages m
+    JOIN transactions t ON t.id=m.transaction_id JOIN sms_events e ON e.message_id=m.message_id
+    WHERE m.transaction_id=? ORDER BY CASE WHEN t.origin_ref=m.message_id THEN 0 ELSE 1 END, e.received_at, m.message_id`, row.id)
   const labels = row.labels.length ? await db.getAllAsync<{ id: string }>(`SELECT id FROM labels WHERE name COLLATE NOCASE IN (${row.labels.map(() => '?').join(',')})`, ...row.labels) : []
   for (const message of messages) {
     const state = await db.getFirstAsync<EnrichmentRow>('SELECT * FROM sms_enrichments WHERE message_id=?', message.message_id)
@@ -294,7 +297,7 @@ export async function rememberTransactionEdits(
         const direction = event ? enrichmentFacts(readParsedEvent(event.parsed_json,event.sender,event.body),event.sender,event.body)?.direction : null
         await saveMerchantPreference(db, state.merchant_key, direction ?? row.direction, row, categoryId, labels.map(label => label.id), options.applyToPast === true)
       }
-      else await db.runAsync('DELETE FROM merchant_preferences WHERE merchant_key=?', state.merchant_key)
+      else await db.runAsync('DELETE FROM merchant_preference_revisions WHERE merchant_key=?', state.merchant_key)
       await db.runAsync('UPDATE sms_enrichments SET catalogue_version=0 WHERE merchant_key=?', state.merchant_key)
     }
   }

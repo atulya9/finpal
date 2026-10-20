@@ -180,6 +180,19 @@ describe('backup container', () => {
     expect(onProgress).not.toHaveBeenCalled()
   })
 
+  it('rejects a pre-release schema before scrypt', async () => {
+    const older = withHeader({ ...header, schemaVersion: 19 })
+    const onProgress = vi.fn()
+    await expect(openBackup({
+      file: older, passphrase: PASSPHRASE, maxSchemaVersion: 20, minSchemaVersion: 20, onProgress,
+    })).rejects.toMatchObject({
+      code: 'pre-release',
+      message: "This backup is from a pre-release build of Finpal and can't be restored.",
+    })
+    expect(scryptAsync).not.toHaveBeenCalled()
+    expect(onProgress).not.toHaveBeenCalled()
+  })
+
   it('can open older schemas without changing the database bytes', async () => {
     const older = await create({ schemaVersion: 0 })
     expect((await open(older)).header.schemaVersion).toBe(0)

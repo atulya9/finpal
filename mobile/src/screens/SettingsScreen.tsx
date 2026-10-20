@@ -264,18 +264,21 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
               onReload={startReload}
             />
           ))}
-        </View>
-        {reload ? (
-          <View style={styles.progressBlock} accessibilityRole="progressbar">
-            <View style={styles.progressTrack}>
-              <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
+          {reload ? (
+            <View style={styles.reloadStatus} accessibilityRole="progressbar">
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
+              </View>
+              <Text style={styles.progressLabel}>{progressLabel}</Text>
             </View>
-            <Text style={styles.progressLabel}>{progressLabel}</Text>
-          </View>
-        ) : null}
-        {reloadLines?.map((line) => (
-          <Text key={line} style={styles.reloadNote}>{line}</Text>
-        ))}
+          ) : reloadLines ? (
+            <View style={styles.reloadStatus}>
+              {reloadLines.map((line) => (
+                <Text key={line} style={styles.reloadNote}>{line}</Text>
+              ))}
+            </View>
+          ) : null}
+        </View>
 
         <Text style={styles.groupLabel}>App</Text>
         <View style={styles.group}>
@@ -466,6 +469,7 @@ function BankTextRowView({
     <SettingsRow
       title="Reload texts"
       detail="Replaces SMS entries. Entries you typed stay."
+      icon="refresh"
       onPress={onReload}
     />
   )
@@ -475,11 +479,14 @@ function SettingsRow({
   title,
   detail,
   value,
+  icon = 'chevron-forward',
   onPress,
 }: {
   title: string
   detail?: string
   value?: string
+  /** Chevron opens a screen; an action that runs in place gets its own icon. */
+  icon?: 'chevron-forward' | 'refresh'
   onPress: () => void
 }) {
   const { colors, styles } = useThemedStyles(makeStyles)
@@ -495,7 +502,7 @@ function SettingsRow({
         {detail ? <Text style={styles.rowDetail}>{detail}</Text> : null}
       </View>
       {value ? <Text style={styles.rowValue}>{value}</Text> : null}
-      <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+      <Ionicons name={icon} size={18} color={colors.textMuted} />
     </Pressable>
   )
 }
@@ -548,9 +555,12 @@ function makeStyles(colors: ThemeColors) {
   rowTitle: { fontSize: font.body, fontWeight: '600', color: colors.text },
   rowDetail: { marginTop: 2, fontSize: font.caption, color: colors.textMuted },
   rowValue: { color: colors.textMuted, fontSize: font.small, fontWeight: '700' },
+  reloadStatus: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.md,
+    gap: space.sm,
+  },
   reloadNote: {
-    marginTop: space.sm,
-    marginHorizontal: space.lg,
     color: colors.text,
     fontSize: font.small,
     lineHeight: 20,
@@ -576,9 +586,6 @@ function makeStyles(colors: ThemeColors) {
     fontSize: font.small,
     lineHeight: 20,
     color: colors.text,
-  },
-  progressBlock: {
-    gap: space.xs,
   },
   progressTrack: {
     height: 8,

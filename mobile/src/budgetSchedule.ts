@@ -68,57 +68,6 @@ export function inferEvery(start: Date, end: Date): BudgetEvery {
   return 'span'
 }
 
-/**
- * Map a stored monthly / yearly / custom budget onto the schedule.
- * A mid-month or mid-year start clips only the first window. An old end date stops the series.
- */
-export function scheduleFromLegacy(input: {
-  repeat: string
-  startsAt: string
-  endsAt: string | null
-}): BudgetSchedule | null {
-  const start = parseDate(input.startsAt)
-  if (!start) return null
-  const startDay = startOfLocalDay(start)
-  const end = input.endsAt ? parseDate(input.endsAt) : null
-  if (input.endsAt && !end) return null
-  const endDay = end ? startOfLocalDay(end) : null
-
-  if (input.repeat === 'none') {
-    const windowEnd = endDay ?? startDay
-    return {
-      startsAt: localDayIso(startDay),
-      endsAt: localDayIso(windowEnd),
-      repeats: false,
-      every: 'span',
-      activeFrom: null,
-      untilAt: null,
-    }
-  }
-
-  if (input.repeat === 'yearly') {
-    const yearStart = new Date(startDay.getFullYear(), 0, 1)
-    return {
-      startsAt: localDayIso(yearStart),
-      endsAt: localDayIso(new Date(startDay.getFullYear(), 11, 31)),
-      repeats: true,
-      every: 'year',
-      activeFrom: startDay.getTime() > yearStart.getTime() ? localDayIso(startDay) : null,
-      untilAt: endDay ? localDayIso(endDay) : null,
-    }
-  }
-
-  const monthStart = new Date(startDay.getFullYear(), startDay.getMonth(), 1)
-  return {
-    startsAt: localDayIso(monthStart),
-    endsAt: localDayIso(new Date(startDay.getFullYear(), startDay.getMonth() + 1, 0)),
-    repeats: true,
-    every: 'month',
-    activeFrom: startDay.getTime() > monthStart.getTime() ? localDayIso(startDay) : null,
-    untilAt: endDay ? localDayIso(endDay) : null,
-  }
-}
-
 export function currentBudgetWindow(
   budget: BudgetSchedule,
   now: Date,

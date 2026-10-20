@@ -57,8 +57,8 @@ export type ManualTransaction = {
    * Missing means confirmed, so hand-built fixtures still count.
    */
   confirmed?: boolean
-  /** Bank text that booked this row. Empty when it was added by hand. */
-  smsBody: string
+  /** Bank texts linked to this row, oldest first. Empty when it was added by hand. */
+  smsTexts: { sender: string; body: string }[]
   /** ISO-8601 */
   createdAt: string
 }

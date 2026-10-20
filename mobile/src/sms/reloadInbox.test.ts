@@ -48,6 +48,7 @@ describe('replaceSmsLedger', () => {
       id: 'old',
       receivedAt: timestamp,
       sender: 'VM-HDFCBK-S',
+      source: 'live',
       body: 'Rs.20.00 debited from A/c XX1111 at OLD CAFE.',
     })).toBe(true)
     sqlite.prepare(
@@ -62,6 +63,7 @@ describe('replaceSmsLedger', () => {
         id: 'fresh',
         receivedAt: timestamp,
         sender: 'AD-ICICIT-S',
+        source: 'inbox',
         body: 'ICICI Bank Acct XX1111 debited for Rs 15.00 on 27-Sep-26; Sunrise Optics credited. UPI:345678901234.',
       }],
       (progress) => seen.push(progress),

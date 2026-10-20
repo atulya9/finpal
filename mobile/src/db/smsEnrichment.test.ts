@@ -39,7 +39,7 @@ beforeEach(() => {
 afterEach(() => { sqlite.close(); vi.useRealTimers() })
 
 function spend(id: string, merchant = 'ZOMATO LIMITED'): IncomingSms {
-  return { id, sender: 'VM-HDFCBK-S', receivedAt: Date.parse('2026-10-06T05:00:00Z') + Number(id.replace(/\D/g, '') || 0) * 1000,
+  return { id, sender: 'VM-HDFCBK-S', source: 'live' as const, receivedAt: Date.parse('2026-10-06T05:00:00Z') + Number(id.replace(/\D/g, '') || 0) * 1000,
     body: `Rs.500.00 spent on HDFC Bank Credit Card XX1111 at ${merchant}.` }
 }
 async function entry(message: IncomingSms) {
@@ -131,7 +131,7 @@ describe('persistent on-device enrichment', () => {
     sqlite.exec("UPDATE transactions SET kind='unknown',confirmed_at=NULL")
     await updateTransaction(await entry(message), { pinSelections: true })
     expect(await entry(message)).toMatchObject({ confirmed: true, kind: 'spend' })
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preferences').get()!.n).toBe(0)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()!.n).toBe(0)
   })
 
   it('keeps the receiving account on the destination side for remembered incoming transfers', async () => {
@@ -165,7 +165,7 @@ describe('persistent on-device enrichment', () => {
     await expect(updateTransaction({ ...await entry(first), kind: 'transfer', ignored: true }, { rememberMerchant: true, applyToPast: true })).rejects.toThrow('past update failed')
     expect(sqlite.prepare('SELECT * FROM transactions ORDER BY id').all()).toEqual(before)
     expect(sqlite.prepare('SELECT * FROM sms_enrichments ORDER BY message_id').all()).toEqual(metadata)
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preferences').get()!.n).toBe(0)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()!.n).toBe(0)
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()!.n).toBe(0)
   })
 
@@ -189,7 +189,7 @@ describe('persistent on-device enrichment', () => {
     await replaceSmsLedger([first, second], () => {})
     expect(await entry(first)).toMatchObject({ note: 'Team lunch', category: 'work meals', labels: ['reimbursable'], enrichment: { fields: { displayMerchant: { source: 'edit' }, category: { source: 'edit' } } } })
     expect(await entry(second)).toMatchObject({ note: 'Zomato', category: 'food' })
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preferences').get()!.n).toBe(0)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()!.n).toBe(0)
   })
 
   it('remembers a correction across verified aliases, existing payments and future payments', async () => {
@@ -200,7 +200,7 @@ describe('persistent on-device enrichment', () => {
     const future = spend('3', 'TACOBELL')
     await applyIncomingSms(future)
     expect(await entry(future)).toMatchObject({ note: 'Taco night', category: 'dining' })
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preferences').get()!.n).toBe(1)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()!.n).toBe(1)
   })
 
   it('remembers multiple labels across aliases, existing payments and future payments', async () => {
@@ -214,7 +214,7 @@ describe('persistent on-device enrichment', () => {
     expect((await entry(future)).labels.sort()).toEqual(['reimbursable', 'work'])
     await replaceSmsLedger([first, second, future], () => {})
     expect((await entry(second)).labels.sort()).toEqual(['reimbursable', 'work'])
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_labels').get()!.n).toBe(2)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revision_labels').get()!.n).toBe(2)
     expect(await refreshSmsEnrichment()).toBe(false)
   })
 
@@ -229,7 +229,7 @@ describe('persistent on-device enrichment', () => {
     await updateTransaction(await entry(first), { rememberMerchant: false })
     expect((await entry(first)).labels).toEqual(['new tag'])
     expect((await entry(second)).labels).toEqual(['personal'])
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_labels').get()!.n).toBe(0)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revision_labels').get()!.n).toBe(0)
   })
 
   it('keeps an explicitly cleared label selection above later remembered labels and rules', async () => {
@@ -268,7 +268,7 @@ describe('persistent on-device enrichment', () => {
     await updateTransaction({ ...await entry(first), labels: ['work', 'reimbursable'] }, { rememberMerchant: true, applyToPast: true })
     await updateLabel('work', 'office')
     await updateLabel('office', 'reimbursable')
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_labels').get()!.n).toBe(1)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revision_labels').get()!.n).toBe(1)
     await replaceSmsLedger([first, second], () => {})
     expect((await entry(first)).labels).toEqual(['reimbursable'])
     expect((await entry(second)).labels).toEqual(['reimbursable'])
@@ -279,7 +279,7 @@ describe('persistent on-device enrichment', () => {
     expect((await entry(first)).labels).toEqual([])
     expect((await entry(second)).labels).toEqual([])
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM labels').get()!.n).toBe(0)
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_labels').get()!.n).toBe(0)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revision_labels').get()!.n).toBe(0)
     expect(sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([])
   })
 
@@ -289,7 +289,7 @@ describe('persistent on-device enrichment', () => {
     await applyIncomingSms(first); await applyIncomingSms(second)
     await updateTransaction({ ...await entry(first), labels: ['work'] })
     expect((await entry(second)).labels).toEqual([])
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_labels').get()!.n).toBe(0)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revision_labels').get()!.n).toBe(0)
   })
 
   it('applies rules per field above a preference and below a transaction correction', async () => {
@@ -349,7 +349,7 @@ describe('persistent on-device enrichment', () => {
     await applyIncomingSms(spend('1'))
     await applyIncomingSms(spend('2'))
     await refreshSmsEnrichment()
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preferences').get()!.n).toBe(0)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()!.n).toBe(0)
   })
 
   it('retains manual labels across rename, deletion and a full replay', async () => {
@@ -385,7 +385,7 @@ describe('persistent on-device enrichment', () => {
     await updateTransaction({ ...await entry(first), note: 'Lunch' }, { rememberMerchant: true, applyToPast: true })
     await renameCategory('dining', 'shopping')
     expect(await catalogueCategoryId(db, 'food')).toBe('cat:shopping')
-    expect(sqlite.prepare('SELECT category_id FROM merchant_preferences').get()!.category_id).toBe('cat:shopping')
+    expect(sqlite.prepare('SELECT category_id FROM merchant_preference_revisions').get()!.category_id).toBe('cat:shopping')
     sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
     await refreshSmsEnrichment()
     expect((await entry(first)).category).toBe('shopping')

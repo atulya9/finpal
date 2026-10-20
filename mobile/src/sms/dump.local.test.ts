@@ -20,8 +20,6 @@ it.skipIf(!process.env.FINPAL_SMS_MESSAGES)('replays the full local SMS dump twi
   try {
     sqlite.exec('PRAGMA foreign_keys=ON')
     sqlite.exec(SCHEMA_SQL)
-    sqlite.exec(`INSERT OR IGNORE INTO sms_events (message_id, sender, body, received_at, outcome)
-      SELECT message_id, sender, body, received_at, 'legacy' FROM sms_messages`)
     const adapter = {
       getFirstAsync: async (sql: string, ...args: (string | number | null)[]) => sqlite.prepare(sql).get(...args) ?? null,
       getAllAsync: async (sql: string, ...args: (string | number | null)[]) => sqlite.prepare(sql).all(...args),

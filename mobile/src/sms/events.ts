@@ -25,35 +25,36 @@ export const SHORTCUT_REPEAT_WINDOW_MS = 2 * 60 * 1000
 export async function seenSmsEvent(db: SQLiteDatabase, message: IncomingSms): Promise<boolean> {
   const sender = message.sender.trim().toUpperCase()
   const body = message.body.trim()
+  const source = message.source ?? null
   const found = await db.getFirstAsync<{ message_id: string }>(
     `SELECT message_id FROM sms_events WHERE message_id = ? OR
       (? IS NOT NULL AND source <> ? AND sender = ? AND body = ? AND received_at = ?) OR
       (? = 'shortcut' AND source = 'shortcut' AND sender = ? AND body = ? AND ABS(received_at - ?) <= ?) LIMIT 1`,
-    message.id, message.source ?? null, message.source ?? 'legacy', sender, body, message.receivedAt,
-    message.source ?? null, sender, body, message.receivedAt, SHORTCUT_REPEAT_WINDOW_MS,
+    message.id, source, source, sender, body, message.receivedAt,
+    source, sender, body, message.receivedAt, SHORTCUT_REPEAT_WINDOW_MS,
   )
   return found != null
 }
 
-/** True when this exact text is already stored from any path. Used before a paste. */
+/** True when this exact text is already stored. Used before a paste. */
 export async function seenSmsBody(db: SQLiteDatabase, body: string): Promise<boolean> {
   const text = body.trim()
   if (!text) return false
   const found = await db.getFirstAsync<{ found: number }>(
-    `SELECT 1 AS found FROM sms_events WHERE body = ?
-     UNION ALL SELECT 1 FROM sms_messages WHERE body = ? LIMIT 1`,
-    text, text,
+    'SELECT 1 AS found FROM sms_events WHERE body = ? LIMIT 1',
+    text,
   )
   return found != null
 }
 
 export async function saveSmsEvent(db: SQLiteDatabase, message: IncomingSms, parsed: SmsParse): Promise<void> {
+  if (!message.source) throw new Error('SMS source is required')
   await db.runAsync(
     `INSERT INTO sms_events (message_id, sender, body, received_at, source, outcome, parsed_json, parser_version)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(message_id) DO UPDATE SET outcome = excluded.outcome,
        parsed_json = excluded.parsed_json, parser_version = excluded.parser_version`,
     message.id, message.sender.trim().toUpperCase(), message.body.trim(), message.receivedAt,
-    message.source ?? 'legacy', parsed.outcome, JSON.stringify(parsed), SMS_PARSER_VERSION,
+    message.source, parsed.outcome, JSON.stringify(parsed), SMS_PARSER_VERSION,
   )
 }

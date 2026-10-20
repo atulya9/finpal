@@ -81,7 +81,7 @@ export {
 
 const SETTINGS_KEY = 'finpal.settings.v1'
 
-/** Open the ledger (migrate + one-shot AsyncStorage import) before UI mounts. */
+/** Open the ledger before UI mounts. Settings stay in AsyncStorage. */
 export async function readyLedger(): Promise<void> {
   await getDb()
 }

@@ -30,11 +30,17 @@ describe('backup errors', () => {
     ['not-a-backup', 'This file is not a valid Finpal backup. Choose a Finpal backup file.'],
     ['unsupported-format', "This backup format isn't supported. Update Finpal, then try again."],
     ['newer-schema', 'This backup is from a newer version of Finpal. Update the app, then try again.'],
+    ['pre-release', "This backup is from a pre-release build of Finpal and can't be restored."],
     ['passphrase-required', 'Enter the passphrase for this backup.'],
     ['wrong-passphrase-or-corrupt', 'The passphrase is incorrect or the backup is damaged. Check the passphrase or try another backup.'],
     ['weak-passphrase', `Use a passphrase with at least ${MIN_PASSPHRASE_LENGTH} characters.`],
   ] as const)('explains %s in plain words', (code, message) => {
     expect(backupErrorMessage(new BackupError(code, 'internal details'))).toBe(message)
+  })
+
+  it('shows a failed upgrade in the words the schema check produced', () => {
+    const message = 'Finpal could not upgrade its database.'
+    expect(backupErrorMessage(new BackupError('migration-failed', message))).toBe(message)
   })
 
   it('does not expose native error details or unknown values', () => {

@@ -59,24 +59,21 @@ function seed(db: DatabaseSync) {
       ('budget:all', NULL, 9876543210123, '2026-10-01', '2026-12-31', 0, 'span',
         NULL, NULL, '#7c3aed', NULL, '2026-10-01', '2026-10-19');
     INSERT INTO budget_labels (budget_id, label_id) VALUES ('budget:food', 'label:family');
-    INSERT INTO sms_messages (message_id, transaction_id, sender, body, received_at) VALUES
-      ('sms:1', 'tx:food', 'VM-BANK', '₹123.45 debited at Café नमस्ते 🧾', 1792411200000),
-      ('sms:2', 'tx:income', 'VM-BANK', 'वेतन credited to XX1234', 1792411201000);
     INSERT INTO sms_rules (id, position, when_json, then_json, created_at, updated_at) VALUES
       ('rule:1', 0, '{"sender":"VM-BANK"}', '{"note":"बैंक"}', '2026-10-01', '2026-10-19');
     INSERT INTO sms_events (message_id, sender, body, received_at, source, outcome, parsed_json, parser_version) VALUES
       ('sms:1', 'VM-BANK', '₹123.45 debited at Café नमस्ते 🧾', 1792411200000, 'inbox', 'parsed', '{"amount":12345}', 19),
       ('sms:2', 'VM-BANK', 'वेतन credited to XX1234', 1792411201000, 'inbox', 'parsed', NULL, 19),
       ('sms:reversal', 'VM-BANK', '₹1.00 reversed', 1792411202000, 'inbox', 'reversal', NULL, 19);
+    INSERT INTO sms_messages (message_id, transaction_id) VALUES
+      ('sms:1', 'tx:food'),
+      ('sms:2', 'tx:income');
     INSERT INTO sms_reversal_links (event_id, transaction_id, amount_paise, original_amount_paise)
       VALUES ('sms:reversal', 'tx:food', 100, 12445);
     INSERT INTO merchant_category_mappings (category_key, category_id) VALUES ('food', 'cat:food');
-    INSERT INTO merchant_preferences (merchant_key, display_name, name_set, category_id, category_set, updated_at)
-      VALUES ('cafe-namaste', 'Café नमस्ते', 1, 'cat:food', 1, '2026-10-19');
-    INSERT INTO merchant_preference_labels (merchant_key, label_id) VALUES ('cafe-namaste', 'label:family');
     INSERT INTO merchant_preference_revisions (
-      merchant_key, direction, applies_from, display_name, name_set, category_id, category_set, kind, ignored, created_at
-    ) VALUES ('cafe-namaste', 'debit', 1792411200000, NULL, 0, 'cat:food', 1, 'spend', 0, '2026-10-19');
+      merchant_key, direction, applies_from, display_name, category_id, kind, ignored, created_at
+    ) VALUES ('cafe-namaste', 'debit', 1792411200000, 'Café नमस्ते', 'cat:food', 'spend', 0, '2026-10-19');
     INSERT INTO merchant_preference_revision_labels (revision_id, label_id) VALUES (1, 'label:family');
     INSERT INTO sms_enrichments (message_id, merchant_key, result_json, applied_note, base_kind, updated_at)
       VALUES ('sms:1', 'cafe-namaste', '{"merchant":"Café नमस्ते"}', 'Lunch 🥗', 'spend', '2026-10-19');

@@ -48,7 +48,7 @@ function tx(
     counterpartyAccountLast4: null,
     counterpartyAccountType: null,
     ignored: false,
-    smsBody: '',
+    smsTexts: [],
     createdAt: '2026-08-15T10:00:00.000Z',
     ...partial,
     direction,

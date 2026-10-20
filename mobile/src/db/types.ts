@@ -1,6 +1,6 @@
 export type TxDirection = 'debit' | 'credit'
 export type TxKind = 'spend' | 'income' | 'transfer' | 'unknown'
-export type TxOrigin = 'manual' | 'sms' | 'notification' | 'share'
+export type TxOrigin = 'manual' | 'sms'
 export type TxInstrument = 'upi' | 'card' | 'neft' | 'imps' | 'cash' | 'other'
 export type TxConfidence = 'high' | 'medium' | 'low'
 
@@ -69,7 +69,6 @@ export type TransactionRow = {
   upi_ref: string | null
   account_last4: string | null
   counterparty_last4: string | null
-  sms_body: string | null
   balance_after_paise: number | null
   confidence: TxConfidence
   confirmed_at: string | null

@@ -5,6 +5,7 @@ import { File, Paths } from 'expo-file-system'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS, parseAppSettings } from '../appSettings'
 import { SCHEMA_SQL, SCHEMA_VERSION } from '../db/schema'
+import { PRE_RELEASE_BACKUP_MESSAGE } from './format'
 import { buildBackupFile, cleanupOldBackupFiles, pickBackupFile, previewBackup, restoreBackup, saveBackupToFolder, shareBackup } from './device'
 import * as format from './format'
 import { MAX_BACKUP_FILE_BYTES } from './messages'
@@ -39,8 +40,6 @@ vi.mock('../db/client', () => ({
   getDb: mocks.getDb, beginRestore: mocks.beginRestore, closeDbForRestore: mocks.closeDb,
   migrate: mocks.migrate, waitForDbIdle: mocks.waitForDbIdle,
 }))
-vi.mock('../db/legacy', () => ({ importLegacyIfNeeded: async () => {} }))
-vi.mock('../db/promote', () => ({ promoteLabelsToCategories: async () => {} }))
 vi.mock('../storage', () => ({ loadSettings: mocks.loadSettings, saveSettings: mocks.saveSettings }))
 vi.mock('expo-file-system', () => ({
   Paths: { cache: { uri: 'file:///cache', list: mocks.listCache } },
@@ -468,32 +467,24 @@ describe('previewBackup', () => {
   it.each([
     { mode: 'unencrypted', passphrase: undefined },
     { mode: 'encrypted', passphrase: 'a private passphrase' },
-  ])('handles older schemas with missing tables and keeps the preview bytes until discarded ($mode)', async ({ passphrase }) => {
+  ])('refuses a pre-release ledger before counting tables ($mode)', async ({ passphrase }) => {
     const header = { createdAt: '2026-10-19T12:00:00.000Z' } as format.BackupHeader
     const open = vi.spyOn(format, 'openBackup').mockResolvedValue({ header, contents })
-    mem.getFirstAsync.mockImplementation(async (sql: string, table?: string) => {
+    mem.getFirstAsync.mockImplementation(async (sql: string) => {
       if (sql === 'PRAGMA integrity_check') return { integrity_check: 'ok' }
       if (sql === 'PRAGMA user_version') return { user_version: 14 }
       if (sql.includes('name IN')) return { n: 3 }
-      if (sql.includes('sqlite_master')) return ['transactions', 'accounts', 'categories', 'sms_messages'].includes(table!) ? { exists: 1 } : null
-      if (sql.includes('COUNT(*)')) return { n: 2 }
-      return { firstDate: '2026-10-01', lastDate: '2026-10-19' }
+      return { n: 2 }
     })
-    const original = contents.dbBytes.slice()
     const file = new Uint8Array()
     const onProgress = vi.fn()
-    const result = await previewBackup(file, passphrase, onProgress)
-    expect(open).toHaveBeenCalledExactlyOnceWith({ file, passphrase, maxSchemaVersion: SCHEMA_VERSION, onProgress })
-    expect(result).toEqual({
-      header, contents,
-      preview: {
-        counts: { transactions: 2, accounts: 2, categories: 2, budgets: 0, labels: 0, sms_events: 2 },
-        firstDate: '2026-10-01', lastDate: '2026-10-19',
-      },
+    await expect(previewBackup(file, passphrase, onProgress)).rejects.toMatchObject({
+      code: 'pre-release', message: PRE_RELEASE_BACKUP_MESSAGE,
     })
-    expect(contents.dbBytes).toEqual(original)
-    expect(Array.from(deserialized[0].subarray(18, 20))).toEqual([1, 1])
-    expect(mocks.deserialize.mock.calls[0][0].every((byte: number) => byte === 0)).toBe(true)
+    expect(open).toHaveBeenCalledExactlyOnceWith({
+      file, passphrase, maxSchemaVersion: SCHEMA_VERSION, minSchemaVersion: SCHEMA_VERSION, onProgress,
+    })
+    expect(contents.dbBytes.every((byte) => byte === 0)).toBe(true)
     expect(mem.closeAsync).toHaveBeenCalledOnce()
     expect(mocks.migrate).not.toHaveBeenCalled()
   })
@@ -508,18 +499,17 @@ describe('previewBackup', () => {
     expect(mem.closeAsync).toHaveBeenCalledOnce()
   })
 
-  it('counts event-only bank texts without double-counting sms_messages', async () => {
+  it('counts bank texts from sms_events', async () => {
     const { sqlite } = sqliteDatabase()
     sqlite.exec(SCHEMA_SQL)
     sqlite.exec(`PRAGMA user_version = ${SCHEMA_VERSION};
       INSERT INTO transactions (id, amount_paise, direction, kind, origin, received_at, created_at, updated_at)
       VALUES ('tx:1', 100, 'debit', 'spend', 'sms', '2026-10-19', '2026-10-19', '2026-10-19');
-      INSERT INTO sms_messages (message_id, transaction_id, sender, body, received_at)
-      VALUES ('sms:1', 'tx:1', 'VM-BANK', 'Rs.1 debited', 1);
-      INSERT INTO sms_events (message_id, sender, body, received_at, outcome) VALUES
-      ('sms:1', 'VM-BANK', 'Rs.1 debited', 1, 'parsed'),
-      ('sms:2', 'VM-BANK', 'Rs.1 reversed', 2, 'reversal'),
-      ('sms:3', 'VM-BANK', 'Review this bank text', 3, 'review');`)
+      INSERT INTO sms_events (message_id, sender, body, received_at, source, outcome) VALUES
+      ('sms:1', 'VM-BANK', 'Rs.1 debited', 1, 'inbox', 'parsed'),
+      ('sms:2', 'VM-BANK', 'Rs.1 reversed', 2, 'inbox', 'reversal'),
+      ('sms:3', 'VM-BANK', 'Review this bank text', 3, 'inbox', 'review');
+      INSERT INTO sms_messages (message_id, transaction_id) VALUES ('sms:1', 'tx:1');`)
     vi.spyOn(format, 'openBackup').mockResolvedValue({ header: {} as format.BackupHeader, contents })
     const result = await previewBackup(new Uint8Array(), 'a private passphrase')
     expect(result.preview.counts.sms_events).toBe(3)
@@ -539,9 +529,9 @@ describe.each(['restore', 'preview'])('%s ledger validation', (operation) => {
       vi.spyOn(format, 'openBackup').mockResolvedValue({ header: {} as format.BackupHeader, contents })
 
       await expect(operation === 'restore' ? restoreBackup(contents) : previewBackup(new Uint8Array(), 'passphrase'))
-        .rejects.toMatchObject({
-          code: 'wrong-passphrase-or-corrupt', message: 'This backup does not contain a Finpal ledger.',
-        })
+        .rejects.toMatchObject(failure === 'version-zero'
+          ? { code: 'pre-release', message: PRE_RELEASE_BACKUP_MESSAGE }
+          : { code: 'wrong-passphrase-or-corrupt', message: 'This backup does not contain a Finpal ledger.' })
       expect(mocks.migrate).not.toHaveBeenCalled()
       expect(mocks.getDb).not.toHaveBeenCalled()
       expect(main.serializeAsync).not.toHaveBeenCalled()
@@ -554,38 +544,27 @@ describe.each(['restore', 'preview'])('%s ledger validation', (operation) => {
   )
 })
 
-it('migrates an older budget schema in memory before replacing the ledger', async () => {
-  const { sqlite, db } = sqliteDatabase()
+it('refuses a pre-release backup without migrating or replacing the ledger', async () => {
+  const { sqlite } = sqliteDatabase()
   sqlite.exec(SCHEMA_SQL)
-  sqlite.exec(`DROP TABLE budgets;
-    CREATE TABLE budgets (
-      id TEXT PRIMARY KEY NOT NULL, category_id TEXT REFERENCES categories(id),
-      amount_paise INTEGER NOT NULL, repeat TEXT NOT NULL, starts_at DATETIME NOT NULL,
-      ends_at DATETIME, color TEXT NOT NULL, display_order INTEGER,
-      created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL
-    );
-    INSERT INTO budgets (id, amount_paise, repeat, starts_at, color, display_order, created_at, updated_at)
-    VALUES ('budget:1', 50000, 'monthly', '2026-08-12T12:00:00.000Z', '#0369a1', 1, '2026-08-12', '2026-08-12');
-    INSERT INTO labels (id, name, created_at, updated_at) VALUES ('label:1', 'cafe', '2026-08-12', '2026-08-12');
-    INSERT INTO budget_labels (budget_id, label_id) VALUES ('budget:1', 'label:1');
-    PRAGMA user_version = 14;`)
-  const { migrate } = await vi.importActual<typeof import('../db/client')>('../db/client')
-  mocks.migrate.mockImplementation(migrate)
-  mocks.backup.mockImplementation(async ({ sourceDatabase, destDatabase }) => {
-    expect(sourceDatabase).toBe(db)
-    expect(destDatabase).toBe(main)
-    expect(sqlite.prepare('PRAGMA user_version').get()).toEqual({ user_version: SCHEMA_VERSION })
-    expect(sqlite.prepare('SELECT id, amount_paise, repeats, every FROM budgets').get()).toEqual({
-      id: 'budget:1', amount_paise: 50000, repeats: 1, every: 'month',
-    })
-    expect(sqlite.prepare('SELECT * FROM budget_labels').get()).toEqual({ budget_id: 'budget:1', label_id: 'label:1' })
-    expect(sqlite.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
+  sqlite.exec('PRAGMA user_version = 19')
+  await expect(restoreBackup(contents)).rejects.toMatchObject({
+    code: 'pre-release', message: PRE_RELEASE_BACKUP_MESSAGE,
   })
+  expect(mocks.migrate).not.toHaveBeenCalled()
+  expect(mocks.getDb).not.toHaveBeenCalled()
+  expect(mocks.backup).not.toHaveBeenCalled()
+  expect(mocks.reload).not.toHaveBeenCalled()
+  expect(sqlite.isOpen).toBe(false)
+})
 
-  await restoreBackup(contents)
-
-  expect(mocks.migrate).toHaveBeenCalledExactlyOnceWith(db)
-  expect(mocks.migrate.mock.invocationCallOrder[0]).toBeLessThan(mocks.getDb.mock.invocationCallOrder[0])
-  expect(mocks.backup).toHaveBeenCalledOnce()
-  expect(mocks.reload).toHaveBeenCalledOnce()
+it('surfaces a schema error raised while upgrading a backup', async () => {
+  const failure = new Error('Finpal could not upgrade its database.')
+  failure.name = 'SchemaError'
+  mocks.migrate.mockRejectedValue(failure)
+  await expect(restoreBackup(contents)).rejects.toMatchObject({
+    code: 'migration-failed', message: failure.message,
+  })
+  expect(mocks.getDb).not.toHaveBeenCalled()
+  expect(mocks.backup).not.toHaveBeenCalled()
 })

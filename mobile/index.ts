@@ -1,3 +1,4 @@
+import './src/backup/preMigrationDevice'
 import { registerRootComponent } from 'expo'
 import { AppRegistry } from 'react-native'
 import App from './App'

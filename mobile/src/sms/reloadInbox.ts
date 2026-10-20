@@ -44,8 +44,6 @@ async function storedMessages(): Promise<IncomingSms[]> {
   const rows = await db.getAllAsync<{
     message_id: string; sender: string; body: string; received_at: number
   }>(`SELECT message_id, sender, body, received_at FROM sms_events
-      UNION ALL SELECT message_id, sender, body, received_at FROM sms_messages
-      WHERE message_id NOT IN (SELECT message_id FROM sms_events)
       ORDER BY received_at ASC, message_id ASC`)
   return rows.map(row => ({ id: row.message_id, sender: row.sender, body: row.body, receivedAt: row.received_at, source: 'saved' }))
 }

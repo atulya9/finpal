@@ -24,7 +24,6 @@ import {
 } from './accountFromSms'
 import type { SmsBook } from './draft'
 import { parseSms, type SmsParse } from './parseSms'
-import { parseLinkedSms } from './smsText'
 
 function toRef(row: AccountLinkRow): SmsAccountRef {
   return {
@@ -136,22 +135,22 @@ export async function backfillSmsAccounts(): Promise<boolean> {
   const hits = await db.getAllAsync<{
     id: string
     account_last4: string
-    sms_body: string | null
     sender: string | null
     body: string | null
   }>(
-    `SELECT t.id, t.account_last4, t.sms_body, m.sender, m.body
+    `SELECT t.id, t.account_last4, e.sender, e.body
      FROM transactions t
      LEFT JOIN sms_messages m ON m.transaction_id = t.id
+     LEFT JOIN sms_events e ON e.message_id = m.message_id
      WHERE t.origin = 'sms' AND t.account_id IS NULL AND t.account_last4 IS NOT NULL`,
   )
   if (hits.length === 0) return false
 
-  const pending = new Map<string, { last4: string; smsBody: string | null; texts: { sender: string; body: string }[] }>()
+  const pending = new Map<string, { last4: string; texts: { sender: string; body: string }[] }>()
   for (const hit of hits) {
     let row = pending.get(hit.id)
     if (!row) {
-      row = { last4: hit.account_last4, smsBody: hit.sms_body, texts: [] }
+      row = { last4: hit.account_last4, texts: [] }
       pending.set(hit.id, row)
     }
     if (hit.sender && hit.body) row.texts.push({ sender: hit.sender, body: hit.body })
@@ -160,8 +159,7 @@ export async function backfillSmsAccounts(): Promise<boolean> {
   let list = await loadAccountLinkRows()
   const groups = new Map<string, { last4: string; icon: AccountIconKey | null; type: AccountType; ids: string[] }>()
   for (const [id, row] of pending) {
-    const texts = row.texts.length > 0 ? row.texts : parseLinkedSms(row.smsBody ?? '')
-    const identity = identityFromTexts(row.last4, texts)
+    const identity = identityFromTexts(row.last4, row.texts)
     const key = `${row.last4}\0${identity.icon ?? ''}\0${identity.type}`
     const group = groups.get(key)
     if (group) group.ids.push(id)

@@ -2,7 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SCHEMA_SQL, SMS_MESSAGES_TABLE_SQL } from '../db/schema'
+import { SCHEMA_SQL } from '../db/schema'
 import { saveUserSmsRules } from '../db/smsRules'
 import { deleteAccounts, mergeAccounts } from '../db/accounts'
 import { applyIncomingSms } from './applySms'
@@ -38,17 +38,23 @@ function adapter(): SQLiteDatabase {
 
 const timestamp = Date.parse('2026-10-06T05:00:00Z')
 function debit(id: string, ref = '', receivedAt = timestamp): IncomingSms {
-  return { id, receivedAt, sender: 'VM-HDFCBK-S',
+  return { id, receivedAt, sender: 'VM-HDFCBK-S', source: 'live',
     body: `Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS.${ref ? ` Ref ${ref}.` : ''}` }
 }
 function credit(id: string, ref = '', receivedAt = timestamp + 1000): IncomingSms {
-  return { id, receivedAt, sender: 'JD-ICICIB-T',
+  return { id, receivedAt, sender: 'JD-ICICIB-T', source: 'live',
     body: `Rs.5,000.00 credited to A/c XX2222 from A/c XX1111. IMPS.${ref ? ` Ref ${ref}.` : ''}` }
+}
+function linkedText(transactionId: string): string {
+  const legs = sqlite.prepare(`SELECT e.sender, e.body FROM sms_messages m
+    JOIN sms_events e ON e.message_id = m.message_id
+    WHERE m.transaction_id = ? ORDER BY e.received_at, m.message_id`).all(transactionId) as { sender: string; body: string }[]
+  return legs.map((leg) => `${leg.sender}\n${leg.body}`).join('\n')
 }
 function rows() {
   return sqlite.prepare('SELECT * FROM transactions ORDER BY received_at').all() as {
     id: string; amount_paise: number; kind: string; direction: string; account_id: string; counterparty_account_id: string;
-    account_last4: string; counterparty_last4: string; sms_body: string; upi_ref: string | null;
+    account_last4: string; counterparty_last4: string; upi_ref: string | null;
     balance_after_paise: number | null; note: string | null; ignored_at: string | null;
   }[]
 }
@@ -105,7 +111,7 @@ describe('durable SMS events and reversals', () => {
     await applyIncomingSms(spend())
     await applyIncomingSms(reversal('500.00'))
     expect(rows()[0]!.ignored_at).not.toBeNull()
-    const messages = sqlite.prepare('SELECT message_id AS id, sender, body, received_at AS receivedAt FROM sms_events').all() as unknown as IncomingSms[]
+    const messages = sqlite.prepare('SELECT message_id AS id, sender, body, received_at AS receivedAt, source FROM sms_events').all() as unknown as IncomingSms[]
     await replaceSmsLedger(messages, () => {})
     expect(rows()).toHaveLength(1)
     expect(rows()[0]).toMatchObject({ amount_paise: 50000 })
@@ -165,7 +171,7 @@ describe('durable SMS events and reversals', () => {
 
 describe('short account masks on review items', () => {
   const review = (): IncomingSms => ({
-    id: 'short-review', sender: 'VM-ICICIT-S', receivedAt: timestamp,
+    id: 'short-review', sender: 'VM-ICICIT-S', receivedAt: timestamp, source: 'live',
     body: 'Transaction of Rs.500.00 on ICICI Bank A/c XX321. UPI Ref 123456789012.',
   })
 
@@ -255,8 +261,8 @@ describe('persisted SMS transfers', () => {
         expect(rows()).toHaveLength(1)
         expect(rows()[0]).toMatchObject({ kind: 'transfer', direction: 'debit', account_id: 'hdfc',
           counterparty_account_id: 'icici', account_last4: '1111', counterparty_last4: '2222' })
-        expect(rows()[0]!.sms_body).toContain('From VM-HDFCBK-S')
-        expect(rows()[0]!.sms_body).toContain('From JD-ICICIB-T')
+        expect(linkedText(rows()[0]!.id)).toContain('VM-HDFCBK-S')
+        expect(linkedText(rows()[0]!.id)).toContain('JD-ICICIB-T')
         expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(2)
         expect(await applyIncomingSms(messages[1]!)).toBe(false)
         expect(rows()).toHaveLength(1)
@@ -314,7 +320,7 @@ describe('persisted SMS transfers', () => {
       body: 'Rs.5,000.00 debited from A/c XX2222 and credited to A/c XX1111. IMPS Ref 123456789012.' }
     expect(await applyIncomingSms(wrongBank)).toBe(false)
     expect(await applyIncomingSms(wrongDirection)).toBe(false)
-    expect(rows()[0]!.sms_body).not.toContain('SBI')
+    expect(linkedText(rows()[0]!.id)).not.toContain('SBI')
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(1)
     expect(await applyIncomingSms(credit('c', '123456789012'))).toBe(true)
   })
@@ -345,13 +351,12 @@ describe('persisted SMS transfers', () => {
     expect(rows()[0]!.balance_after_paise).toBe(1_000_000)
   })
 
-  it('recovers the first leg of an older row from its bank text without guessing its direction', async () => {
+  it('pairs from the linked bank text and does not guess a direction once that link is gone', async () => {
     seedAccounts()
     await applyIncomingSms(credit('c'))
-    sqlite.prepare('DELETE FROM sms_messages').run()
     expect(await applyIncomingSms(debit('d'))).toBe(true)
     expect(rows()).toHaveLength(1)
-    // After migration only the new message has an ID; the old credit still prevents another debit pairing.
+    sqlite.prepare('DELETE FROM sms_messages').run()
     await applyIncomingSms(debit('d2', '', timestamp + 2000))
     expect(rows()).toHaveLength(2)
   })
@@ -410,12 +415,13 @@ describe('persisted SMS transfers', () => {
     expect(await applyIncomingSms({
       id: 'review-1',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Please check Rs.500.00 on your card ending 1111.',
     })).toBe(true)
     const stored = sqlite.prepare(
-      'SELECT kind, amount_paise, confirmed_at, confidence, upi_ref, sms_body FROM transactions',
-    ).all() as { kind: string; amount_paise: number; confirmed_at: string | null; confidence: string; upi_ref: string | null; sms_body: string }[]
+      'SELECT kind, amount_paise, confirmed_at, confidence, upi_ref FROM transactions',
+    ).all() as { kind: string; amount_paise: number; confirmed_at: string | null; confidence: string; upi_ref: string | null }[]
     expect(stored).toHaveLength(1)
     expect(stored[0]).toMatchObject({
       kind: 'unknown',
@@ -424,17 +430,19 @@ describe('persisted SMS transfers', () => {
       confidence: 'low',
       upi_ref: null,
     })
-    expect(stored[0]!.sms_body).toContain('From VM-HDFCBK-S')
+    expect(linkedText(sqlite.prepare('SELECT id FROM transactions').get()!.id as string)).toContain('VM-HDFCBK-S')
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(1)
     expect(await applyIncomingSms({
       id: 'review-1',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Please check Rs.500.00 on your card ending 1111.',
     })).toBe(false)
     expect(await applyIncomingSms({
       id: 'otp',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: '654321 is your OTP for txn of Rs 500. Do not share.',
     })).toBe(false)
@@ -445,6 +453,7 @@ describe('persisted SMS transfers', () => {
     await applyIncomingSms({
       id: 'cap',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.50,00,00,000.00 debited from A/c XX1111.',
     })
@@ -469,12 +478,14 @@ describe('persisted SMS transfers', () => {
     await applyIncomingSms({
       id: 'swipe',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'INR 250.00 spent on credit card XX1111 at CAFE. Avl limit INR 1,000.00',
     })
     await applyIncomingSms({
       id: 'debit',
       receivedAt: timestamp + 1000,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.500.00 debited from A/c XX1111 at SHOP.',
     })
@@ -497,6 +508,7 @@ describe('persisted SMS transfers', () => {
     expect(await applyIncomingSms({
       id: 'small',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.50.00 debited from A/c XX1111 at CAFE.',
     })).toBe(true)
@@ -552,6 +564,7 @@ describe('persisted SMS transfers', () => {
     expect(await applyIncomingSms({
       id: 'bundl',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.200.00 debited from A/c XX1111 at Bundl Technologies Pvt. Ltd.',
     })).toBe(true)
@@ -567,6 +580,7 @@ describe('persisted SMS transfers', () => {
     expect(await applyIncomingSms({
       id: 'bb',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.500.00 debited from A/c XX1111 at Innovative Retail Pvt. Ltd. on 02-10-26.',
     })).toBe(true)
@@ -590,6 +604,7 @@ describe('persisted SMS transfers', () => {
     expect(await applyIncomingSms({
       id: 'kirana',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.500.00 debited from A/c XX1111 at Innovative Retail Pvt. Ltd.',
     })).toBe(true)
@@ -604,12 +619,14 @@ describe('persisted SMS transfers', () => {
     expect(await applyIncomingSms({
       id: 'cafe',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.420.50 debited from A/c XX1111 at CAFE.',
     })).toBe(false)
     expect(await applyIncomingSms({
       id: 'wallet',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-PHONEPE-S',
       body: 'Rs.100.00 debited from A/c XX1111 to swiggy@ybl.',
     })).toBe(false)
@@ -623,6 +640,7 @@ describe('persisted SMS transfers', () => {
     expect(await applyIncomingSms({
       id: 'cafe-review',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.420.50 debited from A/c XX1111 at CAFE.',
     })).toBe(true)
@@ -638,6 +656,7 @@ describe('persisted SMS transfers', () => {
     expect(await applyIncomingSms({
       id: 'cafe-transfer',
       receivedAt: timestamp + 1000,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.420.50 debited from A/c XX1111 at CAFE.',
     })).toBe(true)
@@ -656,6 +675,7 @@ describe('persisted SMS transfers', () => {
     expect(await applyIncomingSms({
       id: 'self',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.500.00 credited to A/c XX1111 from self funding. UPI Ref 123456789012.',
     })).toBe(true)
@@ -682,6 +702,7 @@ describe('persisted SMS transfers', () => {
     expect(await applyIncomingSms({
       id: 'out',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.500.00 debited from A/c XX1111 to self funding. UPI Ref 123456789013.',
     })).toBe(true)
@@ -703,19 +724,13 @@ describe('persisted SMS transfers', () => {
     expect(await applyIncomingSms({
       id: 'blocked',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.500.00 debited from A/c XX1111 at CAFE.',
     })).toBe(false)
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM transactions').get()).toEqual({ n: 0 })
   })
 
-  it('uses an additive SMS table that can be created on an existing schema', () => {
-    sqlite.exec('DROP TABLE sms_messages')
-    seedAccounts()
-    sqlite.exec(SMS_MESSAGES_TABLE_SQL)
-    sqlite.exec(SMS_MESSAGES_TABLE_SQL)
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM accounts').get()!.n).toBe(2)
-  })
 })
 
 describe('deleted and merged accounts', () => {
@@ -749,12 +764,14 @@ describe('deleted and merged accounts', () => {
     expect(await applyIncomingSms({
       id: 'hdfc-cafe',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.500.00 debited from A/c XX1111 at CAFE.',
     })).toBe(true)
     expect(await applyIncomingSms({
       id: 'icici-shop',
       receivedAt: timestamp + 1000,
+      source: 'live',
       sender: 'JD-ICICIB-T',
       body: 'Rs.80.00 debited from A/c XX2222 at SHOP.',
     })).toBe(true)
@@ -803,6 +820,7 @@ describe('deleted and merged accounts', () => {
     expect(await applyIncomingSms({
       id: 'again',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.500.00 debited from A/c XX1111 at CAFE.',
     })).toBe(true)
@@ -812,12 +830,14 @@ describe('deleted and merged accounts', () => {
     expect(await applyIncomingSms({
       id: 'other-bank',
       receivedAt: timestamp + 1000,
+      source: 'live',
       sender: 'JD-ICICIB-T',
       body: 'Rs.40.00 debited from A/c XX1111 at SHOP.',
     })).toBe(true)
     expect(await applyIncomingSms({
       id: 'card',
       receivedAt: timestamp + 2000,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'INR 250.00 spent on credit card XX1111 at CAFE. Avl limit INR 1,000.00',
     })).toBe(true)
@@ -833,6 +853,7 @@ describe('deleted and merged accounts', () => {
     expect(await applyIncomingSms({
       id: 'hdfc-cafe',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.500.00 debited from A/c XX1111 at CAFE.',
     })).toBe(true)
@@ -840,6 +861,7 @@ describe('deleted and merged accounts', () => {
     expect(await applyIncomingSms({
       id: 'sbi-shop',
       receivedAt: timestamp + 1000,
+      source: 'live',
       sender: 'AD-SBIINB-S',
       body: 'Rs.40.00 debited from A/c XX1111 at SHOP.',
     })).toBe(true)
@@ -854,6 +876,7 @@ describe('deleted and merged accounts', () => {
     expect(await applyIncomingSms({
       id: 'card-cafe',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'INR 250.00 spent on credit card XX4242 at CAFE. Avl limit INR 1,000.00',
     })).toBe(true)
@@ -861,6 +884,7 @@ describe('deleted and merged accounts', () => {
     expect(await applyIncomingSms({
       id: 'other',
       receivedAt: timestamp + 1000,
+      source: 'live',
       sender: 'JD-ICICIB-T',
       body: 'Rs.40.00 debited from A/c XX2222 at SHOP.',
     })).toBe(true)
@@ -877,6 +901,7 @@ describe('deleted and merged accounts', () => {
     expect(await applyIncomingSms({
       id: 'again',
       receivedAt: timestamp,
+      source: 'live',
       sender: 'VM-HDFCBK-S',
       body: 'Rs.500.00 debited from A/c XX1111 at CAFE.',
     })).toBe(true)

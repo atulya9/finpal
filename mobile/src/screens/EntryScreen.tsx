@@ -514,7 +514,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       labels: entryLabels,
       ...sides,
       ignored: false,
-      smsBody: '',
+      smsTexts: [],
       createdAt: when.toISOString(),
     }
 

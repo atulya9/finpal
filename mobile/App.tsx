@@ -1,3 +1,4 @@
+import './src/backup/preMigrationDevice'
 import {
   useCallback,
   useEffect,
@@ -7,7 +8,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react'
-import { Appearance, View } from 'react-native'
+import { Appearance, Text, View } from 'react-native'
 import {
   DarkTheme,
   DefaultTheme,
@@ -29,6 +30,7 @@ import { useNotifications } from './src/notifications/useNotifications'
 import { useSmsCapture } from './src/sms/useSmsCapture'
 import { StartScreen } from './src/screens/StartScreen'
 import { ThemeProvider, useTheme } from './src/ThemeContext'
+import { SchemaError } from './src/db/client'
 import { darkColors, lightColors } from './src/theme'
 import type { TabParamList } from './src/navigation'
 import {
@@ -45,6 +47,7 @@ const Tab = createBottomTabNavigator<TabParamList>()
 
 export default function App() {
   const [boot, setBoot] = useState<AppSettings | null>(null)
+  const [bootError, setBootError] = useState<string | null>(null)
   const [initialRoute, setInitialRoute] = useState<'Add' | 'Activity' | null>(
     null,
   )
@@ -60,6 +63,10 @@ export default function App() {
         const s = await noteExistingLedger()
         setBoot(s)
         setInitialRoute(s.startupView === 'activity' ? 'Activity' : 'Add')
+      } catch (error) {
+        setBootError(error instanceof SchemaError
+          ? error.message
+          : "Finpal couldn't open its data. Close and reopen the app.")
       } finally {
         await SplashScreen.hideAsync()
       }
@@ -82,6 +89,19 @@ export default function App() {
     }
     setWelcomeDismissed(true)
   }, [])
+
+  if (bootError) {
+    const dark = Appearance.getColorScheme() === 'dark'
+    const colors = dark ? darkColors : lightColors
+    return (
+      <SafeAreaProvider style={{ flex: 1, backgroundColor: colors.background }}>
+        <StatusBar style={dark ? 'light' : 'dark'} />
+        <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
+          <Text style={{ color: colors.text, fontSize: 16, textAlign: 'center' }}>{bootError}</Text>
+        </View>
+      </SafeAreaProvider>
+    )
+  }
 
   if (boot === null || initialRoute === null) {
     const dark = Appearance.getColorScheme() === 'dark'

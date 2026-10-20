@@ -16,7 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { usePreventRemove } from '@react-navigation/native'
 import { Ionicons } from '@expo/vector-icons'
 import { cleanupOldBackupFiles, pickBackupFile, previewBackup, restoreBackup, saveBackupToFolder, shareBackup, type PickedBackupFile } from '../backup/device'
-import { BackupError, MIN_PASSPHRASE_LENGTH, isEncrypted, readBackupHeader } from '../backup/format'
+import { BackupError, MIN_PASSPHRASE_LENGTH, PRE_RELEASE_BACKUP_MESSAGE, isEncrypted, readBackupHeader } from '../backup/format'
 import {
   BACKUP_TABLE_LABELS,
   backupErrorMessage,
@@ -24,7 +24,7 @@ import {
   formatBackupDateRange,
   passphraseValidationMessage,
 } from '../backup/messages'
-import { SCHEMA_VERSION } from '../db/schema'
+import { BASELINE_SCHEMA_VERSION, SCHEMA_VERSION } from '../db/schema'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
@@ -102,6 +102,9 @@ export function BackupScreen({ onBack }: Props) {
       setUnlocked(null)
       setRestorePassphrase('')
       const header = readBackupHeader(file.bytes)
+      if (header.schemaVersion < BASELINE_SCHEMA_VERSION) {
+        throw new BackupError('pre-release', PRE_RELEASE_BACKUP_MESSAGE)
+      }
       if (header.schemaVersion > SCHEMA_VERSION) {
         throw new BackupError('newer-schema', 'Update Finpal to restore this backup.')
       }

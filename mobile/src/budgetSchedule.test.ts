@@ -4,9 +4,9 @@ import {
   describeSchedule,
   formatBudgetWhen,
   inferEvery,
+  localDayIso,
   monthBudgetWindow,
   presetRange,
-  scheduleFromLegacy,
   type BudgetSchedule,
 } from './budgetSchedule'
 
@@ -16,10 +16,38 @@ function iso(year: number, month: number, day: number): string {
   return new Date(year, month, day).toISOString()
 }
 
+/** Stored shape a monthly, yearly, or one-off budget has after it is saved. */
 function legacy(repeat: string, startsAt: string, endsAt: string | null): BudgetSchedule {
-  const schedule = scheduleFromLegacy({ repeat, startsAt, endsAt })
-  if (!schedule) throw new Error(`unreadable ${repeat} budget`)
-  return schedule
+  const start = new Date(startsAt)
+  const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate())
+  const end = endsAt ? new Date(endsAt) : null
+  const endDay = end ? new Date(end.getFullYear(), end.getMonth(), end.getDate()) : null
+  if (repeat === 'none') {
+    return schedule({
+      startsAt: localDayIso(startDay),
+      endsAt: localDayIso(endDay ?? startDay),
+      every: 'span',
+      repeats: false,
+    })
+  }
+  if (repeat === 'yearly') {
+    const yearStart = new Date(startDay.getFullYear(), 0, 1)
+    return schedule({
+      startsAt: localDayIso(yearStart),
+      endsAt: localDayIso(new Date(startDay.getFullYear(), 11, 31)),
+      every: 'year',
+      activeFrom: startDay.getTime() > yearStart.getTime() ? localDayIso(startDay) : null,
+      untilAt: endDay ? localDayIso(endDay) : null,
+    })
+  }
+  const monthStart = new Date(startDay.getFullYear(), startDay.getMonth(), 1)
+  return schedule({
+    startsAt: localDayIso(monthStart),
+    endsAt: localDayIso(new Date(startDay.getFullYear(), startDay.getMonth() + 1, 0)),
+    every: 'month',
+    activeFrom: startDay.getTime() > monthStart.getTime() ? localDayIso(startDay) : null,
+    untilAt: endDay ? localDayIso(endDay) : null,
+  })
 }
 
 function schedule(partial: Partial<BudgetSchedule> & Pick<BudgetSchedule, 'startsAt' | 'endsAt' | 'every'>): BudgetSchedule {
@@ -30,54 +58,6 @@ function schedule(partial: Partial<BudgetSchedule> & Pick<BudgetSchedule, 'start
     ...partial,
   }
 }
-
-describe('scheduleFromLegacy', () => {
-  it('keeps a monthly budget on calendar months and clips only the first one', () => {
-    expect(legacy('monthly', iso(2026, 7, 12), null)).toMatchObject({
-      repeats: true,
-      every: 'month',
-      activeFrom: iso(2026, 7, 12),
-      untilAt: null,
-    })
-    const stored = legacy('monthly', iso(2026, 7, 12), null)
-    expect(new Date(stored.startsAt)).toEqual(new Date(2026, 7, 1))
-    expect(new Date(stored.endsAt)).toEqual(new Date(2026, 7, 31))
-  })
-
-  it('keeps an old monthly end as the day the series stops', () => {
-    expect(legacy('monthly', iso(2026, 7, 1), iso(2026, 7, 20)).untilAt).toBe(iso(2026, 7, 20))
-  })
-
-  it('keeps a yearly budget on calendar years', () => {
-    const stored = legacy('yearly', iso(2026, 2, 15), null)
-    expect(stored).toMatchObject({ repeats: true, every: 'year', activeFrom: iso(2026, 2, 15) })
-    expect(new Date(stored.startsAt)).toEqual(new Date(2026, 0, 1))
-    expect(new Date(stored.endsAt)).toEqual(new Date(2026, 11, 31))
-  })
-
-  it('keeps a custom range as one window', () => {
-    expect(legacy('none', iso(2026, 7, 1), iso(2026, 11, 31))).toMatchObject({
-      repeats: false,
-      every: 'span',
-      startsAt: iso(2026, 7, 1),
-      endsAt: iso(2026, 11, 31),
-      activeFrom: null,
-      untilAt: null,
-    })
-  })
-
-  it('gives a custom budget with no end a one-day window', () => {
-    expect(legacy('none', iso(2026, 7, 1), null)).toMatchObject({
-      repeats: false,
-      startsAt: iso(2026, 7, 1),
-      endsAt: iso(2026, 7, 1),
-    })
-  })
-
-  it('returns null when the start cannot be read', () => {
-    expect(scheduleFromLegacy({ repeat: 'monthly', startsAt: 'not-a-date', endsAt: null })).toBeNull()
-  })
-})
 
 describe('currentBudgetWindow', () => {
   it('uses this calendar month for an active monthly budget', () => {

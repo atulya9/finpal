@@ -8,16 +8,19 @@ import {
 } from './draft'
 import { SMS_UNREFERENCED_PAIR_WINDOW_MS } from './matchWindow'
 import { parseSms, type SmsMovement, type SmsReview } from './parseSms'
-import { parseLinkedSms } from './smsText'
 
-/** One bank text from Android SMS or an iPhone Shortcut, retained with its ledger row. */
+export const SMS_SOURCES = ['live', 'inbox', 'saved', 'shortcut'] as const
+export type SmsSource = (typeof SMS_SOURCES)[number]
+
+/** One bank text from Android SMS, an iPhone Shortcut, or a paste. */
 export type IncomingSms = {
   id: string
   sender: string
   body: string
   /** Inbox or Shortcut timestamp, epoch milliseconds. */
   receivedAt: number
-  source?: 'live' | 'inbox' | 'saved' | 'shortcut'
+  /** Absent values stay out of cross-source matching. Saving an event requires one. */
+  source?: SmsSource
   /** Immutable extraction retained with the source event. */
   parsed?: SmsMovement
 }
@@ -39,7 +42,6 @@ export type OpenSms = {
   /** Missing means the row is already booked. A review is stored with this false. */
   confirmed?: boolean
   receivedAt?: number
-  smsBody?: string | null
   messages?: readonly IncomingSms[]
 }
 
@@ -54,19 +56,10 @@ export type SmsDecision =
 type Leg = { movement: SmsMovement; receivedAt: number | undefined }
 
 function originalLegs(row: OpenSms): Leg[] {
-  // Rows from before message IDs were stored can still recover the real direction
-  // and full masks from their retained bank text. Do not infer a transfer's first
-  // SMS direction from its canonical debit direction.
-  const messages: { sender: string; body: string; receivedAt?: number; parsed?: SmsMovement }[] = [...(row.messages ?? [])]
-  for (const text of parseLinkedSms(row.smsBody ?? '')) {
-    if (!messages.some((message) => message.sender.trim() === text.sender &&
-        message.body.trim().slice(0, 4000) === text.body)) {
-      messages.push({ ...text, receivedAt: row.receivedAt })
-    }
-  }
+  // A transfer's first direction comes from its linked texts, not the canonical debit.
   const legs: Leg[] = []
-  for (const message of messages) {
-    const parsed = 'parsed' in message && message.parsed ? { outcome: 'movement' as const, ...message.parsed } : parseSms(message)
+  for (const message of row.messages ?? []) {
+    const parsed = message.parsed ? { outcome: 'movement' as const, ...message.parsed } : parseSms(message)
     if (parsed.outcome === 'movement') {
       legs.push({ movement: parsed, receivedAt: message.receivedAt })
     }

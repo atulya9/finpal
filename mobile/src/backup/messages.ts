@@ -1,4 +1,4 @@
-import { BackupError, MIN_PASSPHRASE_LENGTH } from './format'
+import { BackupError, MIN_PASSPHRASE_LENGTH, PRE_RELEASE_BACKUP_MESSAGE } from './format'
 
 export const MAX_BACKUP_FILE_BYTES = 100 * 1024 * 1024
 
@@ -36,6 +36,10 @@ export function backupErrorMessage(error: unknown): string {
       return "This backup format isn't supported. Update Finpal, then try again."
     case 'newer-schema':
       return 'This backup is from a newer version of Finpal. Update the app, then try again.'
+    case 'pre-release':
+      return PRE_RELEASE_BACKUP_MESSAGE
+    case 'migration-failed':
+      return error.message
     case 'passphrase-required':
       return 'Enter the passphrase for this backup.'
     case 'wrong-passphrase-or-corrupt':

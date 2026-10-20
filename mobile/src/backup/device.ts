@@ -3,12 +3,13 @@ import * as Crypto from 'expo-crypto'
 import * as DocumentPicker from 'expo-document-picker'
 import { Directory, File, Paths } from 'expo-file-system'
 import * as Sharing from 'expo-sharing'
-import { backupDatabaseAsync, deserializeDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite'
+import { backupDatabaseAsync, deserializeDatabaseAsync } from 'expo-sqlite'
 import { parseAppSettings } from '../appSettings'
 import { beginRestore, closeDbForRestore, getDb, migrate, waitForDbIdle } from '../db/client'
-import { SCHEMA_VERSION } from '../db/schema'
+import { BASELINE_SCHEMA_VERSION, SCHEMA_VERSION } from '../db/schema'
 import { loadSettings, saveSettings } from '../storage'
 import { BACKUP_FILE_EXTENSION, BackupError, backupFileName, createBackup, openBackup, type BackupContents } from './format'
+import { corruptDatabase, deserializeBackup, validateLedger } from './ledger'
 import { BACKUP_TABLE_LABELS, MAX_BACKUP_FILE_BYTES, type BackupPreview } from './messages'
 import { toRollbackJournalImage } from './sqliteImage'
 
@@ -115,51 +116,20 @@ function deleteCacheFile(file: File): void {
   }
 }
 
-function corruptDatabase(): BackupError {
-  return new BackupError('wrong-passphrase-or-corrupt', 'The backup database is damaged.')
-}
-
-async function deserializeBackup(dbBytes: Uint8Array): Promise<SQLiteDatabase> {
-  let image: Uint8Array | undefined
-  try {
-    image = toRollbackJournalImage(dbBytes)
-    return await deserializeDatabaseAsync(image)
-  } catch {
-    throw corruptDatabase()
-  } finally {
-    image?.fill(0)
-  }
-}
-
-async function validateLedger(db: SQLiteDatabase): Promise<void> {
-  const integrity = await db.getFirstAsync<{ integrity_check: string }>('PRAGMA integrity_check')
-  if (integrity?.integrity_check !== 'ok') throw corruptDatabase()
-  const version = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version')
-  const coreTables = await db.getFirstAsync<{ n: number }>(
-    "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('transactions', 'accounts', 'categories')",
-  )
-  if (!version || version.user_version < 1 || version.user_version > SCHEMA_VERSION || coreTables?.n !== 3) {
-    throw new BackupError('wrong-passphrase-or-corrupt', 'This backup does not contain a Finpal ledger.')
-  }
-}
-
 export async function previewBackup(file: Uint8Array, passphrase?: string, onProgress?: OnProgress) {
-  const { header, contents } = await openBackup({ file, passphrase, maxSchemaVersion: SCHEMA_VERSION, onProgress })
+  const { header, contents } = await openBackup({
+    file, passphrase, maxSchemaVersion: SCHEMA_VERSION, minSchemaVersion: BASELINE_SCHEMA_VERSION, onProgress,
+  })
   try {
-    const db = await deserializeBackup(contents.dbBytes)
+    const db = await deserializeBackup(contents.dbBytes, deserializeDatabaseAsync)
     try {
       await validateLedger(db)
       const counts = {} as BackupPreview['counts']
       for (const table of Object.keys(BACKUP_TABLE_LABELS) as (keyof typeof BACKUP_TABLE_LABELS)[]) {
-        let sourceTable: string = table
-        let exists = await db.getFirstAsync(
+        const exists = await db.getFirstAsync(
           "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", table,
         )
-        if (!exists && table === 'sms_events') {
-          sourceTable = 'sms_messages'
-          exists = await db.getFirstAsync("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", sourceTable)
-        }
-        const row = exists ? await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${sourceTable}`) : null
+        const row = exists ? await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`) : null
         counts[table] = row?.n ?? 0
       }
       const dates = counts.transactions > 0
@@ -180,7 +150,7 @@ export async function previewBackup(file: Uint8Array, passphrase?: string, onPro
 }
 
 export async function restoreBackup(contents: BackupContents): Promise<{ reloaded: false } | void> {
-  const mem = await deserializeBackup(contents.dbBytes)
+  const mem = await deserializeBackup(contents.dbBytes, deserializeDatabaseAsync)
   try {
     try {
       await validateLedger(mem)
@@ -192,7 +162,11 @@ export async function restoreBackup(contents: BackupContents): Promise<{ reloade
       await migrate(mem)
       const version = await mem.getFirstAsync<{ user_version: number }>('PRAGMA user_version')
       if (version?.user_version !== SCHEMA_VERSION) throw new Error('Incomplete migration')
-    } catch {
+    } catch (error) {
+      if (error instanceof BackupError) throw error
+      if (error instanceof Error && error.name === 'SchemaError') {
+        throw new BackupError('migration-failed', error.message)
+      }
       throw new BackupError('wrong-passphrase-or-corrupt', 'This backup could not be upgraded to this version of Finpal.')
     }
     const main = await getDb()
@@ -205,7 +179,7 @@ export async function restoreBackup(contents: BackupContents): Promise<{ reloade
           await backupDatabaseAsync({ sourceDatabase: mem, destDatabase: main })
         } catch (error) {
           try {
-            const rollback = await deserializeBackup(safety)
+            const rollback = await deserializeBackup(safety, deserializeDatabaseAsync)
             try {
               await backupDatabaseAsync({ sourceDatabase: rollback, destDatabase: main })
             } finally {
