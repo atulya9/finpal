@@ -8,6 +8,7 @@ import {
   type User,
 } from '@react-native-google-signin/google-signin'
 import { DRIVE_APPDATA_SCOPE, DriveError } from './drive'
+import { noUiTokenSource } from './googleTokenNative'
 
 // OAuth client IDs are public identifiers (see mobile/GOOGLE_DRIVE.md).
 const WEB_CLIENT_ID = '12256190137-uqoghqmcr2hs4lbkmtqm1q88gv0hp4mf.apps.googleusercontent.com'
@@ -135,6 +136,45 @@ export function getDriveAccessToken({ forceRefresh }: { forceRefresh: boolean })
   if (forceRefresh) return serialized(() => fetchToken(true))
   pendingToken ??= serialized(() => fetchToken(false)).finally(() => { pendingToken = null })
   return pendingToken
+}
+
+// Automatic backups give up on a token after this long (see getDriveAccessTokenUnattended).
+const UNATTENDED_TOKEN_TIMEOUT_MS = 30_000
+
+/**
+ * Token for automatic backups, which must never show sign-in or consent UI.
+ * The SDK's Android getTokens always tries to recover: if the grant needs consent and the app has
+ * an Activity, it opens Google's consent screen (and in the background that launch is blocked and
+ * the call never settles). So Android uses Finpal's own no-UI token call, after signInSilently
+ * confirms the connection; iOS getTokens never shows UI. A timeout still guards against a call that
+ * never settles, so the token queue, the backup lock and restore are not held.
+ */
+export function getDriveAccessTokenUnattended({ forceRefresh }: { forceRefresh: boolean }): Promise<string> {
+  return serialized(() => withTimeout(fetchUnattendedToken(forceRefresh), UNATTENDED_TOKEN_TIMEOUT_MS))
+}
+
+async function fetchUnattendedToken(forceRefresh: boolean): Promise<string> {
+  const account = await restoreDriveAccount()
+  if (!account) throw signInRequired()
+  const noUi = noUiTokenSource()
+  // iOS, or an Android build without the native call (the timeout still applies).
+  if (!noUi) return fetchToken(forceRefresh)
+  try {
+    return await noUi(account.email, DRIVE_APPDATA_SCOPE, forceRefresh)
+  } catch (error) {
+    if (isCode(error, 'ERR_GOOGLE_NETWORK') || looksOffline(error)) throw new DriveError('offline', 'Could not refresh Google access.')
+    throw signInRequired()
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(signInRequired()), ms)
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value) },
+      (error: unknown) => { clearTimeout(timer); reject(error) },
+    )
+  })
 }
 
 function serialized<T>(task: () => Promise<T>): Promise<T> {

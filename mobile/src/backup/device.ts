@@ -2,12 +2,13 @@ import { reloadAppAsync } from 'expo'
 import * as Crypto from 'expo-crypto'
 import * as DocumentPicker from 'expo-document-picker'
 import { Directory, File, Paths } from 'expo-file-system'
-import * as Sharing from 'expo-sharing'
 import { backupDatabaseAsync, deserializeDatabaseAsync } from 'expo-sqlite'
 import { parseAppSettings } from '../appSettings'
 import { beginRestore, closeDbForRestore, getDb, migrate, waitForDbIdle } from '../db/client'
 import { BASELINE_SCHEMA_VERSION, SCHEMA_VERSION } from '../db/schema'
 import { loadSettings, saveSettings } from '../storage'
+import { BackupFolderError, type BackupFolder } from './autoBackup'
+import { stopScheduledBackups } from './autoBackupSettings'
 import { BACKUP_FILE_EXTENSION, BackupError, backupFileName, createBackup, openBackup, type BackupContents } from './format'
 import { corruptDatabase, deserializeBackup, validateLedger } from './ledger'
 import { BACKUP_TABLE_LABELS, MAX_BACKUP_FILE_BYTES, type BackupPreview } from './messages'
@@ -43,21 +44,8 @@ export async function buildBackupFile(options: BackupOptions): Promise<{ name: s
   return { name: backupFileName(createdAt), bytes }
 }
 
-export async function shareBackup(options: BackupOptions): Promise<void> {
-  const { name, bytes } = await buildBackupFile(options)
-  cleanupOldBackupFiles()
-  const file = new File(Paths.cache, name)
-  file.write(bytes)
-  // Android targets may still be reading after the share sheet resolves.
-  await Sharing.shareAsync(file.uri, {
-    mimeType: 'application/octet-stream',
-    dialogTitle: 'Save Finpal backup',
-    UTI: 'public.data',
-  })
-}
-
-/** Android: let the user choose a SAF folder before doing any backup work. */
-export async function saveBackupToFolder(options: BackupOptions): Promise<{ name: string; folderName: string } | null> {
+/** Android: the user picks a folder once; the grant persists across launches. Null if cancelled. */
+export async function pickBackupFolder(): Promise<BackupFolder | null> {
   let dir: Directory
   try {
     dir = await Directory.pickDirectoryAsync()
@@ -67,15 +55,63 @@ export async function saveBackupToFolder(options: BackupOptions): Promise<{ name
     throw error
   }
   if (!dir) return null
-  const { name, bytes } = await buildBackupFile(options)
+  return { uri: dir.uri, name: dir.name }
+}
+
+const KEEP_FOLDER_BACKUPS = 5
+
+function isFinpalBackupName(name: string): boolean {
+  return name.startsWith('finpal-backup-') && name.endsWith(BACKUP_FILE_EXTENSION)
+}
+
+/** Keep the newest backups Finpal wrote; never touch other files in the folder. */
+export function pruneFolderBackups(dir: Directory, keep = KEEP_FOLDER_BACKUPS): void {
   try {
-    // SAF creates a unique name on collision; never open an existing file to overwrite it.
-    const file = dir.createFile(name, 'application/octet-stream')
-    file.write(bytes)
-    return { name, folderName: dir.name }
+    const backups = dir.list()
+      .filter((entry): entry is File => entry instanceof File && isFinpalBackupName(entry.name))
+      .map((file) => ({ file, time: file.modificationTime ?? 0 }))
+      .sort((a, b) => b.time - a.time || b.file.name.localeCompare(a.file.name))
+    for (const { file } of backups.slice(keep)) {
+      try {
+        file.delete()
+      } catch {
+        // Pruning is best-effort.
+      }
+    }
+  } catch {
+    // Pruning is best-effort.
+  }
+}
+
+export async function backupToFolder(folder: BackupFolder | null, options: BackupOptions & {
+  /** Wraps only the ledger snapshot (e.g. trackDbWork). */
+  trackBuild?: <T>(fn: () => Promise<T>) => Promise<T>
+  /** Checked after the file is built; throw to stop before anything is written. */
+  beforeWrite?: () => Promise<void>
+}): Promise<{ name: string }> {
+  if (!folder) throw new BackupFolderError()
+  let dir: Directory
+  try {
+    dir = new Directory(folder.uri)
+    if (!dir.exists) throw new BackupFolderError()
+  } catch {
+    throw new BackupFolderError()
+  }
+  const build = () => buildBackupFile({ passphrase: options.passphrase, onProgress: options.onProgress })
+  const { name, bytes } = await (options.trackBuild ? options.trackBuild(build) : build())
+  try {
+    await options.beforeWrite?.()
+    try {
+      // SAF creates a unique name on collision; never open an existing file to overwrite it.
+      dir.createFile(name, 'application/octet-stream').write(bytes)
+    } catch {
+      throw new BackupFolderError()
+    }
   } finally {
     bytes.fill(0)
   }
+  pruneFolderBackups(dir)
+  return { name }
 }
 
 /** Remove previous exports, never the file just handed to another app. */
@@ -192,6 +228,11 @@ export async function restoreBackup(contents: BackupContents): Promise<{ reloade
         }
       } finally {
         safety.fill(0)
+      }
+      try {
+        await stopScheduledBackups('restore')
+      } catch {
+        // The ledger is already replaced; disabling scheduling is best-effort.
       }
     } catch (error) {
       cancelRestore()

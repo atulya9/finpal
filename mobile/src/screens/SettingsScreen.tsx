@@ -5,6 +5,10 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { Ionicons } from '@expo/vector-icons'
 import { BottomSheet } from '../components/BottomSheet'
+import { DEFAULT_AUTO_BACKUP_STATE } from '../backup/autoBackup'
+import { loadAutoBackupState, subscribeAutoBackupState } from '../backup/autoBackupStore'
+import { loadLastBackup } from '../backup/lastBackup'
+import { backupAgeTitle, type LastBackup } from '../backup/status'
 import type { SettingsStackParamList } from '../navigation'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { showTutorialPrompt } from '../onboarding'
@@ -50,6 +54,8 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   const navigation =
     useNavigation<NativeStackNavigationProp<SettingsStackParamList, 'SettingsHome'>>()
   const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [autoBackup, setAutoBackup] = useState(DEFAULT_AUTO_BACKUP_STATE)
+  const [lastBackup, setLastBackup] = useState<LastBackup | null>(null)
   const [reload, setReload] = useState<ReloadProgress | null>(null)
   const [reloadLines, setReloadLines] = useState<string[] | null>(null)
   const [sheet, setSheet] = useState<'startup' | 'appearance' | null>(null)
@@ -71,6 +77,24 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
     setAppearance,
     setAmoled,
   } = useTheme()
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true
+      let notified = false
+      const unsubscribe = subscribeAutoBackupState((state) => {
+        notified = true
+        if (active) setAutoBackup(state)
+      })
+      void loadAutoBackupState().then((state) => {
+        if (active && !notified) setAutoBackup(state)
+      })
+      void loadLastBackup().then((record) => {
+        if (active) setLastBackup(record)
+      })
+      return () => { active = false; unsubscribe() }
+    }, []),
+  )
 
   useFocusEffect(
     useCallback(() => {
@@ -176,6 +200,15 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
         ? `Reading message ${reload.done.toLocaleString('en-IN')} of ${reload.total.toLocaleString('en-IN')}`
         : `Processed ${reload.done.toLocaleString('en-IN')} of ${reload.total.toLocaleString('en-IN')} messages`
   const textPlatform = Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'other'
+  const autoBackupTime = autoBackup.lastSuccessAt
+    ? `last ${new Date(autoBackup.lastSuccessAt).toLocaleString('en-IN', {
+      day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true,
+    })}`
+    : 'not yet'
+  const backupDetail = autoBackup.lastError ? 'Backup needs attention'
+    : autoBackup.frequency === 'off'
+      ? lastBackup ? backupAgeTitle(lastBackup.at, new Date()) : 'Google Drive or this phone'
+      : `${autoBackup.frequency === 'daily' ? 'Daily' : 'Weekly'} · ${autoBackupTime}`
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -243,7 +276,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
           />
           <SettingsRow
             title="Backup & restore"
-            detail="Google Drive or a backup file"
+            detail={backupDetail}
             onPress={() => navigation.navigate('Backup')}
           />
         </View>

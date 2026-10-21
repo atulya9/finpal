@@ -16,11 +16,16 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { usePreventRemove } from '@react-navigation/native'
 import { Ionicons } from '@expo/vector-icons'
-import { cleanupOldBackupFiles, pickBackupFile, previewBackup, restoreBackup, saveBackupToFolder, shareBackup, type PickedBackupFile } from '../backup/device'
+import { autoBackupErrorMessage, DEFAULT_AUTO_BACKUP_STATE, type AutoBackupFrequency, type BackupLocation } from '../backup/autoBackup'
+import {
+  BackupInProgressError, runAutoBackupNow, setBackupEncryption, setBackupFrequency, setBackupLocation, stopScheduledBackups,
+} from '../backup/autoBackupDevice'
+import { loadAutoBackupState, subscribeAutoBackupState, updateAutoBackupState } from '../backup/autoBackupStore'
+import { cleanupOldBackupFiles, pickBackupFile, pickBackupFolder, previewBackup, restoreBackup, type PickedBackupFile } from '../backup/device'
 import { DriveError, type DriveBackupFile } from '../backup/drive'
 import { BackupError, MIN_PASSPHRASE_LENGTH, PRE_RELEASE_BACKUP_MESSAGE, isEncrypted, readBackupHeader } from '../backup/format'
 import type { DriveAccount } from '../backup/googleAuth'
-import { clearLastBackup, loadLastBackup, saveLastBackup } from '../backup/lastBackup'
+import { clearLastBackup, loadLastBackup } from '../backup/lastBackup'
 import {
   BACKUP_TABLE_LABELS,
   backupErrorMessage,
@@ -32,6 +37,7 @@ import {
   passphraseValidationMessage,
 } from '../backup/messages'
 import { backupStatus, newestBackup, rememberedBackup, type BackupStatus, type LastBackup } from '../backup/status'
+import { isMigrating, isRestoring } from '../db/client'
 import { BASELINE_SCHEMA_VERSION, SCHEMA_VERSION } from '../db/schema'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
@@ -39,26 +45,20 @@ import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = { onBack: () => void }
 type Operation =
-  | 'save'
-  | 'share'
+  | 'backup'
+  | 'settings'
   | 'pick'
   | 'preview'
   | 'unlock'
   | 'restore'
   | 'drive-connect'
-  | 'drive-backup'
   | 'drive-list'
   | 'drive-download'
   | 'drive-disconnect'
 type ScreenView = 'main' | 'restore'
 
-const DRIVE_OPERATIONS = new Set<Operation>([
-  'drive-connect',
-  'drive-backup',
-  'drive-list',
-  'drive-download',
-  'drive-disconnect',
-])
+// Local folders need Android's folder picker, whose access persists across launches.
+const LOCAL_SUPPORTED = Platform.OS === 'android'
 
 // Deferred so Google Sign-In is not touched when the app starts. BackupScreen is imported at launch.
 function loadGoogleAuth() {
@@ -99,10 +99,10 @@ function statusDetail(status: BackupStatus, email: string | null): string | null
     case 'unreachable':
       return 'Check your internet connection, then open this screen again.'
     case 'none':
-      return 'If you lose this phone, your ledger is gone. Back it up to your own Google Drive.'
+      return 'If you lose this phone, your ledger is gone. Back it up now.'
     case 'ok':
     case 'warn':
-      if (status.destination === 'file') return 'Backup file'
+      if (status.destination === 'file') return 'This phone'
       return email ? `Google Drive · ${email}` : 'Google Drive'
   }
 }
@@ -110,11 +110,8 @@ function statusDetail(status: BackupStatus, email: string | null): string | null
 export function BackupScreen({ onBack }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
   const [view, setView] = useState<ScreenView>('main')
-  const [encrypt, setEncrypt] = useState(false)
-  const [passphrase, setPassphrase] = useState('')
-  const [confirmation, setConfirmation] = useState('')
   const [passphraseSheet, setPassphraseSheet] = useState(false)
-  const [savedMessage, setSavedMessage] = useState<string | null>(null)
+  const [settings, setSettings] = useState(DEFAULT_AUTO_BACKUP_STATE)
   const [restorePassphrase, setRestorePassphrase] = useState('')
   const [selected, setSelected] = useState<PickedBackupFile | null>(null)
   const [unlocked, setUnlocked] = useState<Awaited<ReturnType<typeof previewBackup>> | null>(null)
@@ -129,22 +126,49 @@ export function BackupScreen({ onBack }: Props) {
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
   const [lastBackup, setLastBackup] = useState<LastBackup | null>(null)
   const working = useRef(false)
+  const lastSuccessSeen = useRef<string | null>(null)
+  const driveConnected = useRef(false)
   const driveGeneration = useRef(0)
   const driveListRequest = useRef(0)
   const disabled = busy !== null || restoreComplete
-  const validation = encrypt ? passphraseValidationMessage(passphrase, confirmation) : null
   const drivePending = driveChecking && !driveAccount && !driveUnreachable
   const driveLinked = Boolean(driveAccount) || driveUnreachable
+  driveConnected.current = Boolean(driveAccount)
+  const location = LOCAL_SUPPORTED ? settings.location : 'drive'
   const localBackup = rememberedBackup(lastBackup, { linked: driveLinked, listLoaded: driveBackups !== null })
   const newest = newestBackup(driveBackups?.[0]?.createdTime ?? null, localBackup)
   const status = backupStatus({
     now: new Date(),
-    checking: driveChecking,
-    unreachable: driveUnreachable,
+    // Drive state only matters while Drive is where backups go.
+    checking: location === 'drive' && driveChecking,
+    unreachable: location === 'drive' && driveUnreachable,
     newest,
   })
 
   useEffect(() => { cleanupOldBackupFiles() }, [])
+  useEffect(() => {
+    let active = true
+    let notified = false
+    const unsubscribe = subscribeAutoBackupState((state) => {
+      notified = true
+      if (!active) return
+      setSettings(state)
+      // A scheduled run may have finished while this screen is open.
+      const newSuccess = state.lastSuccessAt !== lastSuccessSeen.current
+      lastSuccessSeen.current = state.lastSuccessAt
+      // Only refresh a list that is already connected; never prompt for sign-in from here.
+      if (newSuccess && state.location === 'drive' && driveConnected.current) void loadDriveBackups().catch(() => {})
+      void loadLastBackup().then((record) => {
+        if (active && record) setLastBackup((current) => newestBackup(null, current) && current && Date.parse(current.at) >= Date.parse(record.at) ? current : record)
+      })
+    })
+    void loadAutoBackupState().then((state) => {
+      if (!active || notified) return
+      lastSuccessSeen.current = state.lastSuccessAt
+      setSettings(state)
+    })
+    return () => { active = false; unsubscribe() }
+  }, [])
   // Wipe plaintext bytes when the preview is discarded or the screen unmounts.
   useEffect(() => () => { unlocked?.contents.dbBytes.fill(0) }, [unlocked])
   useEffect(() => {
@@ -202,10 +226,6 @@ export function BackupScreen({ onBack }: Props) {
       if (working.current || restoreComplete) return true
       if (passphraseSheet) {
         setPassphraseSheet(false)
-        if (!encrypt) {
-          setPassphrase('')
-          setConfirmation('')
-        }
         return true
       }
       if (view === 'restore') {
@@ -214,7 +234,7 @@ export function BackupScreen({ onBack }: Props) {
       }
       onBack()
       return true
-    }, [encrypt, onBack, passphraseSheet, restoreComplete, view]),
+    }, [onBack, passphraseSheet, restoreComplete, view]),
   )
 
   async function run(operation: Operation, action: () => Promise<void>) {
@@ -226,15 +246,19 @@ export function BackupScreen({ onBack }: Props) {
       await action()
     } catch (error) {
       if (operation === 'restore') setUnlocked(null)
-      if (!DRIVE_OPERATIONS.has(operation)) {
-        Alert.alert('Backup & restore', backupErrorMessage(error))
+      if (error instanceof BackupInProgressError) {
+        Alert.alert('Backup', 'A backup is running. Try again when it finishes.')
         return
       }
       if (await signInStillRunning(error)) return
-      if (error instanceof DriveError && (error.code === 'auth-required' || error.code === 'insufficient-scope')) {
-        clearDriveConnection()
+      if (error instanceof DriveError) {
+        if (error.code === 'auth-required' || error.code === 'insufficient-scope') clearDriveConnection()
+        Alert.alert('Backup & restore', driveErrorMessage(error))
+        return
       }
-      Alert.alert('Backup & restore', driveErrorMessage(error))
+      Alert.alert('Backup & restore', operation === 'settings'
+        ? "Couldn't update backup settings. Please try again."
+        : backupErrorMessage(error))
     } finally {
       working.current = false
       setBusy(null)
@@ -259,30 +283,6 @@ export function BackupScreen({ onBack }: Props) {
     if (request !== driveListRequest.current || generation !== driveGeneration.current) return false
     setDriveBackups(files)
     return true
-  }
-
-  async function rememberBackup(record: LastBackup) {
-    setLastBackup(record)
-    await saveLastBackup(record)
-  }
-
-  async function uploadToDrive() {
-    const { backupToDrive } = await loadDriveDevice()
-    const uploaded = await backupToDrive({
-      passphrase: encrypt ? passphrase : undefined,
-      onProgress: setProgress,
-    })
-    const created = new Date(uploaded.createdTime)
-    await rememberBackup({
-      at: Number.isNaN(created.getTime()) ? new Date().toISOString() : uploaded.createdTime,
-      destination: 'drive',
-    })
-    try {
-      await loadDriveBackups()
-    } catch {
-      // The upload succeeded; show it even if the list couldn't refresh.
-      setDriveBackups((files) => [uploaded, ...(files ?? []).filter((file) => file.id !== uploaded.id)])
-    }
   }
 
   /** Recover a saved connection silently (e.g. after an offline check). Null means it's gone. */
@@ -310,46 +310,103 @@ export function BackupScreen({ onBack }: Props) {
     if (!account) return null
     setDriveUnreachable(false)
     setDriveAccount(account)
+    if (settings.lastError === 'sign-in') await updateAutoBackupState({ lastError: null })
     return account
   }
 
-  function backUp() {
-    if (validation || working.current || restoreComplete || drivePending) return
-    void run(driveAccount ? 'drive-backup' : 'drive-connect', async () => {
-      if (!(await ensureDriveAccount())) return
-      setBusy('drive-backup')
-      setProgress(0)
-      await uploadToDrive()
-    })
+  /** Pick the phone folder and make it the backup location. False if the user cancels. */
+  async function chooseFolder(): Promise<boolean> {
+    const folder = await pickBackupFolder()
+    if (!folder) return false
+    await setBackupLocation('local', folder)
+    return true
   }
 
-  function exportFile(destination: 'save' | 'share') {
-    if (validation) return
-    void run(destination, async () => {
-      setSavedMessage(null)
-      const options = { passphrase: encrypt ? passphrase : undefined, onProgress: setProgress }
-      if (destination === 'save') {
-        const result = await saveBackupToFolder(options)
-        if (!result) return
-        setSavedMessage(`Saved “${result.name}” to ${result.folderName}.`)
-        await rememberBackup({ at: new Date().toISOString(), destination: 'file' })
+  /** Make sure the chosen location can take a backup, asking only when needed. */
+  async function ensureLocationReady(): Promise<boolean> {
+    if (location === 'drive') return Boolean(await ensureDriveAccount())
+    return settings.localFolder ? true : chooseFolder()
+  }
+
+  function backUpNow() {
+    if (working.current || restoreComplete) return
+    void run('backup', async () => {
+      if (isRestoring() || isMigrating()) {
+        Alert.alert('Backup', 'Finpal is busy. Try again in a moment.')
+        return
+      }
+      if (!(await ensureLocationReady())) return
+      setProgress(0)
+      const result = await runAutoBackupNow('manual', setProgress)
+      if (result.outcome === 'success') {
+        setLastBackup({ at: result.at, destination: location === 'drive' ? 'drive' : 'file' })
+        if (location === 'drive') {
+          try {
+            await loadDriveBackups()
+          } catch {
+            // The upload already succeeded.
+          }
+        }
+      } else if (result.outcome === 'failed') {
+        if (result.code === 'sign-in') clearDriveConnection()
+        Alert.alert('Backup', autoBackupErrorMessage(result.code))
       } else {
-        await shareBackup(options)
+        Alert.alert('Backup', result.reason === 'locked'
+          ? 'A backup is already running.'
+          : 'Finpal is busy. Try again in a moment.')
       }
     })
   }
 
-  function chooseExport() {
-    if (validation || working.current || restoreComplete) return
-    if (Platform.OS === 'android') {
-      Alert.alert('Save a backup file', undefined, [
-        { text: 'Save to phone', onPress: () => exportFile('save') },
-        { text: 'Send to another app', onPress: () => exportFile('share') },
-        { text: 'Cancel', style: 'cancel' },
-      ])
+  function chooseLocation(next: BackupLocation) {
+    if (working.current || restoreComplete || next === location) return
+    void run('settings', async () => {
+      if (next === 'drive') {
+        if (!(await ensureDriveAccount())) return
+        await setBackupLocation('drive')
+      } else if (settings.localFolder) {
+        await setBackupLocation('local')
+      } else {
+        await chooseFolder()
+      }
+    })
+  }
+
+  function changeFolder() {
+    void run('settings', async () => { await chooseFolder() })
+  }
+
+  function onEncryptChange(value: boolean) {
+    if (working.current || restoreComplete) return
+    if (value) {
+      setPassphraseSheet(true)
       return
     }
-    exportFile('share')
+    Alert.alert(
+      'Turn off encryption?',
+      'New backups will not be encrypted. Anyone with a backup file can read it. Finpal deletes the saved passphrase.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Turn off', style: 'destructive', onPress: () => void run('settings', () => setBackupEncryption(null)) },
+      ],
+    )
+  }
+
+  function confirmPassphrase(passphrase: string) {
+    if (working.current) return
+    // The sheet stays open until the passphrase is saved, so a failed save keeps what was typed.
+    void run('settings', async () => {
+      await setBackupEncryption(passphrase)
+      setPassphraseSheet(false)
+    })
+  }
+
+  function changeFrequency(frequency: AutoBackupFrequency) {
+    if (working.current || restoreComplete || frequency === settings.frequency) return
+    void run('settings', async () => {
+      if (frequency !== 'off' && !(await ensureLocationReady())) return
+      await setBackupFrequency(frequency)
+    })
   }
 
   function openRestore() {
@@ -386,13 +443,20 @@ export function BackupScreen({ onBack }: Props) {
     if (working.current) return
     Alert.alert(
       'Disconnect Google Drive?',
-      'Finpal will stop using your Google Drive. Backups already there stay until you delete them in Google Drive.',
+      'Finpal will stop using your Google Drive and turn off scheduled backups. Backups already there stay until you delete them in Google Drive.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Disconnect',
           style: 'destructive',
           onPress: () => void run('drive-disconnect', async () => {
+            try {
+              // Only a Drive schedule depends on this account.
+              if (location === 'drive') await stopScheduledBackups('disconnect')
+            } catch (error) {
+              // Never disconnect under a running backup; otherwise still forget the account.
+              if (error instanceof BackupInProgressError) throw error
+            }
             let revoked = true
             try {
               const { disconnectDrive } = await loadGoogleAuth()
@@ -469,8 +533,6 @@ export function BackupScreen({ onBack }: Props) {
             if (result?.reloaded === false) {
               setRestoreComplete(true)
               setUnlocked(null)
-              setPassphrase('')
-              setConfirmation('')
             }
           }),
         },
@@ -478,32 +540,26 @@ export function BackupScreen({ onBack }: Props) {
     )
   }
 
-  function onEncryptChange(value: boolean) {
-    if (working.current || restoreComplete) return
-    if (!value) {
-      setEncrypt(false)
-      setPassphraseSheet(false)
-      setPassphrase('')
-      setConfirmation('')
-      return
+  function fixError() {
+    switch (settings.lastError) {
+      case 'sign-in':
+        void run('drive-connect', async () => {
+          const { connectDrive } = await loadGoogleAuth()
+          const account = await connectDrive()
+          if (!account) return
+          setDriveAccount(account)
+          setDriveUnreachable(false)
+          await updateAutoBackupState({ lastError: null })
+          await loadDriveBackups()
+        })
+        return
+      case 'folder':
+        changeFolder()
+        return
+      case 'no-passphrase':
+        setPassphraseSheet(true)
+        return
     }
-    setPassphrase('')
-    setConfirmation('')
-    setPassphraseSheet(true)
-  }
-
-  function cancelEncryption() {
-    setPassphraseSheet(false)
-    if (!encrypt) {
-      setPassphrase('')
-      setConfirmation('')
-    }
-  }
-
-  function confirmEncryption() {
-    if (working.current || passphraseValidationMessage(passphrase, confirmation)) return
-    setEncrypt(true)
-    setPassphraseSheet(false)
   }
 
   if (restoreComplete) return (
@@ -519,16 +575,14 @@ export function BackupScreen({ onBack }: Props) {
     </SafeAreaView>
   )
 
-  const backupLabel = driveLinked || drivePending ? 'Back up now' : 'Back up to Google Drive'
-  const backupHint = drivePending
-    ? null
-    : driveLinked
-      ? 'Finpal keeps your 5 newest Drive backups.'
-      : "Saved in a hidden Finpal folder in your Google Drive. Finpal can't see your other files."
-  const backupDisabled = disabled || validation !== null || drivePending
-  const saveLabel = drivePending || driveLinked ? 'Save a backup file' : 'Save a backup file instead'
-  const fileDisabled = disabled || validation !== null
+  const backupBusy = busy === 'backup'
+  const backupDisabled = disabled || (location === 'drive' && drivePending)
+  const errorFix = settings.lastError === 'sign-in' ? 'Reconnect Google Drive'
+    : settings.lastError === 'folder' ? 'Choose folder'
+      : settings.lastError === 'no-passphrase' ? 'Set passphrase' : null
   const onMain = view === 'main'
+  const radioRow = (index: number) => ({ pressed }: { pressed: boolean }) =>
+    [styles.row, index > 0 && styles.rowBorder, disabled && styles.disabled, pressed && styles.pressed]
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -545,128 +599,155 @@ export function BackupScreen({ onBack }: Props) {
           <Text style={styles.backText}>{onMain ? 'Customize' : 'Backup'}</Text>
         </Pressable>
         <Text style={styles.heading}>{onMain ? 'Backup' : 'Restore'}</Text>
-        {onMain ? null : (
-          <Text style={styles.subheading}>
-            Replaces everything on this phone. You'll review the backup first.
-          </Text>
-        )}
+        <Text style={styles.subheading}>
+          {onMain
+            ? 'A copy of your whole ledger, on Google Drive or this phone.'
+            : "Replaces everything on this phone. You'll review the backup first."}
+        </Text>
       </View>
 
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           {onMain ? (
             <>
-              <StatusBanner status={status} email={driveAccount?.email ?? null} />
               <View style={styles.action}>
+                <StatusBanner
+                  status={status}
+                  email={driveAccount?.email ?? null}
+                  error={settings.lastError ? autoBackupErrorMessage(settings.lastError) : null}
+                />
+                {errorFix ? (
+                  <Pressable onPress={fixError} disabled={disabled} style={styles.textButton} accessibilityRole="button" accessibilityState={{ disabled }}>
+                    <Text style={styles.textButtonText}>{errorFix}</Text>
+                  </Pressable>
+                ) : null}
+                {settings.turnedOffByRestore ? (
+                  <Text style={styles.body}>Scheduled backups were turned off after restoring. Choose Daily or Weekly to turn them on again.</Text>
+                ) : null}
                 <Pressable
-                  onPress={backUp}
+                  onPress={backUpNow}
                   disabled={backupDisabled}
                   style={({ pressed }) => [styles.button, backupDisabled && styles.disabled, pressed && styles.pressed]}
                   accessibilityRole="button"
-                  accessibilityLabel={backupLabel}
-                  accessibilityState={{ disabled: backupDisabled, busy: busy === 'drive-backup' || busy === 'drive-connect' }}
+                  accessibilityLabel="Back up now"
+                  accessibilityState={{ disabled: backupDisabled, busy: backupBusy }}
                 >
-                  {busy === 'drive-backup' || busy === 'drive-connect' ? <ActivityIndicator color={colors.onPrimary} /> : null}
-                  <Text style={styles.buttonText}>{backupLabel}</Text>
+                  {backupBusy ? <ActivityIndicator color={colors.onPrimary} /> : null}
+                  <Text style={styles.buttonText}>Back up now</Text>
                 </Pressable>
-                {busy === 'drive-backup' ? (
+                {backupBusy ? (
                   <Text style={styles.body} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}>
-                    {encrypt && progress < 1
+                    {settings.encrypt && progress > 0 && progress < 1
                       ? `Encrypting… ${Math.round(progress * 100)}%`
-                      : 'Backing up to Google Drive…'}
+                      : location === 'drive' ? 'Backing up to Google Drive…' : 'Saving backup…'}
                   </Text>
                 ) : null}
-                {backupHint ? <Text style={styles.body}>{backupHint}</Text> : null}
               </View>
 
-              <View style={styles.section}>
-                <Text style={styles.sectionLabel}>Options</Text>
-                <View style={styles.group}>
-                  <View style={styles.row}>
-                    <View style={styles.rowCopy}>
-                      <Text style={styles.rowTitle}>Encrypt backups</Text>
-                      <Text style={styles.rowDetail}>
-                        {encrypt
-                          ? "On — you'll need the passphrase to restore"
-                          : 'Off — anyone with the file can read it'}
-                      </Text>
-                    </View>
-                    <Switch
-                      value={encrypt || passphraseSheet}
-                      onValueChange={onEncryptChange}
-                      disabled={disabled}
-                      trackColor={{ false: colors.segmentTrack, true: colors.primary }}
-                      thumbColor={encrypt || passphraseSheet ? colors.onPrimary : colors.knob}
-                      ios_backgroundColor={colors.segmentTrack}
-                      accessibilityRole="switch"
-                      accessibilityLabel="Encrypt backups"
-                      accessibilityState={{ checked: encrypt || passphraseSheet, disabled }}
-                    />
-                  </View>
-                  <Pressable
-                    onPress={openRestore}
+              <View style={styles.group}>
+                <View style={styles.settingRow}>
+                  <Text style={styles.rowTitle}>Location</Text>
+                  <Segmented
+                    label="Backup location"
+                    value={location}
+                    options={LOCAL_SUPPORTED
+                      ? [['drive', 'Google Drive'], ['local', 'This phone']]
+                      : [['drive', 'Google Drive']]}
+                    onChange={chooseLocation}
                     disabled={disabled}
-                    style={({ pressed }) => [styles.row, styles.rowBorder, disabled && styles.disabled, pressed && styles.pressed]}
+                  />
+                </View>
+                {location === 'drive' && driveLinked ? (
+                  <View style={styles.subRow}>
+                    <Text style={styles.accountEmail} numberOfLines={1}>{driveAccount?.email ?? 'Google Drive'}</Text>
+                    <Pressable
+                      onPress={confirmDisconnect}
+                      disabled={disabled}
+                      style={({ pressed }) => [styles.inlineBtn, disabled && styles.disabled, pressed && styles.pressed]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Disconnect Google Drive"
+                      accessibilityState={{ disabled, busy: busy === 'drive-disconnect' }}
+                    >
+                      {busy === 'drive-disconnect'
+                        ? <ActivityIndicator color={colors.danger} />
+                        : <Text style={styles.disconnectText}>Disconnect</Text>}
+                    </Pressable>
+                  </View>
+                ) : null}
+                {location === 'local' && settings.localFolder ? (
+                  <View style={styles.subRow}>
+                    <Text style={styles.accountEmail} numberOfLines={1}>{folderLabel(settings.localFolder.name)}</Text>
+                    <Pressable
+                      onPress={changeFolder}
+                      disabled={disabled}
+                      style={({ pressed }) => [styles.inlineBtn, disabled && styles.disabled, pressed && styles.pressed]}
+                      accessibilityRole="button"
+                      accessibilityLabel="Change backup folder"
+                      accessibilityState={{ disabled }}
+                    >
+                      <Text style={styles.textButtonText}>Change</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+                <View style={[styles.settingRow, styles.rowBorder]}>
+                  <View style={styles.rowCopy}>
+                    <Text style={styles.rowTitle}>Encrypt backups</Text>
+                    <Text style={settings.encrypt ? styles.rowDetail : [styles.rowDetail, styles.warning]}>
+                      {settings.encrypt
+                        ? "You'll need the passphrase to restore"
+                        : 'Off — anyone with a backup file can read it'}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={settings.encrypt || passphraseSheet}
+                    onValueChange={onEncryptChange}
+                    disabled={disabled}
+                    trackColor={{ false: colors.segmentTrack, true: colors.primary }}
+                    thumbColor={settings.encrypt || passphraseSheet ? colors.onPrimary : colors.knob}
+                    ios_backgroundColor={colors.segmentTrack}
+                    accessibilityRole="switch"
+                    accessibilityLabel="Encrypt backups"
+                    accessibilityState={{ checked: settings.encrypt || passphraseSheet, disabled }}
+                  />
+                </View>
+                {settings.encrypt ? (
+                  <Pressable
+                    onPress={() => setPassphraseSheet(true)}
+                    disabled={disabled}
+                    style={radioRow(1)}
                     accessibilityRole="button"
-                    accessibilityLabel="Restore"
+                    accessibilityLabel="Change passphrase"
                     accessibilityState={{ disabled }}
                   >
-                    <Text style={[styles.rowTitle, styles.flex]}>Restore</Text>
+                    <Text style={[styles.rowTitle, styles.flex]}>Change passphrase</Text>
                     <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
                   </Pressable>
-                </View>
-              </View>
-
-              <View style={styles.section}>
-                <Text style={styles.sectionLabel}>More</Text>
-                <View style={styles.group}>
-                  <Pressable
-                    onPress={chooseExport}
-                    disabled={fileDisabled}
-                    style={({ pressed }) => [styles.row, fileDisabled && styles.disabled, pressed && styles.pressed]}
-                    accessibilityRole="button"
-                    accessibilityLabel={saveLabel}
-                    accessibilityState={{ disabled: fileDisabled, busy: busy === 'save' || busy === 'share' }}
-                  >
-                    <Ionicons name="download-outline" size={20} color={colors.primary} />
-                    <Text style={styles.accentLabel}>{saveLabel}</Text>
-                    {busy === 'save' || busy === 'share' ? <ActivityIndicator color={colors.primary} /> : null}
-                  </Pressable>
-                  {driveLinked ? (
-                    <View style={[styles.row, styles.rowBorder]}>
-                      <Text style={styles.accountEmail} numberOfLines={1}>
-                        {driveAccount?.email ?? 'Google Drive'}
-                      </Text>
-                      <Pressable
-                        onPress={confirmDisconnect}
-                        disabled={disabled}
-                        style={({ pressed }) => [styles.disconnectBtn, disabled && styles.disabled, pressed && styles.pressed]}
-                        accessibilityRole="button"
-                        accessibilityLabel="Disconnect Google Drive"
-                        accessibilityState={{ disabled, busy: busy === 'drive-disconnect' }}
-                      >
-                        {busy === 'drive-disconnect'
-                          ? <ActivityIndicator color={colors.danger} />
-                          : <Text style={styles.disconnectText}>Disconnect</Text>}
-                      </Pressable>
-                    </View>
-                  ) : null}
-                </View>
-                {savedMessage ? <Text style={styles.body} accessibilityLiveRegion="polite">{savedMessage}</Text> : null}
-                {busy === 'save' || busy === 'share' ? (
-                  <Text style={styles.body} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}>
-                    {busy === 'save' && progress === 0
-                      ? 'Choose a folder on this phone to save the backup.'
-                      : encrypt && progress < 1
-                        ? `Encrypting… ${Math.round(progress * 100)}%`
-                        : busy === 'save' ? 'Saving backup…' : 'Choose where to save the backup in the share sheet.'}
-                  </Text>
                 ) : null}
+                <View style={[styles.settingRow, styles.rowBorder]}>
+                  <Text style={styles.rowTitle}>Frequency</Text>
+                  <Segmented
+                    label="Backup frequency"
+                    value={settings.frequency}
+                    options={[['off', 'Off'], ['daily', 'Daily'], ['weekly', 'Weekly']]}
+                    onChange={changeFrequency}
+                    disabled={disabled}
+                  />
+                </View>
               </View>
 
-              {encrypt ? null : (
-                <Text style={styles.body}>Backups are unencrypted unless you turn on encryption.</Text>
-              )}
+              <View style={styles.group}>
+                <Pressable
+                  onPress={openRestore}
+                  disabled={disabled}
+                  style={radioRow(0)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Restore"
+                  accessibilityState={{ disabled }}
+                >
+                  <Text style={[styles.rowTitle, styles.flex]}>Restore</Text>
+                  <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                </Pressable>
+              </View>
             </>
           ) : (
             <>
@@ -832,17 +913,49 @@ export function BackupScreen({ onBack }: Props) {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <PassphraseSheet
-        visible={passphraseSheet}
-        passphrase={passphrase}
-        confirmation={confirmation}
-        disabled={disabled}
-        onChangePassphrase={setPassphrase}
-        onChangeConfirmation={setConfirmation}
-        onConfirm={confirmEncryption}
-        onCancel={cancelEncryption}
-      />
+      {passphraseSheet ? (
+        <PassphraseSheet
+          disabled={disabled}
+          onConfirm={confirmPassphrase}
+          onCancel={() => { if (!working.current) setPassphraseSheet(false) }}
+        />
+      ) : null}
     </SafeAreaView>
+  )
+}
+
+/** SAF folder names look like "primary:Download/Finpal"; show the last part. */
+function folderLabel(name: string): string {
+  return name.split(/[:/]/).filter(Boolean).pop() || 'Chosen folder'
+}
+
+function Segmented<T extends string>({ label, value, options, onChange, disabled }: {
+  label: string
+  value: T
+  options: readonly (readonly [T, string])[]
+  onChange: (value: T) => void
+  disabled: boolean
+}) {
+  const { styles } = useThemedStyles(makeStyles)
+  return (
+    <View style={[styles.segment, disabled && styles.disabled]} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {options.map(([option, text]) => {
+        const on = option === value
+        return (
+          <Pressable
+            key={option}
+            onPress={() => onChange(option)}
+            disabled={disabled}
+            style={[styles.segmentBtn, on && styles.segmentOn]}
+            accessibilityRole="radio"
+            accessibilityLabel={text}
+            accessibilityState={{ checked: on, disabled }}
+          >
+            <Text style={[styles.segmentText, on && styles.segmentTextOn]} numberOfLines={1}>{text}</Text>
+          </Pressable>
+        )
+      })}
+    </View>
   )
 }
 
@@ -864,11 +977,12 @@ function LoadingRow({ label }: { label: string }) {
   )
 }
 
-function StatusBanner({ status, email }: { status: BackupStatus; email: string | null }) {
+/** The last backup, or the latest failure with the last backup underneath. */
+function StatusBanner({ status, email, error }: { status: BackupStatus; email: string | null; error: string | null }) {
   const { colors, styles } = useThemedStyles(makeStyles)
-  const title = statusTitle(status)
-  const detail = statusDetail(status, email)
-  const tone = status.tone
+  const title = error ?? statusTitle(status)
+  const detail = error ? (status.tone === 'ok' || status.tone === 'warn' ? status.title : null) : statusDetail(status, email)
+  const tone = error ? 'warn' : status.tone
   const box = tone === 'ok' ? styles.bannerOk : tone === 'warn' ? styles.bannerWarn : styles.bannerNeutral
   const titleTone = tone === 'ok' ? styles.bannerTitleOk : tone === 'warn' ? styles.bannerTitleWarn : null
   const detailTone = tone === 'ok' ? styles.bannerDetailOk : tone === 'warn' ? styles.bannerDetailWarn : null
@@ -897,23 +1011,20 @@ function StatusBanner({ status, email }: { status: BackupStatus; email: string |
   )
 }
 
-function PassphraseSheet({ visible, passphrase, confirmation, disabled, onChangePassphrase, onChangeConfirmation, onConfirm, onCancel }: {
-  visible: boolean
-  passphrase: string
-  confirmation: string
+function PassphraseSheet({ disabled, onConfirm, onCancel }: {
   disabled: boolean
-  onChangePassphrase: (value: string) => void
-  onChangeConfirmation: (value: string) => void
-  onConfirm: () => void
+  onConfirm: (passphrase: string) => void
   onCancel: () => void
 }) {
+  const [passphrase, setPassphrase] = useState('')
+  const [confirmation, setConfirmation] = useState('')
   const insets = useSafeAreaInsets()
   const { styles } = useThemedStyles(makeStyles)
   const validation = passphraseValidationMessage(passphrase, confirmation)
   const canSave = validation === null && !disabled
   return (
     <Modal
-      visible={visible}
+      visible
       transparent
       animationType="slide"
       presentationStyle="overFullScreen"
@@ -932,22 +1043,26 @@ function PassphraseSheet({ visible, passphrase, confirmation, disabled, onChange
           <View style={styles.grab} />
           <Text style={styles.sheetTitle}>Set a backup passphrase</Text>
           <Text style={styles.body}>
-            At least {MIN_PASSPHRASE_LENGTH} characters. Finpal never stores it — if you forget it, the backup can't be opened.
+            Every backup is encrypted with this passphrase. Finpal keeps it in this phone's secure storage so scheduled backups can run on their own. You'll need it to restore on another phone — write it down.
           </Text>
-          <PassphraseField label="Passphrase" value={passphrase} onChangeText={onChangePassphrase} disabled={disabled} />
-          <PassphraseField label="Confirm passphrase" value={confirmation} onChangeText={onChangeConfirmation} disabled={disabled} />
+          <Text style={styles.body}>At least {MIN_PASSPHRASE_LENGTH} characters.</Text>
+          <PassphraseField label="Passphrase" value={passphrase} onChangeText={setPassphrase} disabled={disabled} />
+          <PassphraseField label="Confirm passphrase" value={confirmation} onChangeText={setConfirmation} disabled={disabled} />
           {(passphrase || confirmation) && validation ? (
             <Text style={styles.error} accessibilityLiveRegion="polite">{validation}</Text>
           ) : null}
           <Pressable
-            onPress={onConfirm}
+            onPress={() => {
+              if (!canSave) return
+              onConfirm(passphrase)
+            }}
             disabled={!canSave}
             style={({ pressed }) => [styles.button, !canSave && styles.disabled, pressed && styles.pressed]}
             accessibilityRole="button"
-            accessibilityLabel="Turn on encryption"
+            accessibilityLabel="Save passphrase"
             accessibilityState={{ disabled: !canSave }}
           >
-            <Text style={styles.buttonText}>Turn on encryption</Text>
+            <Text style={styles.buttonText}>Save passphrase</Text>
           </Pressable>
           <Pressable
             onPress={onCancel}
@@ -1068,6 +1183,40 @@ function makeStyles(colors: ThemeColors) {
       borderTopColor: colors.border,
     },
     rowCopy: { flex: 1, minWidth: 0 },
+    settingRow: {
+      minHeight: touchMin,
+      paddingHorizontal: space.md,
+      paddingVertical: space.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: space.md,
+    },
+    subRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.md,
+      paddingHorizontal: space.md,
+      marginTop: -space.sm,
+    },
+    inlineBtn: { minHeight: touchMin - 8, justifyContent: 'center', paddingLeft: space.sm },
+    segment: {
+      flexDirection: 'row',
+      flexShrink: 1,
+      backgroundColor: colors.segmentTrack,
+      borderRadius: radius.lg,
+      padding: 3,
+    },
+    segmentBtn: {
+      minHeight: touchMin - 4,
+      paddingHorizontal: space.md,
+      borderRadius: radius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    segmentOn: { backgroundColor: colors.segmentFill },
+    segmentText: { fontSize: font.small, fontWeight: '600', color: colors.textMuted },
+    segmentTextOn: { color: colors.text },
     rowTitle: { fontSize: font.body, fontWeight: '600', color: colors.text },
     rowDetail: { marginTop: 2, fontSize: font.caption, lineHeight: 18, color: colors.textMuted },
     rowMessage: { flex: 1, fontSize: font.small, lineHeight: 20, color: colors.textMuted },
@@ -1101,18 +1250,19 @@ function makeStyles(colors: ThemeColors) {
       backgroundColor: colors.surface,
     },
     error: { fontSize: font.small, lineHeight: 20, color: colors.danger },
+    warning: { color: colors.danger },
     button: {
-      minHeight: touchMin,
+      minHeight: touchMin + 4,
       paddingHorizontal: space.md,
       paddingVertical: space.sm,
-      borderRadius: radius.md,
+      borderRadius: radius.lg,
       backgroundColor: colors.primary,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
       gap: space.sm,
     },
-    buttonText: { fontSize: font.small, fontWeight: '700', color: colors.onPrimary },
+    buttonText: { fontSize: font.body, fontWeight: '700', color: colors.onPrimary },
     secondaryButton: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.primary },
     secondaryButtonText: { color: colors.primary },
     textButton: {
@@ -1122,7 +1272,7 @@ function makeStyles(colors: ThemeColors) {
     },
     textButtonText: { fontSize: font.body, fontWeight: '600', color: colors.primary },
     destructive: { backgroundColor: colors.danger },
-    destructiveText: { fontSize: font.small, fontWeight: '700', color: colors.onDanger },
+    destructiveText: { fontSize: font.body, fontWeight: '700', color: colors.onDanger },
     disabled: { opacity: 0.5 },
     pressed: { opacity: 0.85 },
     previewRow: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },

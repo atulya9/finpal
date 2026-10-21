@@ -31,6 +31,7 @@ import { useSmsCapture } from './src/sms/useSmsCapture'
 import { StartScreen } from './src/screens/StartScreen'
 import { ThemeProvider, useTheme } from './src/ThemeContext'
 import { SchemaError } from './src/db/client'
+import { startAutoBackupCatchUp } from './src/backup/autoBackupDevice'
 import { darkColors, lightColors } from './src/theme'
 import type { TabParamList } from './src/navigation'
 import {
@@ -55,6 +56,8 @@ export default function App() {
   const [entryFocus, setEntryFocus] = useState(0)
   const [welcomeDismissed, setWelcomeDismissed] = useState(false)
   const welcomeLock = useRef(false)
+
+  useEffect(() => startAutoBackupCatchUp(), [])
 
   useEffect(() => {
     void (async () => {

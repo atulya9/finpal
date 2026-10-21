@@ -3,7 +3,7 @@ import { fetch as expoFetch } from 'expo/fetch'
 import { buildBackupFile, type PickedBackupFile } from './device'
 import { createDriveClient, type DriveBackupFile, type DriveFetch } from './drive'
 import { isEncrypted, readBackupHeader } from './format'
-import { getDriveAccessToken } from './googleAuth'
+import { getDriveAccessToken, getDriveAccessTokenUnattended } from './googleAuth'
 
 // expo/fetch accepts a Uint8Array body. The cast only satisfies BodyInit's ArrayBuffer generic.
 const driveFetch: DriveFetch = (url, init) => expoFetch(url, {
@@ -13,20 +13,34 @@ const driveFetch: DriveFetch = (url, init) => expoFetch(url, {
 })
 
 let client: ReturnType<typeof createDriveClient> | undefined
+let unattendedClient: ReturnType<typeof createDriveClient> | undefined
 
 function getDriveClient() {
   if (!client) client = createDriveClient({ fetch: driveFetch, getToken: getDriveAccessToken })
   return client
 }
 
+/** Automatic backups: tokens come without any sign-in or consent UI. */
+function getUnattendedDriveClient() {
+  if (!unattendedClient) unattendedClient = createDriveClient({ fetch: driveFetch, getToken: getDriveAccessTokenUnattended })
+  return unattendedClient
+}
+
 export async function backupToDrive(options: {
   passphrase?: string
   onProgress?: (fraction: number) => void
+  /** Wraps only the ledger snapshot (e.g. trackDbWork), so a restore can proceed during the upload. */
+  trackBuild?: <T>(fn: () => Promise<T>) => Promise<T>
+  unattended?: boolean
+  /** Checked after the file is built; throw to stop before anything is uploaded. */
+  beforeUpload?: () => Promise<void>
 }): Promise<DriveBackupFile> {
-  const { name, bytes } = await buildBackupFile(options)
+  const build = () => buildBackupFile({ passphrase: options.passphrase, onProgress: options.onProgress })
+  const { name, bytes } = await (options.trackBuild ? options.trackBuild(build) : build())
   try {
+    await options.beforeUpload?.()
     const header = readBackupHeader(bytes)
-    const drive = getDriveClient()
+    const drive = options.unattended ? getUnattendedDriveClient() : getDriveClient()
     const uploaded = await drive.uploadBackup({
       name,
       bytes,

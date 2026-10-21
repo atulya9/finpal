@@ -10,10 +10,14 @@ generated from the codebase).
 
 Shared premise (checked against `mobile/` on 2026-10-20): no analytics, crash,
 or ad SDK, and Finpal still has no server and no accounts of its own. Optional
-**Settings → Backup & restore → Google Drive** does send data to Google after
-the user connects. Local processing alone is not "collection" under either
-platform's definition. Whether this upload counts as collected or shared is
-**not** decided in these drafts — confirm it against the cited rules.
+**Settings → Backup & restore** keeps the backup on the phone when its
+**Backup location** is "This phone" (an Android-only folder the user picks
+once). Choosing **Google Drive** does send data to Google after the user
+connects, including scheduled upload runs once the user turns **Backup
+frequency** on with Drive selected. Local processing alone is not "collection"
+under either platform's definition. Whether this upload counts as collected
+or shared is **not** decided in these drafts — confirm it against the cited
+rules.
 
 Dependency `@react-native-google-signin/google-signin` is in
 `mobile/package.json`. The config plugin, including `iosUrlScheme`, is in
@@ -21,30 +25,65 @@ Dependency `@react-native-google-signin/google-signin` is in
 
 Facts the forms have to match:
 
-- Off until the user taps "Connect Google Drive" and signs in (native Google
-  Sign-In on Android / Google Sign-In for iOS).
+- Drive backup is off until the user taps "Connect Google Drive" and signs in
+  (native Google Sign-In on Android / Google Sign-In for iOS). Choosing
+  Google Drive as the backup location, tapping "Back up now" with Drive
+  selected, or turning on a schedule for Drive starts that sign-in. A backup
+  in the "This phone" location (Android only) needs no account.
 - Scope requested: only `https://www.googleapis.com/auth/drive.appdata`, plus
   the basic profile and email Google Sign-In always returns. Those identify
   the connected account and stay on the device with the SDK. Finpal cannot see
   the user's other Drive files.
 - After connect, requests go only to Google (SDK sign-in, and
-  `www.googleapis.com`): upload when the user taps "Back up to Google Drive",
-  list Finpal backups (to show the latest one and to restore), download one to restore, delete older Finpal backups
-  (newest 5 kept), and revoke access on "Disconnect". No scheduled uploads.
-- The file is the same `.finpal` backup as file export: full ledger
-  (transactions, accounts, categories, budgets, labels, stored bank SMS text)
-  and app settings. Unencrypted (SHA-256 checksum only) unless the user turns
-  on "Encrypt with a passphrase" (scrypt + AES-256-GCM). The passphrase is
-  never stored or sent.
-- It is stored in the user's own Drive hidden app-data folder. It is not sent
-  to the developer, and the developer cannot access it. Google holds it under
-  the user's Google account, under Google's terms and privacy policy.
-- Disconnect signs out locally and revokes access (if offline, the app says
-  revoking failed and points to Google Account → third-party connections). Files stay until the user deletes hidden app data
+  `www.googleapis.com`): upload when the user taps "Back up now", upload on a
+  schedule once **Backup frequency** is on (scheduled Drive uploads never show
+  sign-in UI), list Finpal backups (to show the latest one and to restore),
+  download one to restore, delete older Finpal backups
+  (newest 5 kept), and revoke access on "Disconnect".
+- **Backup frequency** (Settings → Backup & restore, after "Backup location"
+  and "Encrypt backups"): Off (default) / Daily / Weekly, for whichever
+  location is chosen. Scheduled backups run in the background — Android via
+  WorkManager, iOS via BGTaskScheduler (best-effort) — and also when the app
+  is opened and a backup is overdue. Same scope and newest-5 retention as
+  manual Drive backups. Turning frequency off stops future uploads; existing
+  files remain until the user deletes them (same as manual backups).
+- The file is the same `.finpal` backup for every location ("Google Drive" or
+  "This phone"): full ledger (transactions, accounts, categories, budgets,
+  labels, stored bank SMS text) and app settings. "This phone" (Android only)
+  writes `.finpal` files into a folder the user picks once with the system
+  folder picker and keeps the newest 5 Finpal backups there, never touching
+  other files in that folder; on iPhone only Google Drive is offered.
+  Unencrypted (SHA-256 checksum only) unless the user turns on "Encrypt
+  backups" (scrypt + AES-256-GCM) — one switch for every backup, manual and
+  scheduled, Drive and phone folder, off by default. When it is on, the user
+  sets one passphrase; it is stored only in the device's secure storage (iOS
+  Keychain, this-device-only, not synced to iCloud Keychain; Android
+  Keystore-backed SecureStore, excluded from Android Auto Backup and device
+  transfer) — never uploaded, never put in a backup or in app settings, never
+  sent, and the developer cannot read it. Scheduled backups are encrypted only
+  when encryption is on; if it is off they are unencrypted, and anyone with
+  the file can read the ledger and saved bank texts (on Drive, Google can read
+  it). Turning encryption off deletes the saved passphrase, and new backups
+  are then not encrypted; "Change passphrase" replaces it. Disconnecting
+  Google Drive and restoring a backup turn scheduled backups off but keep
+  encryption and its passphrase.
+- A Drive backup is stored in the user's own Drive hidden app-data folder. It
+  is not sent to the developer, and the developer cannot access it. Google
+  holds it under the user's Google account, under Google's terms and privacy
+  policy. A "This phone" backup stays in the picked folder on the phone.
+- Disconnect signs out locally, revokes access, and turns scheduled backups
+  off (if offline, the app says revoking failed and points to Google Account
+  → third-party connections). Encryption and its passphrase are kept. Files
+  stay until the user deletes hidden app data
   (Google Drive on the web → Settings → Manage apps → Finpal → Delete hidden
   app data) or removes them via their Google account.
+- Restore is unchanged: from the Drive list or "Choose a backup file…"
+  (document picker), passphrase if the backup is encrypted, preview, confirm.
+  A restore turns scheduled backups off; encryption and its passphrase are
+  kept.
 - Tokens are held by the Google Sign-In SDK, not by Finpal.
-- Share-sheet export, and the phone's own OS backup, are separate paths.
+- "This phone" backups, and the phone's own OS backup, are separate from the
+  Drive path.
 - Full SMS text is still retained locally, including after a transaction is
   deleted.
 

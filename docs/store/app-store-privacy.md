@@ -1,8 +1,9 @@
 # App Store Connect — App Privacy ("nutrition labels") answers
 
-- [ ] **BLOCKING:** https://finpal.site/privacy must be **deployed and live before submitting**, with accurate SMS retention, deletion, share-sheet backup, and Google Drive disclosures (policy effective 20 October 2026).
+- [ ] **BLOCKING:** https://finpal.site/privacy must be **deployed and live before submitting**, with accurate SMS retention, deletion, backup-location, and Google Drive disclosures (policy effective 20 October 2026).
 - [ ] Re-verify against current Apple definitions before submitting. Do **not** paste "Data Not Collected" until the collection decision below is made.
 - [ ] Decide whether a user-initiated upload of the `.finpal` file to the user's own Google Drive app-data folder is **"collected"** under Apple's definition (Key definition). Record the decision and which draft below you will paste. This draft does not make that decision.
+- [ ] Re-confirm that decision now that scheduled backups (**Backup frequency**) can upload in the background: after the user turns them on, uploads happen on a frequency (plus at app open when overdue), not with a fresh tap each time — and a scheduled backup may be unencrypted if the user leaves **Encrypt backups** off. Optional-disclosure "each time" reasoning has to be revisited with this in mind.
 - [ ] If that upload is collected, confirm which types to declare — Financial Info, Emails or Text Messages, and Contact Info (name/email from Google Sign-In) are the ones in doubt — and whether each is linked to the user's identity. Do not guess these from this file.
 - [ ] Check the Google Sign-In SDK's own data collection against Google's published disclosures (Google Play services / Google Sign-In for iOS privacy manifest & Play SDK Index) before submitting. The label has to include what that SDK collects, not only what Finpal's own code sends.
 - [ ] Confirm the merged Android manifest's INTERNET permission is expected now. This is an Android release check, not an App Store question; do not ship a build that strips INTERNET while Drive backup is in the app.
@@ -37,36 +38,69 @@ pasting, in case the request list changed.
   (`mobile/modules/finpal-sms/ios-app/LogBankMessageIntent.swift`) or through
   manual paste. The native pending queue also stores message text locally
   (`mobile/modules/finpal-sms/ios/ShortcutSmsQueue.swift`).
-- Settings → "Backup & restore" can export the whole ledger (transactions,
+- Settings → "Backup & restore" can back up the whole ledger (transactions,
   accounts, categories, labels, budgets, retained bank-message text, SMS rules)
-  plus app preferences into one `.finpal` file. By default the file is not
-  encrypted: anyone who gets the file can read the ledger and saved bank texts.
-  The user can turn on "Encrypt with a passphrase"; then the file is encrypted
-  on the device (scrypt, AES-256-GCM). Finpal never stores the passphrase, and
-  a lost passphrase means the backup cannot be opened. Share-sheet export hands
-  the file to the OS; the user picks the destination (Files, iCloud Drive,
-  email, and so on). That path is not sent to the developer. Finpal has no
-  server.
-- The same screen can upload that same `.finpal` file to the user's own Google
-  Drive. It is off until they tap "Connect Google Drive" and sign in. Scope is
+  plus app preferences into one `.finpal` file, in the location the user picks
+  on that screen. **Backup location** is the user's own Google Drive app-data
+  folder or, on Android only, a "This phone" folder picked once with the
+  system folder picker (Finpal keeps the newest 5 Finpal backups in that
+  folder and never touches other files; on iPhone only Google Drive is
+  offered). By default the file is not encrypted (SHA-256 checksum only):
+  anyone who gets the file can read the ledger and saved bank texts (on
+  Drive, Google can read that copy). "Encrypt backups" is one switch for
+  every backup — manual and scheduled, in either location — and encrypts
+  files on the device (scrypt, AES-256-GCM); when it is on, the user sets one
+  passphrase, stored only in the device's secure storage, never uploaded, and
+  never put in a backup or in app settings. The developer cannot read it, and
+  a lost passphrase means the backup cannot be opened. Finpal has no server.
+- **Backup location → Google Drive** needs "Connect Google Drive" first. It
+  is off until the user taps that and signs in; choosing Google Drive as the
+  location, tapping "Back up now" with Drive selected, or turning on a
+  schedule for Drive starts the sign-in. Scope is
   only `https://www.googleapis.com/auth/drive.appdata`, plus the basic profile
   and email Google Sign-In always returns (shown as the connected account, kept
   on device by the SDK). Finpal cannot see other Drive files. After connect,
   requests go only to Google (SDK sign-in, and `www.googleapis.com`): upload on
-  "Back up to Google Drive", list/download for restore, delete older Finpal
-  backups (newest 5 kept), and revoke on "Disconnect". No scheduled uploads.
-  The default file is unencrypted (SHA-256 checksum only). Passphrase
-  encryption is optional and the passphrase is never sent. The file sits in the
+  "Back up now", upload on a schedule once **Backup frequency** is on
+  (scheduled Drive uploads never show sign-in UI), list/download for restore,
+  delete older Finpal backups (newest 5 kept), and revoke on "Disconnect".
+  Manual uploads are user-initiated. The default file is unencrypted (SHA-256
+  checksum only); "Encrypt backups" is optional and off by default, and its
+  passphrase is never uploaded or put in a backup. The file sits in the
   user's hidden Drive app-data folder. The developer cannot access it. Google
-  stores it under the user's Google account. Disconnect does not delete files
-  already there.
+  stores it under the user's Google account.
+- After connect, the same screen offers **"Backup frequency"**: Off (default),
+  Daily, or Weekly, for whichever location is chosen. When the user turns it
+  on, Finpal writes a `.finpal` backup in the background — Android via
+  WorkManager, iOS via BGTaskScheduler (best-effort) — and also when the app
+  is opened and a backup is overdue. Same scope and newest-5 retention as
+  manual Drive backups; a "This phone" schedule writes into the picked
+  folder.
+- Scheduled backups are encrypted only when "Encrypt backups" is on — they
+  may be unencrypted if the user leaves it off. When encryption is on, that
+  one passphrase is stored only in the device's secure storage: iOS Keychain,
+  this-device-only (not synced to iCloud Keychain), and Android
+  Keystore-backed SecureStore, excluded from Android Auto Backup and device
+  transfer. It is never uploaded and never put in a backup or in app
+  settings, and it is deleted only when the user turns encryption off — not
+  when scheduled backups are turned off, when Google Drive is disconnected,
+  or after a restore. Finpal (the developer) still cannot access the files or
+  the passphrase. Disconnecting Google Drive turns scheduled backups off and
+  revokes access; encryption and its passphrase are kept. Restoring a backup
+  also turns scheduled backups off; encryption and its passphrase are kept.
+  Turning frequency off stops future uploads; files already in Drive remain
+  until the user deletes them (same as manual backups). Disconnect does not
+  delete files already there.
 - Opening `finpal.site` in the browser attaches no ledger or SMS data;
   merchant-source URLs are static reference metadata, not uploads.
 - **OS backup caveat:** the user's own OS backup may copy the database and bank
   texts to their Apple or Google account. iCloud backup may include them.
-  Android Auto Backup is not disabled in `mobile/app.json`. Finpal has no
-  access to those OS backups. This is separate from the Drive backup feature.
-  Confirm the release backup configuration below.
+  Android Auto Backup now ships with explicit rules
+  (`mobile/app.json` via `mobile/plugins/withSecureStoreBackupRules.js`) that
+  keep the default "back up everything" and exclude only SecureStore, so the
+  database and bank texts are still in scope. Finpal has no access to those OS
+  backups. This is separate from the Drive backup feature. Confirm the release
+  backup configuration below. The system picker can also offer folders that another app syncs (for example a cloud-storage app); if the user picks one, that app may upload the file under its own terms — Finpal itself sends nothing.
 
 ## Key definition
 
@@ -90,16 +124,22 @@ How that lands on Finpal, as reasoning rather than a console answer:
 
 - On-device ledger, SMS parsing, and Shortcuts stay on the device. That part
   is not collection.
-- Share-sheet export: Finpal does not transmit the file. The user picks the
-  destination. That path is not a Finpal upload to the developer.
+- A "This phone" backup (Android only) is written into the folder the user
+  picked once with the system folder picker, on the device. Finpal does not
+  transmit it to the developer.
 - OS backup: the user's own Apple/Google backup, not access by Finpal.
-- Google Drive backup: Finpal's code sends the `.finpal` file to Google after
-  an explicit tap, and Google keeps it. The developer cannot read it. The
-  default file is not end-to-end encrypted, so Google can read that copy.
-  Passphrase encryption is optional. Whether Google, reached through the
-  Sign-In SDK and the Drive API, is a "third-party partner" who can access the
-  data — and whether the in-app screen meets every optional-disclosure
-  criterion — is the open decision. Do not answer the form from this paragraph.
+- Google Drive backup: Finpal's code sends the `.finpal` file to Google —
+  manually after an explicit tap ("Back up now"), or on a schedule under
+  "Backup frequency" that the user turns on (plus at app open when overdue).
+  Google keeps it (newest 5). The developer cannot read the file or the
+  passphrase. A file is not end-to-end encrypted unless the user turns
+  "Encrypt backups" on, so Google can read an unencrypted copy — and a
+  scheduled backup may be unencrypted if the user leaves encryption off.
+  Whether Google, reached through the Sign-In SDK and the Drive API, is a
+  "third-party partner" who can access the data — and whether the in-app
+  screen meets every optional-disclosure criterion now that uploads also
+  happen in the background — is the open decision. Do not answer the form
+  from this paragraph.
 
 Not tracking either way: no linking with third-party data for advertising, no
 data broker, no ATT prompt, no IDFA use found in app code.
@@ -119,7 +159,8 @@ the Sign-In SDK's privacy manifest declares nothing you must add.
 
 **"Is data collected from this app?" — No.** The console then shows "Data Not
 Collected". Do not select types merely because SMS and transactions are stored
-locally, or because the user can export through the share sheet.
+locally, or because a "This phone" backup (Android) is written into a folder
+on the device.
 
 Follow-ups if Draft A holds:
 
@@ -153,11 +194,13 @@ that account even though Finpal has no user profile. Confirm per type.
 | Usage Data / Diagnostics | No crash or analytics SDK in Finpal's own dependencies. The Sign-In SDK might still declare diagnostics. | Follow the SDK disclosure, not this row. |
 | Location, Identifiers, Contacts, Search History, Sensors | No location, contacts, or advertising-identifier use was found in Finpal's code. | Still re-check the SDK manifest. |
 
-Optional-disclosure is a poor fit to assume: backup is optional and manual, and
-it is not the primary expense-tracking feature, but the "account name
-prominently displayed beside the data elements, every time" criterion has not
-been checked against the shipping backup screen. If any criterion fails, a
-collected type must be disclosed.
+Optional-disclosure is a poor fit to assume: backup is optional and not the
+primary expense-tracking feature, but the user enables scheduled backups once
+and the background uploads after that are not an affirmatively
+chosen "each time" action. The "account name prominently displayed beside the
+data elements, every time" criterion has not been checked against the shipping
+backup screen either. If any criterion fails, a collected type must be
+disclosed.
 
 ### Deletion / account questions
 
@@ -183,12 +226,16 @@ collected type must be disclosed.
 - **ATT:** not used; no advertising identifier in app code.
 - **Shortcuts/App Intents:** on-device; they pass bank text into the local queue.
 - **Attribution/city data:** none found in app code.
-- **Share-sheet export:** user-initiated; Finpal does not transmit that file.
-- **Drive backup:** user-initiated and manual, but Finpal's code does transmit
-  the file to Google. That is the collection question above.
+- **Backups to the picked "This phone" folder (Android):** user-initiated the
+  first time; Finpal writes the file on the device and does not transmit it
+  to the developer.
+- **Drive backup:** manual uploads are user-initiated; scheduled uploads run in
+  the background on the frequency the user turns on. Either way Finpal's code
+  transmits the file to Google. That is the collection question above.
 
-If automatic sync, analytics, or another network feature is added later,
-reassess. Do not reuse a pasted label without reading what the release sends.
+If analytics or another network feature is added later, reassess. This draft
+already covers scheduled Drive backups; re-read it against the release. Do not
+reuse a pasted label without reading what the release sends.
 
 ## Open questions for the maintainer
 
@@ -200,20 +247,24 @@ reassess. Do not reuse a pasted label without reading what the release sends.
    the top of this file.
 3. **Backup decision.** Keep OS backup and disclose that the database,
    including full bank texts, may be copied to the user's Apple/Google account,
-   or exclude it? Confirm iCloud handling and the Android decision
-   (`android.allowBackup: false` / data-extraction rules, including device
-   transfer). These docs do not disable backup. Policy and in-app copy must
+   or exclude it? Android now ships explicit backup rules
+   (`mobile/app.json` via `mobile/plugins/withSecureStoreBackupRules.js`) that
+   keep the default "back up everything" and exclude only SecureStore,
+   including device transfer, so the caveat above still holds; confirm iCloud
+   handling. These docs do not disable backup. Policy and in-app copy must
    match the shipped behavior. Drive backup is a separate feature; disabling
    OS backup would not turn it off.
 4. **Keep the label current.** Reassess whenever backup, restore, or the
-   Sign-In SDK changes, including if uploads stop being manual.
+   Sign-In SDK changes, including changes to the backup location, scheduled
+   backups' frequency, encryption, or where the passphrase is kept.
 5. **Diagnostics nuance.** Users who opt into Apple's diagnostics sharing send
    system-level data directly to Apple. This does **not** by itself count as
    app-collected data, but it is separate from the label. SDK diagnostics are
    a different question.
 6. **Privacy policy / copy.** Complete the blocking URL checklist above. The
    live policy must explain retained full SMS text, limits of transaction
-   deletion, OS backups, share-sheet export, and Google Drive backup. It must
+   deletion, OS backups, backup locations (Google Drive, or the Android-only
+   "This phone" folder), and Google Drive backup disclosure. It must
    not claim that messages are discarded or that the app never transmits a
    backup.
 7. **Privacy manifest.** Verify the final app and bundled SDK

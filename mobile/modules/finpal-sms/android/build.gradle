@@ -18,4 +18,7 @@ dependencies {
   // Headless summary wakes use React Native's background task service.
   // The app already packages react-android; this is only for compilation.
   compileOnly "com.facebook.react:react-android"
+  // Automatic Drive backups fetch tokens without UI (GoogleAccessToken.kt). The app already
+  // packages play-services-auth through @react-native-google-signin; same default version.
+  compileOnly "com.google.android.gms:play-services-auth:${rootProject.ext.has('googlePlayServicesAuthVersion') ? rootProject.ext.get('googlePlayServicesAuthVersion') : '21.4.0'}"
 }

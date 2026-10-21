@@ -22,6 +22,11 @@ class FinpalSmsModule : Module() {
       if (shared === this@FinpalSmsModule) shared = null
     }
 
+    AsyncFunction("getGoogleAccessTokenNoUi") { email: String, scope: String, forceRefresh: Boolean ->
+      val context = appContext.reactContext ?: throw IllegalStateException("No React context")
+      GoogleAccessToken.get(context, email, scope, forceRefresh)
+    }
+
     AsyncFunction("peekPending") {
       val context = appContext.reactContext ?: return@AsyncFunction emptyList<Map<String, Any>>()
       SmsQueue.peek(context).map { item ->

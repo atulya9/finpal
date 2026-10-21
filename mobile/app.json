@@ -56,7 +56,16 @@
         {
           "iosUrlScheme": "com.googleusercontent.apps.12256190137-d1cher4nne2ag1ojf8i92rm0lqg8nvd2"
         }
-      ]
+      ],
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false,
+          "configureAndroidBackup": false
+        }
+      ],
+      "./plugins/withSecureStoreBackupRules",
+      "expo-background-task"
     ]
   }
 }

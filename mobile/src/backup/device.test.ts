@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS, parseAppSettings } from '../appSettings'
 import { SCHEMA_SQL, SCHEMA_VERSION } from '../db/schema'
 import { PRE_RELEASE_BACKUP_MESSAGE } from './format'
-import { buildBackupFile, cleanupOldBackupFiles, pickBackupFile, previewBackup, restoreBackup, saveBackupToFolder, shareBackup } from './device'
+import { BackupFolderError } from './autoBackup'
+import { backupToFolder, buildBackupFile, cleanupOldBackupFiles, pickBackupFile, pickBackupFolder, previewBackup, restoreBackup } from './device'
 import * as format from './format'
 import { MAX_BACKUP_FILE_BYTES } from './messages'
 
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   randomBytes: vi.fn(),
   pick: vi.fn(),
   pickDirectory: vi.fn(),
+  folder: null as null | Record<string, unknown>,
   share: vi.fn(),
   deserialize: vi.fn(),
   backup: vi.fn(),
@@ -26,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   waitForDbIdle: vi.fn(),
   loadSettings: vi.fn(),
   saveSettings: vi.fn(),
+  stopScheduledBackups: vi.fn(),
   listCache: vi.fn(),
   readFile: vi.fn(),
   files: [] as { uri: string; name: string; write: ReturnType<typeof vi.fn>; delete: ReturnType<typeof vi.fn> }[],
@@ -34,17 +37,21 @@ const mocks = vi.hoisted(() => ({
 vi.mock('expo', () => ({ reloadAppAsync: mocks.reload }))
 vi.mock('expo-crypto', () => ({ getRandomBytes: mocks.randomBytes }))
 vi.mock('expo-document-picker', () => ({ getDocumentAsync: mocks.pick }))
-vi.mock('expo-sharing', () => ({ shareAsync: mocks.share }))
 vi.mock('expo-sqlite', () => ({ deserializeDatabaseAsync: mocks.deserialize, backupDatabaseAsync: mocks.backup }))
 vi.mock('../db/client', () => ({
   getDb: mocks.getDb, beginRestore: mocks.beginRestore, closeDbForRestore: mocks.closeDb,
   migrate: mocks.migrate, waitForDbIdle: mocks.waitForDbIdle,
 }))
 vi.mock('../storage', () => ({ loadSettings: mocks.loadSettings, saveSettings: mocks.saveSettings }))
+vi.mock('./autoBackupSettings', () => ({ stopScheduledBackups: mocks.stopScheduledBackups }))
 vi.mock('expo-file-system', () => ({
   Paths: { cache: { uri: 'file:///cache', list: mocks.listCache } },
   Directory: class {
     static pickDirectoryAsync = mocks.pickDirectory
+    constructor(uri: string) {
+      if (!mocks.folder || mocks.folder.uri !== uri) throw new Error('no such folder')
+      return mocks.folder
+    }
   },
   File: class {
     uri: string
@@ -89,6 +96,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   mocks.files.length = 0
+  mocks.folder = null
   databases = []
   mocks.listCache.mockReturnValue([])
   main = database()
@@ -161,6 +169,7 @@ describe('restoreBackup', () => {
     expect(mocks.saveSettings).not.toHaveBeenCalled()
     expect(mocks.closeDb).not.toHaveBeenCalled()
     expect(mocks.reload).not.toHaveBeenCalled()
+    expect(mocks.stopScheduledBackups).not.toHaveBeenCalled()
   })
 
   it('preserves the copy error and releases the guard even if rollback also fails', async () => {
@@ -228,11 +237,12 @@ describe('restoreBackup', () => {
     expect(mocks.reload).not.toHaveBeenCalled()
   })
 
-  it.each(['none', 'settings', 'close', 'both', 'mem-close'])('reloads after a successful copy despite post-copy errors (%s)', async (failure) => {
+  it.each(['none', 'settings', 'close', 'both', 'mem-close', 'auto-backup'])('reloads after a successful copy despite post-copy errors (%s)', async (failure) => {
     const sensitiveError = new Error('must not be logged')
     if (failure === 'settings' || failure === 'both') mocks.saveSettings.mockRejectedValue(sensitiveError)
     if (failure === 'close' || failure === 'both') mocks.closeDb.mockRejectedValue(sensitiveError)
     if (failure === 'mem-close') mem.closeAsync.mockRejectedValue(sensitiveError)
+    if (failure === 'auto-backup') mocks.stopScheduledBackups.mockRejectedValue(sensitiveError)
 
     await restoreBackup(contents)
 
@@ -240,6 +250,9 @@ describe('restoreBackup', () => {
     expect(mocks.saveSettings).toHaveBeenCalledExactlyOnceWith(parseAppSettings(contents.settings))
     expect(mocks.closeDb).toHaveBeenCalledOnce()
     expect(mocks.reload).toHaveBeenCalledOnce()
+    expect(mocks.stopScheduledBackups).toHaveBeenCalledExactlyOnceWith('restore')
+    expect(mocks.stopScheduledBackups.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.backup.mock.invocationCallOrder[0]!)
+    expect(mocks.stopScheduledBackups.mock.invocationCallOrder[0]).toBeLessThan(mocks.reload.mock.invocationCallOrder[0]!)
     expect(mocks.cancelRestore).not.toHaveBeenCalled()
     expect(safety.every((byte) => byte === 0)).toBe(true)
     expect(mocks.deserialize.mock.calls[0][0].every((byte: number) => byte === 0)).toBe(true)
@@ -248,7 +261,7 @@ describe('restoreBackup', () => {
       expect(call[0]).toEqual(expect.any(String))
       expect(call[0]).not.toContain(sensitiveError.message)
     }
-    if (failure !== 'none') expect(console.warn).toHaveBeenCalled()
+    if (failure !== 'none' && failure !== 'auto-backup') expect(console.warn).toHaveBeenCalled()
   })
 })
 
@@ -269,58 +282,7 @@ describe('buildBackupFile', () => {
   })
 })
 
-describe('share and cache files', () => {
-  it.each([
-    { mode: 'unencrypted', passphrase: undefined },
-    { mode: 'encrypted', passphrase: 'a private passphrase' },
-  ])('exports a portable image, wipes its plaintext copies, and retains the shared file ($mode)', async ({ passphrase }) => {
-    let exportedImage: Uint8Array | undefined
-    const exported = new Uint8Array([7, 8, 9])
-    const create = vi.spyOn(format, 'createBackup').mockImplementation(async (input) => {
-      exportedImage = input.dbBytes.slice()
-      return exported
-    })
-    const previous = new File(Paths.cache, 'finpal-backup-old.finpal')
-    mocks.listCache.mockReturnValue([previous])
-    const onProgress = vi.fn()
-
-    await shareBackup({ passphrase, onProgress })
-
-    expect(Array.from(exportedImage!.subarray(18, 20))).toEqual([1, 1])
-    expect(exportedImage![50]).toBe(42)
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({
-      settings: DEFAULT_SETTINGS, schemaVersion: SCHEMA_VERSION, passphrase, onProgress,
-    }))
-    expect(create.mock.calls[0][0].dbBytes.every((byte) => byte === 0)).toBe(true)
-    expect(safety.every((byte) => byte === 0)).toBe(true)
-    if (passphrase === undefined) {
-      expect(create.mock.calls[0][0]).not.toHaveProperty('randomBytes')
-      expect(mocks.randomBytes).not.toHaveBeenCalled()
-    } else {
-      create.mock.calls[0][0].randomBytes!(16)
-      expect(mocks.randomBytes).toHaveBeenCalledExactlyOnceWith(16)
-    }
-    expect(previous.delete).toHaveBeenCalledOnce()
-    const shared = mocks.files.at(-1)!
-    expect(shared.write).toHaveBeenCalledWith(exported)
-    expect(vi.mocked(previous.delete).mock.invocationCallOrder[0]).toBeLessThan(shared.write.mock.invocationCallOrder[0])
-    expect(mocks.share).toHaveBeenCalledWith(shared.uri, {
-      mimeType: 'application/octet-stream', dialogTitle: 'Save Finpal backup', UTI: 'public.data',
-    })
-    expect(shared.delete).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    { mode: 'unencrypted', passphrase: undefined },
-    { mode: 'encrypted', passphrase: 'a private passphrase' },
-  ])('wipes plaintext export copies if creation fails ($mode)', async ({ passphrase }) => {
-    const create = vi.spyOn(format, 'createBackup').mockRejectedValue(new Error('creation failed'))
-    await expect(shareBackup({ passphrase })).rejects.toThrow('creation failed')
-    expect(safety.every((byte) => byte === 0)).toBe(true)
-    expect(create.mock.calls[0][0].dbBytes.every((byte) => byte === 0)).toBe(true)
-    expect(mocks.share).not.toHaveBeenCalled()
-  })
-
+describe('cache files', () => {
   it('only cleans up Finpal export files and tolerates listing/deletion errors', () => {
     const old = new File(Paths.cache, 'finpal-backup-old.finpal')
     const undeletable = new File(Paths.cache, 'finpal-backup-busy.finpal')
@@ -340,70 +302,90 @@ describe('share and cache files', () => {
   })
 })
 
-describe('saveBackupToFolder', () => {
-  it.each([undefined, 'a private passphrase'])('writes once into the picked folder and wipes the bytes (passphrase: %s)', async (passphrase) => {
-    const bytes = new Uint8Array([7, 8, 9])
-    const create = vi.spyOn(format, 'createBackup').mockResolvedValue(bytes)
-    const written: Uint8Array[] = []
-    const file = { write: vi.fn((value: Uint8Array) => { written.push(value.slice()) }) }
-    const dir = { name: 'Documents', createFile: vi.fn().mockReturnValue(file) }
-    mocks.pickDirectory.mockResolvedValue(dir)
-    const onProgress = vi.fn()
-
-    const result = await saveBackupToFolder({ passphrase, onProgress })
-
-    expect(result).toEqual({ name: expect.stringMatching(/^finpal-backup-.*\.finpal$/), folderName: 'Documents' })
-    expect(mocks.pickDirectory).toHaveBeenCalledExactlyOnceWith()
-    expect(mocks.pickDirectory.mock.invocationCallOrder[0]).toBeLessThan(main.serializeAsync.mock.invocationCallOrder[0])
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ passphrase, onProgress }))
-    expect(dir.createFile).toHaveBeenCalledExactlyOnceWith(result!.name, 'application/octet-stream')
-    expect(file.write).toHaveBeenCalledExactlyOnceWith(bytes)
-    expect(written).toEqual([new Uint8Array([7, 8, 9])])
-    expect(bytes.every((byte) => byte === 0)).toBe(true)
-    expect(mocks.listCache).not.toHaveBeenCalled()
-    expect(mocks.files).toHaveLength(0)
-    expect(mocks.share).not.toHaveBeenCalled()
+describe('pickBackupFolder', () => {
+  it('returns the picked folder uri and name', async () => {
+    mocks.pickDirectory.mockResolvedValue({ uri: 'content://tree/Download', name: 'Download' })
+    await expect(pickBackupFolder()).resolves.toEqual({ uri: 'content://tree/Download', name: 'Download' })
   })
 
-  it.each(['null', 'undefined', 'rejects', 'throws'])('returns null without building a backup when the picker cancels (%s)', async (cancellation) => {
-    const create = vi.spyOn(format, 'createBackup')
-    const error = Object.assign(new Error('The file picker was cancelled by the user'), { code: 'ERR_PICKER_CANCELLED' })
+  it.each(['null', 'rejects'])('returns null when the picker cancels (%s)', async (cancellation) => {
+    const error = Object.assign(new Error('cancelled'), { code: 'ERR_PICKER_CANCELLED' })
     if (cancellation === 'rejects') mocks.pickDirectory.mockRejectedValue(error)
-    else if (cancellation === 'throws') mocks.pickDirectory.mockImplementation(() => { throw error })
-    else mocks.pickDirectory.mockResolvedValue(cancellation === 'null' ? null : undefined)
-
-    await expect(saveBackupToFolder({ passphrase: 'a private passphrase' })).resolves.toBeNull()
-
-    expect(mocks.getDb).not.toHaveBeenCalled()
-    expect(main.serializeAsync).not.toHaveBeenCalled()
-    expect(create).not.toHaveBeenCalled()
-    expect(mocks.files).toHaveLength(0)
-    expect(mocks.share).not.toHaveBeenCalled()
+    else mocks.pickDirectory.mockResolvedValue(null)
+    await expect(pickBackupFolder()).resolves.toBeNull()
   })
 
-  it('surfaces picker errors other than cancellation', async () => {
+  it('surfaces other picker errors', async () => {
     const failure = new Error('picker unavailable')
     mocks.pickDirectory.mockRejectedValue(failure)
-    await expect(saveBackupToFolder({})).rejects.toBe(failure)
+    await expect(pickBackupFolder()).rejects.toBe(failure)
+  })
+})
+
+describe('backupToFolder', () => {
+  const folder = { uri: 'content://tree/Download', name: 'Download' }
+  function backupFile(name: string, modificationTime: number) {
+    const file = new File(name)
+    Object.assign(file, { modificationTime })
+    return file
+  }
+  function setupFolder(entries: unknown[] = []) {
+    const written = { write: vi.fn() }
+    mocks.folder = {
+      uri: folder.uri,
+      exists: true,
+      createFile: vi.fn().mockReturnValue(written),
+      list: vi.fn(() => entries),
+    }
+    return { dir: mocks.folder as { createFile: ReturnType<typeof vi.fn>; list: ReturnType<typeof vi.fn> }, written }
+  }
+
+  it.each([undefined, 'a private passphrase'])('writes a new file, wipes the bytes and keeps the 5 newest Finpal backups (passphrase: %s)', async (passphrase) => {
+    const bytes = new Uint8Array([7, 8, 9])
+    const create = vi.spyOn(format, 'createBackup').mockResolvedValue(bytes)
+    const olds = [1, 2, 3, 4, 5, 6].map((time) => backupFile(`finpal-backup-2026-10-0${time}-1200.finpal`, time))
+    const unrelated = backupFile('holiday.jpg', 0)
+    const { dir, written } = setupFolder([...olds, unrelated])
+    const track = vi.fn()
+
+    const result = await backupToFolder(folder, { passphrase, trackBuild: (fn) => { track(); return fn() } })
+
+    expect(result.name).toMatch(/^finpal-backup-.*\.finpal$/)
+    expect(track).toHaveBeenCalledOnce()
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ passphrase }))
+    expect(dir.createFile).toHaveBeenCalledExactlyOnceWith(result.name, 'application/octet-stream')
+    expect(written.write).toHaveBeenCalledExactlyOnceWith(bytes)
+    expect(bytes.every((byte) => byte === 0)).toBe(true)
+    expect(olds[0].delete).toHaveBeenCalledOnce()
+    for (const file of [...olds.slice(1), unrelated]) expect(file.delete).not.toHaveBeenCalled()
+  })
+
+  it('fails with a folder error when no folder is chosen or it is gone, before reading the ledger', async () => {
+    await expect(backupToFolder(null, {})).rejects.toBeInstanceOf(BackupFolderError)
+    await expect(backupToFolder(folder, {})).rejects.toBeInstanceOf(BackupFolderError)
+    setupFolder()
+    mocks.folder!.exists = false
+    await expect(backupToFolder(folder, {})).rejects.toBeInstanceOf(BackupFolderError)
     expect(main.serializeAsync).not.toHaveBeenCalled()
   })
 
-  it.each(['create', 'write'])('surfaces %s failures and still wipes the backup bytes', async (operation) => {
+  it('maps write failures to a folder error and still wipes the bytes', async () => {
     const bytes = new Uint8Array([7, 8, 9])
     vi.spyOn(format, 'createBackup').mockResolvedValue(bytes)
-    const failure = new Error(`${operation} failed`)
-    const file = { write: vi.fn() }
-    const dir = { name: 'Documents', createFile: vi.fn().mockReturnValue(file) }
-    if (operation === 'create') dir.createFile.mockImplementation(() => { throw failure })
-    else file.write.mockImplementation(() => { throw failure })
-    mocks.pickDirectory.mockResolvedValue(dir)
-
-    await expect(saveBackupToFolder({})).rejects.toBe(failure)
-
-    expect(dir.createFile).toHaveBeenCalledOnce()
-    expect(file.write).toHaveBeenCalledTimes(operation === 'write' ? 1 : 0)
+    const { written } = setupFolder()
+    written.write.mockImplementation(() => { throw new Error('permission revoked') })
+    await expect(backupToFolder(folder, {})).rejects.toBeInstanceOf(BackupFolderError)
     expect(bytes.every((byte) => byte === 0)).toBe(true)
-    expect(mocks.share).not.toHaveBeenCalled()
+  })
+
+  it('writes nothing when beforeWrite throws', async () => {
+    const bytes = new Uint8Array([7, 8, 9])
+    vi.spyOn(format, 'createBackup').mockResolvedValue(bytes)
+    const { dir } = setupFolder()
+    const cancelled = new Error('cancelled')
+    await expect(backupToFolder(folder, { beforeWrite: async () => { throw cancelled } })).rejects.toBe(cancelled)
+    expect(dir.createFile).not.toHaveBeenCalled()
+    expect(bytes.every((byte) => byte === 0)).toBe(true)
   })
 })
 

@@ -13,6 +13,7 @@ let dbPromise: Promise<SQLiteDatabase> | null = null
 let openedForVersion = 0
 let restoring = false
 let inFlightWork = 0
+let migrating = false
 
 /** Track SMS/background writers. UI writes holding a cached connection remain untracked. */
 export async function trackDbWork<T>(fn: () => Promise<T>): Promise<T> {
@@ -45,6 +46,16 @@ export function getDb(): Promise<SQLiteDatabase> {
   return dbPromise
 }
 
+/** A restore has started replacing the ledger (cleared only if the copy fails). */
+export function isRestoring(): boolean {
+  return restoring
+}
+
+/** The device ledger is being opened and upgraded. */
+export function isMigrating(): boolean {
+  return migrating
+}
+
 /** Block new ledger access until reload. Call the returned function only if the copy fails. */
 export function beginRestore(): () => void {
   if (restoring) throw new Error('Restoring backup')
@@ -66,7 +77,12 @@ async function openAndMigrate(): Promise<SQLiteDatabase> {
   const db = await openDatabaseAsync(DB_NAME)
   try {
     await db.execAsync('PRAGMA foreign_keys = ON;')
-    await migrate(db, migrationHooks ?? undefined)
+    migrating = true
+    try {
+      await migrate(db, migrationHooks ?? undefined)
+    } finally {
+      migrating = false
+    }
   } catch (error) {
     try {
       await db.closeAsync()

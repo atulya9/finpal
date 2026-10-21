@@ -94,8 +94,8 @@ export function PrivacyScreen({ onBack }: Props) {
         <Text style={styles.heading}>Privacy</Text>
         <Text style={styles.subheading}>
           {android
-            ? "The switch shows what Android has allowed. Turning one off opens system settings. Finpal sends nothing anywhere unless you connect Google Drive backup. Data leaves this phone only in a backup you export or upload to your own Google Drive, or in your phone's own Google backup."
-            : "Reading Messages is not available on iPhone. Finpal sends nothing anywhere unless you connect Google Drive backup. Data leaves this phone only in a backup you export or upload to your own Google Drive, or in your phone's own iCloud backup."}
+            ? "The switch shows what Android has allowed. Turning one off opens system settings. Finpal sends nothing anywhere unless you connect Google Drive backup. Data leaves this phone only in a Google Drive backup you make or schedule, or in your phone's own Google backup."
+            : "Reading Messages is not available on iPhone. Finpal sends nothing anywhere unless you connect Google Drive backup. Data leaves this phone only in a Google Drive backup you make or schedule, or in your phone's own iCloud backup."}
         </Text>
       </View>
 
@@ -108,7 +108,7 @@ export function PrivacyScreen({ onBack }: Props) {
               the phone via Reload texts. The original text is saved on this
               device with the transaction. Finpal sends nothing anywhere unless
               you connect Google Drive backup. Data leaves this phone only in a
-              backup you export or upload to your own Google Drive, or in your
+              Google Drive backup you make or schedule, or in your
               phone's own {android ? 'Google backup' : 'iCloud backup'}.
             </Text>
           </View>
