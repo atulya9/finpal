@@ -8,7 +8,7 @@ import { ENRICHMENT_CATEGORIES, MERCHANT_CATALOG, MERCHANT_CATALOG_VERSION, type
 import { resolveMerchant } from '../sms/merchantIdentity'
 import { readParsedEvent } from '../sms/events'
 import type { EnrichmentValues, SmsEnrichment, SmsEnrichmentFacts, SmsRule } from '../sms/smsRule'
-import { applicableMerchantPreference, saveMerchantPreference } from './merchantPreferences'
+import { applicableMerchantPreference, merchantPreferenceDirection, saveMerchantPreference } from './merchantPreferences'
 import { getDb } from './client'
 import { ensureCategoryId } from './categories'
 import { ensureLabel, replaceTransactionLabels } from './labels'
@@ -270,7 +270,8 @@ export type SaveEnrichmentOptions = { rememberMerchant?: boolean; applyToPast?: 
 export async function rememberTransactionEdits(
   db: SQLiteDatabase, before: { note: string | null; category_id: string | null; labels: string[] },
   row: ManualTransaction, categoryId: string | null, options: SaveEnrichmentOptions,
-): Promise<void> {
+): Promise<{ preferenceRevisionId: number | null }> {
+  let preferenceRevisionId: number | null = null
   const messages = await db.getAllAsync<{ message_id: string }>(`SELECT m.message_id FROM sms_messages m
     JOIN transactions t ON t.id=m.transaction_id JOIN sms_events e ON e.message_id=m.message_id
     WHERE m.transaction_id=? ORDER BY CASE WHEN t.origin_ref=m.message_id THEN 0 ELSE 1 END, e.received_at, m.message_id`, row.id)
@@ -294,11 +295,24 @@ export async function rememberTransactionEdits(
     if (message.message_id === messages[0]?.message_id && options.rememberMerchant !== undefined && state.merchant_key) {
       if (options.rememberMerchant) {
         const event = await db.getFirstAsync<{ sender: string; body: string; parsed_json: string | null }>('SELECT sender,body,parsed_json FROM sms_events WHERE message_id=?', message.message_id)
-        const direction = event ? enrichmentFacts(readParsedEvent(event.parsed_json,event.sender,event.body),event.sender,event.body)?.direction : null
-        await saveMerchantPreference(db, state.merchant_key, direction ?? row.direction, row, categoryId, labels.map(label => label.id), options.applyToPast === true)
+        const direction = merchantPreferenceDirection(event, row.direction)
+        preferenceRevisionId = await saveMerchantPreference(db, state.merchant_key, direction, row, categoryId, labels.map(label => label.id), options.applyToPast === true)
       }
       else await db.runAsync('DELETE FROM merchant_preference_revisions WHERE merchant_key=?', state.merchant_key)
       await db.runAsync('UPDATE sms_enrichments SET catalogue_version=0 WHERE merchant_key=?', state.merchant_key)
     }
   }
+  return { preferenceRevisionId }
+}
+
+export async function undoMerchantPreference(revisionId: number): Promise<void> {
+  const db = await getDb()
+  await db.withExclusiveTransactionAsync(async txn => {
+    const revision = await txn.getFirstAsync<{ merchant_key: string }>('SELECT merchant_key FROM merchant_preference_revisions WHERE id=?', revisionId)
+    if (!revision) return
+    await txn.runAsync('DELETE FROM merchant_preference_revision_labels WHERE revision_id=?', revisionId)
+    await txn.runAsync('DELETE FROM merchant_preference_revisions WHERE id=?', revisionId)
+    await txn.runAsync('UPDATE sms_enrichments SET catalogue_version=0 WHERE merchant_key=?', revision.merchant_key)
+    await refreshSmsEnrichmentInTransaction(txn)
+  })
 }

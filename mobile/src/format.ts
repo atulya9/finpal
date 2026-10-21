@@ -85,7 +85,7 @@ export function formatPaiseAsInr(paise: number): string {
   return `${sign}₹${groupIndian(String(rupees))}.${frac}`
 }
 
-function groupIndian(intDigits: string): string {
+export function groupIndian(intDigits: string): string {
   if (intDigits.length <= 3) return intDigits
   const last3 = intDigits.slice(-3)
   let rest = intDigits.slice(0, -3)

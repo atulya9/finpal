@@ -21,6 +21,10 @@ export type { AppSettings } from './appSettings'
 export { getDb, newId } from './db/client'
 export { localMonthRange } from './db/util'
 export { loadSmsRules, saveUserSmsRules, type SmsRuleInput } from './db/smsRules'
+export { loadTransactionEditSnapshot, restoreTransactionEditSnapshot, type TransactionEditSnapshot } from './db/transactionEdits'
+export { loadMerchantPreferenceStatus, type MerchantPreferenceStatus } from './db/merchantPreferences'
+export { undoMerchantPreference, type SaveEnrichmentOptions } from './db/smsEnrichment'
+export { differsFromPreference } from './merchantPreferenceDiff'
 export {
   createLabel,
   deleteLabel,
@@ -38,7 +42,7 @@ export {
   loadCategoryRecords,
   renameCategory,
   saveCategories,
-  touchCategories,
+  setCategoryOrder,
   updateCategory,
   type CategoryInput,
   type CategoryRecord,

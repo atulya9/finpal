@@ -23,8 +23,10 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { ActivityStack, popActivityStackToHome } from './src/ActivityStack'
 import { SettingsStack } from './src/SettingsStack'
 import { ScrollableTabBar } from './src/components/ScrollableTabBar'
+import { Toast } from './src/components/Toast'
 import { TourOverlay } from './src/components/TourOverlay'
 import { TourProvider } from './src/TourContext'
+import { ToastProvider } from './src/ToastContext'
 import { EntryScreen } from './src/screens/EntryScreen'
 import { useNotifications } from './src/notifications/useNotifications'
 import { useSmsCapture } from './src/sms/useSmsCapture'
@@ -198,6 +200,7 @@ function ThemedApp({
 
   return (
     <TourProvider navigationRef={navigationRef}>
+      <ToastProvider>
       <NavigationContainer ref={navigationRef} theme={navTheme}>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
         <View style={{ flex: 1 }}>
@@ -276,9 +279,11 @@ function ThemedApp({
             )}
           </Tab.Screen>
         </Tab.Navigator>
+        <Toast />
         <TourOverlay />
         </View>
       </NavigationContainer>
+      </ToastProvider>
     </TourProvider>
   )
 }

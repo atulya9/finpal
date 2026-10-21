@@ -53,7 +53,6 @@ import {
   loadLabelRecords,
   loadSettings,
   newId,
-  touchCategories,
   updateSettings,
   type AccountRecord,
   type CategoryRecord,
@@ -528,7 +527,6 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       if (isFirst) savedThisSession.current = true
       await insertTransaction(row)
       if (category) {
-        await touchCategories([category])
         setAllCategories(await loadCategoryRecords())
       }
       setText('')

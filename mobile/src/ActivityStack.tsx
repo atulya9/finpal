@@ -1,3 +1,4 @@
+import { useCallback, useState } from 'react'
 import {
   StackActions,
   type NavigationContainerRef,
@@ -57,12 +58,14 @@ export function ActivityStack({
   /** Bumped when Activity should show the current month again. */
   resetKey: number
 }) {
+  const [editorRefresh, setEditorRefresh] = useState(0)
+  const onEditorChanged = useCallback(() => setEditorRefresh(key => key + 1), [])
   return (
     <Stack.Navigator screenOptions={screenOptions}>
       <Stack.Screen name="ActivityHome">
         {({ navigation, route }) => (
           <ActivityScreen
-            refreshKey={refreshKey}
+            refreshKey={refreshKey + editorRefresh}
             resetKey={resetKey}
             month={route.params?.month}
           />
@@ -94,11 +97,13 @@ export function ActivityStack({
           )
         }}
       </Stack.Screen>
-      <Stack.Screen name="TransactionEditor">
+      {/* One editor per transaction: opening another never swaps params under a live editor. */}
+      <Stack.Screen name="TransactionEditor" getId={({ params }) => params.transaction.id}>
         {({ navigation, route }) => (
           <TransactionEditorRoute
             navigation={navigation}
             route={route}
+            onChanged={onEditorChanged}
           />
         )}
       </Stack.Screen>
@@ -109,12 +114,13 @@ export function ActivityStack({
 function TransactionEditorRoute({
   navigation,
   route,
-}: NativeStackScreenProps<ActivityStackParamList, 'TransactionEditor'>) {
+  onChanged,
+}: NativeStackScreenProps<ActivityStackParamList, 'TransactionEditor'> & { onChanged: () => void }) {
   return (
     <TransactionEditorScreen
       transaction={route.params.transaction}
       onBack={() => navigation.goBack()}
-      onSaved={() => navigation.goBack()}
+      onChanged={onChanged}
     />
   )
 }

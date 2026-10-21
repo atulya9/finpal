@@ -31,6 +31,29 @@ export async function loadCategories(): Promise<string[]> {
   return rows.map((r) => r.name)
 }
 
+/** Reorder active categories, keeping omitted ones in their existing order. */
+export async function setCategoryOrder(ids: string[]): Promise<void> {
+  const db = await getDb()
+  const now = nowIso()
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    const existing = await txn.getAllAsync<{ id: string }>(
+      `SELECT id FROM categories WHERE archived_at IS NULL
+       ORDER BY sort_order ASC, name ASC`,
+    )
+    const active = new Set(existing.map((r) => r.id))
+    const next = [...new Set([...ids.filter((id) => active.has(id)), ...active])]
+    for (const [i, id] of next.entries()) {
+      await txn.runAsync(
+        `UPDATE categories SET sort_order = ?, updated_at = ?
+         WHERE id = ? AND archived_at IS NULL`,
+        i,
+        now,
+        id,
+      )
+    }
+  })
+}
+
 /** Persist a full ordered category list (normalized, deduped, non-empty). */
 export async function saveCategories(names: string[]): Promise<string[]> {
   const next = uniqueNames(names)
@@ -77,16 +100,6 @@ export async function saveCategories(names: string[]): Promise<string[]> {
   })
 
   return next
-}
-
-/** Move used categories to the front (most recent first), create missing ones. */
-export async function touchCategories(used: string[]): Promise<string[]> {
-  const existing = await loadCategories()
-  const normalized = used.map((n) => normalizeName(n)).filter(Boolean)
-  const rest = existing.filter(
-    (n) => !normalized.some((u) => namesMatch(u, n)),
-  )
-  return saveCategories([...normalized, ...rest])
 }
 
 export async function addCategory(name: string): Promise<string[]> {

@@ -224,16 +224,17 @@ export async function insertTransaction(
   }
 }
 
-export async function updateTransaction(row: ManualTransaction, options: SaveEnrichmentOptions = {}): Promise<void> {
+export async function updateTransaction(row: ManualTransaction, options: SaveEnrichmentOptions = {}): Promise<{ preferenceRevisionId: number | null }> {
   const db = await getDb()
   const now = nowIso()
   const kind = kindForPurpose(purposeOf(row))
+  let result: { preferenceRevisionId: number | null } = { preferenceRevisionId: null }
   await db.withExclusiveTransactionAsync(async (txn) => {
     await refreshSmsEnrichmentInTransaction(txn)
     const categoryId = await ensureCategoryId(txn, row.category)
     const before = await txn.getFirstAsync<{ note: string | null; category_id: string | null }>('SELECT note, category_id FROM transactions WHERE id=?', row.id)
     const labels = await txn.getAllAsync<{ name: string }>('SELECT l.name FROM labels l JOIN transaction_labels tl ON tl.label_id=l.id WHERE tl.transaction_id=?', row.id)
-    if (before) await rememberTransactionEdits(txn, { ...before, labels: labels.map(label => label.name) }, { ...row, kind }, categoryId, options)
+    if (before) result = await rememberTransactionEdits(txn, { ...before, labels: labels.map(label => label.name) }, { ...row, kind }, categoryId, options)
     await txn.runAsync(
       `UPDATE transactions
        SET amount_paise = ?,
@@ -264,6 +265,7 @@ export async function updateTransaction(row: ManualTransaction, options: SaveEnr
     await replaceTransactionLabels(txn, row.id, row.labels)
     await refreshSmsEnrichmentInTransaction(txn)
   })
+  return result
 }
 
 /** Permanent delete. Label links cascade. */
