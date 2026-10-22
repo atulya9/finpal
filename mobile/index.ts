@@ -1,3 +1,4 @@
+import './src/debug/install'
 import './src/backup/preMigrationDevice'
 import './src/backup/autoBackupDevice'
 import { registerRootComponent } from 'expo'

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AppState,
   Pressable,
@@ -11,6 +11,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
 import { Ionicons } from '@expo/vector-icons'
+import {
+  debugLogSnapshot,
+  debugReportsConfigured,
+  setDebugLogEnabled,
+} from '../debug/capture'
 import { pumpSmsCapture, smsListenerInstalled } from '../sms/inbox'
 import {
   openSmsSettings,
@@ -18,21 +23,40 @@ import {
   requestSmsAccess,
   type SmsAccess,
 } from '../sms/permissions'
+import { loadSettings, updateSettings } from '../storage'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
+import { useToast } from '../ToastContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
   onBack: () => void
 }
 
+function debugBody(reports: boolean): string {
+  if (reports) return 'Send anonymized error and crash reports to Finpal for improving the app.'
+  return 'Errors stay on this phone. This build does not send them.'
+}
+
 export function PrivacyScreen({ onBack }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
+  const toast = useToast()
   const [access, setAccess] = useState<SmsAccess | null>(null)
   const [busy, setBusy] = useState(false)
+  const [debugOn, setDebugOn] = useState<boolean | null>(null)
+  const [debugBusy, setDebugBusy] = useState(false)
+  const debugWrite = useRef(0)
 
   const refresh = useCallback(() => {
     void readSmsAccess().then(setAccess)
+    const seen = debugWrite.current
+    void loadSettings().then((settings) => {
+      if (seen !== debugWrite.current) return
+      setDebugOn(settings.debugLog)
+    }).catch(() => {
+      if (seen !== debugWrite.current) return
+      setDebugOn(debugLogSnapshot().enabled)
+    })
   }, [])
 
   useFocusEffect(
@@ -54,6 +78,28 @@ export function PrivacyScreen({ onBack }: Props) {
       return true
     }, [onBack]),
   )
+
+  const onDebugToggle = useCallback(async (next: boolean) => {
+    if (debugBusy) return
+    const mine = ++debugWrite.current
+    setDebugBusy(true)
+    try {
+      await updateSettings({ debugLog: next })
+      // A stale toggle must not change logging.
+      if (mine !== debugWrite.current) return
+      setDebugLogEnabled(next)
+      setDebugOn(next)
+    } catch {
+      toast.show({ message: 'Could not save the debug log setting', durationMs: 2000 })
+      if (mine !== debugWrite.current) return
+      setDebugOn((current) => {
+        if (current !== null) return current
+        return debugLogSnapshot().enabled
+      })
+    } finally {
+      setDebugBusy(false)
+    }
+  }, [debugBusy, toast])
 
   const onToggle = useCallback(
     async (next: boolean) => {
@@ -78,6 +124,7 @@ export function PrivacyScreen({ onBack }: Props) {
   const android = access?.platform === 'android'
   const enabled = Boolean(access?.receive && access?.read)
   const listenerMissing = android && enabled && !smsListenerInstalled()
+  const reports = debugReportsConfigured()
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -92,25 +139,13 @@ export function PrivacyScreen({ onBack }: Props) {
           <Text style={styles.backText}>Customize</Text>
         </Pressable>
         <Text style={styles.heading}>Privacy</Text>
-        <Text style={styles.subheading}>
-          {android
-            ? "The switch shows what Android has allowed. Turning one off opens system settings. Finpal sends nothing anywhere unless you connect Google Drive backup. Data leaves this phone only in a Google Drive backup you make or schedule, or in your phone's own Google backup."
-            : "Reading Messages is not available on iPhone. Finpal sends nothing anywhere unless you connect Google Drive backup. Data leaves this phone only in a Google Drive backup you make or schedule, or in your phone's own iCloud backup."}
-        </Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.card}>
           <View style={styles.copy}>
             <Text style={styles.cardTitle}>SMS</Text>
-            <Text style={styles.cardBody}>
-              Bank texts can be added to Activity, including texts already on
-              the phone via Reload texts. The original text is saved on this
-              device with the transaction. Finpal sends nothing anywhere unless
-              you connect Google Drive backup. Data leaves this phone only in a
-              Google Drive backup you make or schedule, or in your
-              phone's own {android ? 'Google backup' : 'iCloud backup'}.
-            </Text>
+            <Text style={styles.cardBody}>Detects transactions from bank texts on this phone.</Text>
           </View>
           <Switch
             value={enabled}
@@ -127,6 +162,22 @@ export function PrivacyScreen({ onBack }: Props) {
             Reinstall the Android app to start listening on this phone.
           </Text>
         ) : null}
+
+        <View style={styles.card}>
+          <View style={styles.copy}>
+            <Text style={styles.cardTitle}>Debug log</Text>
+            <Text style={styles.cardBody}>{debugBody(reports)}</Text>
+          </View>
+          <Switch
+            value={debugOn === true}
+            onValueChange={(next) => void onDebugToggle(next)}
+            disabled={debugOn === null || debugBusy}
+            trackColor={{ false: colors.segmentTrack, true: colors.primary }}
+            thumbColor={debugOn ? colors.onPrimary : colors.knob}
+            ios_backgroundColor={colors.segmentTrack}
+            accessibilityLabel={`Debug log, ${debugOn ? 'on' : 'off'}`}
+          />
+        </View>
       </ScrollView>
     </SafeAreaView>
   )
@@ -164,11 +215,6 @@ function makeStyles(colors: ThemeColors) {
       fontSize: font.title,
       fontWeight: '700',
       color: colors.text,
-    },
-    subheading: {
-      fontSize: font.small,
-      color: colors.textMuted,
-      lineHeight: 18,
     },
     scroll: {
       paddingBottom: space.xl,

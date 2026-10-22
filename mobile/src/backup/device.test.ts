@@ -263,6 +263,37 @@ describe('restoreBackup', () => {
     }
     if (failure !== 'none' && failure !== 'auto-backup') expect(console.warn).toHaveBeenCalled()
   })
+
+  it('keeps this phone’s debug log off when the backup has it on', async () => {
+    mocks.loadSettings.mockResolvedValue({ ...DEFAULT_SETTINGS, debugLog: false })
+    contents = { ...contents, settings: { appearance: 'dark', amoled: true, debugLog: true } }
+    await restoreBackup(contents)
+    expect(mocks.saveSettings).toHaveBeenCalledExactlyOnceWith({
+      ...parseAppSettings(contents.settings),
+      debugLog: false,
+    })
+  })
+
+  it('keeps this phone’s debug log on when the backup has it off', async () => {
+    mocks.loadSettings.mockResolvedValue({ ...DEFAULT_SETTINGS, debugLog: true })
+    contents = { ...contents, settings: { appearance: 'light', debugLog: false } }
+    await restoreBackup(contents)
+    expect(mocks.saveSettings).toHaveBeenCalledExactlyOnceWith({
+      ...parseAppSettings(contents.settings),
+      debugLog: true,
+    })
+  })
+
+  it('forces the debug log off when current settings cannot be read', async () => {
+    mocks.loadSettings.mockRejectedValue(new Error('settings unreadable'))
+    contents = { ...contents, settings: { appearance: 'dark', amoled: true, debugLog: true } }
+    await restoreBackup(contents)
+    expect(mocks.saveSettings).toHaveBeenCalledExactlyOnceWith({
+      ...parseAppSettings(contents.settings),
+      debugLog: false,
+    })
+    expect(mocks.reload).toHaveBeenCalledOnce()
+  })
 })
 
 describe('buildBackupFile', () => {

@@ -8,8 +8,29 @@ generated from the codebase).
 | [`play-data-safety.md`](./play-data-safety.md) | Google Play — **Data safety**, **SMS and Call Log permissions**, and **Foreground service permissions** | Do not paste "No user data collected or shared" until that file's Google Drive checklist is confirmed. Still request the "SMS-based money management" exception (approval is up to Play). |
 | [`app-store-privacy.md`](./app-store-privacy.md) | App Store Connect — **App Privacy** questionnaire | Do not paste "Data Not Collected" until that file's Google Drive checklist is confirmed. |
 
-Shared premise (checked against `mobile/` on 2026-10-20): no analytics, crash,
-or ad SDK, and Finpal still has no server and no accounts of its own. Optional
+Shared premise (checked against `mobile/` on 2026-10-21): no analytics or
+ad SDK. Customize → Privacy is where the debug log lives. It is optional and off by default. While it is
+on, a build bundled with
+`EXPO_PUBLIC_SENTRY_DSN` sends each new error to Sentry automatically. Finpal also keeps a short error list on the phone. With the
+error text and stack, that report includes the app version, operating system
+and version, device model, locale, timezone, screen, memory, storage,
+battery, whether the app is in the foreground, the React Native runtime,
+and similar technical details.
+On Android it can include which app permissions are granted, and whether the
+phone is on Wi-Fi or mobile data. Sentry's servers can record the connection
+IP, which can place the phone near a city, unless the project is set not to
+store IP addresses. The phone's name is not sent. Screenshots are off. A
+system crash can include more, such as recent taps. There is
+no DSN in the repo. The Android release workflow injects
+`EXPO_PUBLIC_SENTRY_DSN` from the `release` environment and uploads source
+maps with `SENTRY_AUTH_TOKEN`, so those APKs and AABs do send when the debug
+log is on. A build without that variable does not send. The
+`@sentry/react-native/expo` plugin is in `mobile/app.json` (organization
+`finpal`, project `finpal`). Debug builds do not upload maps. A release
+build without `SENTRY_AUTH_TOKEN` fails the upload step.
+Finpal tries to remove bank-message text, amounts, account numbers, and
+payment addresses before saving or sending, but it can miss some. Finpal
+still has no server and no accounts of its own. Optional
 **Settings → Backup & restore** keeps the backup on the phone when its
 **Backup location** is "This phone" (an Android-only folder the user picks
 once). Choosing **Google Drive** does send data to Google after the user
@@ -88,6 +109,7 @@ Facts the forms have to match:
   deleted.
 
 **Before submission:** https://finpal.site/privacy must be deployed and live
-(policy effective 20 October 2026, including Google Drive). Resolve each file's
+(policy effective 21 October 2026, including Google Drive and the debug
+log). Resolve each file's
 checklist and **Open questions for the maintainer**. These docs do not
 implement those changes.

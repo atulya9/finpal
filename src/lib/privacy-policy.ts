@@ -1,5 +1,5 @@
 /** Shared policy copy for the React page and build-time HTML. */
-export const PRIVACY_EFFECTIVE_DATE = '20 October 2026'
+export const PRIVACY_EFFECTIVE_DATE = '21 October 2026'
 export const PRIVACY_INTRO =
   'This policy covers finpal.site and the Finpal Android and iOS apps. Calculations and financial records are processed on your device.'
 export const PRIVACY_CONTACT_URL = 'https://github.com/atulya9/finpal/issues'
@@ -25,7 +25,7 @@ export const PRIVACY_SECTIONS = [
     title: 'On-device storage and network use',
     paragraphs: [
       'The mobile ledger is stored in an on-device SQLite database. Saved bank texts include their original text, sender, timestamps, and extracted transaction details, such as amounts, merchants, account endings, balances, and payment references. Pending texts are also queued locally. App preferences use local storage, including AsyncStorage.',
-      'Finpal has no backend for financial data, no accounts of its own, no analytics, and no ads. The website and app do not sync financial data with each other. The app sends messages or ledger data over the network only if you use Google Drive backup, described below. That backup is optional and stays off until you connect it, and scheduled backups upload only if you turn “Backup frequency” on for Google Drive.',
+      'Finpal has no backend for financial data, no accounts of its own, no analytics, and no ads. The website and app do not sync financial data with each other. The app sends messages or ledger data over the network only if you use Google Drive backup, described below. That backup is optional and stays off until you connect it, and scheduled backups upload only if you turn “Backup frequency” on for Google Drive. An error report is sent only if you turn on the debug log in a build that includes a Sentry destination, described below.',
     ],
   },
   {
@@ -59,6 +59,13 @@ export const PRIVACY_SECTIONS = [
     paragraphs: [
       'On the website, use Settings to clear saved calculator inputs. To remove all website storage, including appearance preferences, clear this site’s data in your browser.',
       'In the mobile app, you can delete transactions from Activity. Deleting a transaction does not erase its saved source bank text, which can be used again when you reload texts. There is no in-app clear-all control. To remove the app’s local data, uninstall the app, or clear its storage in Android settings. This does not delete messages in your phone’s Messages app. Any operating-system backup copies must be managed separately through your device’s backup settings. A Google Drive backup is not removed by uninstalling or by disconnecting; delete hidden app data as described under “Google Drive backup”.',
+    ],
+  },
+  {
+    title: 'Debug log',
+    paragraphs: [
+      'In the mobile app, Customize → Privacy leaves the debug log off unless you turn it on. While it is on, each new error is sent automatically in a build that includes a Sentry destination. Finpal keeps a short list of recent errors in the app’s files on that phone. The list is not part of a .finpal backup.',
+      'Finpal tries to remove bank-message wording, amounts, account-like numbers, and payment addresses before an entry is saved or sent, but it can miss some. In a build that includes a Sentry destination, turning the log on sends each new error to Sentry (sentry.io) so it can be fixed. With the error text and stack, Sentry receives the app version and details about the phone: operating system and version, device model, locale, timezone, screen, memory, storage, battery, whether the app is in the foreground, the React Native runtime, and similar technical details. On Android the report can also include which app permissions are granted, and whether the phone is on Wi-Fi or mobile data. Sentry’s servers can record the IP address of the connection, which can place the phone near a city, unless that project is set not to store IP addresses. The phone’s name is not sent. Screenshots are not attached. A crash in the phone’s system may be missing, or may include more than that, such as recent taps. Turning the log off stops sending and deletes the list from the app. Your phone’s own backup may still have copied the file with the app’s other files.',
     ],
   },
   {

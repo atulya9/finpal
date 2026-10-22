@@ -1,6 +1,6 @@
 # Google Play — Data safety answers
 
-- [ ] **BLOCKING:** https://finpal.site/privacy must be **deployed and live before submitting**, with accurate SMS retention, deletion, backup-location, and Google Drive disclosures (policy effective 20 October 2026).
+- [ ] **BLOCKING:** https://finpal.site/privacy must be **deployed and live before submitting**, with accurate SMS retention, deletion, backup-location, Google Drive, and debug log disclosures (policy effective 21 October 2026). If the store build sets `EXPO_PUBLIC_SENTRY_DSN`, the policy's Sentry paragraph has to match that build.
 - [ ] Re-verify against current Play definitions before submitting. Do **not** paste "No user data collected or shared" until the checklist below is done.
 - [ ] Decide whether the `.finpal` upload to the user's own Google Drive app-data folder is **"collected"**, and separately whether it is **"shared"**, for both the manual upload and the scheduled background upload under "Backup frequency" (user-enabled; a scheduled backup may be unencrypted if the user leaves encryption off). Cite checked: [Data safety form help](https://support.google.com/googleplay/android-developer/answer/10787469). This draft's reading is not the console answer.
 - [ ] If you declare any type collected or shared, decide **encryption in transit**. Traffic described for this feature is HTTPS to Google (Sign-In SDK / accounts sign-in, and `www.googleapis.com`). Play's question is whether data collected or shared is encrypted in transit, not whether the file is passphrase-encrypted at rest. Confirm the live form and that the SDK does not also send user data outside TLS before answering Yes. If you declare nothing collected or shared, the question should not appear — do not invent a Yes.
@@ -25,9 +25,28 @@ changed.
   (`mobile/package.json`). `mobile/app.json` registers its config plugin.
   Setup and client IDs: `mobile/GOOGLE_DRIVE.md`. IDs in code:
   `mobile/src/backup/googleAuth.ts`.
-- No analytics, crash-reporting, advertising, or telemetry SDK was found in
-  `mobile/package.json`. That does not describe the Sign-In SDK. Use the
-  checklist.
+- `@sentry/react-native` is a dependency. It does not initialize, and it
+  sends nothing, unless the user turns Customize → Privacy on and the
+  build was bundled with `EXPO_PUBLIC_SENTRY_DSN`. There is no DSN in the
+  repo. The Android release workflow sets it from the `release` environment,
+  so GitHub Release APKs and AABs do send when the debug log is on. Do not
+  declare crash logs as collected for a build without that variable. For
+  those release binaries, declare App info and
+  performance → crash logs as collected, optional, off by default, purpose
+  App functionality, and name Sentry as the recipient. The report is the
+  error text and stack plus phone details: OS and version, model, locale,
+  timezone, screen, memory, storage, battery, foreground state, and the
+  React Native runtime, and similar technical details. On Android it can include granted permissions and
+  Wi-Fi or mobile data. Sentry's servers can store the connection IP, which
+  can place the phone near a city, unless the project is set not to. That
+  may also be a Device or other IDs question, and approximate location if
+  Play treats the stored IP as location. The phone's name is not sent.
+  Screenshots and view hierarchy are off. Finpal tries to remove
+  bank-message text, amounts, account numbers, and payment addresses before
+  sending, but it can miss some, and a system crash can include more than
+  the scrubbed text, such as recent taps. No
+  analytics or advertising SDK was found. The Sign-In SDK is separate. Use
+  the checklist.
 - Ledger is on-device SQLite (`finpal.db`); settings in AsyncStorage. Parsing
   runs on the device. Sign-in tokens are held by the SDK, not stored by Finpal.
 - Full SMS text is stored in `sms_events.body`, `sms_messages.body`, and
@@ -166,9 +185,13 @@ so it matches the decision you actually paste; do not leave both claims in:
 > newest 5 and never touching other files. Finpal has no server, does not
 > receive the file, and cannot read the user's Drive. The phone's own OS
 > backup may copy data to the user's Google or Apple account; Finpal cannot
-> access that. There is no analytics or advertising SDK in the app. Declare
+> access that. There is no analytics or advertising SDK in the app. The
+> optional debug log can send an error report to Sentry (error text, stack,
+> OS, locale, timezone, and other phone details; Sentry can store the
+> connection IP), and only when the user turns it on in a build bundled with
+> `EXPO_PUBLIC_SENTRY_DSN`. Declare
 > collection, sharing, and SDK data per the Data safety definitions after
-> checking the Sign-In SDK's disclosures.
+> checking the Sign-In SDK's disclosures and whether that variable is set.
 
 ### Data types, one by one
 
@@ -182,7 +205,7 @@ Fill this in only under Draft B (or if a reviewer opens the detailed flow).
 | Messages — email, other in-app messages | Draft: No | Draft: No | No email or chat product. Pasted text is local unless it is inside a backup you have already declared. |
 | Personal info — name, email address | Confirm | Confirm | Sign-In returns them to show the connected account; the SDK keeps them on device. Finpal does not upload them to a Finpal server. Include them if the SDK or the sign-in flow counts as collection. Otherwise omit. |
 | Files and docs | Confirm | Confirm | The `.finpal` file is a document whose contents are the types above. Declare separately only if Play's definitions require it beyond those types. |
-| App activity, App info and performance, Device or other IDs | Confirm via SDK | Confirm via SDK | Not transmitted by Finpal's ledger code. The Sign-In SDK might. Follow Google's disclosure, not a "No" copied from here. |
+| App activity, App info and performance, Device or other IDs | Confirm via SDK | Confirm via SDK | Crash logs plus phone details (OS and version, model, locale, timezone, screen, memory, storage, battery, foreground, React Native runtime, and similar technical details; on Android, granted permissions and Wi-Fi or mobile data) are sent only when the user turns the debug log on in a build bundled with `EXPO_PUBLIC_SENTRY_DSN` (`@sentry/react-native`). Sentry's servers can store the connection IP unless the project is set not to; confirm whether that is Device or other IDs or approximate location. A store build without that variable does not send them. The Sign-In SDK might send other app-activity data. Follow Google's disclosure for that SDK. |
 | Location, Health, Photos/videos, Audio, Contacts, Web browsing | Draft: No for Finpal's code | Draft: No | No such feature in app code. Re-check the SDK. Calendar and contacts are not used. |
 
 If a type is declared, draft handling (confirm each):
@@ -401,7 +424,7 @@ declaration. **Confirm in Console** whether it is required for this release's
    and removal of the invalid `FOREGROUND_SERVICE_SHORT_SERVICE` manifest entry.
 9. **Account deletion policy.** Confirm Google Sign-In for Drive does not count
    as in-app account creation. There is no Finpal account to delete.
-10. **Later changes.** This draft already covers scheduled uploads. Reassess
-    when scheduled backups or the backup location change (frequency,
-    encryption, passphrase storage, or folder), or if analytics, crash
-    reporting, or another network SDK is added.
+10. **Later changes.** This draft already covers scheduled uploads and the
+    optional Sentry debug log. Reassess when scheduled backups or the backup
+    location change (frequency, encryption, passphrase storage, or folder),
+    or if the store build starts setting `EXPO_PUBLIC_SENTRY_DSN`.

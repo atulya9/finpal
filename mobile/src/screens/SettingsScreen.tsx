@@ -333,6 +333,10 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
             }
             onPress={() => setSheet('appearance')}
           />
+          <SettingsRow
+            title="Privacy"
+            onPress={() => navigation.navigate('Privacy')}
+          />
           <SettingsRow title="How Finpal works" onPress={() => void openTutorial()} />
           <SettingsRow
             title="Calculators"

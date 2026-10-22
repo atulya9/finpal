@@ -18,6 +18,8 @@ export type AppSettings = {
   tutorialSeen: boolean
   /** Customize prompt: Don't show again. */
   tutorialPromptDismissed: boolean
+  /** On-device error log. Off until the user opts in. */
+  debugLog: boolean
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   exploreTutorialDismissed: false,
   tutorialSeen: false,
   tutorialPromptDismissed: false,
+  debugLog: false,
 }
 
 export function parseAppSettings(raw: unknown): AppSettings {
@@ -51,5 +54,6 @@ export function parseAppSettings(raw: unknown): AppSettings {
     exploreTutorialDismissed: parsed.exploreTutorialDismissed === true,
     tutorialSeen: parsed.tutorialSeen === true,
     tutorialPromptDismissed: parsed.tutorialPromptDismissed === true,
+    debugLog: parsed.debugLog === true,
   }
 }
