@@ -1,0 +1,61 @@
+import type { TxInstrument } from '../db/types'
+import type { TxPurpose } from '../types'
+
+export const FILTER_VERSION = 1
+
+/** Relative presets resolve against "now" every time; custom stores fixed local days. */
+export type FilterDate =
+  | { preset: 'month' | 'lastMonth' | 'year' }
+  | { preset: 'custom'; from: string; to: string } // inclusive local days, 'YYYY-MM-DD'
+
+export type TextMatch = { op: 'is' | 'contains'; value: string }
+
+/** All set bounds must hold. Paise integers. */
+export type AmountMatch = {
+  minPaise?: number // >=
+  maxPaise?: number // <=
+  lessThanPaise?: number // <
+  greaterThanPaise?: number // >
+  isPaise?: number // ==
+}
+
+export type IgnoreStatus = 'active' | 'ignored'
+export type ReviewStatus = 'confirmed' | 'pending'
+
+/**
+ * Flat AND across facets, OR inside a facet. A missing or empty facet does not constrain.
+ * JSON-serializable: no Dates, no Maps, no functions.
+ */
+export type Filter = {
+  version: typeof FILTER_VERSION
+  date?: FilterDate
+  kinds?: TxPurpose[]
+  /** Matches the paying account or the transfer counterparty account. */
+  accountIds?: string[]
+  categoryNames?: string[]
+  /** Any label on the row matches any of these. */
+  labelNames?: string[]
+  /** Against the bank-printed merchant (`merchant` column). */
+  merchants?: TextMatch[]
+  amount?: AmountMatch
+  instruments?: TxInstrument[]
+  ignored?: IgnoreStatus[]
+  review?: ReviewStatus[]
+}
+
+export function emptyFilter(): Filter {
+  return { version: FILTER_VERSION }
+}
+
+/** One distinct value constrains; empty or mixed values do not. */
+export function soleChoice<T extends string>(
+  values: readonly T[] | undefined,
+): T | undefined {
+  if (!values || values.length === 0) return undefined
+  const first = values[0]
+  if (first === undefined) return undefined
+  for (let i = 1; i < values.length; i++) {
+    if (values[i] !== first) return undefined
+  }
+  return first
+}

@@ -154,8 +154,8 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
     if (!month) return
     setFilters((prev) => ({
       ...prev,
-      datePreset: 'month',
       monthCursor: month,
+      filter: { ...prev.filter, date: { preset: 'month' } },
     }))
     setReviewOnly(false)
     navigation.setParams({ month: undefined })
@@ -198,8 +198,9 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
   const range = useMemo(() => filterRange(filters), [filters])
   const rangeFrom = range.from.getTime()
   const rangeTo = range.to.getTime()
+  const datePreset = filters.filter.date?.preset
   const budgetMonthFrom =
-    (filters.datePreset === 'month' && !isCurrentMonthView(filters)) || filters.datePreset === 'lastMonth'
+    (datePreset === 'month' && !isCurrentMonthView(filters)) || datePreset === 'lastMonth'
       ? rangeFrom
       : null
 
@@ -287,7 +288,7 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
   const filterCount = activeFilterCount(filters)
   const periodLabel = rangeCaption(filters)
   const monthCursor = activeMonthCursor(filters)
-  const monthMode = filters.datePreset === 'month'
+  const monthMode = datePreset === 'month'
   const atCurrentMonth = isCurrentMonthCursor(monthCursor)
 
   const selectedCount = selected.size
@@ -355,8 +356,8 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
     setReviewOnly(false)
     setFilters((prev) => ({
       ...prev,
-      datePreset: 'month',
       monthCursor: isCurrentMonthCursor(next) ? null : next,
+      filter: { ...prev.filter, date: { preset: 'month' } },
     }))
   }
 
@@ -621,7 +622,7 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
           >
             <Text style={styles.emptyTitle}>
               {sorted.length === 0
-                ? filters.datePreset === 'month'
+                ? datePreset === 'month'
                   ? 'No transactions this month'
                   : 'No transactions in this period'
                 : 'No matching transactions'}

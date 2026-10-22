@@ -1,69 +1,40 @@
-import { localMonthRange } from './db/util'
-import { namesMatch } from './parseEntry'
 import type { BudgetRecord } from './db/budgets'
+import {
+  FILTER_VERSION,
+  addLocalDays,
+  budgetFilter,
+  matchesFilter,
+  resolveDateRange,
+  startOfLocalDay,
+  type Filter,
+  type FilterDate,
+  type IgnoreStatus,
+} from './filter'
 import type { ManualTransaction, TxPurpose } from './types'
-import { purposeOf } from './txnKind'
 
-export type DatePreset = 'month' | 'lastMonth' | 'year' | 'custom'
+export type { IgnoreStatus }
+export type DatePreset = FilterDate['preset']
 
-export type IgnoreStatus = 'active' | 'ignored'
+export { addLocalDays, startOfLocalDay }
+export { localLastMonthRange, localYearRange } from './filter'
 
 export type ActivityFilters = {
-  datePreset: DatePreset
-  /**
-   * `YYYY-MM` when the month arrows have moved off the current month.
-   * Null means the current local month. Ignored unless datePreset is `month`.
-   */
+  /** Date, kinds, accounts, categories, labels, and ignored. Date is always set. */
+  filter: Filter
+  /** `YYYY-MM` after the month arrows move; screen state, only used when filter.date.preset is 'month'. */
   monthCursor: string | null
-  /** Inclusive local start (used when datePreset is custom). */
-  customFrom: Date
-  /** Inclusive local end (used when datePreset is custom). */
-  customTo: Date
-  categoryNames: string[]
-  labelNames: string[]
+  /** Selected budgets; a row matches if it matches ANY selected budget's filter. */
   budgetIds: string[]
-  accountIds: string[]
-  /** Empty means every purpose. */
-  kinds: TxPurpose[]
-  /** Empty means both active and ignored. */
-  ignored: IgnoreStatus[]
 }
 
-export function startOfLocalDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
-}
-
-export function addLocalDays(d: Date, days: number): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days)
-}
-
-export function localYearRange(now = new Date()): { from: Date; to: Date } {
+export function defaultFilters(_now = new Date()): ActivityFilters {
   return {
-    from: new Date(now.getFullYear(), 0, 1),
-    to: new Date(now.getFullYear() + 1, 0, 1),
-  }
-}
-
-export function localLastMonthRange(now = new Date()): { from: Date; to: Date } {
-  return {
-    from: new Date(now.getFullYear(), now.getMonth() - 1, 1),
-    to: new Date(now.getFullYear(), now.getMonth(), 1),
-  }
-}
-
-export function defaultFilters(now = new Date()): ActivityFilters {
-  const month = localMonthRange(now)
-  return {
-    datePreset: 'month',
+    filter: {
+      version: FILTER_VERSION,
+      date: { preset: 'month' },
+    },
     monthCursor: null,
-    customFrom: month.from,
-    customTo: addLocalDays(month.to, -1),
-    categoryNames: [],
-    labelNames: [],
     budgetIds: [],
-    accountIds: [],
-    kinds: [],
-    ignored: [],
   }
 }
 
@@ -77,20 +48,17 @@ export function normalizeCustomRange(
   return { from: a, to: b }
 }
 
+function presetOf(filters: ActivityFilters): DatePreset {
+  return filters.filter.date?.preset ?? 'month'
+}
+
 /** Inclusive start, exclusive end — same shape as loadTransactions. */
 export function filterRange(
   filters: ActivityFilters,
   now = new Date(),
 ): { from: Date; to: Date } {
-  if (filters.datePreset === 'year') return localYearRange(now)
-  if (filters.datePreset === 'lastMonth') return localLastMonthRange(now)
-  if (filters.datePreset === 'custom') {
-    const { from, to } = normalizeCustomRange(
-      filters.customFrom,
-      filters.customTo,
-    )
-    return { from, to: addLocalDays(to, 1) }
-  }
+  const date = filters.filter.date
+  if (date && date.preset !== 'month') return resolveDateRange(date, now)
   return monthRangeFromCursor(activeMonthCursor(filters, now))
 }
 
@@ -105,7 +73,7 @@ export function activeMonthCursor(
   filters: ActivityFilters,
   now = new Date(),
 ): string {
-  if (filters.datePreset === 'month' && filters.monthCursor) {
+  if (presetOf(filters) === 'month' && filters.monthCursor) {
     return filters.monthCursor
   }
   return monthCursorKey(now)
@@ -126,7 +94,7 @@ export function isCurrentMonthView(
   now = new Date(),
 ): boolean {
   return (
-    filters.datePreset === 'month' &&
+    presetOf(filters) === 'month' &&
     (filters.monthCursor == null ||
       isCurrentMonthCursor(filters.monthCursor, now))
   )
@@ -138,7 +106,11 @@ export function withCurrentMonth(
   now = new Date(),
 ): ActivityFilters {
   if (isCurrentMonthView(filters, now)) return filters
-  return { ...filters, datePreset: 'month', monthCursor: null }
+  return {
+    ...filters,
+    monthCursor: null,
+    filter: { ...filters.filter, date: { preset: 'month' } },
+  }
 }
 
 function monthRangeFromCursor(cursor: string): { from: Date; to: Date } {
@@ -156,17 +128,20 @@ export function rangeCaption(
   filters: ActivityFilters,
   now = new Date(),
 ): string {
-  if (filters.datePreset === 'month') {
+  const preset = presetOf(filters)
+  if (preset === 'month') {
     return monthCursorTitle(activeMonthCursor(filters, now))
   }
-  if (filters.datePreset === 'lastMonth') return 'Last month'
-  if (filters.datePreset === 'year') return String(now.getFullYear())
-  const { from, to } = normalizeCustomRange(
-    filters.customFrom,
-    filters.customTo,
-  )
-  if (from.getTime() === to.getTime()) return formatDay(from, now)
-  return `${formatDay(from, now)} – ${formatDay(to, now)}`
+  if (preset === 'lastMonth') return 'Last month'
+  if (preset === 'year') return String(now.getFullYear())
+  const date = filters.filter.date
+  if (date?.preset === 'custom') {
+    const { from, to } = resolveDateRange(date, now)
+    const end = addLocalDays(to, -1)
+    if (from.getTime() === end.getTime()) return formatDay(from, now)
+    return `${formatDay(from, now)} – ${formatDay(end, now)}`
+  }
+  return monthCursorTitle(activeMonthCursor(filters, now))
 }
 
 function formatDay(d: Date, now: Date): string {
@@ -184,14 +159,15 @@ export function hasActiveFilters(filters: ActivityFilters): boolean {
 
 /** One per dimension that is not the default. */
 export function activeFilterCount(filters: ActivityFilters): number {
+  const facet = filters.filter
   let n = 0
-  if (filters.datePreset !== 'month') n += 1
-  if (filters.categoryNames.length > 0) n += 1
-  if (filters.labelNames.length > 0) n += 1
+  if (presetOf(filters) !== 'month') n += 1
+  if ((facet.categoryNames?.length ?? 0) > 0) n += 1
+  if ((facet.labelNames?.length ?? 0) > 0) n += 1
   if (filters.budgetIds.length > 0) n += 1
-  if (filters.accountIds.length > 0) n += 1
-  if (filters.kinds.length > 0) n += 1
-  if (filters.ignored.length === 1) n += 1
+  if ((facet.accountIds?.length ?? 0) > 0) n += 1
+  if ((facet.kinds?.length ?? 0) > 0) n += 1
+  if ((facet.ignored?.length ?? 0) === 1) n += 1
   return n
 }
 
@@ -199,22 +175,7 @@ export function transactionMatchesBudget(
   item: ManualTransaction,
   budget: BudgetRecord,
 ): boolean {
-  if (item.confirmed === false || item.ignored) return false
-  if (purposeOf(item) !== 'spend') return false
-  if (
-    budget.categoryName &&
-    !namesMatch(item.category, budget.categoryName)
-  ) {
-    return false
-  }
-  if (budget.labels.length > 0) {
-    const wanted = budget.labels.map((l) => l.name)
-    const hit = item.labels.some((name) =>
-      wanted.some((w) => namesMatch(name, w)),
-    )
-    if (!hit) return false
-  }
-  return true
+  return matchesFilter(item, budgetFilter(budget))
 }
 
 /** Category, label, budget, account, and direction. Date is applied when loading. */
@@ -223,32 +184,7 @@ export function transactionMatchesFilters(
   filters: ActivityFilters,
   budgets: BudgetRecord[],
 ): boolean {
-  if (filters.kinds.length > 0) {
-    if (!filters.kinds.includes(purposeOf(item))) return false
-  }
-  if (filters.ignored.length === 1) {
-    const wantIgnored = filters.ignored[0] === 'ignored'
-    if (item.ignored !== wantIgnored) return false
-  }
-  if (filters.accountIds.length > 0) {
-    const hit =
-      (item.accountId != null && filters.accountIds.includes(item.accountId)) ||
-      (item.counterpartyAccountId != null &&
-        filters.accountIds.includes(item.counterpartyAccountId))
-    if (!hit) return false
-  }
-  if (filters.categoryNames.length > 0) {
-    const hit = filters.categoryNames.some((name) =>
-      namesMatch(item.category, name),
-    )
-    if (!hit) return false
-  }
-  if (filters.labelNames.length > 0) {
-    const hit = item.labels.some((name) =>
-      filters.labelNames.some((wanted) => namesMatch(name, wanted)),
-    )
-    if (!hit) return false
-  }
+  if (!matchesFilter(item, withoutDate(filters.filter))) return false
   if (filters.budgetIds.length > 0) {
     const selected = budgets.filter((b) => filters.budgetIds.includes(b.id))
     const hit = selected.some((budget) =>
@@ -257,6 +193,13 @@ export function transactionMatchesFilters(
     if (!hit) return false
   }
   return true
+}
+
+function withoutDate(filter: Filter): Filter {
+  if (filter.date === undefined) return filter
+  const next: Filter = { ...filter }
+  delete next.date
+  return next
 }
 
 /** Pinned Activity glance holds at most this many rows. */

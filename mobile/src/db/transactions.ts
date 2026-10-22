@@ -1,3 +1,4 @@
+import { buildFilterSql, type Filter } from '../filter'
 import { calendarYearsFromTimestamps } from '../monthSummary'
 import type { ManualTransaction } from '../types'
 import { kindForPurpose, purposeOf } from '../txnKind'
@@ -8,7 +9,7 @@ import {
   loadLabelsForTransactions,
   replaceTransactionLabels,
 } from './labels'
-import type { AccountType, TxKind } from './types'
+import type { AccountType, TxInstrument, TxKind } from './types'
 import { nowIso } from './util'
 import { loadTransactionEnrichments, refreshSmsEnrichmentInTransaction, rememberTransactionEdits, type SaveEnrichmentOptions } from './smsEnrichment'
 
@@ -24,6 +25,7 @@ type TxListRow = {
   kind: string
   note: string | null
   merchant: string | null
+  instrument: string | null
   received_at: string
   category: string | null
   category_emoji: string | null
@@ -60,6 +62,20 @@ function parseAccountType(value: string | null): AccountType | null {
   return value && isAccountType(value) ? value : null
 }
 
+function parseInstrument(value: string | null): TxInstrument | null {
+  if (
+    value === 'upi' ||
+    value === 'card' ||
+    value === 'neft' ||
+    value === 'imps' ||
+    value === 'cash' ||
+    value === 'other'
+  ) {
+    return value
+  }
+  return null
+}
+
 /**
  * Local calendar years that have at least one row, newest first.
  * `received_at` is stored as UTC, so the year is read in JS, not from the
@@ -77,11 +93,11 @@ export async function loadTransactionYears(): Promise<number[]> {
 
 async function queryTransactions(
   where: string,
-  params: string[],
+  params: (string | number)[],
 ): Promise<ManualTransaction[]> {
   const db = await getDb()
   const rows = await db.getAllAsync<TxListRow>(
-    `SELECT t.id, t.amount_paise, t.direction, t.kind, t.note, t.merchant, t.received_at,
+    `SELECT t.id, t.amount_paise, t.direction, t.kind, t.note, t.merchant, t.instrument, t.received_at,
             c.name AS category, c.emoji AS category_emoji,
             t.account_id,
             a.name AS account_name,
@@ -135,6 +151,7 @@ async function queryTransactions(
     kind: parseKind(r.kind, r.direction),
     note: r.note ?? '',
     merchant: r.merchant,
+    instrument: parseInstrument(r.instrument),
     enrichment: enrichments.get(r.id),
     category: r.category ?? '',
     categoryEmoji: r.category_emoji,
@@ -161,13 +178,22 @@ async function queryTransactions(
 export async function loadTransactions(
   range?: TransactionRange,
 ): Promise<ManualTransaction[]> {
-  const params: string[] = []
+  const params: (string | number)[] = []
   let where = '1 = 1'
   if (range) {
     where += ' AND t.received_at >= ? AND t.received_at < ?'
     params.push(range.from.toISOString(), range.to.toISOString())
   }
   return queryTransactions(where, params)
+}
+
+/** Rows matching a ledger filter. The query alias is `t`, same as loadTransactions. */
+export async function loadTransactionsMatching(
+  filter: Filter,
+  now = new Date(),
+): Promise<ManualTransaction[]> {
+  const built = buildFilterSql(filter, now)
+  return queryTransactions(built.where, built.params)
 }
 
 export async function loadTransactionById(id: string): Promise<ManualTransaction | null> {
