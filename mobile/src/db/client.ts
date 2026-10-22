@@ -17,6 +17,73 @@ let restoring = false
 let inFlightWork = 0
 let migrating = false
 
+const sharedObjectGuards = new WeakSet<object>()
+
+/**
+ * Android converts a SQLite shared object to an integer, then looks it up on
+ * another thread. Concurrent prepares can miss a live database and reject
+ * prepareAsync. The same call succeeds on a later turn.
+ * https://github.com/expo/expo/issues/50855
+ */
+function isLostSharedObject(error: unknown): boolean {
+  const parts: string[] = []
+  let current: unknown = error
+  for (let depth = 0; depth < 5 && current != null; depth += 1) {
+    if (current instanceof Error) {
+      parts.push(current.message)
+      current = current.cause
+    } else {
+      parts.push(String(current))
+      break
+    }
+  }
+  const text = parts.join('\n')
+  return text.includes('NativeDatabase.prepareAsync')
+    && (text.includes("doesn't contain valid id") || text.includes('already released'))
+}
+
+async function retryLostSharedObject<T>(run: () => Promise<T>): Promise<T> {
+  let error: unknown
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await run()
+    } catch (caught) {
+      error = caught
+      if (!isLostSharedObject(caught) || attempt === 2) throw caught
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    }
+  }
+  throw error
+}
+
+type AsyncMethod = (...args: never[]) => Promise<unknown>
+
+function guardMethod(db: object, record: Record<string, unknown>, name: string): void {
+  const original = record[name]
+  if (typeof original !== 'function') return
+  const method = original as AsyncMethod
+  record[name] = (...args: never[]) => retryLostSharedObject(() => method.apply(db, args))
+}
+
+function installSharedObjectRetry(db: SQLiteDatabase): SQLiteDatabase {
+  if (sharedObjectGuards.has(db)) return db
+  sharedObjectGuards.add(db)
+  const record = db as unknown as Record<string, unknown>
+  for (const name of ['runAsync', 'getAllAsync', 'getFirstAsync']) guardMethod(db, record, name)
+  const exclusive = record.withExclusiveTransactionAsync
+  if (typeof exclusive !== 'function') return db
+  const openTransaction = exclusive as (
+    this: SQLiteDatabase,
+    task: (txn: SQLiteDatabase) => Promise<void>,
+  ) => Promise<void>
+  record.withExclusiveTransactionAsync = (task: (txn: SQLiteDatabase) => Promise<void>) =>
+    retryLostSharedObject(() => openTransaction.call(db, async (txn) => {
+      installSharedObjectRetry(txn)
+      await task(txn)
+    }))
+  return db
+}
+
 /** Track SMS/background writers. UI writes holding a cached connection remain untracked. */
 export async function trackDbWork<T>(fn: () => Promise<T>): Promise<T> {
   inFlightWork += 1
@@ -76,7 +143,7 @@ export async function closeDbForRestore(): Promise<void> {
 }
 
 async function openAndMigrate(): Promise<SQLiteDatabase> {
-  const db = await openDatabaseAsync(DB_NAME)
+  const db = installSharedObjectRetry(await openDatabaseAsync(DB_NAME))
   try {
     await db.execAsync('PRAGMA foreign_keys = ON;')
     migrating = true

@@ -15,5 +15,6 @@ export async function notifyLiveRegistration(messageId: string): Promise<void> {
     messageId,
     ignored: row.ignored,
   })) return
-  await presentTransaction(row)
+  // Same id the SMS receiver used, so this parsed card replaces that preview.
+  await presentTransaction(row, messageId)
 }

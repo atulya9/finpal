@@ -289,6 +289,28 @@ describe('per-transaction alerts', () => {
       confirmed: true,
       ignored: false,
     })).toMatchObject({ title: '₹25,000.00', body: 'Transfer' })
+    expect(transactionAlert({
+      id: 't7',
+      amountPaise: 240_00,
+      kind: 'spend',
+      direction: 'debit',
+      note: 'Swiggy',
+      merchant: 'SWIGGY',
+      confirmed: true,
+      ignored: false,
+      accountLabel: '0460',
+    })).toMatchObject({ body: 'Swiggy · 0460' })
+    expect(transactionAlert({
+      id: 't8',
+      amountPaise: 25_000_00,
+      kind: 'transfer',
+      direction: 'debit',
+      note: '',
+      merchant: null,
+      confirmed: true,
+      ignored: false,
+      accountLabel: '5544 → 6321',
+    })).toMatchObject({ body: 'Transfer · 5544 → 6321' })
     expect(notificationTextColors({ kind: 'income', direction: 'credit' })).toEqual({
       light: '#1C6B48',
       dark: '#9AD4B4',

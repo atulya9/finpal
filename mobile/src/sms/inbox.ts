@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo'
 import { trackDbWork } from '../db/client'
-import { notifyLiveBooking } from '../notifications/liveHook'
+import { dismissLivePreview, notifyLiveBooking } from '../notifications/liveHook'
 import { applyIncomingSms } from './applySms'
 import type { IncomingSms } from './capture'
 import { readSmsAccess } from './permissions'
@@ -76,7 +76,10 @@ async function drainOnce(onChange: () => void): Promise<boolean> {
       changed = booked || changed
       done.push(message.id)
       // Manual entries never come through here. Reloads are not source `live`.
-      if (booked && message.source === 'live') await notifyLiveBooking(message.id)
+      if (message.source === 'live') {
+        if (booked) await notifyLiveBooking(message.id)
+        else await dismissLivePreview(message.id)
+      }
     } catch {
       break
     }

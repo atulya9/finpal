@@ -1,5 +1,6 @@
 package site.finpal.sms
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -9,6 +10,23 @@ import com.facebook.react.jstasks.HeadlessJsTaskConfig
 
 /** Runs the JS bundle long enough to book queued texts and post one summary. */
 class FinpalNotifyService : HeadlessJsTaskService() {
+  companion object {
+    /** Start the headless wake. False when Android refuses a background start. */
+    fun start(context: Context, cadence: String, windowAt: Long): Boolean {
+      val intent = Intent(context, FinpalNotifyService::class.java).apply {
+        putExtra(NotifyContract.EXTRA_CADENCE, cadence)
+        putExtra(NotifyContract.EXTRA_WINDOW_AT, windowAt)
+      }
+      return try {
+        HeadlessJsTaskService.acquireWakeLockNow(context)
+        if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+        else context.startService(intent)
+        true
+      } catch (_: Exception) {
+        false
+      }
+    }
+  }
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     try {
       val notification = NotifyPoster.upkeep(this)

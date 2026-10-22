@@ -1,5 +1,7 @@
+import { isAccountType } from '../db/accountFields'
 import { getDb } from '../db/client'
 import type { TxDirection, TxKind } from '../db/types'
+import { formatAccountRoute, formatTxnAccount } from '../format'
 import {
   ACTION_TITLES,
   SUMMARY_NOTIFICATION_IDS,
@@ -36,31 +38,69 @@ export async function findRegisteredSms(messageId: string): Promise<RegisteredTx
     merchant: string | null
     confirmed_at: string | null
     ignored_at: string | null
+    account_name: string | null
+    account_institution: string | null
+    account_last4: string | null
+    account_icon_key: string | null
+    account_type: string | null
+    counterparty_name: string | null
+    counterparty_institution: string | null
+    counterparty_last4: string | null
+    counterparty_icon_key: string | null
+    counterparty_type: string | null
   }>(
-    `SELECT id, amount_paise, direction, kind, note, merchant, confirmed_at, ignored_at
-     FROM transactions
-     WHERE origin = 'sms' AND origin_ref = ?`,
+    `SELECT t.id, t.amount_paise, t.direction, t.kind, t.note, t.merchant, t.confirmed_at, t.ignored_at,
+       a.name AS account_name, a.institution AS account_institution, a.last4 AS account_last4,
+       a.icon_key AS account_icon_key, a.type AS account_type,
+       c.name AS counterparty_name, c.institution AS counterparty_institution, c.last4 AS counterparty_last4,
+       c.icon_key AS counterparty_icon_key, c.type AS counterparty_type
+     FROM transactions t
+     LEFT JOIN accounts a ON a.id = t.account_id
+     LEFT JOIN accounts c ON c.id = t.counterparty_account_id
+     WHERE t.origin = 'sms' AND t.origin_ref = ?`,
     messageId,
   )
   if (!row) return null
   const direction = row.direction === 'credit' ? 'credit' : 'debit'
+  const kind = parseKind(row.kind, direction)
+  const from = accountCaption(row.account_name, row.account_institution, row.account_last4, row.account_icon_key, row.account_type)
+  const to = accountCaption(row.counterparty_name, row.counterparty_institution, row.counterparty_last4, row.counterparty_icon_key, row.counterparty_type)
+  const accountLabel = kind === 'transfer' ? formatAccountRoute(from, to) ?? from ?? to : from
   return {
     id: row.id,
     amountPaise: row.amount_paise,
-    kind: parseKind(row.kind, direction),
+    kind,
     direction,
     note: row.note ?? '',
     merchant: row.merchant,
     confirmed: row.confirmed_at != null,
     ignored: row.ignored_at != null,
+    accountLabel: accountLabel ?? undefined,
   }
 }
 
-export async function presentTransaction(row: RegisteredTxn): Promise<void> {
+function accountCaption(
+  name: string | null,
+  institution: string | null,
+  last4: string | null,
+  iconKey: string | null,
+  type: string | null,
+): string | null {
+  if (!name && !last4 && !iconKey) return null
+  return formatTxnAccount({
+    name: name ?? '',
+    institution,
+    last4,
+    iconKey,
+    type: type && isAccountType(type) ? type : null,
+  }, { fallback: 'bank' })
+}
+
+export async function presentTransaction(row: RegisteredTxn, notificationKey = row.id): Promise<void> {
   const alert = transactionAlert(row)
   if (!alert) return
   await presentNative({
-    notificationId: transactionNotificationId(row.id),
+    notificationId: transactionNotificationId(notificationKey),
     channel: 'transaction',
     title: alert.title,
     body: alert.body,

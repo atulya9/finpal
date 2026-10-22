@@ -19,13 +19,16 @@ class SmsReceiveReceiver : BroadcastReceiver() {
       if (items.isEmpty()) return
       val app = context.applicationContext
       SmsQueue.append(app, items)
-      // A text broadcast cannot start the JS runtime on Android 12+. If the app is
-      // open, tell it. If the user asked for a per-text alert, wake shortly after.
+      val alerts = NotifyStore.perTransactionEnabled(app)
       if (FinpalSmsModule.uiReady && FinpalSmsModule.shared != null) {
         Handler(Looper.getMainLooper()).post {
           FinpalSmsModule.shared?.emitPending()
         }
-      } else if (NotifyStore.perTransactionEnabled(app)) {
+      } else if (alerts) {
+        // The shade card does not need the parser. JavaScript replaces it after booking.
+        for (item in items) NotifyPoster.preview(app, item)
+        // Best effort so the parsed amount can replace the preview while closed.
+        FinpalNotifyService.start(app, "drain", 0L)
         NotifyScheduler.scheduleDrain(app)
       }
     } catch (_: Exception) {

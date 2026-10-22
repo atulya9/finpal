@@ -56,6 +56,8 @@ export type RegisteredTxn = {
   merchant: string | null
   confirmed: boolean
   ignored: boolean
+  /** Activity caption: last 4, custom name, or from → to on a transfer. */
+  accountLabel?: string
 }
 
 /**
@@ -85,15 +87,19 @@ function signedAmount(row: RegisteredTxn): string {
   return amount
 }
 
-/** The line under the amount. A review says so, then the name when there is one. */
+/** The line under the amount. A review says so, then the name, then the account. */
 function descriptionFor(row: RegisteredTxn): string {
   const name = row.note.trim() || row.merchant?.trim() || ''
-  if (!row.confirmed) return name ? `Needs Review · ${name}` : 'Needs Review'
-  if (name) return name
-  const purpose = purposeOf(row)
-  if (purpose === 'income') return 'Income'
-  if (purpose === 'transfer') return 'Transfer'
-  return 'Expense'
+  const account = row.accountLabel?.trim() ?? ''
+  const parts: string[] = []
+  if (!row.confirmed) parts.push('Needs Review')
+  if (name) parts.push(name)
+  else if (row.confirmed) {
+    const purpose = purposeOf(row)
+    parts.push(purpose === 'income' ? 'Income' : purpose === 'transfer' ? 'Transfer' : 'Expense')
+  }
+  if (account) parts.push(account)
+  return parts.join(' · ')
 }
 
 export function transactionAlert(
