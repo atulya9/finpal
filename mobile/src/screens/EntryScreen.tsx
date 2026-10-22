@@ -500,6 +500,13 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       accountSideFrom(entryToAccount),
     )
     const category = entryCategory ?? ''
+    const categoryId = category
+      ? (allCategories.find((item) => namesMatch(item.name, category))?.id ?? null)
+      : null
+    const labelIds = entryLabels.flatMap((name) => {
+      const id = labelCatalog.find((item) => namesMatch(item.name, name))?.id
+      return id ? [id] : []
+    })
     const row: ManualTransaction = {
       id: newId(),
       amountPaise,
@@ -507,10 +514,12 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       kind: kindForPurpose(purpose),
       note: parsed.noteTokens.join(' '),
       category,
+      categoryId,
       categoryEmoji: category
         ? (emojiByName.get(category) ?? null)
         : null,
       labels: entryLabels,
+      labelIds,
       ...sides,
       ignored: false,
       smsTexts: [],

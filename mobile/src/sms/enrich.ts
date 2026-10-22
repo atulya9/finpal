@@ -1,3 +1,5 @@
+import { amountMatches } from '../filter/evaluate'
+import { smsConditionFromWhen, type SmsCondition } from '../filter/sms'
 import type { SenderClass } from './sender'
 import { senderMatchesPrefix } from './sender'
 import type { SmsEnrichment, SmsEnrichmentFacts, SmsRule, SmsRuleWhen, EnrichmentValues, MerchantPreference, EnrichmentEvidence } from './smsRule'
@@ -21,21 +23,39 @@ const KEEP: SmsEnrichment = {
 export { merchantTokens, merchantHit, vpaHandle } from './merchantIdentity'
 export type { MerchantHit } from './merchantIdentity'
 
+/** How many conditions are set. Each amount bound counts on its own. */
+/** Rules are matched against every text during a rebuild; build each condition once. */
+const conditionCache = new WeakMap<SmsRuleWhen, SmsCondition>()
+
+function conditionOf(when: SmsRuleWhen): SmsCondition {
+  let condition = conditionCache.get(when)
+  if (!condition) {
+    condition = smsConditionFromWhen(when)
+    conditionCache.set(when, condition)
+  }
+  return condition
+}
+
 function specificity(when: SmsRuleWhen): number {
+  return conditionSpecificity(conditionOf(when))
+}
+
+function conditionSpecificity(condition: SmsCondition): number {
+  const { filter, sms } = condition
   let count = 0
-  if (when.senderPrefixes && when.senderPrefixes.length > 0) count += 1
-  if (when.merchantContains && when.merchantContains.length > 0) count += 1
-  if (when.merchantIs?.trim()) count += 1
-  if (when.accountLast4) count += 1
-  if (when.direction) count += 1
-  if (when.instrument) count += 1
-  if (when.amountMinPaise != null) count += 1
-  if (when.amountMaxPaise != null) count += 1
-  if (when.amountLessThanPaise != null) count += 1
-  if (when.amountGreaterThanPaise != null) count += 1
-  if (when.amountIsPaise != null) count += 1
-  if (when.bodyContains && when.bodyContains.trim()) count += 1
-  if (when.bodyIs?.trim()) count += 1
+  if (sms.senderPrefixes && sms.senderPrefixes.length > 0) count += 1
+  if (sms.merchantWords && sms.merchantWords.length > 0) count += 1
+  if (sms.merchantIs?.trim()) count += 1
+  if (sms.accountLast4) count += 1
+  if (filter.kinds && filter.kinds.length > 0) count += 1
+  if (filter.instruments && filter.instruments.length > 0) count += 1
+  if (filter.amount?.minPaise != null) count += 1
+  if (filter.amount?.maxPaise != null) count += 1
+  if (filter.amount?.lessThanPaise != null) count += 1
+  if (filter.amount?.greaterThanPaise != null) count += 1
+  if (filter.amount?.isPaise != null) count += 1
+  if (sms.bodyContains && sms.bodyContains.trim()) count += 1
+  if (sms.bodyIs?.trim()) count += 1
   return count
 }
 
@@ -50,45 +70,59 @@ function senderHit(facts: SmsEnrichmentFacts, prefixes: readonly string[] | unde
   return prefixes.some((prefix) => senderMatchesPrefix(sender, prefix))
 }
 
-function ruleMatches(rule: SmsRule, facts: SmsEnrichmentFacts): MerchantHit | null {
-  if (specificity(rule.when) === 0) return null
-  const when = rule.when
-  if (!senderHit(facts, when.senderPrefixes)) return null
-  const merchant = merchantHit(facts.merchant, when.merchantContains)
-  if (when.merchantContains && when.merchantContains.length > 0 && !merchant.matched) return null
-  if (when.merchantIs?.trim()) {
-    const wanted = merchantTokens(when.merchantIs).join(' ')
+/**
+ * Merchant hit when every set condition holds, otherwise null.
+ * A rule with no conditions never matches.
+ * Direction on the filter is the money direction (`spend` debit, `income` credit),
+ * not `facts.kind`, which may be transfer or unknown.
+ */
+export function ruleMatches(rule: SmsRule, facts: SmsEnrichmentFacts): MerchantHit | null {
+  const { direction } = rule.when
+  // Unnormalized rules may carry another direction; it can never hold.
+  if (direction != null && direction !== 'debit' && direction !== 'credit') return null
+  const condition = conditionOf(rule.when)
+  if (conditionSpecificity(condition) === 0) return null
+  const { filter, sms } = condition
+  if (!senderHit(facts, sms.senderPrefixes)) return null
+  const merchant = merchantHit(facts.merchant, sms.merchantWords)
+  if (sms.merchantWords && sms.merchantWords.length > 0 && !merchant.matched) return null
+  if (sms.merchantIs?.trim()) {
+    const wanted = merchantTokens(sms.merchantIs).join(' ')
     const got = merchantTokens(facts.merchant ?? '').join(' ')
     if (!wanted || got !== wanted) return null
   }
-  if (when.accountLast4) {
-    const wanted = when.accountLast4.replace(/\D/g, '')
+  if (sms.accountLast4) {
+    const wanted = sms.accountLast4.replace(/\D/g, '')
     const got = facts.accountLast4?.replace(/\D/g, '') ?? ''
     if (!wanted || got !== wanted) return null
   }
-  if (when.direction && facts.direction !== when.direction) return null
-  if (when.instrument && facts.instrument !== when.instrument) return null
-  if (
-    when.amountMinPaise != null ||
-    when.amountMaxPaise != null ||
-    when.amountLessThanPaise != null ||
-    when.amountGreaterThanPaise != null ||
-    when.amountIsPaise != null
-  ) {
+  if (filter.kinds && filter.kinds.length > 0) {
+    const wanted = moneyDirection(filter.kinds)
+    if (!wanted || facts.direction !== wanted) return null
+  }
+  if (filter.instruments && filter.instruments.length > 0) {
+    const wanted = filter.instruments.length === 1 ? filter.instruments[0] : undefined
+    if (!wanted || facts.instrument !== wanted) return null
+  }
+  if (filter.amount) {
     if (facts.amountPaise == null) return null
-    if (when.amountMinPaise != null && facts.amountPaise < when.amountMinPaise) return null
-    if (when.amountMaxPaise != null && facts.amountPaise > when.amountMaxPaise) return null
-    if (when.amountLessThanPaise != null && facts.amountPaise >= when.amountLessThanPaise) return null
-    if (when.amountGreaterThanPaise != null && facts.amountPaise <= when.amountGreaterThanPaise) return null
-    if (when.amountIsPaise != null && facts.amountPaise !== when.amountIsPaise) return null
+    if (!amountMatches(facts.amountPaise, filter.amount)) return null
   }
-  if (when.bodyContains && when.bodyContains.trim()) {
-    if (!facts.body.toLowerCase().includes(when.bodyContains.trim().toLowerCase())) return null
+  if (sms.bodyContains && sms.bodyContains.trim()) {
+    if (!facts.body.toLowerCase().includes(sms.bodyContains.trim().toLowerCase())) return null
   }
-  if (when.bodyIs?.trim()) {
-    if (facts.body.trim().toLowerCase() !== when.bodyIs.trim().toLowerCase()) return null
+  if (sms.bodyIs?.trim()) {
+    if (facts.body.trim().toLowerCase() !== sms.bodyIs.trim().toLowerCase()) return null
   }
   return merchant
+}
+
+/** `spend` is money out, `income` is money in. Any other kind list is not a direction. */
+function moneyDirection(kinds: NonNullable<SmsCondition['filter']['kinds']>): 'debit' | 'credit' | undefined {
+  if (kinds.length !== 1) return undefined
+  if (kinds[0] === 'spend') return 'debit'
+  if (kinds[0] === 'income') return 'credit'
+  return undefined
 }
 
 function fromThen(rule: SmsRule): SmsEnrichment {

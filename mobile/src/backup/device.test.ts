@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { File, Paths } from 'expo-file-system'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS, parseAppSettings } from '../appSettings'
-import { SCHEMA_SQL, SCHEMA_VERSION } from '../db/schema'
+import { BASELINE_SCHEMA_VERSION, SCHEMA_SQL, SCHEMA_VERSION } from '../db/schema'
 import { PRE_RELEASE_BACKUP_MESSAGE } from './format'
 import { BackupFolderError } from './autoBackup'
 import { backupToFolder, buildBackupFile, cleanupOldBackupFiles, pickBackupFile, pickBackupFolder, previewBackup, restoreBackup } from './device'
@@ -495,7 +495,7 @@ describe('previewBackup', () => {
       code: 'pre-release', message: PRE_RELEASE_BACKUP_MESSAGE,
     })
     expect(open).toHaveBeenCalledExactlyOnceWith({
-      file, passphrase, maxSchemaVersion: SCHEMA_VERSION, minSchemaVersion: SCHEMA_VERSION, onProgress,
+      file, passphrase, maxSchemaVersion: SCHEMA_VERSION, minSchemaVersion: BASELINE_SCHEMA_VERSION, onProgress,
     })
     expect(contents.dbBytes.every((byte) => byte === 0)).toBe(true)
     expect(mem.closeAsync).toHaveBeenCalledOnce()

@@ -310,18 +310,18 @@ describe('filter SQL parity', () => {
       expected: ['tx-xfer', 'tx-unkout', 'tx-both', 'tx-march'],
     },
     {
-      name: 'category Food case-insensitive',
-      filter: { version: 1, categoryNames: ['Food'] },
-      expected: ['tx-food', 'tx-unkout', 'tx-ignored', 'tx-march'],
+      name: 'category id',
+      filter: { version: 1, categoryIds: ['cat-food'] },
+      expected: ['tx-food', 'tx-unkout', 'tx-ignored'],
     },
     {
       name: 'categories OR',
-      filter: { version: 1, categoryNames: ['Food', 'Fuel'] },
-      expected: ['tx-food', 'tx-fuel', 'tx-unkout', 'tx-ignored', 'tx-march'],
+      filter: { version: 1, categoryIds: ['cat-food', 'cat-fuel'] },
+      expected: ['tx-food', 'tx-fuel', 'tx-unkout', 'tx-ignored'],
     },
     {
       name: 'labels OR',
-      filter: { version: 1, labelNames: ['weekend', 'trip'] },
+      filter: { version: 1, labelIds: ['lab-weekend', 'lab-trip'] },
       expected: ['tx-food', 'tx-ignored', 'tx-both', 'tx-old'],
     },
     {
@@ -426,7 +426,7 @@ describe('filter SQL parity', () => {
         version: 1,
         date: { preset: 'month' },
         kinds: ['spend'],
-        categoryNames: ['Food'],
+        categoryIds: ['cat-food'],
         ignored: ['active'],
         review: ['confirmed'],
       },
@@ -475,11 +475,30 @@ describe('filter SQL parity', () => {
     const rows = await loadTransactions()
     expect(rows).toHaveLength(ALL.length)
     expect(rows.find((row) => row.id === 'tx-food')?.instrument).toBe('upi')
+    expect(rows.find((row) => row.id === 'tx-food')?.categoryId).toBe('cat-food')
+    expect(rows.find((row) => row.id === 'tx-food')?.labelIds).toEqual(['lab-weekend'])
+    expect(rows.find((row) => row.id === 'tx-both')?.labels).toEqual(['weekend', 'work'])
+    expect(rows.find((row) => row.id === 'tx-both')?.labelIds).toEqual([
+      'lab-weekend',
+      'lab-work',
+    ])
+    expect(rows.find((row) => row.id === 'tx-salary')?.categoryId).toBeNull()
+    expect(rows.find((row) => row.id === 'tx-salary')?.labelIds).toEqual([])
     expect(rows.find((row) => row.id === 'tx-aug13')?.instrument).toBeNull()
     expect(rows.find((row) => row.id === 'tx-march')?.category).toBe('food')
+    expect(rows.find((row) => row.id === 'tx-march')?.categoryId).toBe('cat-food-lower')
     for (const item of cases) {
       await expectParity(item.filter, item.expected, item.clock ?? now)
     }
+  })
+
+  it('still matches a category after it is renamed', async () => {
+    sqlite.prepare('UPDATE categories SET name = ? WHERE id = ?').run('Meals', 'cat-food')
+    const filter: Filter = { version: 1, categoryIds: ['cat-food'] }
+    await expectParity(filter, ['tx-food', 'tx-unkout', 'tx-ignored'])
+    const food = (await loadTransactions()).find((row) => row.id === 'tx-food')
+    expect(food?.category).toBe('Meals')
+    expect(food?.categoryId).toBe('cat-food')
   })
 
   it('binds values and uses the requested alias', () => {

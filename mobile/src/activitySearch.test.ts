@@ -9,7 +9,9 @@ function tx(
   const direction = partial.direction ?? 'debit'
   return {
     id: 't1',
+    categoryId: null,
     categoryEmoji: null,
+    labelIds: [],
     accountId: null,
     accountName: '',
     accountInstitution: null,

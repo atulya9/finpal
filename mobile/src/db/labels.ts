@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { namesMatch, normalizeName } from '../parseEntry'
 import { getDb } from './client'
+import { retargetStoredFilters } from './storedFilters'
 import { newId, nowIso } from './util'
 
 export type LabelRecord = {
@@ -80,6 +81,7 @@ export async function updateLabel(
     )
 
     if (toRow && toRow.id !== fromRow.id) {
+      await retargetStoredFilters(txn, 'label', fromRow.id, toRow.id)
       await txn.runAsync(`INSERT OR IGNORE INTO merchant_preference_revision_labels (revision_id,label_id)
         SELECT revision_id,? FROM merchant_preference_revision_labels WHERE label_id=?`, toRow.id, fromRow.id)
       await txn.runAsync('DELETE FROM merchant_preference_revision_labels WHERE label_id=?', fromRow.id)
@@ -164,6 +166,11 @@ export async function deleteLabels(names: string[]): Promise<LabelRecord[]> {
   const db = await getDb()
   await db.withExclusiveTransactionAsync(async (txn) => {
     for (const name of remove) {
+      const row = await txn.getFirstAsync<{ id: string }>(
+        'SELECT id FROM labels WHERE name = ? COLLATE NOCASE',
+        name,
+      )
+      if (row) await retargetStoredFilters(txn, 'label', row.id, null)
       await txn.runAsync(
         'DELETE FROM labels WHERE name = ? COLLATE NOCASE',
         name,
@@ -176,13 +183,17 @@ export async function deleteLabels(names: string[]): Promise<LabelRecord[]> {
 
 export async function loadLabelsForTransactions(
   ids: string[],
-): Promise<Map<string, string[]>> {
-  const map = new Map<string, string[]>()
+): Promise<Map<string, { id: string; name: string }[]>> {
+  const map = new Map<string, { id: string; name: string }[]>()
   if (ids.length === 0) return map
   const db = await getDb()
   const placeholders = ids.map(() => '?').join(', ')
-  const rows = await db.getAllAsync<{ transaction_id: string; name: string }>(
-    `SELECT tl.transaction_id, l.name
+  const rows = await db.getAllAsync<{
+    transaction_id: string
+    id: string
+    name: string
+  }>(
+    `SELECT tl.transaction_id, l.id, l.name
      FROM transaction_labels tl
      JOIN labels l ON l.id = tl.label_id
      WHERE tl.transaction_id IN (${placeholders})
@@ -190,9 +201,10 @@ export async function loadLabelsForTransactions(
     ...ids,
   )
   for (const row of rows) {
+    const item = { id: row.id, name: row.name }
     const list = map.get(row.transaction_id)
-    if (list) list.push(row.name)
-    else map.set(row.transaction_id, [row.name])
+    if (list) list.push(item)
+    else map.set(row.transaction_id, [item])
   }
   return map
 }

@@ -2,7 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SCHEMA_SQL } from '../db/schema'
+import { MIGRATION_21_SQL, SCHEMA_SQL } from '../db/schema'
 import { saveUserSmsRules } from '../db/smsRules'
 import { deleteAccounts, mergeAccounts } from '../db/accounts'
 import { applyIncomingSms } from './applySms'
@@ -69,6 +69,7 @@ beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = ON')
   sqlite.exec(SCHEMA_SQL)
+  sqlite.exec(MIGRATION_21_SQL)
   state.db = adapter()
 })
 afterEach(() => sqlite.close())

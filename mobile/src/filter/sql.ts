@@ -10,19 +10,8 @@ function purposeCase(alias: string): string {
 const ALIAS = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 /**
- * `COLLATE NOCASE` folds ASCII only, while the evaluator's `namesMatch` folds all case.
- * Catalog names are unique under `namesMatch`, and facets carry catalog names, so the two agree in practice.
- */
-function orNoCase(column: string, count: number): string {
-  return Array.from({ length: count }, () => `${column} = ? COLLATE NOCASE`).join(
-    ' OR ',
-  )
-}
-
-/**
  * Parameterized WHERE fragment over `transactions <alias>`.
- * No joins: categories and labels are reached with EXISTS.
- * An empty filter is `1 = 1`. Values are never interpolated.
+ * No joins. An empty filter is `1 = 1`. Values are never interpolated.
  */
 export function buildFilterSql(
   filter: Filter,
@@ -53,18 +42,18 @@ export function buildFilterSql(
     params.push(...filter.accountIds, ...filter.accountIds)
   }
 
-  if (filter.categoryNames && filter.categoryNames.length > 0) {
-    clauses.push(
-      `EXISTS (SELECT 1 FROM categories filter_cat WHERE filter_cat.id = ${alias}.category_id AND (${orNoCase('filter_cat.name', filter.categoryNames.length)}))`,
-    )
-    params.push(...filter.categoryNames)
+  if (filter.categoryIds && filter.categoryIds.length > 0) {
+    const marks = filter.categoryIds.map(() => '?').join(', ')
+    clauses.push(`${alias}.category_id IN (${marks})`)
+    params.push(...filter.categoryIds)
   }
 
-  if (filter.labelNames && filter.labelNames.length > 0) {
+  if (filter.labelIds && filter.labelIds.length > 0) {
+    const marks = filter.labelIds.map(() => '?').join(', ')
     clauses.push(
-      `EXISTS (SELECT 1 FROM transaction_labels filter_tl JOIN labels filter_lbl ON filter_lbl.id = filter_tl.label_id WHERE filter_tl.transaction_id = ${alias}.id AND (${orNoCase('filter_lbl.name', filter.labelNames.length)}))`,
+      `EXISTS (SELECT 1 FROM transaction_labels filter_tl WHERE filter_tl.transaction_id = ${alias}.id AND filter_tl.label_id IN (${marks}))`,
     )
-    params.push(...filter.labelNames)
+    params.push(...filter.labelIds)
   }
 
   const merchants = activeMerchants(filter)

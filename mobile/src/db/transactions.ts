@@ -27,6 +27,7 @@ type TxListRow = {
   merchant: string | null
   instrument: string | null
   received_at: string
+  category_id: string | null
   category: string | null
   category_emoji: string | null
   account_id: string | null
@@ -98,6 +99,7 @@ async function queryTransactions(
   const db = await getDb()
   const rows = await db.getAllAsync<TxListRow>(
     `SELECT t.id, t.amount_paise, t.direction, t.kind, t.note, t.merchant, t.instrument, t.received_at,
+            t.category_id,
             c.name AS category, c.emoji AS category_emoji,
             t.account_id,
             a.name AS account_name,
@@ -144,35 +146,40 @@ async function queryTransactions(
     if (list) list.push(leg)
     else textsByTxn.set(text.transaction_id, [leg])
   }
-  return rows.map((r) => ({
-    id: r.id,
-    amountPaise: r.amount_paise,
-    direction: r.direction,
-    kind: parseKind(r.kind, r.direction),
-    note: r.note ?? '',
-    merchant: r.merchant,
-    instrument: parseInstrument(r.instrument),
-    enrichment: enrichments.get(r.id),
-    category: r.category ?? '',
-    categoryEmoji: r.category_emoji,
-    labels: labelsByTxn.get(r.id) ?? [],
-    accountId: r.account_id,
-    accountName: r.account_name ?? '',
-    accountInstitution: r.account_institution,
-    accountIconKey: r.account_icon_key,
-    accountLast4: r.account_last4,
-    accountType: parseAccountType(r.account_type),
-    counterpartyAccountId: r.counterparty_account_id,
-    counterpartyAccountName: r.counterparty_name ?? '',
-    counterpartyAccountInstitution: r.counterparty_institution,
-    counterpartyAccountIconKey: r.counterparty_icon_key,
-    counterpartyAccountLast4: r.counterparty_last4,
-    counterpartyAccountType: parseAccountType(r.counterparty_type),
-    ignored: r.ignored_at != null,
-    confirmed: r.confirmed_at != null,
-    smsTexts: textsByTxn.get(r.id) ?? [],
-    createdAt: r.received_at,
-  }))
+  return rows.map((r) => {
+    const labels = labelsByTxn.get(r.id) ?? []
+    return {
+      id: r.id,
+      amountPaise: r.amount_paise,
+      direction: r.direction,
+      kind: parseKind(r.kind, r.direction),
+      note: r.note ?? '',
+      merchant: r.merchant,
+      instrument: parseInstrument(r.instrument),
+      enrichment: enrichments.get(r.id),
+      category: r.category ?? '',
+      categoryId: r.category_id,
+      categoryEmoji: r.category_emoji,
+      labels: labels.map((label) => label.name),
+      labelIds: labels.map((label) => label.id),
+      accountId: r.account_id,
+      accountName: r.account_name ?? '',
+      accountInstitution: r.account_institution,
+      accountIconKey: r.account_icon_key,
+      accountLast4: r.account_last4,
+      accountType: parseAccountType(r.account_type),
+      counterpartyAccountId: r.counterparty_account_id,
+      counterpartyAccountName: r.counterparty_name ?? '',
+      counterpartyAccountInstitution: r.counterparty_institution,
+      counterpartyAccountIconKey: r.counterparty_icon_key,
+      counterpartyAccountLast4: r.counterparty_last4,
+      counterpartyAccountType: parseAccountType(r.counterparty_type),
+      ignored: r.ignored_at != null,
+      confirmed: r.confirmed_at != null,
+      smsTexts: textsByTxn.get(r.id) ?? [],
+      createdAt: r.received_at,
+    }
+  })
 }
 
 export async function loadTransactions(

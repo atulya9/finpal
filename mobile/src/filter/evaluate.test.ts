@@ -22,8 +22,10 @@ function tx(partial: Partial<ManualTransaction> = {}): ManualTransaction {
     amountPaise: 200_00,
     note: '',
     category: '',
+    categoryId: null,
     categoryEmoji: null,
     labels: [],
+    labelIds: [],
     accountId: null,
     accountName: '',
     accountInstitution: null,
@@ -125,8 +127,8 @@ describe('matchesFilter', () => {
         filter({
           kinds: [],
           accountIds: [],
-          categoryNames: [],
-          labelNames: [],
+          categoryIds: [],
+          labelIds: [],
           merchants: [],
           instruments: [],
           ignored: [],
@@ -140,7 +142,9 @@ describe('matchesFilter', () => {
   it('ORs values inside a facet and ANDs facets', () => {
     const dining = tx({
       category: 'Dining',
+      categoryId: 'cat-dining',
       labels: ['weekend'],
+      labelIds: ['lab-weekend'],
       accountId: 'a1',
       amountPaise: 200,
     })
@@ -153,18 +157,18 @@ describe('matchesFilter', () => {
     expect(
       matchesFilter(
         dining,
-        filter({ categoryNames: ['Fuel', 'Dining'], labelNames: ['work', 'weekend'] }),
+        filter({ categoryIds: ['cat-fuel', 'cat-dining'], labelIds: ['lab-work', 'lab-weekend'] }),
       ),
     ).toBe(true)
     expect(
       matchesFilter(
         dining,
-        filter({ categoryNames: ['Dining'], labelNames: ['work'] }),
+        filter({ categoryIds: ['cat-dining'], labelIds: ['lab-work'] }),
       ),
     ).toBe(false)
     const narrow = filter({
       kinds: ['spend'],
-      categoryNames: ['Dining'],
+      categoryIds: ['cat-dining'],
       accountIds: ['a1'],
       ignored: ['active'],
       review: ['confirmed'],
@@ -172,7 +176,9 @@ describe('matchesFilter', () => {
     })
     expect(matchesFilter(dining, narrow)).toBe(true)
     expect(matchesFilter(tx({ ...dining, amountPaise: 50 }), narrow)).toBe(false)
-    expect(matchesFilter(tx({ ...dining, category: 'Fuel' }), narrow)).toBe(false)
+    expect(
+      matchesFilter(tx({ ...dining, category: 'Fuel', categoryId: 'cat-fuel' }), narrow),
+    ).toBe(false)
     expect(
       matchesFilter(
         tx({ ...dining, direction: 'credit', kind: 'income' }),
@@ -208,7 +214,7 @@ describe('matchesFilter', () => {
     ).toBe(false)
   })
 
-  it('matches either account side, case-insensitive names, and no category as a miss', () => {
+  it('matches either account side, category and label ids, and no category as a miss', () => {
     expect(
       matchesFilter(
         tx({ counterpartyAccountId: 'acct-hdfc' }),
@@ -219,18 +225,27 @@ describe('matchesFilter', () => {
       matchesFilter(tx({ accountId: 'other' }), filter({ accountIds: ['acct-hdfc'] })),
     ).toBe(false)
     expect(
-      matchesFilter(tx({ category: 'dining' }), filter({ categoryNames: ['Dining'] })),
+      matchesFilter(
+        tx({ category: 'Meals', categoryId: 'cat-dining' }),
+        filter({ categoryIds: ['cat-dining'] }),
+      ),
     ).toBe(true)
     expect(
-      matchesFilter(tx({ category: '' }), filter({ categoryNames: ['Dining'] })),
+      matchesFilter(tx({ categoryId: null }), filter({ categoryIds: ['cat-dining'] })),
     ).toBe(false)
     expect(
       matchesFilter(
-        tx({ labels: ['Weekend'] }),
-        filter({ labelNames: ['weekend', 'work'] }),
+        tx({ categoryId: 'cat-fuel' }),
+        filter({ categoryIds: ['cat-dining'] }),
+      ),
+    ).toBe(false)
+    expect(
+      matchesFilter(
+        tx({ labels: ['Weekend'], labelIds: ['lab-weekend'] }),
+        filter({ labelIds: ['lab-weekend', 'lab-work'] }),
       ),
     ).toBe(true)
-    expect(matchesFilter(tx({ labels: [] }), filter({ labelNames: ['weekend'] }))).toBe(
+    expect(matchesFilter(tx({ labelIds: [] }), filter({ labelIds: ['lab-weekend'] }))).toBe(
       false,
     )
   })
@@ -466,8 +481,8 @@ describe('parseFilter', () => {
     date: { preset: 'custom', from: '2024-02-29', to: '2024-03-01' },
     kinds: ['spend', 'transfer'],
     accountIds: ['acct-hdfc'],
-    categoryNames: ['Food', 'fuel'],
-    labelNames: ['weekend'],
+    categoryIds: ['cat-food', 'cat-fuel'],
+    labelIds: ['lab-weekend'],
     merchants: [
       { op: 'is', value: 'Swiggy' },
       { op: 'contains', value: 'oil' },
@@ -490,6 +505,9 @@ describe('parseFilter', () => {
     expect(parseFilter({ version: 1, extra: { nope: true }, kinds: ['spend'] })).toEqual({
       version: 1,
       kinds: ['spend'],
+    })
+    expect(parseFilter({ version: 1, categoryNames: ['Food'], labelNames: ['weekend'] })).toEqual({
+      version: 1,
     })
     expect(
       parseFilter({ version: 1, date: { preset: 'month', from: 'nope' }, leftover: 1 }),
@@ -577,6 +595,8 @@ describe('budgetFilter', () => {
   function budget(
     partial: Partial<BudgetRecord> & Pick<BudgetRecord, 'id'>,
   ): BudgetRecord {
+    const categoryId = partial.categoryId ?? null
+    const labels = partial.labels ?? []
     return {
       amountPaise: 10_000_00,
       repeats: true,
@@ -587,11 +607,18 @@ describe('budgetFilter', () => {
       untilAt: null,
       color: '#0369a1',
       displayOrder: null,
-      categoryId: null,
+      categoryId,
       categoryName: null,
       categoryEmoji: null,
-      labels: [],
+      labels,
       ...partial,
+      filter: partial.filter ?? filter({
+        kinds: ['spend'],
+        ignored: ['active'],
+        review: ['confirmed'],
+        ...(categoryId ? { categoryIds: [categoryId] } : {}),
+        ...(labels.length > 0 ? { labelIds: labels.map((label) => label.id) } : {}),
+      }),
     }
   }
 
@@ -606,26 +633,34 @@ describe('budgetFilter', () => {
       ignored: ['active'],
       review: ['confirmed'],
     })
-    expect(budgetFilter(dining).categoryNames).toEqual(['Dining'])
-    expect(budgetFilter(tagged).labelNames).toEqual(['weekend'])
+    expect(budgetFilter(dining).categoryIds).toEqual(['c1'])
+    expect(budgetFilter(tagged).labelIds).toEqual(['l1'])
     expect(budgetFilter(overall).date).toBeUndefined()
   })
 
   it('matches the same rows a budget used to count', () => {
     expect(
-      matchesFilter(tx({ category: 'Dining', confirmed: false }), budgetFilter(dining)),
+      matchesFilter(
+        tx({ category: 'Dining', categoryId: 'c1', confirmed: false }),
+        budgetFilter(dining),
+      ),
     ).toBe(false)
     expect(
-      matchesFilter(tx({ category: 'Dining', ignored: true }), budgetFilter(dining)),
+      matchesFilter(
+        tx({ category: 'Dining', categoryId: 'c1', ignored: true }),
+        budgetFilter(dining),
+      ),
     ).toBe(false)
     expect(matchesFilter(tx({ direction: 'credit' }), budgetFilter(overall))).toBe(false)
-    expect(matchesFilter(tx({ category: 'Fuel' }), budgetFilter(overall))).toBe(true)
+    expect(matchesFilter(tx({ category: 'Fuel', categoryId: 'c-fuel' }), budgetFilter(overall))).toBe(true)
     expect(matchesFilter(tx({ kind: 'transfer' }), budgetFilter(overall))).toBe(false)
-    expect(matchesFilter(tx({ category: 'Dining' }), budgetFilter(dining))).toBe(true)
-    expect(matchesFilter(tx({ category: 'dining' }), budgetFilter(dining))).toBe(true)
-    expect(matchesFilter(tx({ category: 'Fuel' }), budgetFilter(dining))).toBe(false)
-    expect(matchesFilter(tx({ labels: ['weekend'] }), budgetFilter(tagged))).toBe(true)
-    expect(matchesFilter(tx({ labels: ['work'] }), budgetFilter(tagged))).toBe(false)
+    expect(matchesFilter(tx({ category: 'Dining', categoryId: 'c1' }), budgetFilter(dining))).toBe(true)
+    expect(
+      matchesFilter(tx({ category: 'Meals', categoryId: 'c1' }), budgetFilter(dining)),
+    ).toBe(true)
+    expect(matchesFilter(tx({ category: 'Fuel', categoryId: 'c-fuel' }), budgetFilter(dining))).toBe(false)
+    expect(matchesFilter(tx({ labels: ['weekend'], labelIds: ['l1'] }), budgetFilter(tagged))).toBe(true)
+    expect(matchesFilter(tx({ labels: ['work'], labelIds: ['l-work'] }), budgetFilter(tagged))).toBe(false)
     expect(
       matchesFilter(
         tx({ kind: 'unknown', direction: 'debit' }),
@@ -640,17 +675,21 @@ describe('budgetFilter', () => {
     ).toBe(false)
     const both = budget({
       id: 'b-both',
+      categoryId: 'c1',
       categoryName: 'Dining',
       labels: [{ id: 'l1', name: 'weekend' }],
     })
     expect(
       matchesFilter(
-        tx({ category: 'Dining', labels: ['weekend'] }),
+        tx({ category: 'Dining', categoryId: 'c1', labels: ['weekend'], labelIds: ['l1'] }),
         budgetFilter(both),
       ),
     ).toBe(true)
     expect(
-      matchesFilter(tx({ category: 'Dining', labels: ['work'] }), budgetFilter(both)),
+      matchesFilter(
+        tx({ category: 'Dining', categoryId: 'c1', labels: ['work'], labelIds: ['l-work'] }),
+        budgetFilter(both),
+      ),
     ).toBe(false)
   })
 })

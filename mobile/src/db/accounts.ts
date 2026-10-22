@@ -7,6 +7,7 @@ import {
 import type { AccountLinkRow } from './accountLink'
 import { getDb } from './client'
 import { newId, nowIso } from './util'
+import { retargetStoredFilters } from './storedFilters'
 import type { AccountType } from './types'
 
 export type { AccountInput } from './accountFields'
@@ -254,6 +255,7 @@ export async function mergeAccounts(
 
     if (merged.length === 0) return
     await retargetRuleAccounts(txn, merged, intoId, now)
+    for (const id of merged) await retargetStoredFilters(txn, 'account', id, intoId)
     await txn.runAsync(
       `UPDATE transactions
        SET counterparty_account_id = NULL, updated_at = ?

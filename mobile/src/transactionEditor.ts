@@ -1,6 +1,8 @@
 import { groupIndian, parseRupeesToPaise } from './format'
 import type { AccountRecord } from './db/accounts'
 import type { CategoryRecord } from './db/categories'
+import type { LabelRecord } from './db/labels'
+import { namesMatch } from './parseEntry'
 import { accountSideFrom, applyAccountSides, directionForPurpose, kindForPurpose } from './txnKind'
 import type { ManualTransaction, TxPurpose } from './types'
 
@@ -24,13 +26,22 @@ export function parseEditorAmount(text: string): number | null {
 /** Invalid amounts never produce a row that can be written. Account sides are already purpose-switched. */
 export function buildEditedTransaction(
   base: ManualTransaction,
-  draft: EditorDraft & { accounts: readonly AccountRecord[]; categories: readonly CategoryRecord[] },
+  draft: EditorDraft & {
+    accounts: readonly AccountRecord[]
+    categories: readonly CategoryRecord[]
+    labelCatalog: readonly LabelRecord[]
+  },
 ): ManualTransaction | null {
   const amountPaise = parseEditorAmount(draft.amountText)
   if (amountPaise === null) return null
   const from = draft.accounts.find(account => account.id === draft.accountId) ?? null
   const to = draft.accounts.find(account => account.id === draft.toAccountId) ?? null
-  const category = draft.categories.find(item => item.name === draft.category)
+  const category = draft.category ? draft.categories.find(item => namesMatch(item.name, draft.category)) : undefined
+  // A name not in the catalog yet gets its id when it is saved.
+  const labelIds = draft.labels.flatMap(name => {
+    const id = draft.labelCatalog.find(item => namesMatch(item.name, name))?.id
+    return id ? [id] : []
+  })
   return {
     ...base,
     amountPaise,
@@ -38,8 +49,10 @@ export function buildEditedTransaction(
     kind: kindForPurpose(draft.purpose),
     note: draft.note.trim(),
     category: draft.category,
+    categoryId: category?.id ?? null,
     categoryEmoji: draft.category ? category?.emoji ?? base.categoryEmoji : null,
     labels: [...draft.labels],
+    labelIds,
     ...applyAccountSides(accountSideFrom(from), accountSideFrom(to)),
     ignored: draft.ignored,
     createdAt: draft.when.toISOString(),

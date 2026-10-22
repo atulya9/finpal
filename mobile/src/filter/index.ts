@@ -11,6 +11,7 @@ export {
 
 export {
   addLocalDays,
+  amountMatches,
   formatLocalDay,
   isEmptyFilter,
   localLastMonthRange,
@@ -24,3 +25,10 @@ export {
 
 export { buildFilterSql } from './sql'
 export { budgetFilter } from './budget'
+export {
+  smsConditionFromWhen,
+  smsWhenFromCondition,
+  type SmsCondition,
+  type SmsFilter,
+  type SmsOnly,
+} from './sms'

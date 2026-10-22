@@ -177,7 +177,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
     const draft = draftRef.current
     // An invalid amount is never written; other edits still save with the last valid one.
     const amountText = parseEditorAmount(draft.amountText) === null ? formatPaiseForInput(lastSaved.amountPaise) : draft.amountText
-    return buildEditedTransaction(base, { ...draft, amountText, categories, accounts })
+    return buildEditedTransaction(base, { ...draft, amountText, categories, accounts, labelCatalog: catalog })
   })
 
   const resetAutosave = autosave.reset
@@ -378,7 +378,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
   function remember() {
     runOperation(async () => {
       await autosave.flush()
-      const current = buildEditedTransaction(base, { ...draftRef.current, categories, accounts })
+      const current = buildEditedTransaction(base, { ...draftRef.current, categories, accounts, labelCatalog: catalog })
       if (!current) return
       const toPast = applyToPast && (status?.pastCount ?? 0) > 0
       const pastCount = toPast ? status?.pastCount ?? 0 : null

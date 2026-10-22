@@ -5,6 +5,9 @@ import {
   type BudgetSchedule,
   type BudgetWindow,
 } from '../budgetSchedule'
+import { parseFilter } from '../filter/evaluate'
+import { buildFilterSql } from '../filter/sql'
+import { FILTER_VERSION, type Filter } from '../filter/types'
 import type { BudgetEvery } from './types'
 import { getDb } from './client'
 import { newId, nowIso } from './util'
@@ -40,6 +43,8 @@ export type BudgetRecord = BudgetSchedule & {
   amountPaise: number
   color: string
   displayOrder: number | null
+  /** Stored scope. Category and label fields below are derived from it for the editor. */
+  filter: Filter
   categoryId: string | null
   categoryName: string | null
   categoryEmoji: string | null
@@ -65,10 +70,10 @@ type BudgetSqlRow = {
   until_at: string | null
   color: string
   display_order: number | null
-  category_id: string | null
-  category_name: string | null
-  category_emoji: string | null
+  filter_json: string | null
 }
+
+type Db = Awaited<ReturnType<typeof getDb>>
 
 function parseEvery(value: string): BudgetEvery {
   if (value === 'week' || value === 'month' || value === 'year' || value === 'span') {
@@ -107,31 +112,62 @@ export function displayOrderForNewBudget(
   return 3
 }
 
-function toRecord(row: BudgetSqlRow): BudgetRecord {
+function spendFilter(): Filter {
   return {
-    id: row.id,
-    amountPaise: row.amount_paise,
-    startsAt: row.starts_at,
-    endsAt: row.ends_at,
-    repeats: parseRepeats(row.repeats),
-    every: parseEvery(row.every),
-    activeFrom: row.active_from,
-    untilAt: row.until_at,
-    color: row.color,
-    displayOrder: parseDisplayOrder(row.display_order),
-    categoryId: row.category_id,
-    categoryName: row.category_name,
-    categoryEmoji: row.category_emoji,
-    labels: [],
+    version: FILTER_VERSION,
+    kinds: ['spend'],
+    ignored: ['active'],
+    review: ['confirmed'],
   }
+}
+
+function readStoredFilter(raw: string | null): Filter {
+  if (raw) {
+    try {
+      const parsed = parseFilter(JSON.parse(raw))
+      if (parsed) return parsed
+    } catch {
+      // Invalid JSON uses the same default as an empty overall budget.
+    }
+  }
+  return spendFilter()
+}
+
+function uniqueIds(ids: readonly string[]): string[] {
+  const seen = new Set<string>()
+  const next: string[] = []
+  for (const id of ids) {
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    next.push(id)
+  }
+  return next
+}
+
+/** Replace only the category and label facets. Every other facet stays. */
+function withScope(base: Filter, categoryId: string | null, labelIds: readonly string[]): Filter {
+  const next: Filter = { ...base }
+  const labels = uniqueIds(labelIds)
+  // The editor shows one category; keep any others while that one is unchanged.
+  if (categoryId) {
+    next.categoryIds = base.categoryIds?.[0] === categoryId ? [...base.categoryIds] : [categoryId]
+  } else delete next.categoryIds
+  if (labels.length > 0) next.labelIds = labels
+  else delete next.labelIds
+  return next
+}
+
+function withoutDate(filter: Filter): Filter {
+  if (filter.date === undefined) return filter
+  const next = { ...filter }
+  delete next.date
+  return next
 }
 
 const SELECT_SQL = `
   SELECT b.id, b.amount_paise, b.starts_at, b.ends_at, b.repeats, b.every,
-         b.active_from, b.until_at, b.color, b.display_order,
-         b.category_id, c.name AS category_name, c.emoji AS category_emoji
+         b.active_from, b.until_at, b.color, b.display_order, b.filter_json
   FROM budgets b
-  LEFT JOIN categories c ON c.id = b.category_id
   ORDER BY
     CASE WHEN b.display_order IS NULL THEN 1 ELSE 0 END,
     b.display_order ASC,
@@ -141,59 +177,62 @@ const SELECT_SQL = `
 export async function loadBudgetRecords(): Promise<BudgetRecord[]> {
   const db = await getDb()
   const rows = await db.getAllAsync<BudgetSqlRow>(SELECT_SQL)
-  const records = rows.map(toRecord)
-  const labelsByBudget = await loadLabelsForBudgets(records.map((b) => b.id))
-  return records.map((b) => ({
-    ...b,
-    labels: labelsByBudget.get(b.id) ?? [],
-  }))
+  const loaded = rows.map((row) => ({ row, filter: readStoredFilter(row.filter_json) }))
+  const categoryIds = [...new Set(loaded.flatMap((item) => {
+    const id = item.filter.categoryIds?.[0]
+    return id ? [id] : []
+  }))]
+  const labelIds = [...new Set(loaded.flatMap((item) => item.filter.labelIds ?? []))]
+  const categories = await loadCategoriesByIds(db, categoryIds)
+  const labels = await loadLabelsByIds(db, labelIds)
+  return loaded.map(({ row, filter }) => {
+    const categoryId = filter.categoryIds?.[0] ?? null
+    const category = categoryId ? categories.get(categoryId) : undefined
+    const wanted = new Set(filter.labelIds ?? [])
+    return {
+      id: row.id,
+      amountPaise: row.amount_paise,
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+      repeats: parseRepeats(row.repeats),
+      every: parseEvery(row.every),
+      activeFrom: row.active_from,
+      untilAt: row.until_at,
+      color: row.color,
+      displayOrder: parseDisplayOrder(row.display_order),
+      filter,
+      categoryId,
+      categoryName: category?.name ?? null,
+      categoryEmoji: category?.emoji ?? null,
+      labels: labels.filter((label) => wanted.has(label.id)),
+    }
+  })
 }
 
-async function loadLabelsForBudgets(
+async function loadCategoriesByIds(
+  db: Db,
   ids: string[],
-): Promise<Map<string, BudgetLabel[]>> {
-  const map = new Map<string, BudgetLabel[]>()
+): Promise<Map<string, { name: string; emoji: string | null }>> {
+  const map = new Map<string, { name: string; emoji: string | null }>()
   if (ids.length === 0) return map
-  const db = await getDb()
   const placeholders = ids.map(() => '?').join(', ')
-  const rows = await db.getAllAsync<{
-    budget_id: string
-    id: string
-    name: string
-  }>(
-    `SELECT bl.budget_id, l.id, l.name
-     FROM budget_labels bl
-     JOIN labels l ON l.id = bl.label_id
-     WHERE bl.budget_id IN (${placeholders})
-     ORDER BY l.sort_order ASC, l.name ASC`,
+  const rows = await db.getAllAsync<{ id: string; name: string; emoji: string | null }>(
+    `SELECT id, name, emoji FROM categories WHERE id IN (${placeholders})`,
     ...ids,
   )
-  for (const row of rows) {
-    const list = map.get(row.budget_id)
-    const item = { id: row.id, name: row.name }
-    if (list) list.push(item)
-    else map.set(row.budget_id, [item])
-  }
+  for (const row of rows) map.set(row.id, { name: row.name, emoji: row.emoji })
   return map
 }
 
-async function replaceBudgetLabels(
-  db: Awaited<ReturnType<typeof getDb>>,
-  budgetId: string,
-  labelIds: string[],
-): Promise<void> {
-  await db.runAsync('DELETE FROM budget_labels WHERE budget_id = ?', budgetId)
-  const seen = new Set<string>()
-  for (const id of labelIds) {
-    if (!id || seen.has(id)) continue
-    seen.add(id)
-    await db.runAsync(
-      `INSERT OR IGNORE INTO budget_labels (budget_id, label_id)
-       VALUES (?, ?)`,
-      budgetId,
-      id,
-    )
-  }
+async function loadLabelsByIds(db: Db, ids: string[]): Promise<BudgetLabel[]> {
+  if (ids.length === 0) return []
+  const placeholders = ids.map(() => '?').join(', ')
+  return db.getAllAsync<BudgetLabel>(
+    `SELECT id, name FROM labels
+     WHERE id IN (${placeholders})
+     ORDER BY sort_order ASC, name ASC`,
+    ...ids,
+  )
 }
 
 async function progressFor(
@@ -210,8 +249,7 @@ async function progressFor(
     const spentPaise = await sumSpendInWindow(
       window.from.toISOString(),
       window.to.toISOString(),
-      budget.categoryId,
-      budget.labels.map((l) => l.id),
+      budget.filter,
     )
     items.push({
       budget,
@@ -239,43 +277,23 @@ export async function loadAllBudgetProgress(
 async function sumSpendInWindow(
   fromIso: string,
   toIso: string,
-  categoryId: string | null,
-  labelIds: string[],
+  filter: Filter,
 ): Promise<number> {
   const db = await getDb()
-  const conds = [
-    'ignored_at IS NULL',
-    'confirmed_at IS NOT NULL',
-    "kind = 'spend'",
-    'received_at >= ?',
-    'received_at < ?',
-  ]
-  const params: string[] = [fromIso, toIso]
-  if (categoryId) {
-    conds.push('category_id = ?')
-    params.push(categoryId)
-  }
-  if (labelIds.length > 0) {
-    const placeholders = labelIds.map(() => '?').join(', ')
-    conds.push(
-      `id IN (
-        SELECT transaction_id FROM transaction_labels
-        WHERE label_id IN (${placeholders})
-      )`,
-    )
-    params.push(...labelIds)
-  }
+  const { where, params } = buildFilterSql(withoutDate(filter))
   const row = await db.getFirstAsync<{ spent: number }>(
-    `SELECT COALESCE(SUM(amount_paise), 0) AS spent
-     FROM transactions
-     WHERE ${conds.join(' AND ')}`,
+    `SELECT COALESCE(SUM(t.amount_paise), 0) AS spent
+     FROM transactions t
+     WHERE (${where}) AND t.received_at >= ? AND t.received_at < ?`,
     ...params,
+    fromIso,
+    toIso,
   )
   return Math.trunc(row?.spent ?? 0)
 }
 
 async function claimDisplayOrder(
-  db: Awaited<ReturnType<typeof getDb>>,
+  db: Db,
   order: number | null,
   exceptId?: string,
 ): Promise<void> {
@@ -304,15 +322,16 @@ export async function createBudget(
   const color = input.color || pickUnusedBudgetColor(existing.map((b) => b.color))
   const displayOrder = parseDisplayOrder(input.displayOrder) ?? displayOrderForNewBudget(existing)
   const id = newId()
+  const filter = withScope(spendFilter(), input.categoryId, input.labelIds)
   await db.withExclusiveTransactionAsync(async (txn) => {
     await claimDisplayOrder(txn, displayOrder)
     await txn.runAsync(
       `INSERT INTO budgets
-        (id, category_id, amount_paise, starts_at, ends_at, repeats, every,
+        (id, category_id, filter_json, amount_paise, starts_at, ends_at, repeats, every,
          active_from, until_at, color, display_order, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
-      input.categoryId,
+      JSON.stringify(filter),
       input.amountPaise,
       input.startsAt,
       input.endsAt,
@@ -325,7 +344,6 @@ export async function createBudget(
       now,
       now,
     )
-    await replaceBudgetLabels(txn, id, input.labelIds)
   })
   return loadBudgetRecords()
 }
@@ -339,13 +357,22 @@ export async function updateBudget(
   const displayOrder = parseDisplayOrder(input.displayOrder)
   await db.withExclusiveTransactionAsync(async (txn) => {
     await claimDisplayOrder(txn, displayOrder, id)
+    const existing = await txn.getFirstAsync<{ filter_json: string | null }>(
+      'SELECT filter_json FROM budgets WHERE id = ?',
+      id,
+    )
+    const filter = withScope(
+      readStoredFilter(existing?.filter_json ?? null),
+      input.categoryId,
+      input.labelIds,
+    )
     await txn.runAsync(
       `UPDATE budgets
-       SET category_id = ?, amount_paise = ?, starts_at = ?, ends_at = ?,
+       SET category_id = NULL, filter_json = ?, amount_paise = ?, starts_at = ?, ends_at = ?,
            repeats = ?, every = ?, active_from = ?, until_at = ?,
            color = ?, display_order = ?, updated_at = ?
        WHERE id = ?`,
-      input.categoryId,
+      JSON.stringify(filter),
       input.amountPaise,
       input.startsAt,
       input.endsAt,
@@ -358,7 +385,7 @@ export async function updateBudget(
       now,
       id,
     )
-    await replaceBudgetLabels(txn, id, input.labelIds)
+    await txn.runAsync('DELETE FROM budget_labels WHERE budget_id = ?', id)
   })
   return loadBudgetRecords()
 }

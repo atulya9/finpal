@@ -4,6 +4,7 @@ import type { CategoryKind } from './types'
 import { getDb } from './client'
 import { firstGrapheme, newId, nowIso } from './util'
 import { ENRICHMENT_CATEGORIES } from '../sms/merchantCatalog'
+import { retargetStoredFilters } from './storedFilters'
 
 export type CategoryRecord = {
   id: string
@@ -97,6 +98,7 @@ export async function saveCategories(names: string[]): Promise<string[]> {
       if (!keep.has(row.name.toLocaleLowerCase())) {
         await pinCatalogueMappings(txn, row, null)
         await retargetRuleCategories(txn, row.name, null)
+        await retargetStoredFilters(txn, 'category', row.id, null)
         await txn.runAsync('DELETE FROM categories WHERE id = ?', row.id)
       }
     }
@@ -190,6 +192,7 @@ export async function updateCategory(
         now,
         fromRow.id,
       )
+      await retargetStoredFilters(txn, 'category', fromRow.id, toRow.id)
       await txn.runAsync('DELETE FROM categories WHERE id = ?', fromRow.id)
       return
     }
@@ -300,7 +303,10 @@ export async function deleteCategories(names: string[]): Promise<string[]> {
   await db.withExclusiveTransactionAsync(async (txn) => {
     for (const name of remove) {
       const row = await txn.getFirstAsync<{ id: string; name: string }>('SELECT id, name FROM categories WHERE name = ? COLLATE NOCASE', name)
-      if (row) await pinCatalogueMappings(txn, row, null)
+      if (row) {
+        await pinCatalogueMappings(txn, row, null)
+        await retargetStoredFilters(txn, 'category', row.id, null)
+      }
       await retargetRuleCategories(txn, name, null)
       await txn.runAsync(
         'DELETE FROM categories WHERE name = ? COLLATE NOCASE',
