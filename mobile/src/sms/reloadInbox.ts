@@ -1,3 +1,4 @@
+import { requireOptionalNativeModule } from 'expo'
 import type { IncomingSms } from './capture'
 import { readSmsAccess, requestSmsAccess } from './permissions'
 import {
@@ -110,7 +111,7 @@ export async function reloadSmsInbox(
   try {
     let access = await readSmsAccess()
     if (access.platform === 'android' && !access.read) access = await requestSmsAccess()
-    const native = (await import('expo')).requireOptionalNativeModule<InboxNative>('FinpalSms')
+    const native = requireOptionalNativeModule<InboxNative>('FinpalSms')
     const inbox = native && access.platform === 'android' && access.read
       ? await deviceInbox(native, onProgress) : null
     const saved = await storedMessages()

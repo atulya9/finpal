@@ -13,6 +13,7 @@ import {
   loadTransactionById,
   loadTransactionYears,
   loadTransactions,
+  setTransactionsIgnored,
   updateTransaction,
 } from './db/transactions'
 
@@ -81,6 +82,7 @@ export {
   loadTransactionById,
   loadTransactionYears,
   loadTransactions,
+  setTransactionsIgnored,
   updateTransaction,
 }
 
