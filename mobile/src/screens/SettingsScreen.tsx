@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
@@ -50,6 +50,9 @@ type ReloadProgress = {
   total: number
 }
 
+/** A finished reload leaves on its own. A failure stays until the next reload. */
+const RELOAD_SUMMARY_MS = 6_000
+
 export function SettingsScreen({ onStartupViewChange }: Props) {
   const navigation =
     useNavigation<NativeStackNavigationProp<SettingsStackParamList, 'SettingsHome'>>()
@@ -69,6 +72,12 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   const [smsOn, setSmsOn] = useState<boolean | null>(null)
   const [notifyLabel, setNotifyLabel] = useState('Off')
   const reloadProgress = useRef<ReloadProgress>({ phase: 'reading', done: 0, total: 0 })
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const reloadOnScreen = useRef(false)
+  const reloadGeneration = useRef(0)
+  /** Success copy is cleared on a timer and on blur. A failure stays until the next reload. */
+  const reloadSummaryKind = useRef<'success' | 'error' | null>(null)
+  const mounted = useRef(true)
   const { colors, styles } = useThemedStyles(makeStyles)
   const {
     appearance,
@@ -121,6 +130,54 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
     }, []),
   )
 
+  const clearReloadTimer = useCallback(() => {
+    if (reloadTimer.current == null) return
+    clearTimeout(reloadTimer.current)
+    reloadTimer.current = null
+  }, [])
+
+  const scheduleReloadSummary = useCallback(() => {
+    clearReloadTimer()
+    if (reloadSummaryKind.current !== 'success' || !reloadOnScreen.current) return
+    reloadTimer.current = setTimeout(() => {
+      reloadTimer.current = null
+      reloadSummaryKind.current = null
+      if (mounted.current) setReloadLines(null)
+    }, RELOAD_SUMMARY_MS)
+  }, [clearReloadTimer])
+
+  const presentReloadSummary = useCallback((lines: string[], autoDismiss: boolean) => {
+    if (!mounted.current) return
+    clearReloadTimer()
+    setReload(null)
+    setReloadLines(lines)
+    reloadSummaryKind.current = autoDismiss ? 'success' : 'error'
+    if (autoDismiss) scheduleReloadSummary()
+  }, [clearReloadTimer, scheduleReloadSummary])
+
+  useFocusEffect(
+    useCallback(() => {
+      reloadOnScreen.current = true
+      scheduleReloadSummary()
+      return () => {
+        reloadOnScreen.current = false
+        clearReloadTimer()
+        // A failure stays up so it is still there on the way back. Success does not.
+        if (reloadSummaryKind.current === 'error') return
+        reloadSummaryKind.current = null
+        if (mounted.current) setReloadLines(null)
+      }
+    }, [clearReloadTimer, scheduleReloadSummary]),
+  )
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      clearReloadTimer()
+    }
+  }, [clearReloadTimer])
+
   const hideTutorialPrompt = useCallback(async () => {
     setSettings(await updateSettings({ tutorialPromptDismissed: true }))
   }, [])
@@ -165,10 +222,14 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
         {
           text: 'Reload',
           onPress: () => {
+            const generation = ++reloadGeneration.current
+            clearReloadTimer()
+            reloadSummaryKind.current = null
             setReloadLines(null)
             reloadProgress.current = { phase: 'reading', done: 0, total: 0 }
             setReload(reloadProgress.current)
             void reloadSmsInbox((next) => {
+              if (!mounted.current || generation !== reloadGeneration.current) return
               reloadProgress.current = {
                 phase: next.phase ?? 'booking',
                 done: next.done,
@@ -177,20 +238,20 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
               setReload(reloadProgress.current)
             })
               .then((outcome) => {
-                setReload(null)
-                setReloadLines(describeSmsReload(outcome.source, outcome.counts))
+                if (generation !== reloadGeneration.current) return
+                presentReloadSummary(describeSmsReload(outcome.source, outcome.counts), true)
               })
               .catch(() => {
-                setReload(null)
-                setReloadLines([
+                if (generation !== reloadGeneration.current) return
+                presentReloadSummary([
                   'Reload stopped before it finished. Allow SMS access in Privacy if this phone blocked it, then try again.',
-                ])
+                ], false)
               })
           },
         },
       ],
     )
-  }, [reload])
+  }, [clearReloadTimer, presentReloadSummary, reload])
 
   const progressLabel = !reload
     ? ''

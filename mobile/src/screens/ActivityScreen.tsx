@@ -58,6 +58,7 @@ import {
 } from '../format'
 import {
   deleteTransactions,
+  setTransactionsIgnored,
   loadAccountRecords,
   loadAllBudgetProgress,
   loadCategoryRecords,
@@ -300,6 +301,16 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
   const atCurrentMonth = isCurrentMonthCursor(monthCursor)
 
   const selectedCount = selected.size
+  const unignoreSelected = useMemo(() => {
+    if (selectedCount === 0 || !rows) return false
+    let matched = 0
+    for (const row of rows) {
+      if (!selected.has(row.id)) continue
+      if (!row.ignored) return false
+      matched += 1
+    }
+    return matched === selectedCount
+  }, [rows, selected, selectedCount])
   const shownBudgetActive = useMemo(() => {
     if (filters.budgetIds.length === 0) return budgetActive
     const picked = new Set(filters.budgetIds)
@@ -367,6 +378,23 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
       monthCursor: isCurrentMonthCursor(next) ? null : next,
       filter: { ...prev.filter, date: { preset: 'month' } },
     }))
+  }
+
+  function applySelectedIgnore() {
+    const ids = [...selected]
+    if (ids.length === 0) return
+    const ignored = !unignoreSelected
+    void (async () => {
+      await setTransactionsIgnored(ids, ignored)
+      const chosen = new Set(ids)
+      setRows((curr) =>
+        (curr ?? []).map((row) =>
+          chosen.has(row.id) ? { ...row, ignored } : row,
+        ),
+      )
+      await refreshBudgets()
+      exitSelectMode()
+    })()
   }
 
   function confirmDeleteSelected() {
@@ -748,13 +776,13 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
                   {title}
                 </Text>
                 <View style={styles.rowMeta}>
-                  <Text style={styles.rowMetaText} numberOfLines={1}>
-                    {item.ignored ? 'Ignored · ' : held ? 'Review · ' : ''}
-                    {formatWhenRelative(item.createdAt)}
-                  </Text>
+                  {item.ignored || held ? (
+                    <Text style={[styles.rowMetaText, styles.rowMetaFixed]}>
+                      {item.ignored ? 'Ignored · ' : 'Review · '}
+                    </Text>
+                  ) : null}
                   {showAccount ? (
                     <>
-                      <Text style={styles.rowMetaText}> · </Text>
                       <AccountIcon
                         iconKey={accountMark.iconKey}
                         type={accountMark.type ?? 'other'}
@@ -762,10 +790,22 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
                         size={16}
                       />
                       {accountCaption ? (
-                        <Text style={styles.rowMetaText}> {accountCaption}</Text>
+                        <View style={styles.rowMetaAccount}>
+                          <Text
+                            style={styles.rowMetaText}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
+                          >
+                            {' '}{accountCaption}
+                          </Text>
+                        </View>
                       ) : null}
+                      <Text style={[styles.rowMetaText, styles.rowMetaFixed]}> · </Text>
                     </>
                   ) : null}
+                  <Text style={[styles.rowMetaText, styles.rowMetaFixed]} numberOfLines={1}>
+                    {formatWhenRelative(item.createdAt)}
+                  </Text>
                 </View>
                 {item.labels.length > 0 ? (
                   <View style={styles.rowLabelCloud}>
@@ -808,18 +848,44 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
 
       {selecting ? (
         <View style={styles.footer}>
-          <Pressable
-            onPress={confirmDeleteSelected}
-            disabled={selectedCount === 0}
-            style={({ pressed }) => [
-              styles.deleteBtn,
-              selectedCount === 0 && styles.btnDisabled,
-              pressed && selectedCount > 0 && styles.pressed,
-            ]}
-          >
-            <Ionicons name="trash-outline" size={20} color={colors.onDanger} />
-            <Text style={styles.deleteBtnText}>Delete selected</Text>
-          </Pressable>
+          <View style={styles.footerActions}>
+            <Pressable
+              onPress={applySelectedIgnore}
+              disabled={selectedCount === 0}
+              style={({ pressed }) => [
+                styles.ignoreBtn,
+                selectedCount === 0 && styles.btnDisabled,
+                pressed && selectedCount > 0 && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: selectedCount === 0 }}
+              accessibilityLabel={unignoreSelected ? 'Unignore selected' : 'Ignore selected'}
+            >
+              <Ionicons
+                name={unignoreSelected ? 'eye-outline' : 'eye-off-outline'}
+                size={18}
+                color={colors.primary}
+              />
+              <Text style={styles.ignoreBtnText}>
+                {unignoreSelected ? 'Unignore selected' : 'Ignore selected'}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={confirmDeleteSelected}
+              disabled={selectedCount === 0}
+              style={({ pressed }) => [
+                styles.deleteBtn,
+                selectedCount === 0 && styles.btnDisabled,
+                pressed && selectedCount > 0 && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: selectedCount === 0 }}
+              accessibilityLabel="Delete selected"
+            >
+              <Ionicons name="trash-outline" size={18} color={colors.onDanger} />
+              <Text style={styles.deleteBtnText}>Delete selected</Text>
+            </Pressable>
+          </View>
         </View>
       ) : (
         <ActivitySearchBar
@@ -1092,9 +1158,17 @@ function makeStyles(colors: ThemeColors) {
     alignItems: 'center',
     minWidth: 0,
   },
+  rowMetaAccount: {
+    flexShrink: 1,
+    minWidth: 0,
+    overflow: 'hidden',
+  },
   rowMetaText: {
     fontSize: font.caption,
     color: colors.textMuted,
+  },
+  rowMetaFixed: {
+    flexShrink: 0,
   },
   rowLabelCloud: {
     flexDirection: 'row',
@@ -1156,19 +1230,47 @@ function makeStyles(colors: ThemeColors) {
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
   },
+  footerActions: {
+    flexDirection: 'row',
+    gap: space.sm,
+  },
+  ignoreBtn: {
+    flex: 1,
+    minHeight: touchMin + 4,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.xs,
+    paddingHorizontal: space.sm,
+  },
+  ignoreBtnText: {
+    color: colors.primary,
+    fontSize: font.small,
+    fontWeight: '700',
+    textAlign: 'center',
+    flexShrink: 1,
+  },
   deleteBtn: {
+    flex: 1,
     minHeight: touchMin + 4,
     borderRadius: radius.lg,
     backgroundColor: colors.danger,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: space.sm,
+    gap: space.xs,
+    paddingHorizontal: space.sm,
   },
   deleteBtnText: {
     color: colors.onDanger,
-    fontSize: font.body,
+    fontSize: font.small,
     fontWeight: '700',
+    textAlign: 'center',
+    flexShrink: 1,
   },
   btnDisabled: {
     opacity: 0.45,

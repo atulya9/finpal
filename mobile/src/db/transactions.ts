@@ -301,6 +301,52 @@ export async function updateTransaction(row: ManualTransaction, options: SaveEnr
   return result
 }
 
+/**
+ * Ignore or unignore these rows. Does not remember a merchant or write a rule.
+ * A review row keeps `confirmed_at` null: it leaves the review queue because it
+ * is ignored, and returns there if unignored. The per-text `override_ignored`
+ * pin stops a later enrichment refresh from undoing the choice.
+ */
+export async function setTransactionsIgnored(ids: string[], ignored: boolean): Promise<void> {
+  if (ids.length === 0) return
+  const db = await getDb()
+  const now = nowIso()
+  const marks = ids.map(() => '?').join(',')
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    if (ignored) {
+      await txn.runAsync(
+        `UPDATE transactions
+         SET ignored_at = COALESCE(ignored_at, ?),
+             updated_at = CASE WHEN ignored_at IS NULL THEN ? ELSE updated_at END
+         WHERE id IN (${marks})`,
+        now,
+        now,
+        ...ids,
+      )
+    } else {
+      await txn.runAsync(
+        `UPDATE transactions
+         SET ignored_at = NULL,
+             updated_at = CASE WHEN ignored_at IS NOT NULL THEN ? ELSE updated_at END
+         WHERE id IN (${marks})`,
+        now,
+        ...ids,
+      )
+    }
+    await txn.runAsync(
+      `UPDATE sms_enrichments
+       SET override_ignored = ?,
+           updated_at = ?
+       WHERE message_id IN (
+         SELECT message_id FROM sms_messages WHERE transaction_id IN (${marks})
+       )`,
+      ignored ? 1 : 0,
+      now,
+      ...ids,
+    )
+  })
+}
+
 /** Permanent delete. Label links cascade. */
 export async function deleteTransaction(id: string): Promise<void> {
   await deleteTransactions([id])
