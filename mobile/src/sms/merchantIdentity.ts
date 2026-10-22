@@ -33,6 +33,45 @@ export function merchantHit(raw: string | null, fragments: readonly string[] | u
   return { matched: length > 0, length }
 }
 
+const LEGAL_TAILS = ['privatelimited', 'pvtltd', 'limited', 'ltd', 'llp']
+/**
+ * Card networks print about 15 characters of the payee, cutting words mid-way. Shorter
+ * payees are usually complete names (`VIJETHA S` is a person, not a cut-off shop).
+ */
+const TRUNCATED_MAX = 16
+const TRUNCATED_MIN = 11
+
+/**
+ * Card descriptors often carry the website form, e.g. `WWW.BIGBASKET.COM`. Only a real
+ * web suffix is removed, never the start of `COMPANY` in a cut `NOIDA POWER COM`.
+ */
+function withoutWebForm(compact: string, raw: string): string {
+  const web = /^\s*www\b|\.com\s*$/i.test(raw) || /^www/i.test(compact)
+  return web ? compact.replace(/^www(?=[a-z0-9]{4})/, '').replace(/(?<=[a-z0-9]{4})com$/, '') : compact
+}
+
+/**
+ * A cut-off card descriptor that ends inside a word of a longer alias (`GOOGLE INDIA DI`),
+ * or an alias followed by the start of a legal suffix (`TITAN COMPANY L`). A payee that
+ * stops on a word boundary (`NEW DELHI`, `SUPERMARKET`) is a complete name, not a cut.
+ */
+function truncatedMatch(descriptor: string, compactRaw: string, compact: string, words: readonly string[]): boolean {
+  if (descriptor.length < TRUNCATED_MIN || descriptor.length > TRUNCATED_MAX || compactRaw === compact) return false
+  if (compact.startsWith(compactRaw)) {
+    let boundary = 0
+    for (const word of words) {
+      const start = boundary
+      if ((boundary += word.length) < compactRaw.length) continue
+      // One letter of a new word (`RATNADEEP S`) is a person's initial unless the
+      // payee runs to the cut length, as in `VIJETHA SUPER M`.
+      return boundary > compactRaw.length && (compactRaw.length - start > 1 || descriptor.length >= 14)
+    }
+    return false
+  }
+  const tail = compactRaw.startsWith(compact) ? compactRaw.slice(compact.length) : null
+  return tail !== null && LEGAL_TAILS.some(legal => legal.length > tail.length && legal.startsWith(tail))
+}
+
 export type MerchantIdentity = {
   id: string | null
   /** Exact opaque descriptors remain separate, including intermediary payments. */
@@ -67,10 +106,12 @@ export function resolveMerchant(raw: string | null, catalogue: readonly Merchant
   const unknown = { id: null, key: normalized ? `raw:${descriptor}` : null, name: null, match: null, reason: 'No known merchant alias', record: null }
   if (!normalized) return unknown
   const handle = vpaHandle(raw ?? '')
-  const compactRaw = words.join('').toLowerCase()
-  const candidates: { record: MerchantRecord; alias: string; score: number }[] = []
+  const compactRaw = withoutWebForm(words.join('').toLowerCase(), raw ?? '')
+  type Hit = { record: MerchantRecord; alias: string; score: number }
+  const found: Hit[] = [], whole: Hit[] = []
   for (const { record, aliases } of compiled(catalogue)) {
     let best: { alias: string; score: number } | null = null
+    let bestWhole: { alias: string; score: number } | null = null
     for (const alias of aliases) {
       const { key, compact } = alias
       // Some banks remove all spaces from a legal payee. Accept the complete
@@ -79,14 +120,23 @@ export function resolveMerchant(raw: string | null, catalogue: readonly Merchant
       const exact = handle ? handle === compact : normalized === key || compactRaw === compact
         || compact.length >= 8 && legalTail !== null && /^(?:(?:private|pvt)(?:limited|ltd)?|limited|ltd|llp)$/.test(legalTail)
       const prefix = alias.mode === 'prefix' && key.length >= 8 && (handle ?? compactRaw).startsWith(compact)
+      const phrase = (!alias.mode || alias.mode === 'words') && !handle && phraseIn(words, alias.words)
+      const truncated = !alias.mode && !handle && !exact && !phrase && truncatedMatch(descriptor, compactRaw, compact, alias.words)
       const matched = alias.mode === 'exact' ? exact : alias.mode === 'prefix' ? prefix
-        : handle ? handleMatches(handle, compact) : exact || phraseIn(words, alias.words)
+        : handle ? handleMatches(handle, compact) : exact || phrase || truncated
       if (!matched) continue
-      const score = key.length + (exact ? 1000 : 0)
+      // A cut-off descriptor scores by what the bank printed, so two merchants
+      // sharing that start tie and stay unknown rather than one being guessed.
+      const score = exact ? key.length + 1000 : truncated ? compactRaw.length : key.length
       if (!best || score > best.score) best = { alias: alias.value, score }
+      if (!truncated && (!bestWhole || score > bestWhole.score)) bestWhole = { alias: alias.value, score }
     }
-    if (best) candidates.push({ record, ...best })
+    if (best) found.push({ record, ...best })
+    if (bestWhole) whole.push({ record, ...bestWhole })
   }
+  // A cut-off reading never competes with a payee that names a merchant exactly (`BHARATPE`
+  // is not a cut-off `BHARAT PETROLEUM`); it may still beat a shorter phrase inside it.
+  const candidates = found.some(candidate => candidate.score >= 1000) ? whole : found
   const merchants = candidates.filter(candidate => candidate.record.role === 'merchant')
   const pool = merchants.length ? merchants : candidates
   pool.sort((a, b) => b.score - a.score)

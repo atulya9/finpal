@@ -3,6 +3,7 @@ import { namesMatch, normalizeName } from '../parseEntry'
 import type { CategoryKind } from './types'
 import { getDb } from './client'
 import { firstGrapheme, newId, nowIso } from './util'
+import { ENRICHMENT_CATEGORIES } from '../sms/merchantCatalog'
 
 export type CategoryRecord = {
   id: string
@@ -94,6 +95,8 @@ export async function saveCategories(names: string[]): Promise<string[]> {
 
     for (const row of existing) {
       if (!keep.has(row.name.toLocaleLowerCase())) {
+        await pinCatalogueMappings(txn, row, null)
+        await retargetRuleCategories(txn, row.name, null)
         await txn.runAsync('DELETE FROM categories WHERE id = ?', row.id)
       }
     }
@@ -169,6 +172,8 @@ export async function updateCategory(
     )
 
     if (toRow && toRow.id !== fromRow.id) {
+      await pinCatalogueMappings(txn, { id: fromRow.id, name: fromKey }, toRow.id)
+      await retargetRuleCategories(txn, fromKey, toKey)
       await txn.runAsync('UPDATE merchant_category_mappings SET category_id=? WHERE category_id=?', toRow.id, fromRow.id)
       await txn.runAsync('UPDATE merchant_preference_revisions SET category_id=? WHERE category_id=?', toRow.id, fromRow.id)
       await txn.runAsync('UPDATE sms_enrichments SET applied_category_id=? WHERE applied_category_id=?', toRow.id, fromRow.id)
@@ -189,6 +194,7 @@ export async function updateCategory(
       return
     }
 
+    if (!namesMatch(fromKey, toKey)) await retargetRuleCategories(txn, fromKey, toKey)
     await txn.runAsync(
       `UPDATE categories
        SET name = ?, emoji = ?, kind = ?, updated_at = ?
@@ -227,6 +233,61 @@ export async function renameCategory(
   return loadCategories()
 }
 
+/**
+ * SMS rules name their category as text, so a rule would quietly recreate a deleted category
+ * and keep the old name after a rename. Point those rules at the new name, or clear the
+ * category (`null`); a rule left with nothing to do is removed. Returns how many rules changed.
+ */
+async function retargetRuleCategories(txn: SQLiteDatabase, from: string, to: string | null): Promise<number> {
+  const rows = await txn.getAllAsync<{ id: string; then_json: string }>('SELECT id, then_json FROM sms_rules')
+  let changed = 0
+  for (const row of rows) {
+    let then: { action?: string; category?: string; merchant?: string; label?: string; accountId?: string }
+    try { then = JSON.parse(row.then_json) } catch { continue }
+    if (!then || typeof then.category !== 'string' || !namesMatch(normalizeName(then.category), from)) continue
+    changed += 1
+    if (to) then.category = to
+    else delete then.category
+    if (then.action === 'label' && !then.category && !then.merchant?.trim() && !then.label?.trim() && !then.accountId?.trim()) {
+      await txn.runAsync('DELETE FROM sms_rules WHERE id = ?', row.id)
+    } else {
+      await txn.runAsync('UPDATE sms_rules SET then_json = ?, updated_at = ? WHERE id = ?', JSON.stringify(then), nowIso(), row.id)
+    }
+  }
+  return changed
+}
+
+/** How many SMS rules set one of these categories, for the delete confirmation. */
+export async function countRulesUsingCategories(names: string[]): Promise<number> {
+  const keys = uniqueNames(names)
+  const rows = await (await getDb()).getAllAsync<{ then_json: string }>('SELECT then_json FROM sms_rules')
+  return rows.filter((row) => {
+    try {
+      const category: unknown = JSON.parse(row.then_json)?.category
+      return typeof category === 'string' && keys.some((key) => namesMatch(normalizeName(category), key))
+    } catch { return false }
+  }).length
+}
+
+/**
+ * Before a category the catalogue would create is deleted or merged away, record where its
+ * merchants should go (`null` disables it). Without this, the next matching merchant would
+ * recreate a category the user removed before any transaction had used it.
+ */
+async function pinCatalogueMappings(txn: SQLiteDatabase, row: { id: string; name: string }, target: string | null): Promise<void> {
+  for (const [key, category] of Object.entries(ENRICHMENT_CATEGORIES)) {
+    // Only the row the catalogue would resolve to: its own id, or a same-named row when
+    // that id is gone. Deleting a user's "food" must not disable a renamed `cat:food`.
+    const own = row.id === `cat:${key}`
+    if (!own && (!namesMatch(category.name, row.name)
+      || await txn.getFirstAsync('SELECT 1 FROM categories WHERE id = ?', `cat:${key}`))) continue
+    await txn.runAsync(
+      'INSERT INTO merchant_category_mappings (category_key, category_id) VALUES (?, ?) ON CONFLICT(category_key) DO NOTHING',
+      key, target,
+    )
+  }
+}
+
 export async function deleteCategory(name: string): Promise<string[]> {
   return deleteCategories([name])
 }
@@ -238,6 +299,9 @@ export async function deleteCategories(names: string[]): Promise<string[]> {
   const db = await getDb()
   await db.withExclusiveTransactionAsync(async (txn) => {
     for (const name of remove) {
+      const row = await txn.getFirstAsync<{ id: string; name: string }>('SELECT id, name FROM categories WHERE name = ? COLLATE NOCASE', name)
+      if (row) await pinCatalogueMappings(txn, row, null)
+      await retargetRuleCategories(txn, name, null)
       await txn.runAsync(
         'DELETE FROM categories WHERE name = ? COLLATE NOCASE',
         name,

@@ -20,6 +20,7 @@ import { formatCategoryLabel } from '../format'
 import { animateLayout } from '../layoutAnim'
 import type { SettingsStackParamList } from '../navigation'
 import {
+  countRulesUsingCategories,
   deleteCategory,
   deleteCategories,
   loadCategoryRecords,
@@ -202,10 +203,11 @@ export function CategoriesScreen({ onBack }: Props) {
     })
   }
 
-  function confirmDelete(item: CategoryRecord) {
+  async function confirmDelete(item: CategoryRecord) {
+    const rules = await countRulesUsingCategories([item.name])
     Alert.alert(
       'Delete category?',
-      `"${formatCategoryLabel(item.name, item.emoji)}" will be removed from the list and cleared on past transactions. This cannot be undone.`,
+      `"${formatCategoryLabel(item.name, item.emoji)}" will be removed from the list and cleared on past transactions${rulesNote(rules)}. This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -221,9 +223,10 @@ export function CategoriesScreen({ onBack }: Props) {
     )
   }
 
-  function confirmDeleteSelected() {
+  async function confirmDeleteSelected() {
     const list = [...selected]
     if (list.length === 0) return
+    const rules = await countRulesUsingCategories(list)
     const preview =
       list.length <= 3
         ? list.map((n) => `"${n}"`).join(', ')
@@ -232,7 +235,7 @@ export function CategoriesScreen({ onBack }: Props) {
       list.length === 1
         ? 'Delete category?'
         : `Delete ${list.length} categories?`,
-      `${preview} will be removed and cleared on past transactions. This cannot be undone.`,
+      `${preview} will be removed and cleared on past transactions${rulesNote(rules)}. This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -345,7 +348,7 @@ export function CategoriesScreen({ onBack }: Props) {
               onLong={() =>
                 selecting ? toggleSelected(item.name) : enterSelectMode(item.name)
               }
-              onDelete={() => confirmDelete(item)}
+              onDelete={() => void confirmDelete(item)}
               onMove={(offset) => moveCategory(item.id, offset)}
               onDragStart={startDrag}
               onDragMove={moveDrag}
@@ -358,7 +361,7 @@ export function CategoriesScreen({ onBack }: Props) {
       <View style={styles.footer}>
         {selecting ? (
           <Pressable
-            onPress={confirmDeleteSelected}
+            onPress={() => void confirmDeleteSelected()}
             disabled={selectedCount === 0}
             style={({ pressed }) => [
               styles.deleteBtn,
@@ -774,4 +777,10 @@ function makeStyles(colors: ThemeColors) {
     opacity: 0.88,
   },
 })
+}
+
+/** Rules that set a deleted category stop setting it; a rule that did nothing else is removed. */
+function rulesNote(count: number): string {
+  if (count === 0) return ''
+  return count === 1 ? ', and from 1 SMS rule' : `, and from ${count} SMS rules`
 }

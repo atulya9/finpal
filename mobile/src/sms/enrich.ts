@@ -1,11 +1,18 @@
 import type { SenderClass } from './sender'
 import { senderMatchesPrefix } from './sender'
-import { SHIPPED_MERCHANT_RULES } from './merchantDictionary'
 import type { SmsEnrichment, SmsEnrichmentFacts, SmsRule, SmsRuleWhen, EnrichmentValues, MerchantPreference, EnrichmentEvidence } from './smsRule'
 import { merchantTokens, merchantHit, resolveMerchant, type MerchantHit } from './merchantIdentity'
-import { MERCHANT_CATALOG_VERSION } from './merchantCatalog'
+import { MERCHANT_CATALOG, MERCHANT_CATALOG_VERSION } from './merchantCatalog'
 
 export type { SmsEnrichment, SmsEnrichmentFacts, SmsRule, SmsRuleThen, SmsRuleWhen } from './smsRule'
+
+/** The catalogue in user-rule shape, for rule tooling; resolution uses typed aliases. */
+export const SHIPPED_MERCHANT_RULES: readonly SmsRule[] = MERCHANT_CATALOG.map(merchant => ({
+  id: `shipped.${merchant.id.replace('merchant:', '')}`,
+  source: 'shipped',
+  when: { merchantContains: merchant.aliases.map(alias => alias.value) },
+  then: { action: 'label', merchant: merchant.name, ...(merchant.category ? { category: merchant.category } : {}) },
+}))
 
 const KEEP: SmsEnrichment = {
   action: 'keep', displayMerchant: null, categoryName: null, labelName: null, accountId: null, ruleId: null,
@@ -131,7 +138,14 @@ export function enrichSms(
       result.displayMerchant = merchant.name
       result.ruleId = `shipped.${merchant.id.replace('merchant:', '')}`
       fields.displayMerchant = evidence('catalogue', merchant.id, identity.reason)
-      if (merchant.category && facts.direction === 'debit' && (!facts.kind || facts.kind === 'spend')) {
+      // Only money going out is suggested a type: credits from a broker or registrar can be
+      // dividends or refunds, which stay income.
+      const suggested = merchant.kind && facts.direction === 'debit' ? merchant.kind : undefined
+      if (suggested) {
+        result.kind = result.suggestedKind = suggested
+        fields.kind = evidence('catalogue', merchant.id, merchant.caution ?? 'Known transaction type for this merchant')
+      }
+      if (merchant.category && facts.direction === 'debit' && (suggested || !facts.kind || facts.kind === 'spend')) {
         result.categoryKey = merchant.category
         result.categoryName = merchant.category
         fields.category = evidence('catalogue', merchant.id, 'Known merchant service and completed expense')

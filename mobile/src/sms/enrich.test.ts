@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockedSenderPrefixes, enrichSms, merchantTokens, type SmsRule } from './enrich'
-import { SHIPPED_MERCHANT_RULES } from './merchantDictionary'
+import { SHIPPED_MERCHANT_RULES, blockedSenderPrefixes, enrichSms, merchantTokens, type SmsRule } from './enrich'
 
 const facts = {
   family: 'HDFC' as string | null,
@@ -148,7 +147,7 @@ describe('enrichSms', () => {
   })
 })
 
-describe('shipped dictionary', () => {
+describe('shipped catalogue rules', () => {
   it('uses the same rule shape as a user rule', () => {
     for (const rule of SHIPPED_MERCHANT_RULES) {
       expect(rule.source).toBe('shipped')
