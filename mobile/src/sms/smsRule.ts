@@ -66,6 +66,8 @@ export type SmsEnrichment = {
   /** A saved local category, including an explicit cleared category. */
   categoryId?: string | null
   kind?: TxPurpose
+  /** The catalogue's own type for this merchant, kept after an edit overrides `kind`. */
+  suggestedKind?: TxPurpose
   ignored?: boolean
   sourceDirection?: 'debit' | 'credit' | null
   fields?: Partial<Record<'displayMerchant' | 'category' | 'label' | 'account' | 'kind' | 'ignored', EnrichmentEvidence>>

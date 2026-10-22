@@ -38,6 +38,7 @@ export {
   createCategory,
   deleteCategory,
   deleteCategories,
+  countRulesUsingCategories,
   loadCategories,
   loadCategoryRecords,
   renameCategory,

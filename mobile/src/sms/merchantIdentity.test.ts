@@ -16,8 +16,8 @@ describe('merchant identity and category evidence', () => {
     ['AXELIA SOLUTIONS PRIVATE LIMITED', 'merchant:pharmeasy', 'health'],
     ['BURMANHOSPITALITYPVTLTD', 'merchant:taco-bell', 'food'],
     ['AIRINDIAEXPRESS', 'merchant:air-india-express', 'travel'],
-    ['Indian Clearing Corpor', 'merchant:iccl', null],
-    ['Indian Clearing Corporati', 'merchant:iccl', null],
+    ['Indian Clearing Corpor', 'merchant:iccl', 'investments'],
+    ['Indian Clearing Corporati', 'merchant:iccl', 'investments'],
   ])('recognises %s with a service-specific category', (raw, id, category) => {
     const result = enrichSms({ ...facts, merchant: raw }, [])
     expect(result.merchantId).toBe(id)

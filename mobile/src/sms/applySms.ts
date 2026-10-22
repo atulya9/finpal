@@ -10,7 +10,7 @@ import { decideSmsCapture, type IncomingSms, type OpenSms } from './capture'
 import type { SmsBook } from './draft'
 import { blockedSenderPrefixes, enrichSms, type SmsEnrichment } from './enrich'
 import { enrichmentFacts } from './enrichmentFacts'
-import { messageEnrichment, enrichmentCategoryId, applyEnrichmentProjection } from '../db/smsEnrichment'
+import { messageEnrichment, enrichmentCategoryId, applyEnrichmentProjection, recordSecondaryEnrichment } from '../db/smsEnrichment'
 import { linkBookAccounts } from './linkAccounts'
 import { smsMatchSince } from './matchWindow'
 import { AMOUNT_CAP_PAISE, parseSms, type SmsParse, type SmsReview } from './parseSms'
@@ -543,7 +543,9 @@ export async function applySmsInTransaction(
     'INSERT INTO sms_messages (message_id, transaction_id) VALUES (?, ?)',
     message.id, id,
   )
-  await applyEnrichmentProjection(db, id, message.id, enrichment)
+  // An attached alert is a second leg; the transaction's first message decides how it looks.
+  if (decision.type === 'attach') await recordSecondaryEnrichment(db, message.id, enrichment)
+  else await applyEnrichmentProjection(db, id, message.id, enrichment)
   await reconcileSmsReversals(db)
   return true
 }

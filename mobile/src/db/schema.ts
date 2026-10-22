@@ -16,14 +16,15 @@ export const SEED_CATEGORIES: {
   id: string
   name: string
   emoji: string
-  kind: 'spend'
+  kind: 'spend' | 'either'
 }[] = [
   { id: 'cat:shopping', name: 'shopping', emoji: '🛍️', kind: 'spend' },
   { id: 'cat:groceries', name: 'groceries', emoji: '🛒', kind: 'spend' },
   { id: 'cat:travel', name: 'travel', emoji: '🚕', kind: 'spend' },
   { id: 'cat:food', name: 'food', emoji: '🍽️', kind: 'spend' },
   { id: 'cat:bills', name: 'bills', emoji: '📄', kind: 'spend' },
-  { id: 'cat:other', name: 'other', emoji: '📦', kind: 'spend' },
+  // Investing is booked as a transfer, so this category applies to either direction.
+  { id: 'cat:investments', name: 'investments', emoji: '📈', kind: 'either' },
 ]
 
 export const SEED_CASH_ACCOUNT = {

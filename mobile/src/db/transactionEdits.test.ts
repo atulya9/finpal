@@ -60,7 +60,7 @@ function manual() {
     account_id,counterparty_account_id,category_id,merchant,note,instrument,upi_ref,account_last4,counterparty_last4,
     balance_after_paise,confidence,confirmed_at,ignored_at) VALUES
     ('manual',12345,'credit','income','manual','2026-10-01T01:00:00Z','2026-09-30','2026-10-01',
-    'from','to','cat:other','Original merchant','Original note','cash','manual-ref','1234','5678',40000,'medium',NULL,'2026-10-02');`)
+    'from','to','cat:bills','Original merchant','Original note','cash','manual-ref','1234','5678',40000,'medium',NULL,'2026-10-02');`)
 }
 
 describe('transaction edit snapshots', () => {

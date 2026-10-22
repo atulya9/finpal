@@ -3,7 +3,6 @@ import type { ManualTransaction, TransactionEnrichment, TxKind, TxDirection, TxP
 import { classificationForPurpose } from '../txnKind'
 import { enrichSms } from '../sms/enrich'
 import { enrichmentFacts } from '../sms/enrichmentFacts'
-import { LEGACY_MERCHANT_RULES } from '../sms/merchantDictionary'
 import { ENRICHMENT_CATEGORIES, MERCHANT_CATALOG, MERCHANT_CATALOG_VERSION, type MerchantCategoryKey } from '../sms/merchantCatalog'
 import { resolveMerchant } from '../sms/merchantIdentity'
 import { readParsedEvent } from '../sms/events'
@@ -59,7 +58,8 @@ export async function catalogueCategoryId(db: SQLiteDatabase, key: MerchantCateg
     id = `cat:${key}`
     const now = nowIso()
     await db.runAsync(`INSERT INTO categories (id, name, emoji, kind, sort_order, created_at, updated_at)
-      VALUES (?, ?, ?, 'spend', (SELECT COALESCE(MAX(sort_order),-1)+1 FROM categories), ?, ?)`, id, category.name, category.emoji, now, now)
+      VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order),-1)+1 FROM categories), ?, ?)`,
+    id, category.name, category.emoji, 'kind' in category ? category.kind : 'spend', now, now)
   }
   await db.runAsync('INSERT INTO merchant_category_mappings (category_key, category_id) VALUES (?, ?)', key, id)
   return id
@@ -67,7 +67,10 @@ export async function catalogueCategoryId(db: SQLiteDatabase, key: MerchantCateg
 
 export async function enrichmentCategoryId(db: SQLiteDatabase, result: SmsEnrichment, kind: string): Promise<string | null> {
   const source = result.fields?.category?.source
-  if (kind !== 'spend' && !['rule', 'edit', 'remembered'].includes(source ?? '')) return null
+  // The catalogue's category still applies when the final type is the one it suggested, even
+  // after an edit (edits always record the type).
+  const catalogueType = source === 'catalogue' && result.suggestedKind === kind
+  if (kind !== 'spend' && !catalogueType && !['rule', 'edit', 'remembered'].includes(source ?? '')) return null
   if (Object.hasOwn(result, 'categoryId')) return activeCategory(db, result.categoryId ?? null)
   if (result.categoryKey) return catalogueCategoryId(db, result.categoryKey)
   return result.categoryName ? ensureCategoryId(db, result.categoryName) : null
@@ -83,6 +86,14 @@ export async function messageEnrichment(
 }
 
 /** Apply explicit classifications without changing amounts, original texts or review decisions. */
+/** Keep a secondary leg's evidence without letting it rewrite the transaction it joined. */
+export async function recordSecondaryEnrichment(db: SQLiteDatabase, messageId: string, result: SmsEnrichment): Promise<void> {
+  await db.runAsync(`INSERT INTO sms_enrichments (message_id, catalogue_version, merchant_id, merchant_key, result_json, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(message_id) DO UPDATE SET catalogue_version=excluded.catalogue_version, merchant_id=excluded.merchant_id,
+      merchant_key=excluded.merchant_key, result_json=excluded.result_json`,
+  messageId, MERCHANT_CATALOG_VERSION, result.merchantId ?? null, result.merchantKey ?? null, JSON.stringify(result), nowIso())
+}
+
 export async function applyEnrichmentProjection(
   db: SQLiteDatabase, transactionId: string, messageId: string, result: SmsEnrichment,
 ): Promise<boolean> {
@@ -111,7 +122,9 @@ export async function applyEnrichmentProjection(
     : result.ignored === true ? row.ignored_at ?? nowIso() : result.ignored === false ? null : baseIgnoredAt
   const category = await enrichmentCategoryId(db, result, kind)
   const namedByUser = ['edit', 'rule', 'remembered'].includes(result.fields?.displayMerchant?.source ?? '')
-  const note = kind === 'transfer' && !namedByUser ? row.note : result.displayMerchant ?? row.merchant
+  // A transfer the catalogue suggested (investing) is still named after the merchant.
+  const namedTransfer = namedByUser || result.suggestedKind === 'transfer'
+  const note = kind === 'transfer' && !namedTransfer ? row.note : result.displayMerchant ?? row.merchant
   let changed = note !== row.note || category !== row.category_id || kind !== row.kind || ignoredAt !== row.ignored_at
   if (changed) await db.runAsync(`UPDATE transactions SET note=?,category_id=?,kind=?,direction=?,
     account_id=?,counterparty_account_id=?,account_last4=?,counterparty_last4=?,ignored_at=?,updated_at=? WHERE id=?`,
@@ -178,23 +191,6 @@ export async function applyEnrichmentProjection(
   return changed
 }
 
-/** Adopt old automatic fields conservatively; keep any differences as explicit edits. */
-async function adoptLegacyProjection(db: SQLiteDatabase, row: ProjectionRow, messageId: string, facts: SmsEnrichmentFacts, rules: readonly SmsRule[]): Promise<void> {
-  const ruleOnly = enrichSms(facts, rules, [])
-  const old = ruleOnly.ruleId ? ruleOnly : enrichSms(facts, [], LEGACY_MERCHANT_RULES)
-  const expectedNote = row.kind === 'transfer' ? null : old.displayMerchant ?? row.merchant
-  const oldCategory = old.categoryName && row.kind !== 'transfer'
-    ? await db.getFirstAsync<{ id: string }>('SELECT id FROM categories WHERE id = ? OR name = ? COLLATE NOCASE LIMIT 1', `cat:${old.categoryName}`, old.categoryName) : null
-  const keepName = row.note !== expectedNote && row.note !== row.merchant
-  const keepCategory = row.category_id !== (oldCategory?.id ?? null)
-  const labels = await db.getAllAsync<{ id: string; name: string }>('SELECT l.id,l.name FROM labels l JOIN transaction_labels tl ON tl.label_id=l.id WHERE tl.transaction_id=?', row.id)
-  const retainedIds = labels.filter(label => label.name.toLowerCase() !== old.labelName?.toLowerCase()).map(label => label.id)
-  await db.runAsync(`INSERT OR IGNORE INTO sms_enrichments
-    (message_id, override_name, name_set, override_category_id, category_set, applied_label, override_labels_json, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, messageId, row.note, keepName ? 1 : 0, row.category_id, keepCategory ? 1 : 0,
-  old.labelName, retainedIds.length ? JSON.stringify({ retainedIds }) : null, nowIso())
-}
-
 let refreshing = false
 
 /** Apply eligible preferences in place; never rebuild or automatically confirm transactions. */
@@ -229,7 +225,6 @@ export async function refreshSmsEnrichmentInTransaction(txn: SQLiteDatabase): Pr
     const facts = enrichmentFacts(parsed, row.sender, row.body)
     if (!facts) continue
     const state = await txn.getFirstAsync<EnrichmentRow>('SELECT * FROM sms_enrichments WHERE message_id=?', row.message_id)
-    if (!state) await adoptLegacyProjection(txn, row, row.message_id, facts, rules)
     const result = await messageEnrichment(txn, row.message_id, { ...facts, kind: state?.base_kind ?? row.kind }, rules)
     // A paired transaction has several source messages. Only its primary leg
     // controls presentation; retain the other legs' evidence without rewriting it.
@@ -237,7 +232,7 @@ export async function refreshSmsEnrichmentInTransaction(txn: SQLiteDatabase): Pr
       changed = await applyEnrichmentProjection(txn, row.id, row.message_id, result) || changed
       handled.add(row.id)
     } else {
-      await txn.runAsync('UPDATE sms_enrichments SET catalogue_version=?, merchant_id=?, merchant_key=?, result_json=? WHERE message_id=?', MERCHANT_CATALOG_VERSION, result.merchantId ?? null, result.merchantKey ?? null, JSON.stringify(result), row.message_id)
+      await recordSecondaryEnrichment(txn, row.message_id, result)
     }
   }
   return changed

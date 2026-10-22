@@ -7,8 +7,8 @@ import { applyIncomingSms } from '../sms/applySms'
 import { replaceSmsLedger } from '../sms/reloadLedger'
 import { loadTransactions, updateTransaction } from './transactions'
 import { catalogueCategoryId, refreshSmsEnrichment } from './smsEnrichment'
-import { saveUserSmsRules } from './smsRules'
-import { deleteCategory, renameCategory } from './categories'
+import { loadSmsRules, saveUserSmsRules } from './smsRules'
+import { countRulesUsingCategories, deleteCategory, renameCategory } from './categories'
 import { createLabel, updateLabel, deleteLabel, addTransactionLabel } from './labels'
 import type { IncomingSms } from '../sms/capture'
 
@@ -301,15 +301,26 @@ describe('persistent on-device enrichment', () => {
     expect(await entry(second)).toMatchObject({ note: 'Lunch', category: 'work meals', enrichment: { fields: { displayMerchant: { source: 'remembered' }, category: { source: 'rule' } } } })
   })
 
-  it('adopts legacy rule output before replacing the rules', async () => {
-    const message = spend('1')
-    await saveUserSmsRules([{ id: 'old', when: { merchantContains: ['zomato'] }, then: { action: 'label', category: 'old meals' } }])
+  it('books investing payments as named transfers in the investments category', async () => {
+    const upi = (id: string, sender: string): IncomingSms => ({ id, sender, source: 'live', receivedAt: Date.parse('2026-10-06T05:00:00Z') + Number(id) * 1000,
+      body: 'Sent Rs.5000.00\nFrom HDFC Bank A/C *1111\nTo ZERODHA BROKING LIMITED\nOn 06/10/26\nRef 600000000001\nNot You?\nCall 18000000000/SMS BLOCK UPI to 9000000000' })
+    const message = upi('1', 'VM-HDFCBK-S')
     await applyIncomingSms(message)
-    sqlite.exec('DELETE FROM sms_enrichments')
-    // The old engine returned only the user rule fields, leaving the payee raw.
-    sqlite.exec('UPDATE transactions SET note=merchant')
-    await saveUserSmsRules([{ id: 'new', when: { merchantContains: ['zomato'] }, then: { action: 'label', category: 'new meals' } }])
-    expect(await entry(message)).toMatchObject({ note: 'Zomato', category: 'new meals', enrichment: { fields: { category: { source: 'rule', id: 'new' } } } })
+    expect(await entry(message)).toMatchObject({ kind: 'transfer', note: 'Zerodha', category: 'investments', labels: [] })
+    // Editing anything else keeps the suggested type and its category.
+    await updateTransaction({ ...await entry(message), note: 'SIP' })
+    expect(await entry(message)).toMatchObject({ kind: 'transfer', note: 'SIP', category: 'investments' })
+    // A second alert for the same payment joins the transfer without changing it.
+    await applyIncomingSms(upi('2', 'AD-HDFCBK-S'))
+    const id = (await entry(message)).id
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages WHERE transaction_id=?').get(id)!.n).toBe(2)
+    expect(sqlite.prepare("SELECT COUNT(*) AS n FROM transactions WHERE origin='sms'").get()!.n).toBe(1)
+    expect(await entry(message)).toMatchObject({ kind: 'transfer', note: 'SIP', category: 'investments' })
+    // The type stays a suggestion: an edit wins and survives a refresh.
+    await updateTransaction({ ...await entry(message), kind: 'spend' })
+    sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
+    await refreshSmsEnrichment()
+    expect((await entry(message)).kind).toBe('spend')
   })
 
   it('keeps explicit transfer categories without using spend defaults', async () => {
@@ -365,16 +376,51 @@ describe('persistent on-device enrichment', () => {
     expect((await entry(message)).labels).toEqual([])
   })
 
-  it('adopts legacy manual labels while keeping automatic rule labels refreshable', async () => {
-    const message = spend('1')
-    await saveUserSmsRules([{ id: 'old', when: { merchantContains: ['zomato'] }, then: { action: 'label', label: 'old rule label' } }])
+  it('clears a deleted category from SMS rules instead of recreating it', async () => {
+    await saveUserSmsRules([
+      { id: 'only', when: { merchantContains: ['uber'] }, then: { action: 'label', category: 'Travel' } },
+      { id: 'more', when: { merchantContains: ['ola'] }, then: { action: 'label', category: 'travel', label: 'commute' } },
+      { id: 'other', when: { merchantContains: ['zomato'] }, then: { action: 'label', category: 'food' } },
+    ])
+    expect(await countRulesUsingCategories(['travel'])).toBe(2)
+    await deleteCategory('travel')
+    // A rule that only set the category is gone; one that also labels keeps its label.
+    expect((await loadSmsRules()).map(rule => [rule.id, rule.then])).toEqual([
+      ['more', { action: 'label', label: 'commute' }],
+      ['other', { action: 'label', category: 'food' }],
+    ])
+    const message = spend('1', 'UBER INDIA SYSTEMS')
     await applyIncomingSms(message)
-    await createLabel('manual tag')
-    await addTransactionLabel(db, (await entry(message)).id, 'manual tag')
-    sqlite.exec('DELETE FROM sms_enrichments')
-    await saveUserSmsRules([{ id: 'new', when: { merchantContains: ['zomato'] }, then: { action: 'label', label: 'new rule label' } }])
-    await replaceSmsLedger([message], () => {})
-    expect((await entry(message)).labels.sort()).toEqual(['manual tag', 'new rule label'])
+    expect(sqlite.prepare("SELECT COUNT(*) AS n FROM categories WHERE name='travel'").get()!.n).toBe(0)
+    expect((await entry(message)).category).toBe('')
+  })
+
+  it('renames and merges the category named by SMS rules', async () => {
+    await saveUserSmsRules([{ id: 'r', when: { merchantContains: ['zomato'] }, then: { action: 'label', category: 'food' } }])
+    await renameCategory('food', 'dining')
+    expect((await loadSmsRules())[0]!.then).toEqual({ action: 'label', category: 'dining' })
+    await renameCategory('dining', 'bills')
+    expect((await loadSmsRules())[0]!.then).toEqual({ action: 'label', category: 'bills' })
+    const message = spend('1')
+    await applyIncomingSms(message)
+    expect((await entry(message)).category).toBe('bills')
+    expect(sqlite.prepare("SELECT COUNT(*) AS n FROM categories WHERE name IN ('food','dining')").get()!.n).toBe(0)
+  })
+
+  it('does not recreate a default category deleted before any merchant used it', async () => {
+    await deleteCategory('food')
+    const message = spend('1')
+    await applyIncomingSms(message)
+    expect((await entry(message)).category).toBe('')
+    expect(sqlite.prepare("SELECT COUNT(*) AS n FROM categories WHERE name='food'").get()!.n).toBe(0)
+  })
+
+  it('sends an unused default category to the category it was merged into', async () => {
+    await renameCategory('food', 'bills')
+    const message = spend('1')
+    await applyIncomingSms(message)
+    expect((await entry(message)).category).toBe('bills')
+    expect(sqlite.prepare("SELECT COUNT(*) AS n FROM categories WHERE name='food'").get()!.n).toBe(0)
   })
 
   it('respects deleted default categories and follows category renames and merges', async () => {
@@ -394,20 +440,6 @@ describe('persistent on-device enrichment', () => {
     expect(await catalogueCategoryId(db, 'food')).toBeNull()
     expect(sqlite.prepare("SELECT COUNT(*) AS n FROM categories WHERE name IN ('food','shopping')").get()!.n).toBe(0)
     expect((await entry(spend('2'))).category).toBe('')
-  })
-
-  it('upgrades old defaults but preserves legacy custom names, categories and labels', async () => {
-    const raw = spend('1', 'ROPPEN TRANSPORTATION'), custom = spend('2', 'ROPPEN TRANSPORTATION'), ambiguous = spend('3', 'BUNDL TECHNOLOGIES')
-    for (const message of [raw, custom, ambiguous]) await applyIncomingSms(message)
-    sqlite.exec('DELETE FROM sms_enrichments')
-    sqlite.prepare('UPDATE transactions SET note=merchant, category_id=NULL WHERE origin_ref=?').run(raw.id)
-    sqlite.prepare("UPDATE transactions SET note='Airport ride', category_id='cat:shopping' WHERE origin_ref=?").run(custom.id)
-    sqlite.prepare("UPDATE transactions SET note='Swiggy', category_id='cat:food' WHERE origin_ref=?").run(ambiguous.id)
-    expect(await refreshSmsEnrichment()).toBe(true)
-    expect(await entry(raw)).toMatchObject({ note: 'Rapido', category: 'travel' })
-    expect(await entry(custom)).toMatchObject({ note: 'Airport ride', category: 'shopping' })
-    expect(await entry(ambiguous)).toMatchObject({ note: 'Swiggy', category: '' })
-    expect(await refreshSmsEnrichment()).toBe(false)
   })
 
   it('refreshes presentation without changing any financial facts, review state or manual entries', async () => {
