@@ -99,6 +99,16 @@ describe('prerenderBodyHtml', () => {
     expect(body).toContain('SQLite')
     expect(body).toContain('Cloudflare')
     expect(body).toContain('href="https://github.com/atulya9/finpal/issues"')
+    expect(body).toContain('Customize → Privacy')
+    expect(body).toContain('but it can miss some')
+    expect(body).toContain('sent automatically')
+    expect(body).not.toContain('Customize → Debug log')
+    expect(body).not.toContain('paste it into a GitHub issue')
+    expect(body).not.toContain('read it before posting')
+    expect(body).toContain('operating system and version, device model, locale, timezone')
+    expect(body).not.toContain('no crash-reporting service')
+    expect(body).not.toContain('Finpal removes bank-message')
+    expect(body).not.toContain('the app version, and the device type')
     for (const section of PRIVACY_SECTIONS) {
       expect(body).toContain(`<h2>${escapeHtml(section.title)}</h2>`)
       for (const paragraph of section.paragraphs) {

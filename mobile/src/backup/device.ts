@@ -246,7 +246,15 @@ export async function restoreBackup(contents: BackupContents): Promise<{ reloade
     }
   }
   try {
-    await saveSettings(parseAppSettings(contents.settings))
+    const restored = parseAppSettings(contents.settings)
+    // The debug log is this phone's choice. A backup must not turn uploads on or off.
+    let debugLog = false
+    try {
+      debugLog = (await loadSettings()).debugLog
+    } catch {
+      debugLog = false
+    }
+    await saveSettings({ ...restored, debugLog })
   } catch {
     console.warn('Could not restore app settings; reloading the restored ledger.')
   }

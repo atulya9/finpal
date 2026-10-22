@@ -13,6 +13,10 @@ jobs:
     runs-on: ubuntu-latest
     environment: release
     timeout-minutes: 60
+    env:
+      EXPO_PUBLIC_SENTRY_DSN: ${{ secrets.EXPO_PUBLIC_SENTRY_DSN }}
+      SENTRY_ORG: finpal
+      SENTRY_PROJECT: finpal
     defaults:
       run:
         shell: bash
@@ -94,6 +98,17 @@ jobs:
           umask 077
           printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload.jks"
 
+      - name: Verify Sentry release configuration
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          for SECRET in EXPO_PUBLIC_SENTRY_DSN SENTRY_AUTH_TOKEN; do
+            if [[ -z "${!SECRET}" ]]; then
+              echo "::error::Missing required GitHub secret: $SECRET (release environment)"
+              exit 1
+            fi
+          done
+
       - name: Generate Android project
         working-directory: mobile
         run: npx expo prebuild --platform android --clean --no-install
@@ -101,6 +116,7 @@ jobs:
       - name: Build signed APK and AAB
         working-directory: mobile/android
         env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           FINPAL_UPLOAD_STORE_FILE: ${{ runner.temp }}/upload.jks
           FINPAL_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
           FINPAL_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}

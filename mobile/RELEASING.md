@@ -35,6 +35,17 @@ gh variable set ANDROID_UPLOAD_CERT_SHA256 --env release --repo OWNER/REPO
 
 Keep an offline backup of the keystore, alias, and passwords outside GitHub. Keep the same signing key for every release: losing it means you cannot update the installed app. Never commit the keystore, its base64 copy, or passwords.
 
+## Sentry
+
+Release APKs and AABs include the debug log. It stays off until the user turns it on. The workflow refuses to build unless these two secrets are set on the `release` environment. The DSN is the Finpal project's client key. The auth token is an organization token that can upload source maps. Do not commit either value.
+
+```bash
+gh secret set EXPO_PUBLIC_SENTRY_DSN --env release --repo OWNER/REPO
+gh secret set SENTRY_AUTH_TOKEN --env release --repo OWNER/REPO
+```
+
+`expo prebuild` applies `@sentry/react-native/expo` with organization `finpal` and project `finpal`. The release Gradle build then uploads source maps for `finpal@` plus `expo.version`. Debug builds do not upload. A local release build uploads when `SENTRY_AUTH_TOKEN` is set, and the upload step fails when it is not.
+
 ## Publish a release
 
 From `mobile/`:
@@ -57,7 +68,7 @@ git push origin v1.1.0
 
 The tag must equal `v` plus `expo.version` in `mobile/app.json`. The workflow checks that the native build numbers match and that the Android code is a positive integer, runs mobile tests and typechecking, regenerates Android through Expo config plugins, and builds both files. Release builds contain native code for `arm64-v8a` only, so they install on 64-bit ARM phones but not on 32-bit-only phones or x86 emulators. It checks both signing certificate fingerprints and rejects an APK signed with the debug certificate. The release contains `finpal-1.1.0.apk`, `finpal-1.1.0.aab`, and `SHA256SUMS.txt`. Versions containing `-` (for example `1.1.0-rc.1`) are marked as prereleases.
 
-To build without publishing a release, run **Android release** manually against an existing `v*` tag, for example `gh workflow run release-android.yml --ref v1.1.0`. The environment rule blocks branch runs, including the default branch selected by the Actions tab. Manual tag runs still need the signing secrets and fingerprint variable, and upload the three files as an Actions artifact instead.
+To build without publishing a release, run **Android release** manually against an existing `v*` tag, for example `gh workflow run release-android.yml --ref v1.1.0`. The environment rule blocks branch runs, including the default branch selected by the Actions tab. Manual tag runs still need the signing secrets, the Sentry secrets, and the fingerprint variable, and upload the three files as an Actions artifact instead.
 
 Native folders are generated output; do not edit them. Local `npx expo run:android --variant release` uses debug signing when `FINPAL_UPLOAD_STORE_FILE` is unset. For local upload-key signing, set `FINPAL_UPLOAD_STORE_FILE`, `FINPAL_UPLOAD_STORE_PASSWORD`, `FINPAL_UPLOAD_KEY_ALIAS`, and `FINPAL_UPLOAD_KEY_PASSWORD` as environment variables or Gradle properties (properties take precedence).
 

@@ -37,6 +37,10 @@ import { startAutoBackupCatchUp } from './src/backup/autoBackupDevice'
 import { darkColors, lightColors } from './src/theme'
 import type { TabParamList } from './src/navigation'
 import {
+  recordDebugError,
+  setDebugLogEnabled,
+} from './src/debug/capture'
+import {
   loadSettings,
   noteExistingLedger,
   readyLedger,
@@ -64,11 +68,19 @@ export default function App() {
   useEffect(() => {
     void (async () => {
       try {
+        try {
+          const early = await loadSettings()
+          setDebugLogEnabled(early.debugLog)
+        } catch {
+          // The ledger open below still runs. Logging stays at the on-disk flag.
+        }
         await readyLedger()
         const s = await noteExistingLedger()
+        setDebugLogEnabled(s.debugLog)
         setBoot(s)
         setInitialRoute(s.startupView === 'activity' ? 'Activity' : 'Add')
       } catch (error) {
+        recordDebugError(error, 'boot', 'fatal')
         setBootError(error instanceof SchemaError
           ? error.message
           : "Finpal couldn't open its data. Close and reopen the app.")

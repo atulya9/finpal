@@ -1,6 +1,6 @@
 # App Store Connect — App Privacy ("nutrition labels") answers
 
-- [ ] **BLOCKING:** https://finpal.site/privacy must be **deployed and live before submitting**, with accurate SMS retention, deletion, backup-location, and Google Drive disclosures (policy effective 20 October 2026).
+- [ ] **BLOCKING:** https://finpal.site/privacy must be **deployed and live before submitting**, with accurate SMS retention, deletion, backup-location, Google Drive, and debug log disclosures (policy effective 21 October 2026). If the store build sets `EXPO_PUBLIC_SENTRY_DSN`, the policy's Sentry paragraph has to match that build.
 - [ ] Re-verify against current Apple definitions before submitting. Do **not** paste "Data Not Collected" until the collection decision below is made.
 - [ ] Decide whether a user-initiated upload of the `.finpal` file to the user's own Google Drive app-data folder is **"collected"** under Apple's definition (Key definition). Record the decision and which draft below you will paste. This draft does not make that decision.
 - [ ] Re-confirm that decision now that scheduled backups (**Backup frequency**) can upload in the background: after the user turns them on, uploads happen on a frequency (plus at app open when overdue), not with a fresh tap each time — and a scheduled backup may be unencrypted if the user leaves **Encrypt backups** off. Optional-disclosure "each time" reasoning has to be revisited with this in mind.
@@ -24,9 +24,25 @@ pasting, in case the request list changed.
   (`mobile/package.json`). `mobile/app.json` registers its config plugin with
   `iosUrlScheme`. Client IDs: `mobile/GOOGLE_DRIVE.md`, in code at
   `mobile/src/backup/googleAuth.ts`.
-- No analytics, crash-reporting, advertising, or telemetry SDK was found in
-  `mobile/package.json`. That is not a claim about what the Sign-In SDK
-  collects; use the checklist above.
+- `@sentry/react-native` is a dependency. It does not initialize, and it
+  sends nothing, unless the user turns Customize → Privacy on and the
+  build was bundled with `EXPO_PUBLIC_SENTRY_DSN`. There is no DSN in the
+  repo. The Android release workflow sets it from the `release` environment,
+  so GitHub Release APKs and AABs do send when the debug log is on. Do not
+  declare Diagnostics for a build without that variable. For those release
+  binaries, declare Diagnostics, off by default, purpose
+  App Functionality, and disclose Sentry. The report is the error text and
+  stack plus phone details: OS and version, model, locale, timezone, screen,
+  memory, storage, battery, foreground state, the React Native runtime, and
+  similar technical details.
+  Sentry's servers can store the connection IP, which can place the phone
+  near a city, unless the project is set not to. Confirm whether that stored
+  IP is also Coarse Location. The phone's name is not sent. Finpal tries to
+  remove bank-message text, amounts, account numbers, and payment addresses
+  before sending, but it can miss some, and a system crash can include more
+  than the scrubbed text, such as recent taps. Screenshots are not attached.
+  This is not a claim
+  about what the Sign-In SDK collects; use the checklist above.
 - Ledger is on-device SQLite (`finpal.db`); settings are in AsyncStorage.
   Sign-in tokens are held by the Google Sign-In SDK, not stored by Finpal.
 - Full SMS text is stored in `sms_events.body`, `sms_messages.body`, and
@@ -191,7 +207,7 @@ that account even though Finpal has no user profile. Confirm per type.
 | Financial Info → Other Financial Info | The `.finpal` file contains the ledger (transactions, accounts, budgets, and similar). | Declare if the upload is collected. Confirm whether Purchase History or Payment Info also applies; bank texts can mention accounts and payments, and there is no separate card-number field. |
 | User Content → Emails or Text Messages | The file includes stored bank SMS text (sender and body), not only parsed fields. | Declare if the upload is collected. |
 | Contact Info → Name, Email Address | Google Sign-In returns basic profile and email so the app can show which account is connected. The SDK keeps them on the device. Finpal does not upload them to a Finpal server. The sign-in flow does contact Google. | Declare only if that counts as collection by you or the SDK. Check the iOS privacy manifest. |
-| Usage Data / Diagnostics | No crash or analytics SDK in Finpal's own dependencies. The Sign-In SDK might still declare diagnostics. | Follow the SDK disclosure, not this row. |
+| Usage Data / Diagnostics | Optional debug log is off by default. A build without `EXPO_PUBLIC_SENTRY_DSN` does not upload it. A build with that variable sends the error text and stack plus phone details (OS and version, model, locale, timezone, screen, memory, storage, battery, foreground, React Native runtime, and similar technical details) to Sentry while the log is on. Sentry's servers can store the connection IP unless the project is set not to. `@sentry/react-native` does not start until the user opts in. The Sign-In SDK might still declare diagnostics. | Do not declare Diagnostics for a build with no DSN. If the store build sets the DSN, declare Diagnostics, confirm whether it is linked to identity, purpose App Functionality, and disclose Sentry. If the project stores IP, confirm Coarse Location. Follow the SDK disclosure for the Sign-In SDK. |
 | Location, Identifiers, Contacts, Search History, Sensors | No location, contacts, or advertising-identifier use was found in Finpal's code. | Still re-check the SDK manifest. |
 
 Optional-disclosure is a poor fit to assume: backup is optional and not the
@@ -218,11 +234,14 @@ disclosed.
 
 ### Cross-checks before submitting
 
-- **Third-party SDKs:** no analytics, crash-reporting, or advertising SDK is
-  listed in `mobile/package.json`. Google Sign-In **is** listed. Read its
-  privacy manifest and Google's disclosures before submitting. "Data Not
-  Collected" does not waive that, and it is the wrong label if the SDK or the
-  Drive upload is collected.
+- **Third-party SDKs:** `@sentry/react-native` is listed in
+  `mobile/package.json`. It sends error reports only after the user turns
+  the debug log on, and only in a build bundled with
+  `EXPO_PUBLIC_SENTRY_DSN`. There is no DSN in the repo. No advertising SDK
+  is listed. Google Sign-In **is** listed. Read its privacy manifest and
+  Google's disclosures before submitting. "Data Not Collected" does not
+  waive that, and it is the wrong label if the SDK, Sentry (when the DSN is
+  set), or the Drive upload is collected.
 - **ATT:** not used; no advertising identifier in app code.
 - **Shortcuts/App Intents:** on-device; they pass bank text into the local queue.
 - **Attribution/city data:** none found in app code.
@@ -233,9 +252,10 @@ disclosed.
   the background on the frequency the user turns on. Either way Finpal's code
   transmits the file to Google. That is the collection question above.
 
-If analytics or another network feature is added later, reassess. This draft
-already covers scheduled Drive backups; re-read it against the release. Do not
-reuse a pasted label without reading what the release sends.
+If analytics or another network feature is added later, or the store build
+starts setting `EXPO_PUBLIC_SENTRY_DSN`, reassess. This draft already covers
+scheduled Drive backups and the optional debug log; re-read it against the
+release. Do not reuse a pasted label without reading what the release sends.
 
 ## Open questions for the maintainer
 

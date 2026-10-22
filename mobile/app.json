@@ -65,7 +65,15 @@
         }
       ],
       "./plugins/withSecureStoreBackupRules",
-      "expo-background-task"
+      "expo-background-task",
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://sentry.io/",
+          "organization": "finpal",
+          "project": "finpal"
+        }
+      ]
     ]
   }
 }

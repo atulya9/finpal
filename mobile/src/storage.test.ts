@@ -14,6 +14,7 @@ describe('parseAppSettings', () => {
       exploreTutorialDismissed: false,
       tutorialSeen: false,
       tutorialPromptDismissed: false,
+      debugLog: false,
     })
   })
 
@@ -35,6 +36,7 @@ describe('parseAppSettings', () => {
       exploreTutorialDismissed: false,
       tutorialSeen: false,
       tutorialPromptDismissed: false,
+      debugLog: false,
     })
   })
 
@@ -49,5 +51,11 @@ describe('parseAppSettings', () => {
       parseAppSettings({ tutorialPromptDismissed: true })
         .tutorialPromptDismissed,
     ).toBe(true)
+  })
+
+  it('turns the debug log on only for a boolean true', () => {
+    expect(parseAppSettings({ debugLog: true }).debugLog).toBe(true)
+    expect(parseAppSettings({ debugLog: 'yes' }).debugLog).toBe(false)
+    expect(parseAppSettings({}).debugLog).toBe(false)
   })
 })
