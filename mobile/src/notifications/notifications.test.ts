@@ -135,9 +135,11 @@ describe('summary schedule', () => {
       at(2026, 10, 10).toISOString(),
       at(2026, 10, 16, 20, 0).toISOString(),
     )
-    expect(filters?.datePreset).toBe('custom')
-    expect(filters?.customFrom.getTime()).toBe(at(2026, 10, 10).getTime())
-    expect(filters?.customTo.getTime()).toBe(at(2026, 10, 16).getTime())
+    expect(filters?.filter.date).toEqual({
+      preset: 'custom',
+      from: '2026-10-10',
+      to: '2026-10-16',
+    })
   })
 })
 

@@ -24,6 +24,8 @@ import {
   type ActivityFilters,
   type DatePreset,
 } from '../activityFilters'
+import { localMonthRange } from '../db/util'
+import { addLocalDays, formatLocalDay, parseLocalDay } from '../filter'
 import { AccountIcon } from './AccountIcon'
 import {
   formatBudgetScope,
@@ -65,6 +67,22 @@ const DATE_PRESETS: { value: DatePreset; label: string }[] = [
   { value: 'custom', label: 'Custom' },
 ]
 
+function defaultCustomRange(now = new Date()): { from: Date; to: Date } {
+  const month = localMonthRange(now)
+  return { from: month.from, to: addLocalDays(month.to, -1) }
+}
+
+function customRangeFrom(
+  filters: ActivityFilters,
+): { from: Date; to: Date } | null {
+  const date = filters.filter.date
+  if (date?.preset !== 'custom') return null
+  const from = parseLocalDay(date.from)
+  const to = parseLocalDay(date.to)
+  if (!from || !to) return null
+  return { from, to }
+}
+
 export function ActivityFilterSheet({
   visible,
   value,
@@ -79,14 +97,28 @@ export function ActivityFilterSheet({
   const { scheme } = useTheme()
   const insets = useSafeAreaInsets()
   const [draft, setDraft] = useState(value)
+  const [initialCustom] = useState(
+    () => customRangeFrom(value) ?? defaultCustomRange(),
+  )
+  const customRef = useRef(initialCustom)
+  const [customFrom, setCustomFrom] = useState(initialCustom.from)
+  const [customTo, setCustomTo] = useState(initialCustom.to)
   const [iosField, setIosField] = useState<'from' | 'to' | null>(null)
   const [shown, setShown] = useState(visible)
   const progress = useRef(new Animated.Value(visible ? 1 : 0)).current
 
   useEffect(() => {
+    const custom = customRangeFrom(value)
+    if (custom) customRef.current = custom
+  }, [value])
+
+  useEffect(() => {
     if (!visible) return
     setDraft(value)
     setIosField(null)
+    const custom = customRangeFrom(value) ?? customRef.current
+    setCustomFrom(custom.from)
+    setCustomTo(custom.to)
   }, [visible, value])
 
   useEffect(() => {
@@ -101,13 +133,27 @@ export function ActivityFilterSheet({
     })
   }, [progress, visible])
 
-  function setPreset(datePreset: DatePreset) {
+  function setPreset(preset: DatePreset) {
     setIosField(null)
-    setDraft((prev) => ({ ...prev, datePreset, monthCursor: null }))
+    setDraft((prev) => ({
+      ...prev,
+      monthCursor: null,
+      filter: {
+        ...prev.filter,
+        date:
+          preset === 'custom'
+            ? {
+                preset: 'custom',
+                from: formatLocalDay(customFrom),
+                to: formatLocalDay(customTo),
+              }
+            : { preset },
+      },
+    }))
   }
 
   function openDate(which: 'from' | 'to') {
-    const current = which === 'from' ? draft.customFrom : draft.customTo
+    const current = which === 'from' ? customFrom : customTo
     if (Platform.OS === 'android') {
       DateTimePickerAndroid.open({
         value: current,
@@ -115,11 +161,8 @@ export function ActivityFilterSheet({
         display: 'default',
         onValueChange: (_event, selected) => {
           if (!selected) return
-          setDraft((prev) =>
-            which === 'from'
-              ? { ...prev, customFrom: selected }
-              : { ...prev, customTo: selected },
-          )
+          if (which === 'from') setCustomFrom(selected)
+          else setCustomTo(selected)
         },
       })
       return
@@ -129,21 +172,31 @@ export function ActivityFilterSheet({
 
   function onIosChange(_event: DateTimePickerChangeEvent, date?: Date) {
     if (!date) return
-    if (iosField === 'from') {
-      setDraft((prev) => ({ ...prev, customFrom: date }))
-    } else if (iosField === 'to') {
-      setDraft((prev) => ({ ...prev, customTo: date }))
-    }
+    if (iosField === 'from') setCustomFrom(date)
+    else if (iosField === 'to') setCustomTo(date)
   }
 
   function apply() {
-    if (draft.datePreset !== 'custom') {
+    const { from, to } = normalizeCustomRange(customFrom, customTo)
+    customRef.current = { from, to }
+    setCustomFrom(from)
+    setCustomTo(to)
+    if (draft.filter.date?.preset !== 'custom') {
       onApply(draft)
       onClose()
       return
     }
-    const { from, to } = normalizeCustomRange(draft.customFrom, draft.customTo)
-    onApply({ ...draft, customFrom: from, customTo: to })
+    onApply({
+      ...draft,
+      filter: {
+        ...draft.filter,
+        date: {
+          preset: 'custom',
+          from: formatLocalDay(from),
+          to: formatLocalDay(to),
+        },
+      },
+    })
     onClose()
   }
 
@@ -187,7 +240,13 @@ export function ActivityFilterSheet({
           <View style={styles.handle} />
           <View style={styles.header}>
             <Pressable
-              onPress={() => setDraft(defaultFilters())}
+              onPress={() => {
+                const range = defaultCustomRange()
+                setCustomFrom(range.from)
+                setCustomTo(range.to)
+                setDraft(defaultFilters())
+                setIosField(null)
+              }}
               style={styles.headerBtn}
               accessibilityRole="button"
               accessibilityLabel="Reset filters"
@@ -219,30 +278,31 @@ export function ActivityFilterSheet({
                     label={item.label}
                     on={
                       item.value === 'month'
-                        ? draft.datePreset === 'month' && draft.monthCursor == null
-                        : draft.datePreset === item.value
+                        ? draft.filter.date?.preset === 'month' &&
+                          draft.monthCursor == null
+                        : draft.filter.date?.preset === item.value
                     }
                     onPress={() => setPreset(item.value)}
                   />
                 ))}
               </View>
-              {draft.datePreset === 'custom' ? (
+              {draft.filter.date?.preset === 'custom' ? (
                 <View style={styles.dateRow}>
                   <DateField
                     label="From"
-                    value={draft.customFrom}
+                    value={customFrom}
                     onPress={() => openDate('from')}
                   />
                   <DateField
                     label="To"
-                    value={draft.customTo}
+                    value={customTo}
                     onPress={() => openDate('to')}
                   />
                 </View>
               ) : null}
-              {iosField && draft.datePreset === 'custom' ? (
+              {iosField && draft.filter.date?.preset === 'custom' ? (
                 <DateTimePicker
-                  value={iosField === 'from' ? draft.customFrom : draft.customTo}
+                  value={iosField === 'from' ? customFrom : customTo}
                   mode="date"
                   display="spinner"
                   themeVariant={scheme}
@@ -258,11 +318,14 @@ export function ActivityFilterSheet({
                   <Chip
                     key={value}
                     label={purposeLabel(value)}
-                    on={draft.kinds.includes(value)}
+                    on={(draft.filter.kinds ?? []).includes(value)}
                     onPress={() =>
                       setDraft((prev) => ({
                         ...prev,
-                        kinds: togglePurpose(prev.kinds, value),
+                        filter: {
+                          ...prev.filter,
+                          kinds: togglePurpose(prev.filter.kinds ?? [], value),
+                        },
                       }))
                     }
                   />
@@ -274,21 +337,33 @@ export function ActivityFilterSheet({
               <View style={styles.chipCloud}>
                 <Chip
                   label="Active"
-                  on={draft.ignored.includes('active')}
+                  on={(draft.filter.ignored ?? []).includes('active')}
                   onPress={() =>
                     setDraft((prev) => ({
                       ...prev,
-                      ignored: toggleIgnoreStatus(prev.ignored, 'active'),
+                      filter: {
+                        ...prev.filter,
+                        ignored: toggleIgnoreStatus(
+                          prev.filter.ignored ?? [],
+                          'active',
+                        ),
+                      },
                     }))
                   }
                 />
                 <Chip
                   label="Ignored"
-                  on={draft.ignored.includes('ignored')}
+                  on={(draft.filter.ignored ?? []).includes('ignored')}
                   onPress={() =>
                     setDraft((prev) => ({
                       ...prev,
-                      ignored: toggleIgnoreStatus(prev.ignored, 'ignored'),
+                      filter: {
+                        ...prev.filter,
+                        ignored: toggleIgnoreStatus(
+                          prev.filter.ignored ?? [],
+                          'ignored',
+                        ),
+                      },
                     }))
                   }
                 />
@@ -325,11 +400,17 @@ export function ActivityFilterSheet({
                             size={18}
                           />
                         }
-                        on={draft.accountIds.includes(item.id)}
+                        on={(draft.filter.accountIds ?? []).includes(item.id)}
                         onPress={() =>
                           setDraft((prev) => ({
                             ...prev,
-                            accountIds: toggleString(prev.accountIds, item.id),
+                            filter: {
+                              ...prev.filter,
+                              accountIds: toggleString(
+                                prev.filter.accountIds ?? [],
+                                item.id,
+                              ),
+                            },
                           }))
                         }
                       />
@@ -348,14 +429,17 @@ export function ActivityFilterSheet({
                     <Chip
                       key={item.id}
                       label={formatCategoryLabel(item.name, item.emoji)}
-                      on={draft.categoryNames.includes(item.name)}
+                      on={(draft.filter.categoryNames ?? []).includes(item.name)}
                       onPress={() =>
                         setDraft((prev) => ({
                           ...prev,
-                          categoryNames: toggleString(
-                            prev.categoryNames,
-                            item.name,
-                          ),
+                          filter: {
+                            ...prev.filter,
+                            categoryNames: toggleString(
+                              prev.filter.categoryNames ?? [],
+                              item.name,
+                            ),
+                          },
                         }))
                       }
                     />
@@ -373,11 +457,17 @@ export function ActivityFilterSheet({
                     <Chip
                       key={item.id}
                       label={item.name}
-                      on={draft.labelNames.includes(item.name)}
+                      on={(draft.filter.labelNames ?? []).includes(item.name)}
                       onPress={() =>
                         setDraft((prev) => ({
                           ...prev,
-                          labelNames: toggleString(prev.labelNames, item.name),
+                          filter: {
+                            ...prev.filter,
+                            labelNames: toggleString(
+                              prev.filter.labelNames ?? [],
+                              item.name,
+                            ),
+                          },
                         }))
                       }
                     />

@@ -1,4 +1,4 @@
-import type { AccountType, TxKind } from './db/types'
+import type { AccountType, TxInstrument, TxKind } from './db/types'
 import type { SmsEnrichment } from './sms/smsRule'
 
 export type TransactionEnrichment = {
@@ -30,6 +30,8 @@ export type ManualTransaction = {
   note: string
   /** Counterparty as the bank printed it, when the note shows another name. */
   merchant?: string | null
+  /** How the bank moved the money, when the row was captured from a message. */
+  instrument?: TxInstrument | null
   enrichment?: TransactionEnrichment
   /** Single category name (e.g. travel). Empty if unset. */
   category: string

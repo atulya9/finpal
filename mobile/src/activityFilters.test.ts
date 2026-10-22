@@ -18,11 +18,25 @@ import {
   startOfLocalDay,
   transactionMatchesBudget,
   transactionMatchesFilters,
+  type ActivityFilters,
 } from './activityFilters'
 import type { BudgetRecord } from './db/budgets'
+import type { Filter } from './filter'
 import type { ManualTransaction } from './types'
 
 const now = new Date(2026, 7, 15, 14, 0, 0)
+
+function facet(
+  patch: Partial<Filter> = {},
+  rest: Partial<Pick<ActivityFilters, 'monthCursor' | 'budgetIds'>> = {},
+): ActivityFilters {
+  const base = defaultFilters(now)
+  return {
+    ...base,
+    ...rest,
+    filter: { ...base.filter, ...patch },
+  }
+}
 
 function tx(
   partial: Partial<ManualTransaction>,
@@ -86,7 +100,7 @@ describe('filterRange', () => {
   })
 
   it('uses last calendar month', () => {
-    const filters = { ...defaultFilters(now), datePreset: 'lastMonth' as const }
+    const filters = facet({ date: { preset: 'lastMonth' } })
     expect(filterRange(filters, now)).toEqual(localLastMonthRange(now))
     expect(filterRange(filters, now)).toEqual({
       from: new Date(2026, 6, 1),
@@ -95,17 +109,14 @@ describe('filterRange', () => {
   })
 
   it('uses this calendar year', () => {
-    const filters = { ...defaultFilters(now), datePreset: 'year' as const }
+    const filters = facet({ date: { preset: 'year' } })
     expect(filterRange(filters, now)).toEqual(localYearRange(now))
   })
 
   it('uses an inclusive custom window', () => {
-    const filters = {
-      ...defaultFilters(now),
-      datePreset: 'custom' as const,
-      customFrom: new Date(2026, 7, 10),
-      customTo: new Date(2026, 7, 12),
-    }
+    const filters = facet({
+      date: { preset: 'custom', from: '2026-08-10', to: '2026-08-12' },
+    })
     expect(filterRange(filters, now)).toEqual({
       from: new Date(2026, 7, 10),
       to: new Date(2026, 7, 13),
@@ -135,7 +146,7 @@ describe('month cursor', () => {
   })
 
   it('loads the month the arrows selected', () => {
-    const filters = { ...defaultFilters(now), monthCursor: '2025-10' }
+    const filters = facet({}, { monthCursor: '2025-10' })
     expect(filterRange(filters, now)).toEqual({
       from: new Date(2025, 9, 1),
       to: new Date(2025, 10, 1),
@@ -149,38 +160,28 @@ describe('month cursor', () => {
   it('treats only this calendar month as the current view', () => {
     expect(isCurrentMonthView(defaultFilters(now), now)).toBe(true)
     expect(
-      isCurrentMonthView(
-        { ...defaultFilters(now), monthCursor: '2026-08' },
-        now,
-      ),
+      isCurrentMonthView(facet({}, { monthCursor: '2026-08' }), now),
     ).toBe(true)
     expect(
-      isCurrentMonthView(
-        { ...defaultFilters(now), monthCursor: '2026-07' },
-        now,
-      ),
+      isCurrentMonthView(facet({}, { monthCursor: '2026-07' }), now),
     ).toBe(false)
     expect(
-      isCurrentMonthView(
-        { ...defaultFilters(now), datePreset: 'lastMonth' },
-        now,
-      ),
+      isCurrentMonthView(facet({ date: { preset: 'lastMonth' } }), now),
     ).toBe(false)
     expect(
-      isCurrentMonthView({ ...defaultFilters(now), datePreset: 'year' }, now),
+      isCurrentMonthView(facet({ date: { preset: 'year' } }), now),
     ).toBe(false)
   })
 
   it('returns to this month without clearing other filters', () => {
-    const filters = {
-      ...defaultFilters(now),
-      monthCursor: '2025-10',
-      categoryNames: ['Food'],
-    }
+    const filters = facet(
+      { categoryNames: ['Food'] },
+      { monthCursor: '2025-10' },
+    )
     const next = withCurrentMonth(filters, now)
-    expect(next.datePreset).toBe('month')
+    expect(next.filter.date).toEqual({ preset: 'month' })
     expect(next.monthCursor).toBeNull()
-    expect(next.categoryNames).toEqual(['Food'])
+    expect(next.filter.categoryNames).toEqual(['Food'])
     const current = defaultFilters(now)
     expect(withCurrentMonth(current, now)).toBe(current)
   })
@@ -190,22 +191,17 @@ describe('rangeCaption', () => {
   it('names the default month and year', () => {
     expect(rangeCaption(defaultFilters(now), now)).toBe('August 2026')
     expect(
-      rangeCaption({ ...defaultFilters(now), datePreset: 'lastMonth' }, now),
+      rangeCaption(facet({ date: { preset: 'lastMonth' } }), now),
     ).toBe('Last month')
-    expect(
-      rangeCaption({ ...defaultFilters(now), datePreset: 'year' }, now),
-    ).toBe('2026')
+    expect(rangeCaption(facet({ date: { preset: 'year' } }), now)).toBe('2026')
   })
 
   it('formats a custom span', () => {
     expect(
       rangeCaption(
-        {
-          ...defaultFilters(now),
-          datePreset: 'custom',
-          customFrom: new Date(2026, 7, 10),
-          customTo: new Date(2026, 7, 12),
-        },
+        facet({
+          date: { preset: 'custom', from: '2026-08-10', to: '2026-08-12' },
+        }),
         now,
       ),
     ).toBe('10 Aug – 12 Aug')
@@ -220,12 +216,13 @@ describe('hasActiveFilters', () => {
 
   it('counts each non-default dimension once', () => {
     expect(
-      activeFilterCount({
-        ...defaultFilters(now),
-        datePreset: 'year',
-        categoryNames: ['food', 'travel'],
-        kinds: ['spend'],
-      }),
+      activeFilterCount(
+        facet({
+          date: { preset: 'year' },
+          categoryNames: ['food', 'travel'],
+          kinds: ['spend'],
+        }),
+      ),
     ).toBe(3)
   })
 })
@@ -242,27 +239,23 @@ describe('transactionMatchesFilters', () => {
   })
 
   it('restricts purpose when only one is on', () => {
-    const expenses = { ...defaultFilters(now), kinds: ['spend' as const] }
+    const expenses = facet({ kinds: ['spend'] })
     expect(transactionMatchesFilters(dining, expenses, [])).toBe(true)
     expect(transactionMatchesFilters(salary, expenses, [])).toBe(false)
   })
 
   it('ORs categories and ANDs other dimensions', () => {
-    const filters = {
-      ...defaultFilters(now),
+    const filters = facet({
       categoryNames: ['Dining', 'Fuel'],
-      kinds: ['spend' as const],
-    }
+      kinds: ['spend'],
+    })
     expect(transactionMatchesFilters(dining, filters, [])).toBe(true)
     expect(transactionMatchesFilters(fuel, filters, [])).toBe(true)
     expect(transactionMatchesFilters(salary, filters, [])).toBe(false)
   })
 
   it('ORs labels', () => {
-    const filters = {
-      ...defaultFilters(now),
-      labelNames: ['weekend', 'work'],
-    }
+    const filters = facet({ labelNames: ['weekend', 'work'] })
     expect(transactionMatchesFilters(dining, filters, [])).toBe(true)
     expect(transactionMatchesFilters(fuel, filters, [])).toBe(false)
   })
@@ -323,10 +316,7 @@ describe('transactionMatchesBudget', () => {
   })
 
   it('ORs selected budgets', () => {
-    const filters = {
-      ...defaultFilters(now),
-      budgetIds: ['b-food', 'b-tag'],
-    }
+    const filters = facet({}, { budgetIds: ['b-food', 'b-tag'] })
     const list = [overall, dining, tagged]
     expect(
       transactionMatchesFilters(tx({ category: 'Dining' }), filters, list),
@@ -343,10 +333,7 @@ describe('transactionMatchesBudget', () => {
     const hdfc = tx({ accountId: 'acct-hdfc', accountName: 'Salary' })
     const cash = tx({ accountId: 'acct-cash', accountName: 'Cash' })
     const none = tx({})
-    const filters = {
-      ...defaultFilters(now),
-      accountIds: ['acct-hdfc'],
-    }
+    const filters = facet({ accountIds: ['acct-hdfc'] })
     expect(transactionMatchesFilters(hdfc, filters, [])).toBe(true)
     expect(transactionMatchesFilters(cash, filters, [])).toBe(false)
     expect(transactionMatchesFilters(none, filters, [])).toBe(false)
@@ -355,14 +342,8 @@ describe('transactionMatchesBudget', () => {
   it('can restrict to ignored or active rows', () => {
     const live = tx({ note: 'coffee' })
     const hidden = tx({ note: 'spam', ignored: true })
-    const onlyIgnored = {
-      ...defaultFilters(now),
-      ignored: ['ignored' as const],
-    }
-    const onlyActive = {
-      ...defaultFilters(now),
-      ignored: ['active' as const],
-    }
+    const onlyIgnored = facet({ ignored: ['ignored'] })
+    const onlyActive = facet({ ignored: ['active'] })
     expect(transactionMatchesFilters(live, onlyIgnored, [])).toBe(false)
     expect(transactionMatchesFilters(hidden, onlyIgnored, [])).toBe(true)
     expect(transactionMatchesFilters(live, onlyActive, [])).toBe(true)

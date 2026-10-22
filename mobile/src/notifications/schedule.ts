@@ -3,6 +3,7 @@ import {
   startOfLocalDay,
   type ActivityFilters,
 } from '../activityFilters'
+import { formatLocalDay } from '../filter'
 import {
   parseNotificationPrefs,
   type NotificationPrefs,
@@ -190,10 +191,16 @@ export function filtersCoveringWindow(
     end = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1)
   }
   if (end < start) end = start
+  const base = defaultFilters(now)
   return {
-    ...defaultFilters(now),
-    datePreset: 'custom',
-    customFrom: start,
-    customTo: end,
+    ...base,
+    filter: {
+      ...base.filter,
+      date: {
+        preset: 'custom',
+        from: formatLocalDay(start),
+        to: formatLocalDay(end),
+      },
+    },
   }
 }
