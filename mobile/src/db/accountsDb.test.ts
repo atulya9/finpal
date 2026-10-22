@@ -2,7 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SCHEMA_SQL } from './schema'
+import { MIGRATION_21_SQL, SCHEMA_SQL } from './schema'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock('./client', () => ({ getDb: async () => state.db }))
@@ -67,6 +67,7 @@ beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = ON')
   sqlite.exec(SCHEMA_SQL)
+  sqlite.exec(MIGRATION_21_SQL)
   state.db = adapter()
 })
 

@@ -35,9 +35,13 @@ export type ManualTransaction = {
   enrichment?: TransactionEnrichment
   /** Single category name (e.g. travel). Empty if unset. */
   category: string
+  /** Catalog id for `category`. Null when unset. */
+  categoryId: string | null
   categoryEmoji: string | null
   /** Extra names from the labels catalog. */
   labels: string[]
+  /** Catalog ids of `labels`, in order. A name not saved to the catalog yet has no id here. */
+  labelIds: string[]
   /** Ledger account this txn was paid from / into. */
   accountId: string | null
   accountName: string

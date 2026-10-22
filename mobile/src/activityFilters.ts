@@ -162,8 +162,8 @@ export function activeFilterCount(filters: ActivityFilters): number {
   const facet = filters.filter
   let n = 0
   if (presetOf(filters) !== 'month') n += 1
-  if ((facet.categoryNames?.length ?? 0) > 0) n += 1
-  if ((facet.labelNames?.length ?? 0) > 0) n += 1
+  if ((facet.categoryIds?.length ?? 0) > 0) n += 1
+  if ((facet.labelIds?.length ?? 0) > 0) n += 1
   if (filters.budgetIds.length > 0) n += 1
   if ((facet.accountIds?.length ?? 0) > 0) n += 1
   if ((facet.kinds?.length ?? 0) > 0) n += 1
@@ -251,4 +251,20 @@ export function toggleIgnoreStatus(
 ): IgnoreStatus[] {
   if (list.includes(value)) return list.filter((item) => item !== value)
   return [...list, value]
+}
+
+/** Drop selected categories and labels that no longer exist, e.g. after a merge or delete. */
+export function pruneMissingIds(
+  filters: ActivityFilters,
+  categoryIds: ReadonlySet<string>,
+  labelIds: ReadonlySet<string>,
+): ActivityFilters {
+  const { categoryIds: cats, labelIds: labels } = filters.filter
+  const keptCats = cats?.filter((id) => categoryIds.has(id))
+  const keptLabels = labels?.filter((id) => labelIds.has(id))
+  if (keptCats?.length === cats?.length && keptLabels?.length === labels?.length) return filters
+  return {
+    ...filters,
+    filter: { ...filters.filter, categoryIds: keptCats, labelIds: keptLabels },
+  }
 }

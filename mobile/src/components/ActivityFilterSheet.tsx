@@ -429,15 +429,15 @@ export function ActivityFilterSheet({
                     <Chip
                       key={item.id}
                       label={formatCategoryLabel(item.name, item.emoji)}
-                      on={(draft.filter.categoryNames ?? []).includes(item.name)}
+                      on={(draft.filter.categoryIds ?? []).includes(item.id)}
                       onPress={() =>
                         setDraft((prev) => ({
                           ...prev,
                           filter: {
                             ...prev.filter,
-                            categoryNames: toggleString(
-                              prev.filter.categoryNames ?? [],
-                              item.name,
+                            categoryIds: toggleString(
+                              prev.filter.categoryIds ?? [],
+                              item.id,
                             ),
                           },
                         }))
@@ -457,15 +457,15 @@ export function ActivityFilterSheet({
                     <Chip
                       key={item.id}
                       label={item.name}
-                      on={(draft.filter.labelNames ?? []).includes(item.name)}
+                      on={(draft.filter.labelIds ?? []).includes(item.id)}
                       onPress={() =>
                         setDraft((prev) => ({
                           ...prev,
                           filter: {
                             ...prev.filter,
-                            labelNames: toggleString(
-                              prev.filter.labelNames ?? [],
-                              item.name,
+                            labelIds: toggleString(
+                              prev.filter.labelIds ?? [],
+                              item.id,
                             ),
                           },
                         }))

@@ -296,15 +296,59 @@ it('does not back up a fresh database or one that is already current', async () 
   const fresh = harness.open('fresh.db')
   let steps = 0
   await migrate(fresh, hooks, [async () => { steps += 1 }])
-  expect(steps).toBe(0)
+  expect(steps).toBe(1)
   expect(await userVersion(fresh)).toBe(BASELINE_SCHEMA_VERSION + 1)
   expect([...files.saved.keys()]).toEqual([])
 
   const current = harness.open('current.db')
-  await migrate(current, {}, [])
+  await migrate(current)
   await migrate(current, hooks)
   expect(await userVersion(current)).toBe(SCHEMA_VERSION)
   expect([...files.saved.keys()]).toEqual([])
+})
+
+it('builds a fresh database at the baseline, then runs every migration step', async () => {
+  const fresh = harness.open('fresh-steps.db')
+  const beforeMigrate = vi.fn(async () => {})
+  const onMigrationFailed = vi.fn(async () => {})
+  let foreignKeysDuringStep: number | undefined
+  await migrate(fresh, { beforeMigrate, onMigrationFailed }, [
+    async (db) => {
+      const row = await db.getFirstAsync<{ foreign_keys: number }>('PRAGMA foreign_keys')
+      foreignKeysDuringStep = row?.foreign_keys
+      await db.execAsync('CREATE TABLE step_marker (id INTEGER PRIMARY KEY)')
+    },
+    async (db) => {
+      await db.execAsync('ALTER TABLE step_marker ADD COLUMN note TEXT')
+    },
+  ])
+  expect(beforeMigrate).not.toHaveBeenCalled()
+  expect(onMigrationFailed).not.toHaveBeenCalled()
+  expect(foreignKeysDuringStep).toBe(0)
+  expect(await userVersion(fresh)).toBe(BASELINE_SCHEMA_VERSION + 2)
+  expect(await fresh.getFirstAsync('PRAGMA foreign_keys')).toEqual({ foreign_keys: 1 })
+  const columns = await fresh.getAllAsync<{ name: string }>('PRAGMA table_info(step_marker)')
+  expect(columns.map((column) => column.name)).toEqual(['id', 'note'])
+})
+
+it('does not restore a fresh database when a migration step fails', async () => {
+  const fresh = harness.open('fresh-fail.db')
+  const beforeMigrate = vi.fn(async () => {})
+  const onMigrationFailed = vi.fn(async () => {})
+  const boom = new Error('fresh step failed')
+  await expect(migrate(fresh, { beforeMigrate, onMigrationFailed }, [
+    async (db) => { await db.execAsync('CREATE TABLE step_marker (id INTEGER)') },
+    async () => { throw boom },
+  ])).rejects.toMatchObject({
+    name: 'SchemaError',
+    code: 'migration-failed',
+    cause: boom,
+  })
+  expect(beforeMigrate).not.toHaveBeenCalled()
+  expect(onMigrationFailed).not.toHaveBeenCalled()
+  expect(await userVersion(fresh)).toBe(BASELINE_SCHEMA_VERSION + 1)
+  expect(await fresh.getFirstAsync("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'step_marker'"))
+    .toEqual({ name: 'step_marker' })
 })
 
 describe('getDb', () => {
@@ -450,4 +494,18 @@ it('rolls back a step that leaves broken references', async () => {
   await expect(migrate(db, hooks, [orphan])).rejects.toMatchObject({ name: 'SchemaError', code: 'migration-failed' })
   expect(await userVersion(db)).toBe(BASELINE_SCHEMA_VERSION)
   expect(await db.getFirstAsync('SELECT COUNT(*) AS n FROM budget_labels')).toEqual({ n: 0 })
+})
+
+it('upgrades a ledger that already held a dangling reference', async () => {
+  const db = harness.open()
+  await migrate(db, {}, [])
+  await db.execAsync('PRAGMA foreign_keys = OFF')
+  await db.execAsync("INSERT INTO budget_labels VALUES ('old-missing', 'old-missing')")
+  await db.execAsync('PRAGMA foreign_keys = ON')
+  const step = async (txn: typeof db) => txn.execAsync('CREATE TABLE step_ran (id TEXT)')
+  await migrate(db, {}, [step])
+  expect(await userVersion(db)).toBe(BASELINE_SCHEMA_VERSION + 1)
+  const orphan = async (txn: typeof db) => txn.execAsync("INSERT INTO budget_labels VALUES ('new-missing', 'new-missing')")
+  await expect(migrate(db, {}, [step, orphan])).rejects.toMatchObject({ code: 'migration-failed' })
+  expect(await userVersion(db)).toBe(BASELINE_SCHEMA_VERSION + 1)
 })

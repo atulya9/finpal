@@ -15,9 +15,11 @@ const wallet: AccountRecord = {
 }
 const accounts = [bank, wallet]
 const categories: CategoryRecord[] = [{ id: 'food', name: 'food', emoji: '🍜', kind: 'spend' }]
+const labelCatalog = [{ id: 'lbl-work', name: 'work' }, { id: 'lbl-trip', name: 'trip' }]
 const base: ManualTransaction = {
   id: 'transaction', amountPaise: 50000, note: 'Lunch', merchant: 'Original merchant',
-  direction: 'debit', kind: 'spend', category: 'food', categoryEmoji: '🍜', labels: ['work'],
+  direction: 'debit', kind: 'spend', category: 'food', categoryId: 'food', categoryEmoji: '🍜',
+  labels: ['work'], labelIds: ['lbl-work'],
   accountId: 'bank', accountName: 'HDFC', accountInstitution: 'HDFC', accountLast4: '4421',
   accountType: 'bank', accountIconKey: 'hdfc', counterpartyAccountId: null,
   counterpartyAccountName: '', counterpartyAccountInstitution: null, counterpartyAccountLast4: null,
@@ -31,7 +33,7 @@ const draft: EditorDraft = {
 }
 
 function build(patch: Partial<EditorDraft> = {}) {
-  return buildEditedTransaction(base, { ...draft, ...patch, accounts, categories })
+  return buildEditedTransaction(base, { ...draft, ...patch, accounts, categories, labelCatalog })
 }
 
 describe('parseEditorAmount', () => {
@@ -48,12 +50,20 @@ describe('parseEditorAmount', () => {
 })
 
 describe('buildEditedTransaction', () => {
+  it('recomputes category and label ids from the draft', () => {
+    const row = build({ labels: ['Trip', 'new-one'], category: 'FOOD' })
+    expect(row?.labelIds).toEqual(['lbl-trip'])
+    expect(row?.categoryId).toBe('food')
+    expect(build({ category: 'unsaved' })?.categoryId).toBeNull()
+    expect(build({ category: '' })?.categoryId).toBeNull()
+  })
+
   it('maps the draft and preserves SMS/provenance fields without mutating the base', () => {
     const labels = ['family', 'holiday']
     const when = new Date('2026-10-20T08:30:00.000Z')
     const result = build({ amountText: '₹1,234.56', note: '  Team lunch  ', labels, when, ignored: true, accountId: 'wallet' })!
     expect(result).toEqual({
-      ...base, amountPaise: 123456, note: 'Team lunch', labels, ignored: true, createdAt: when.toISOString(),
+      ...base, amountPaise: 123456, note: 'Team lunch', labels, labelIds: [], ignored: true, createdAt: when.toISOString(),
       accountId: 'wallet', accountName: 'Wallet', accountInstitution: null, accountLast4: null,
       accountType: 'wallet', accountIconKey: null,
     })
@@ -69,13 +79,13 @@ describe('buildEditedTransaction', () => {
 
   it('clears category emoji and all account display fields when unset', () => {
     expect(build({ category: '', accountId: null })).toMatchObject({
-      category: '', categoryEmoji: null, accountId: null, accountName: '',
+      category: '', categoryId: null, categoryEmoji: null, accountId: null, accountName: '',
       accountInstitution: null, accountLast4: null, accountType: null, accountIconKey: null,
     })
   })
 
   it('uses the stored category emoji, falling back for a category outside the catalog', () => {
-    expect(buildEditedTransaction(base, { ...draft, accounts, categories: [{ ...categories[0], emoji: '🥗' }] })?.categoryEmoji).toBe('🥗')
+    expect(buildEditedTransaction(base, { ...draft, accounts, labelCatalog, categories: [{ ...categories[0], emoji: '🥗' }] })?.categoryEmoji).toBe('🥗')
     expect(build({ category: 'archived' })?.categoryEmoji).toBe('🍜')
   })
 
@@ -101,7 +111,7 @@ describe('buildEditedTransaction', () => {
     const switched = classificationForPurpose({ ...row, counterpartyLast4: row.counterpartyAccountLast4 }, purpose)
     return buildEditedTransaction(row, {
       ...draft, purpose, accountId: switched.accountId, toAccountId: switched.counterpartyAccountId,
-      accounts, categories,
+      accounts, categories, labelCatalog,
     })!
   }
 

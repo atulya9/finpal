@@ -15,6 +15,7 @@ vi.mock('expo-sqlite', () => ({ openDatabaseAsync: vi.fn() }))
 // 21 in `seeds` — this loop runs it and checks those rows survive the upgrade.
 const seeds: Partial<Record<number, (db: SQLiteDatabase) => Promise<void>>> = {
   20: seedV20,
+  21: seedV21,
 }
 
 type Row = Record<string, unknown>
@@ -140,6 +141,33 @@ async function seedV20(db: SQLiteDatabase): Promise<void> {
   })
 }
 
+async function seedV21(db: SQLiteDatabase): Promise<void> {
+  await seedV20(db)
+  const food = {
+    version: 1,
+    kinds: ['spend'],
+    ignored: ['active'],
+    review: ['confirmed'],
+    categoryIds: ['cat:food'],
+    labelIds: ['label:family'],
+  }
+  const overall = {
+    version: 1,
+    kinds: ['spend'],
+    ignored: ['active'],
+    review: ['confirmed'],
+  }
+  await db.runAsync('UPDATE budgets SET filter_json = ? WHERE id = ?', JSON.stringify(food), 'budget:food')
+  await db.runAsync('UPDATE budgets SET filter_json = ? WHERE id = ?', JSON.stringify(overall), 'budget:all')
+  await db.runAsync(
+    `INSERT INTO saved_filters (id, name, filter_json, position, created_at, updated_at)
+     VALUES (?, ?, ?, 0, '2026-10-01', '2026-10-19')`,
+    'filter:food',
+    'खाना',
+    JSON.stringify({ version: 1, kinds: ['spend'], categoryIds: ['cat:food'] }),
+  )
+}
+
 for (let version = BASELINE_SCHEMA_VERSION; version <= SCHEMA_VERSION; version += 1) {
   it(`keeps a seeded v${version} ledger intact when upgrading to v${SCHEMA_VERSION}`, async () => {
     const seed = seeds[version]
@@ -158,6 +186,7 @@ for (let version = BASELINE_SCHEMA_VERSION; version <= SCHEMA_VERSION; version +
       'sms_events', 'sms_messages', 'sms_enrichments', 'sms_reversal_links',
       'budgets', 'budget_labels', 'merchant_preference_revisions', 'merchant_preference_revision_labels',
       'sms_rules', 'merchant_category_mappings',
+      ...(version >= 21 ? ['saved_filters'] : []),
     ]))
 
     await migrate(db)
@@ -173,3 +202,67 @@ for (let version = BASELINE_SCHEMA_VERSION; version <= SCHEMA_VERSION; version +
     expect(await userVersion(db)).toBe(SCHEMA_VERSION)
   })
 }
+
+it('upgrades a fresh database through every migration', async () => {
+  const db = openDatabase()
+  await migrate(db)
+  expect(await userVersion(db)).toBe(SCHEMA_VERSION)
+  expect(await db.getAllAsync(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'saved_filters'",
+  )).toEqual([{ name: 'saved_filters' }])
+  const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(budgets)')
+  expect(columns.map((column) => column.name)).toContain('filter_json')
+  expect(await db.getAllAsync('PRAGMA foreign_key_check')).toEqual([])
+})
+
+it('backfills v20 budget scopes into filter_json', async () => {
+  const db = openDatabase()
+  await migrate(db, {}, [])
+  expect(await userVersion(db)).toBe(BASELINE_SCHEMA_VERSION)
+  await db.execAsync(`
+    INSERT INTO labels (id, name, sort_order, created_at, updated_at) VALUES
+      ('lab:gamma', 'gamma', 0, '2026-10-01', '2026-10-01'),
+      ('lab:alpha', 'alpha', 1, '2026-10-01', '2026-10-01'),
+      ('lab:beta', 'beta', 2, '2026-10-01', '2026-10-01');
+    INSERT INTO budgets (
+      id, category_id, amount_paise, starts_at, ends_at, repeats, every, color, created_at, updated_at
+    ) VALUES
+      ('b:cat', 'cat:food', 1, '2026-10-01', '2026-10-31', 1, 'month', '#0369a1', '2026-10-01', '2026-10-01'),
+      ('b:lab', NULL, 1, '2026-10-01', '2026-10-31', 1, 'month', '#0369a1', '2026-10-02', '2026-10-02'),
+      ('b:both', 'cat:travel', 1, '2026-10-01', '2026-10-31', 1, 'month', '#0369a1', '2026-10-03', '2026-10-03'),
+      ('b:all', NULL, 1, '2026-10-01', '2026-12-31', 0, 'span', '#7c3aed', '2026-10-04', '2026-10-04');
+    INSERT INTO budget_labels (budget_id, label_id) VALUES
+      ('b:lab', 'lab:beta'),
+      ('b:lab', 'lab:alpha'),
+      ('b:lab', 'lab:gamma'),
+      ('b:both', 'lab:alpha'),
+      ('b:both', 'lab:gamma');
+  `)
+  const legacyLabels = await db.getAllAsync('SELECT budget_id, label_id FROM budget_labels ORDER BY budget_id, label_id')
+  await migrate(db)
+  expect(await userVersion(db)).toBe(SCHEMA_VERSION)
+
+  const rows = await db.getAllAsync<{ id: string; category_id: string | null; filter_json: string }>(
+    'SELECT id, category_id, filter_json FROM budgets ORDER BY id',
+  )
+  const filters = Object.fromEntries(rows.map((row) => [row.id, JSON.parse(row.filter_json)]))
+  const base = { version: 1, kinds: ['spend'], ignored: ['active'], review: ['confirmed'] }
+  expect(filters['b:all']).toEqual(base)
+  expect(filters['b:cat']).toEqual({ ...base, categoryIds: ['cat:food'] })
+  expect(filters['b:lab']).toEqual({ ...base, labelIds: ['lab:gamma', 'lab:alpha', 'lab:beta'] })
+  expect(filters['b:both']).toEqual({
+    ...base,
+    categoryIds: ['cat:travel'],
+    labelIds: ['lab:gamma', 'lab:alpha'],
+  })
+  expect(rows.map((row) => [row.id, row.category_id])).toEqual([
+    ['b:all', null],
+    ['b:both', 'cat:travel'],
+    ['b:cat', 'cat:food'],
+    ['b:lab', null],
+  ])
+  expect(await db.getAllAsync(
+    'SELECT budget_id, label_id FROM budget_labels ORDER BY budget_id, label_id',
+  )).toEqual(legacyLabels)
+  expect(await db.getAllAsync('PRAGMA foreign_key_check')).toEqual([])
+})

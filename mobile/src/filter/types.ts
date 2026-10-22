@@ -32,9 +32,10 @@ export type Filter = {
   kinds?: TxPurpose[]
   /** Matches the paying account or the transfer counterparty account. */
   accountIds?: string[]
-  categoryNames?: string[]
-  /** Any label on the row matches any of these. */
-  labelNames?: string[]
+  /** Stable category ids. A rename does not change a stored filter. */
+  categoryIds?: string[]
+  /** Any label on the row matches any of these ids. */
+  labelIds?: string[]
   /** Against the bank-printed merchant (`merchant` column). */
   merchants?: TextMatch[]
   amount?: AmountMatch

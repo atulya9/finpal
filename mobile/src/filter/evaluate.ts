@@ -1,4 +1,3 @@
-import { namesMatch } from '../parseEntry'
 import type { ManualTransaction } from '../types'
 import { purposeOf } from '../txnKind'
 import {
@@ -100,8 +99,8 @@ export function isEmptyFilter(filter: Filter): boolean {
   if (filter.date) return false
   if (filled(filter.kinds)) return false
   if (filled(filter.accountIds)) return false
-  if (filled(filter.categoryNames)) return false
-  if (filled(filter.labelNames)) return false
+  if (filled(filter.categoryIds)) return false
+  if (filled(filter.labelIds)) return false
   if (activeMerchants(filter).length > 0) return false
   if (filled(filter.instruments)) return false
   if (soleChoice(filter.ignored)) return false
@@ -110,7 +109,8 @@ export function isEmptyFilter(filter: Filter): boolean {
   return true
 }
 
-function amountMatches(paise: number, amount: AmountMatch): boolean {
+/** Every set bound holds. A missing bound does not constrain. */
+export function amountMatches(paise: number, amount: AmountMatch): boolean {
   if (amount.minPaise != null && paise < amount.minPaise) return false
   if (amount.maxPaise != null && paise > amount.maxPaise) return false
   if (amount.lessThanPaise != null && paise >= amount.lessThanPaise) return false
@@ -166,18 +166,15 @@ export function matchesFilter(
         filter.accountIds.includes(item.counterpartyAccountId))
     if (!hit) return false
   }
-  if (filled(filter.categoryNames)) {
-    const hit =
-      item.category.length > 0 &&
-      filter.categoryNames.some((name) => namesMatch(item.category, name))
-    if (!hit) return false
+  if (filled(filter.categoryIds)) {
+    if (item.categoryId == null || !filter.categoryIds.includes(item.categoryId)) {
+      return false
+    }
   }
-  const labelNames = filter.labelNames
-  if (filled(labelNames)) {
-    const hit = item.labels.some((name) =>
-      labelNames.some((wanted) => namesMatch(name, wanted)),
-    )
-    if (!hit) return false
+  const labelIds = filter.labelIds
+  if (filled(labelIds)) {
+    const have = item.labelIds ?? []
+    if (!have.some((id) => labelIds.includes(id))) return false
   }
   const merchants = activeMerchants(filter)
   if (merchants.length > 0) {
@@ -298,15 +295,15 @@ export function parseFilter(json: unknown): Filter | null {
     if (!accountIds) return null
     filter.accountIds = accountIds
   }
-  if ('categoryNames' in json && json.categoryNames !== undefined) {
-    const categoryNames = parseStrings(json.categoryNames)
-    if (!categoryNames) return null
-    filter.categoryNames = categoryNames
+  if ('categoryIds' in json && json.categoryIds !== undefined) {
+    const categoryIds = parseStrings(json.categoryIds)
+    if (!categoryIds) return null
+    filter.categoryIds = categoryIds
   }
-  if ('labelNames' in json && json.labelNames !== undefined) {
-    const labelNames = parseStrings(json.labelNames)
-    if (!labelNames) return null
-    filter.labelNames = labelNames
+  if ('labelIds' in json && json.labelIds !== undefined) {
+    const labelIds = parseStrings(json.labelIds)
+    if (!labelIds) return null
+    filter.labelIds = labelIds
   }
   if ('merchants' in json && json.merchants !== undefined) {
     const merchants = parseMerchants(json.merchants)

@@ -36,6 +36,7 @@ import {
   rangeCaption,
   shiftMonthCursor,
   transactionMatchesFilters,
+  pruneMissingIds,
   withCurrentMonth,
   type ActivityFilters,
 } from '../activityFilters'
@@ -224,6 +225,13 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
     setBudgetInactive(budgets.inactive)
     setCategories(nextCategories)
     setLabels(nextLabels)
+    setFilters((prev) =>
+      pruneMissingIds(
+        prev,
+        new Set(nextCategories.map((item) => item.id)),
+        new Set(nextLabels.map((item) => item.id)),
+      ),
+    )
     setAccounts(nextAccounts)
   }, [rangeFrom, rangeTo, budgetMonthFrom])
 

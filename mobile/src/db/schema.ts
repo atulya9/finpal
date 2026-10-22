@@ -1,14 +1,22 @@
 export const DB_NAME = 'finpal.db'
 /**
  * v20 is the baseline: SCHEMA_SQL creates it for a new database. Later changes
- * go into the ordered MIGRATIONS list in client.ts.
+ * go into the ordered MIGRATIONS list in client.ts. SCHEMA_VERSION is the
+ * version this build opens (the baseline plus those steps).
+ *
+ * v21 stores each budget's scope in budgets.filter_json. budgets.category_id and
+ * budget_labels stay so upgraded rows still satisfy the v20 foreign keys, but
+ * they are legacy and not read. New and updated budgets write category_id NULL
+ * and no budget_labels rows. Saved activity filters live in saved_filters
+ * (MIGRATION_21_SQL). SCHEMA_SQL itself stays the frozen v20 baseline.
  *
  * Timestamps: ledger tables (categories, labels, accounts, transactions, budgets,
- * sms_rules, merchant_preference_revisions.created_at, sms_enrichments.updated_at)
- * store ISO-8601 text. SMS tables (sms_events.received_at) and
- * merchant_preference_revisions.applies_from store epoch milliseconds.
+ * saved_filters, sms_rules, merchant_preference_revisions.created_at,
+ * sms_enrichments.updated_at) store ISO-8601 text. SMS tables
+ * (sms_events.received_at) and merchant_preference_revisions.applies_from
+ * store epoch milliseconds.
  */
-export const SCHEMA_VERSION = 20
+export const SCHEMA_VERSION = 21
 /** Oldest user_version this build can open or restore. Older ones are pre-release dev databases. */
 export const BASELINE_SCHEMA_VERSION = 20
 
@@ -224,4 +232,22 @@ CREATE TABLE merchant_preference_revision_labels (
   label_id    TEXT NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
   PRIMARY KEY (revision_id, label_id)
 );
+`
+
+/**
+ * v21 DDL, applied by MIGRATIONS[0] after the v20 baseline. Not part of SCHEMA_SQL.
+ * Tests that open SCHEMA_SQL and then call v21 code exec this themselves.
+ */
+export const MIGRATION_21_SQL = `
+ALTER TABLE budgets ADD COLUMN filter_json TEXT;
+
+CREATE TABLE saved_filters (
+  id          TEXT PRIMARY KEY NOT NULL,
+  name        TEXT NOT NULL,
+  filter_json TEXT NOT NULL,
+  position    INTEGER NOT NULL DEFAULT 0,
+  created_at  DATETIME NOT NULL,
+  updated_at  DATETIME NOT NULL
+);
+CREATE INDEX saved_filters_position ON saved_filters (position);
 `

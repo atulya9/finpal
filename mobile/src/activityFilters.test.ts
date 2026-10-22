@@ -4,6 +4,7 @@ import {
   activeMonthCursor,
   budgetGlance,
   defaultFilters,
+  pruneMissingIds,
   filterRange,
   hasActiveFilters,
   isCurrentMonthCursor,
@@ -47,8 +48,10 @@ function tx(
     amountPaise: 200_00,
     note: '',
     category: '',
+    categoryId: null,
     categoryEmoji: null,
     labels: [],
+    labelIds: [],
     accountId: null,
     accountName: '',
     accountInstitution: null,
@@ -73,6 +76,8 @@ function tx(
 function budget(
   partial: Partial<BudgetRecord> & Pick<BudgetRecord, 'id'>,
 ): BudgetRecord {
+  const categoryId = partial.categoryId ?? null
+  const labels = partial.labels ?? []
   return {
     amountPaise: 10_000_00,
     repeats: true,
@@ -83,11 +88,19 @@ function budget(
     untilAt: null,
     color: '#0369a1',
     displayOrder: null,
-    categoryId: null,
+    categoryId,
     categoryName: null,
     categoryEmoji: null,
-    labels: [],
+    labels,
     ...partial,
+    filter: partial.filter ?? {
+      version: 1,
+      kinds: ['spend'],
+      ignored: ['active'],
+      review: ['confirmed'],
+      ...(categoryId ? { categoryIds: [categoryId] } : {}),
+      ...(labels.length > 0 ? { labelIds: labels.map((label) => label.id) } : {}),
+    },
   }
 }
 
@@ -175,13 +188,13 @@ describe('month cursor', () => {
 
   it('returns to this month without clearing other filters', () => {
     const filters = facet(
-      { categoryNames: ['Food'] },
+      { categoryIds: ['cat-food'] },
       { monthCursor: '2025-10' },
     )
     const next = withCurrentMonth(filters, now)
     expect(next.filter.date).toEqual({ preset: 'month' })
     expect(next.monthCursor).toBeNull()
-    expect(next.filter.categoryNames).toEqual(['Food'])
+    expect(next.filter.categoryIds).toEqual(['cat-food'])
     const current = defaultFilters(now)
     expect(withCurrentMonth(current, now)).toBe(current)
   })
@@ -219,7 +232,7 @@ describe('hasActiveFilters', () => {
       activeFilterCount(
         facet({
           date: { preset: 'year' },
-          categoryNames: ['food', 'travel'],
+          categoryIds: ['cat-food', 'cat-travel'],
           kinds: ['spend'],
         }),
       ),
@@ -228,8 +241,13 @@ describe('hasActiveFilters', () => {
 })
 
 describe('transactionMatchesFilters', () => {
-  const dining = tx({ category: 'Dining', labels: ['weekend'] })
-  const fuel = tx({ category: 'Fuel' })
+  const dining = tx({
+    category: 'Dining',
+    categoryId: 'cat-dining',
+    labels: ['weekend'],
+    labelIds: ['lab-weekend'],
+  })
+  const fuel = tx({ category: 'Fuel', categoryId: 'cat-fuel' })
   const salary = tx({ direction: 'credit', note: 'salary', category: '' })
 
   it('keeps every row when nothing is selected', () => {
@@ -246,7 +264,7 @@ describe('transactionMatchesFilters', () => {
 
   it('ORs categories and ANDs other dimensions', () => {
     const filters = facet({
-      categoryNames: ['Dining', 'Fuel'],
+      categoryIds: ['cat-dining', 'cat-fuel'],
       kinds: ['spend'],
     })
     expect(transactionMatchesFilters(dining, filters, [])).toBe(true)
@@ -255,7 +273,7 @@ describe('transactionMatchesFilters', () => {
   })
 
   it('ORs labels', () => {
-    const filters = facet({ labelNames: ['weekend', 'work'] })
+    const filters = facet({ labelIds: ['lab-weekend', 'lab-work'] })
     expect(transactionMatchesFilters(dining, filters, [])).toBe(true)
     expect(transactionMatchesFilters(fuel, filters, [])).toBe(false)
   })
@@ -275,14 +293,17 @@ describe('transactionMatchesBudget', () => {
 
   it('does not count an unconfirmed review toward a budget', () => {
     expect(
-      transactionMatchesBudget(tx({ category: 'Dining', confirmed: false }), dining),
+      transactionMatchesBudget(
+        tx({ category: 'Dining', categoryId: 'c1', confirmed: false }),
+        dining,
+      ),
     ).toBe(false)
   })
 
   it('does not count ignored spend toward a budget', () => {
     expect(
       transactionMatchesBudget(
-        tx({ category: 'Dining', ignored: true }),
+        tx({ category: 'Dining', categoryId: 'c1', ignored: true }),
         dining,
       ),
     ).toBe(false)
@@ -302,30 +323,42 @@ describe('transactionMatchesBudget', () => {
 
   it('scopes by category and labels', () => {
     expect(
-      transactionMatchesBudget(tx({ category: 'Dining' }), dining),
+      transactionMatchesBudget(tx({ category: 'Dining', categoryId: 'c1' }), dining),
     ).toBe(true)
-    expect(transactionMatchesBudget(tx({ category: 'Fuel' }), dining)).toBe(
-      false,
-    )
     expect(
-      transactionMatchesBudget(tx({ labels: ['weekend'] }), tagged),
+      transactionMatchesBudget(tx({ category: 'Fuel', categoryId: 'c-fuel' }), dining),
+    ).toBe(false)
+    expect(
+      transactionMatchesBudget(tx({ labels: ['weekend'], labelIds: ['l1'] }), tagged),
     ).toBe(true)
-    expect(transactionMatchesBudget(tx({ labels: ['work'] }), tagged)).toBe(
-      false,
-    )
+    expect(
+      transactionMatchesBudget(tx({ labels: ['work'], labelIds: ['l-work'] }), tagged),
+    ).toBe(false)
   })
 
   it('ORs selected budgets', () => {
     const filters = facet({}, { budgetIds: ['b-food', 'b-tag'] })
     const list = [overall, dining, tagged]
     expect(
-      transactionMatchesFilters(tx({ category: 'Dining' }), filters, list),
+      transactionMatchesFilters(
+        tx({ category: 'Dining', categoryId: 'c1' }),
+        filters,
+        list,
+      ),
     ).toBe(true)
     expect(
-      transactionMatchesFilters(tx({ labels: ['weekend'] }), filters, list),
+      transactionMatchesFilters(
+        tx({ labels: ['weekend'], labelIds: ['l1'] }),
+        filters,
+        list,
+      ),
     ).toBe(true)
     expect(
-      transactionMatchesFilters(tx({ category: 'Fuel' }), filters, list),
+      transactionMatchesFilters(
+        tx({ category: 'Fuel', categoryId: 'c-fuel' }),
+        filters,
+        list,
+      ),
     ).toBe(false)
   })
 
@@ -382,5 +415,17 @@ describe('budgetGlance', () => {
       inactive: ['i1', 'i2'],
       extra: false,
     })
+  })
+})
+
+describe('pruneMissingIds', () => {
+  it('drops ids missing from the catalogs and keeps the same object when nothing changes', () => {
+    const base = defaultFilters(new Date(2026, 9, 15))
+    const filters = { ...base, filter: { ...base.filter, categoryIds: ['a', 'gone'], labelIds: ['x'] } }
+    const pruned = pruneMissingIds(filters, new Set(['a']), new Set(['x']))
+    expect(pruned.filter.categoryIds).toEqual(['a'])
+    expect(pruned.filter.labelIds).toEqual(['x'])
+    expect(pruneMissingIds(pruned, new Set(['a']), new Set(['x']))).toBe(pruned)
+    expect(pruneMissingIds(base, new Set(), new Set())).toBe(base)
   })
 })

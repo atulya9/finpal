@@ -1,7 +1,9 @@
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite'
+import { FILTER_VERSION, type Filter } from '../filter/types'
 import {
   BASELINE_SCHEMA_VERSION,
   DB_NAME,
+  MIGRATION_21_SQL,
   SCHEMA_SQL,
   SCHEMA_VERSION,
   SEED_CASH_ACCOUNT,
@@ -101,12 +103,50 @@ async function openAndMigrate(): Promise<SQLiteDatabase> {
  */
 export type Migration = (db: SQLiteDatabase) => Promise<void>
 
+/** v21: budget scope moves into filter_json; saved activity filters get a table. */
+async function migrationV21(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(MIGRATION_21_SQL)
+  const budgets = await db.getAllAsync<{ id: string; category_id: string | null }>(
+    'SELECT id, category_id FROM budgets',
+  )
+  const labelRows = await db.getAllAsync<{ budget_id: string; label_id: string }>(
+    `SELECT bl.budget_id, bl.label_id
+     FROM budget_labels bl
+     LEFT JOIN labels l ON l.id = bl.label_id
+     ORDER BY bl.budget_id, l.sort_order ASC, l.name ASC, bl.label_id ASC`,
+  )
+  const labelsByBudget = new Map<string, string[]>()
+  for (const row of labelRows) {
+    const list = labelsByBudget.get(row.budget_id)
+    if (list) list.push(row.label_id)
+    else labelsByBudget.set(row.budget_id, [row.label_id])
+  }
+  for (const budget of budgets) {
+    const filter: Filter = {
+      version: FILTER_VERSION,
+      kinds: ['spend'],
+      ignored: ['active'],
+      review: ['confirmed'],
+    }
+    if (budget.category_id) filter.categoryIds = [budget.category_id]
+    const labelIds = labelsByBudget.get(budget.id)
+    if (labelIds && labelIds.length > 0) filter.labelIds = labelIds
+    await db.runAsync(
+      'UPDATE budgets SET filter_json = ? WHERE id = ?',
+      JSON.stringify(filter),
+      budget.id,
+    )
+  }
+}
+
 /**
  * Ordered schema changes after the v20 baseline. MIGRATIONS[i] upgrades
  * user_version BASELINE_SCHEMA_VERSION + i to BASELINE_SCHEMA_VERSION + i + 1.
  * Append only; never edit a step that has shipped.
  */
-export const MIGRATIONS: readonly Migration[] = []
+export const MIGRATIONS: readonly Migration[] = [
+  migrationV21,
+]
 
 export type SchemaErrorCode = 'pre-release' | 'too-new' | 'migration-failed'
 
@@ -155,7 +195,8 @@ async function userVersion(db: SQLiteDatabase): Promise<number> {
 }
 
 /**
- * Create the baseline schema on a new database, or run pending MIGRATIONS.
+ * Create the v20 baseline on a new database, then run every pending step.
+ * A fresh database does not call backup hooks: there is nothing to restore.
  * `migrations` is for tests; the app always uses MIGRATIONS.
  */
 export async function migrate(
@@ -164,18 +205,18 @@ export async function migrate(
   migrations: readonly Migration[] = MIGRATIONS,
 ): Promise<void> {
   const target = BASELINE_SCHEMA_VERSION + migrations.length
-  const current = await userVersion(db)
+  let current = await userVersion(db)
+  const fresh = current === 0
 
-  if (current === 0) {
+  if (fresh) {
     await db.execAsync('PRAGMA journal_mode = WAL')
     await db.withTransactionAsync(async () => {
       await db.execAsync(SCHEMA_SQL)
       await seedDefaults(db)
-      await db.execAsync(`PRAGMA user_version = ${target}`)
+      await db.execAsync(`PRAGMA user_version = ${BASELINE_SCHEMA_VERSION}`)
     })
-    return
-  }
-  if (current < BASELINE_SCHEMA_VERSION) {
+    current = BASELINE_SCHEMA_VERSION
+  } else if (current < BASELINE_SCHEMA_VERSION) {
     throw new SchemaError('pre-release', PRE_RELEASE_DATABASE_MESSAGE, current)
   }
   if (current > target) {
@@ -183,10 +224,12 @@ export async function migrate(
   }
   if (current === target) return
 
-  try {
-    await hooks.beforeMigrate?.(db, current)
-  } catch (error) {
-    throw new SchemaError('migration-failed', MIGRATION_BACKUP_FAILED_MESSAGE, current, { cause: error })
+  if (!fresh) {
+    try {
+      await hooks.beforeMigrate?.(db, current)
+    } catch (error) {
+      throw new SchemaError('migration-failed', MIGRATION_BACKUP_FAILED_MESSAGE, current, { cause: error })
+    }
   }
   const fk = await db.getFirstAsync<{ foreign_keys: number }>('PRAGMA foreign_keys')
   await db.execAsync('PRAGMA foreign_keys = OFF')
@@ -197,15 +240,17 @@ export async function migrate(
       // in-memory database that a second connection cannot see. Nothing else holds
       // this connection until getDb() resolves.
       await db.withTransactionAsync(async () => {
+        // Old ledgers may already hold a dangling reference; only a step's own breakage fails it.
+        const before = new Set((await db.getAllAsync('PRAGMA foreign_key_check')).map(fkKey))
         await step(db)
-        const broken = await db.getFirstAsync('PRAGMA foreign_key_check')
-        if (broken) throw new Error(`Migration to v${version + 1} left broken references`)
+        const broken = (await db.getAllAsync('PRAGMA foreign_key_check')).find((row) => !before.has(fkKey(row)))
+        if (broken) throw new Error(`Migration to v${version + 1} left broken references: ${fkKey(broken)}`)
         await db.execAsync(`PRAGMA user_version = ${version + 1}`)
       })
     }
   } catch (error) {
     await db.execAsync(`PRAGMA foreign_keys = ${fk?.foreign_keys ? 'ON' : 'OFF'}`)
-    if (!hooks.onMigrationFailed) {
+    if (fresh || !hooks.onMigrationFailed) {
       throw new SchemaError('migration-failed', 'Finpal could not upgrade its database.', current, { cause: error })
     }
     try {
@@ -221,6 +266,11 @@ export async function migrate(
     throw new SchemaError('migration-failed', MIGRATION_FAILED_MESSAGE, current, { cause: error })
   }
   await db.execAsync(`PRAGMA foreign_keys = ${fk?.foreign_keys ? 'ON' : 'OFF'}`)
+}
+
+function fkKey(row: unknown): string {
+  const r = row as { table?: unknown; rowid?: unknown; parent?: unknown; fkid?: unknown }
+  return `${String(r.table)}:${String(r.rowid)}->${String(r.parent)}#${String(r.fkid)}`
 }
 
 async function seedDefaults(db: SQLiteDatabase): Promise<void> {
