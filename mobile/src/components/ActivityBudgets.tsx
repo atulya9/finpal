@@ -109,9 +109,11 @@ function toggleLabel(expanded: boolean, totalCount: number): string {
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
   block: {
+    marginTop: space.md,
+    marginBottom: space.md,
     paddingHorizontal: space.lg,
     paddingTop: space.md,
-    paddingBottom: space.lg,
+    paddingBottom: space.md,
     backgroundColor: colors.surface,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,

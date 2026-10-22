@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   useFocusEffect,
   useNavigation,
@@ -10,6 +10,7 @@ import {
   Alert,
   FlatList,
   Keyboard,
+  PanResponder,
   Pressable,
   StyleSheet,
   Text,
@@ -151,6 +152,24 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [hints, setHints] = useState<AppSettings | null>(null)
   const [reviewOnly, setReviewOnly] = useState(false)
+  const monthSwipe = useRef({
+    enabled: false,
+    shift: (_delta: number) => {},
+  })
+  const monthPan = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (event, gesture) => {
+        if (!monthSwipe.current.enabled) return false
+        // Leave the screen-edge back swipe alone.
+        if (event.nativeEvent.pageX < 32) return false
+        return Math.abs(gesture.dx) > 28 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.8
+      },
+      onPanResponderRelease: (_event, gesture) => {
+        if (gesture.dx <= -64) monthSwipe.current.shift(1)
+        else if (gesture.dx >= 64) monthSwipe.current.shift(-1)
+      },
+    }),
+  ).current
 
   useEffect(() => {
     if (!month) return
@@ -369,7 +388,7 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
   }
 
   function shiftMonth(delta: number) {
-    if (!monthMode) return
+    if (!monthMode || selecting) return
     if (delta > 0 && atCurrentMonth) return
     const next = shiftMonthCursor(monthCursor, delta)
     setReviewOnly(false)
@@ -378,6 +397,11 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
       monthCursor: isCurrentMonthCursor(next) ? null : next,
       filter: { ...prev.filter, date: { preset: 'month' } },
     }))
+  }
+
+  monthSwipe.current = {
+    enabled: monthMode && !selecting,
+    shift: shiftMonth,
   }
 
   function applySelectedIgnore() {
@@ -460,6 +484,7 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
+      <View style={styles.listWrap} {...monthPan.panHandlers}>
       <FlatList
         data={visible}
         keyExtractor={(item) => item.id}
@@ -638,7 +663,7 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
                 onPress={() =>
                   navigation.push('HistoryMonth', { month: monthCursor })
                 }
-                style={styles.detailLink}
+                style={[styles.detailLink, showBudgetChrome && styles.detailLinkAfterBudget]}
                 accessibilityRole="button"
                 accessibilityLabel={`${periodLabel} in detail`}
               >
@@ -845,6 +870,7 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
           )
         }}
       />
+      </View>
 
       {selecting ? (
         <View style={styles.footer}>
@@ -1027,6 +1053,9 @@ function makeStyles(colors: ThemeColors) {
     paddingBottom: space.sm,
     alignSelf: 'flex-start',
   },
+  detailLinkAfterBudget: {
+    paddingTop: 0,
+  },
   detailLinkText: { color: colors.primary, fontSize: font.small, fontWeight: '700' },
   subheadingRow: {
     marginTop: space.sm,
@@ -1075,6 +1104,9 @@ function makeStyles(colors: ThemeColors) {
     minHeight: touchMin - 8,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  listWrap: {
+    flex: 1,
   },
   list: {
     paddingBottom: space.xl,

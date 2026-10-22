@@ -40,5 +40,11 @@
       android:name="site.finpal.sms.FinpalNotifyService"
       android:exported="false"
       android:foregroundServiceType="shortService" />
+    <activity
+      android:name="site.finpal.sms.NotifyOpenActivity"
+      android:exported="false"
+      android:excludeFromRecents="true"
+      android:noHistory="true"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar" />
   </application>
 </manifest>

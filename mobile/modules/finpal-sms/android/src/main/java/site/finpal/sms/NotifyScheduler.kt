@@ -42,7 +42,7 @@ internal object NotifyScheduler {
   }
 
   fun scheduleDrain(context: Context) {
-    if (NotifyStore.drainPending(context)) return
+    // Re-arm every text. A pending flag that never fired used to drop later texts.
     NotifyStore.setDrainPending(context, true)
     val manager = context.getSystemService(AlarmManager::class.java) ?: return
     setAlarm(context, manager, "drain", System.currentTimeMillis() + 3_000L, 0L)

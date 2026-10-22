@@ -146,14 +146,16 @@ export function NotificationsScreen({ onBack }: Props) {
             </Text>
           </Pressable>
         ) : null}
-        {supported && prefs && summariesOn && !exact ? (
+        {supported && prefs && (summariesOn || prefs.perTransaction) && !exact ? (
           <Pressable
             onPress={() => void openExactAlarmSettings()}
             style={styles.noteButton}
             accessibilityRole="button"
           >
             <Text style={styles.note}>
-              Android may deliver a summary after the time you picked. Allow the exact time.
+              {prefs.perTransaction
+                ? 'A bank text shows straight away. Allow the exact time so the amount and actions can replace it while Finpal is closed.'
+                : 'Android may deliver a summary after the time you picked. Allow the exact time.'}
             </Text>
           </Pressable>
         ) : null}

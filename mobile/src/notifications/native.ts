@@ -27,6 +27,7 @@ type FinpalNotifyNative = {
   writePrefs: (json: string) => Promise<void>
   syncSchedule: (json: string) => Promise<void>
   present: (json: string) => Promise<void>
+  cancel: (id: number) => Promise<void>
   takeOpen: () => Promise<unknown>
   setUiReady: (ready: boolean) => Promise<void>
   canNotify: () => Promise<boolean>
@@ -64,6 +65,11 @@ export async function syncNativeSchedule(alarms: ScheduledAlarm[]): Promise<void
 export async function presentNative(request: PresentRequest): Promise<void> {
   if (!native?.present) return
   await native.present(JSON.stringify(request))
+}
+
+export async function cancelNativeNotification(id: number): Promise<void> {
+  if (!native?.cancel) return
+  await native.cancel(id)
 }
 
 export async function takeNativeOpen(): Promise<NotificationDestination | null> {

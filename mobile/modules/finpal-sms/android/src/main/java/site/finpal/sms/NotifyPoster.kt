@@ -38,6 +38,24 @@ internal object NotifyPoster {
       .build()
   }
 
+  /** Shade card posted before JavaScript has parsed the text. No ledger actions yet. */
+  fun preview(context: Context, item: SmsQueue.Item) {
+    val header = BankAlert.admit(item.sender, item.body) ?: return
+    val body = BankAlert.firstLine(item.body)
+    if (body.isEmpty()) return
+    val request = JSONObject()
+      .put("notificationId", transactionNotificationId(item.id))
+      .put("channel", "transaction")
+      .put("title", header)
+      .put("body", body)
+      .put("group", "finpal-txn")
+      .put("openKind", "")
+      .put("transactionId", "")
+      .put("from", "")
+      .put("to", "")
+    present(context, request.toString())
+  }
+
   fun present(context: Context, json: String) {
     if (!canNotify(context)) return
     val request = try {
@@ -68,7 +86,7 @@ internal object NotifyPoster {
       .setStyle(Notification.DecoratedCustomViewStyle())
       .setAutoCancel(true)
       .setColor(0xFF0E6A60.toInt())
-      .setContentIntent(pending(context, request, id, NotifyContract.ACTION_OPEN, id))
+      .setContentIntent(openActivity(context, request, id))
       .apply {
         val group = request.optString("group")
         if (group.isNotEmpty()) setGroup(group)
@@ -167,6 +185,19 @@ internal object NotifyPoster {
         description = "Shown briefly while Finpal adds up a summary"
       },
     )
+  }
+
+  private fun openActivity(context: Context, request: JSONObject, notificationId: Int): PendingIntent {
+    val intent = Intent(context, NotifyOpenActivity::class.java).apply {
+      putExtra(NotifyContract.EXTRA_NOTIFICATION_ID, notificationId)
+      putExtra(NotifyContract.EXTRA_OPEN_KIND, request.optString("openKind"))
+      putExtra(NotifyContract.EXTRA_TXN, request.optString("transactionId"))
+      putExtra(NotifyContract.EXTRA_FROM, request.optString("from"))
+      putExtra(NotifyContract.EXTRA_TO, request.optString("to"))
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    }
+    val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    return PendingIntent.getActivity(context, notificationId, intent, flags)
   }
 
   private fun pending(

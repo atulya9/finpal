@@ -98,6 +98,12 @@ class FinpalSmsModule : Module() {
       null
     }
 
+    AsyncFunction("cancel") { id: Int ->
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      NotifyPoster.cancel(context, id)
+      null
+    }
+
     AsyncFunction("takeOpen") {
       val context = appContext.reactContext ?: return@AsyncFunction null
       NotifyStore.takeOpen(context)

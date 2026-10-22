@@ -15,36 +15,102 @@ beforeEach(() => {
   vi.resetModules()
   directory = mkdtempSync(join(import.meta.dirname, '.restore-test-'))
   databases = []
-  state.open.mockReset().mockImplementation(async () => {
-    const sqlite = new DatabaseSync(join(directory, 'ledger.db'))
-    databases.push(sqlite)
-    const db = {
-      execAsync: async (sql: string) => sqlite.exec(sql),
-      getFirstAsync: async (sql: string, ...params: (string | number | null)[]) =>
-        sqlite.prepare(sql).get(...params) ?? null,
-      getAllAsync: async (sql: string, ...params: (string | number | null)[]) =>
-        sqlite.prepare(sql).all(...params),
-      runAsync: async (sql: string, ...params: (string | number | null)[]) =>
-        sqlite.prepare(sql).run(...params),
-      withTransactionAsync: async (task: (txn: SQLiteDatabase) => Promise<void>) => {
-        sqlite.exec('BEGIN')
-        try {
-          await task(db as unknown as SQLiteDatabase)
-          sqlite.exec('COMMIT')
-        } catch (error) {
-          sqlite.exec('ROLLBACK')
-          throw error
-        }
-      },
-      closeAsync: vi.fn(async () => sqlite.close()),
-    }
-    return db
-  })
+  state.open.mockReset().mockImplementation(async () => openLedger())
 })
 afterEach(() => {
   vi.useRealTimers()
   for (const sqlite of databases) if (sqlite.isOpen) sqlite.close()
   rmSync(directory, { recursive: true, force: true })
+})
+
+const LOST_SHARED_OBJECT = "Call to function 'NativeDatabase.prepareAsync' has been rejected.\n→ Caused by: Cannot convert provided JavaScriptObject to the SharedObject, because it doesn't contain valid id"
+
+function openLedger() {
+  const sqlite = new DatabaseSync(join(directory, 'ledger.db'))
+  databases.push(sqlite)
+  const db = {
+    execAsync: async (sql: string) => { sqlite.exec(sql) },
+    getFirstAsync: async (sql: string, ...params: (string | number | null)[]) =>
+      sqlite.prepare(sql).get(...params) ?? null,
+    getAllAsync: async (sql: string, ...params: (string | number | null)[]) =>
+      sqlite.prepare(sql).all(...params),
+    runAsync: async (sql: string, ...params: (string | number | null)[]) => {
+      sqlite.prepare(sql).run(...params)
+    },
+    withTransactionAsync: async (task: (txn: SQLiteDatabase) => Promise<void>) => {
+      sqlite.exec('BEGIN')
+      try {
+        await task(db as unknown as SQLiteDatabase)
+        sqlite.exec('COMMIT')
+      } catch (error) {
+        sqlite.exec('ROLLBACK')
+        throw error
+      }
+    },
+    closeAsync: vi.fn(async () => sqlite.close()),
+  }
+  return db
+}
+
+it('retries a query when Android loses the shared-object id', async () => {
+  let versionReads = 0
+  state.open.mockImplementation(async () => {
+    const db = openLedger()
+    const read = db.getFirstAsync
+    db.getFirstAsync = async (sql, ...params) => {
+      if (String(sql).includes('user_version')) {
+        versionReads += 1
+        if (versionReads === 1) throw new Error(LOST_SHARED_OBJECT)
+      }
+      return read(sql, ...params)
+    }
+    return db
+  })
+  const { getDb } = await import('./client')
+  const db = await getDb()
+  expect(versionReads).toBeGreaterThan(1)
+  expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION })
+})
+
+it('does not retry a query that failed for another reason', async () => {
+  let attempts = 0
+  state.open.mockImplementation(async () => {
+    const db = openLedger()
+    db.getFirstAsync = async () => {
+      attempts += 1
+      throw new Error('no such table')
+    }
+    return db
+  })
+  const { getDb } = await import('./client')
+  await expect(getDb()).rejects.toThrow('no such table')
+  expect(attempts).toBe(1)
+})
+
+it('retries a query inside an exclusive transaction', async () => {
+  let attempts = 0
+  state.open.mockImplementation(async () => {
+    const db = openLedger()
+    return {
+      ...db,
+      withExclusiveTransactionAsync: async (task: (txn: SQLiteDatabase) => Promise<void>) => {
+        const txn = {
+          ...db,
+          runAsync: async () => {
+            attempts += 1
+            if (attempts === 1) throw new Error(LOST_SHARED_OBJECT)
+          },
+        }
+        await task(txn as unknown as SQLiteDatabase)
+      },
+    }
+  })
+  const { getDb } = await import('./client')
+  const db = await getDb()
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await txn.runAsync('UPDATE transactions SET note = ? WHERE id = ?', 'x', 'y')
+  })
+  expect(attempts).toBe(2)
 })
 
 it('reopens after closeDbForRestore on a new connection at the current schema', async () => {

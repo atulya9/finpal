@@ -4,7 +4,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from 'react'
 import {
   Alert,
@@ -17,9 +16,6 @@ import {
   TextInput,
   useWindowDimensions,
   View,
-  type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
 } from 'react-native'
 import DateTimePicker, {
   DateTimePickerAndroid,
@@ -28,6 +24,7 @@ import DateTimePicker, {
 import { useNavigation, type NavigationProp } from '@react-navigation/native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AccountIcon } from '../components/AccountIcon'
+import { EditorChipSheet } from '../components/EditorChipSheet'
 import { TourAnchor } from '../components/TourAnchor'
 import { useTour } from '../TourContext'
 import {
@@ -77,13 +74,18 @@ type Props = {
 }
 
 const CHIP_ROW_HEIGHT = touchMin
-const CHIP_ROWS = 3
-const CHIP_SLOT_HEIGHT = CHIP_ROW_HEIGHT * CHIP_ROWS + space.sm * (CHIP_ROWS - 1)
-const CHIP_FADE_HEIGHT = CHIP_ROW_HEIGHT
-const FADE_STEPS_DOWN = [0.15, 0.28, 0.42, 0.55, 0.68, 0.8, 0.9, 0.97] as const
-const FADE_STEPS_UP = [...FADE_STEPS_DOWN].reverse()
+/** Same quick row as the transaction editor. The rest open in a sheet. */
+const QUICK_CHIPS = 5
 /** After the first save this session, do not steal focus back. */
 let suppressEntryAutoFocus = false
+
+function quickChips<T>(items: readonly T[], selected: (item: T) => boolean): { shown: T[]; more: boolean } {
+  const shown = items.slice(0, QUICK_CHIPS)
+  for (const item of items) {
+    if (selected(item) && !shown.includes(item)) shown.unshift(item)
+  }
+  return { shown, more: items.length > QUICK_CHIPS }
+}
 
 type ChipItem = {
   key: string
@@ -92,83 +94,47 @@ type ChipItem = {
   isNew?: boolean
 }
 
-function ChipEdgeFade({
-  edge,
-  style,
+function AccountChip({
+  item,
+  selected,
+  onPress,
 }: {
-  edge: 'top' | 'bottom'
-  style: object
+  item: AccountRecord
+  selected: boolean
+  onPress: () => void
 }) {
-  const { colors } = useThemedStyles(makeStyles)
-  const steps = edge === 'top' ? FADE_STEPS_UP : FADE_STEPS_DOWN
-  return (
-    <View pointerEvents="none" style={style}>
-      {steps.map((opacity, i) => (
-        <View
-          key={i}
-          style={{
-            flex: 1,
-            backgroundColor: colors.background,
-            opacity,
-          }}
-        />
-      ))}
-    </View>
-  )
-}
-
-function ChipCloud({ children }: { children: ReactNode }) {
   const { styles } = useThemedStyles(makeStyles)
-  const [slotHeight, setSlotHeight] = useState(0)
-  const [scrollable, setScrollable] = useState(false)
-  const [canScrollUp, setCanScrollUp] = useState(false)
-  const [canScrollDown, setCanScrollDown] = useState(false)
-  const viewportH = useRef(0)
-  const contentH = useRef(0)
-  const scrollY = useRef(0)
-
-  const updateFades = useCallback(() => {
-    const viewH = viewportH.current
-    const nextH = contentH.current
-    const y = scrollY.current
-    const overflow = nextH > viewH + 2
-    setCanScrollUp(overflow && y > 2)
-    setCanScrollDown(overflow && y + viewH < nextH - 2)
-  }, [])
-
+  const caption = formatTxnAccount(
+    {
+      name: item.name,
+      institution: item.institution,
+      last4: item.last4,
+      type: item.type,
+      iconKey: item.icon_key,
+    },
+    { fallback: 'bank' },
+  )
   return (
-    <View
-      style={[styles.chipSlot, slotHeight > 0 && { height: slotHeight }]}
-      onLayout={(e: LayoutChangeEvent) => {
-        viewportH.current = e.nativeEvent.layout.height
-        updateFades()
-      }}
+    <Pressable
+      onPress={onPress}
+      style={[styles.chip, styles.chipAccount, selected && styles.chipOn]}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      accessibilityLabel={item.name}
     >
-      <ScrollView
-        showsHorizontalScrollIndicator={false}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-        scrollEnabled={scrollable}
-        contentContainerStyle={styles.chipCloud}
-        scrollEventThrottle={16}
-        onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
-          scrollY.current = e.nativeEvent.contentOffset.y
-          updateFades()
-        }}
-        onContentSizeChange={(_w, h) => {
-          contentH.current = h
-          setSlotHeight(Math.min(h, CHIP_SLOT_HEIGHT))
-          setScrollable(h > CHIP_SLOT_HEIGHT + 2)
-          updateFades()
-        }}
-      >
-        {children}
-      </ScrollView>
-      {canScrollUp ? <ChipEdgeFade edge="top" style={styles.chipFadeTop} /> : null}
-      {canScrollDown ? (
-        <ChipEdgeFade edge="bottom" style={styles.chipFadeBottom} />
+      <AccountIcon
+        iconKey={item.icon_key}
+        emoji={item.emoji}
+        type={item.type}
+        name={item.name}
+        size={18}
+      />
+      {caption ? (
+        <Text style={[styles.chipText, selected && styles.chipTextOn]}>
+          {caption}
+        </Text>
       ) : null}
-    </View>
+    </Pressable>
   )
 }
 
@@ -177,54 +143,39 @@ function AccountChipGroup({
   accounts,
   selectedId,
   onPick,
+  onMore,
 }: {
   label: string
   accounts: AccountRecord[]
   selectedId: string | null
   onPick: (id: string) => void
+  onMore: () => void
 }) {
   const { styles } = useThemedStyles(makeStyles)
+  const { shown, more } = quickChips(accounts, (item) => item.id === selectedId)
   return (
     <View style={styles.chipGroup}>
       <Text style={styles.groupLabel}>{label}</Text>
-      <ChipCloud>
-        {accounts.map((item) => {
-          const on = selectedId === item.id
-          const caption = formatTxnAccount(
-            {
-              name: item.name,
-              institution: item.institution,
-              last4: item.last4,
-              type: item.type,
-              iconKey: item.icon_key,
-            },
-            { fallback: 'bank' },
-          )
-          return (
-            <Pressable
-              key={item.id}
-              onPress={() => onPick(item.id)}
-              style={[styles.chip, styles.chipAccount, on && styles.chipOn]}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={item.name}
-            >
-              <AccountIcon
-                iconKey={item.icon_key}
-                emoji={item.emoji}
-                type={item.type}
-                name={item.name}
-                size={18}
-              />
-              {caption ? (
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                  {caption}
-                </Text>
-              ) : null}
-            </Pressable>
-          )
-        })}
-      </ChipCloud>
+      <View style={styles.chipCloud}>
+        {shown.map((item) => (
+          <AccountChip
+            key={item.id}
+            item={item}
+            selected={selectedId === item.id}
+            onPress={() => onPick(item.id)}
+          />
+        ))}
+        {more ? (
+          <Pressable
+            onPress={onMore}
+            style={styles.chip}
+            accessibilityRole="button"
+            accessibilityLabel={`All ${label.toLowerCase()}`}
+          >
+            <Text style={styles.chipText}>···</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   )
 }
@@ -262,6 +213,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   )
   const [when, setWhen] = useState(() => new Date())
   const [iosPickerOpen, setIosPickerOpen] = useState(false)
+  const [picker, setPicker] = useState<'categories' | 'labels' | 'accounts' | 'to' | null>(null)
   const [showLegend, setShowLegend] = useState(false)
   const savedThisSession = useRef(false)
 
@@ -628,13 +580,17 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
     return () => clearTimeout(t)
   }, [iosPickerOpen])
 
+  const categoryQuick = quickChips(
+    chipItems,
+    (item) => !item.isNew && entryCategory !== null && namesMatch(entryCategory, item.name),
+  )
   const categorySection =
     chipItems.length > 0 ? (
       <TourAnchor id="entry-category">
       <View style={styles.chipGroup}>
         <Text style={styles.groupLabel}>Category</Text>
-        <ChipCloud>
-          {chipItems.map((item) => {
+        <View style={styles.chipCloud}>
+          {categoryQuick.shown.map((item) => {
             const on =
               !item.isNew &&
               entryCategory !== null &&
@@ -657,20 +613,31 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
               </Pressable>
             )
           })}
-        </ChipCloud>
+          {categoryQuick.more ? (
+            <Pressable
+              onPress={() => setPicker('categories')}
+              style={styles.chip}
+              accessibilityRole="button"
+              accessibilityLabel="All categories"
+            >
+              <Text style={styles.chipText}>···</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
       </TourAnchor>
     ) : null
 
   const showLabelTour =
     tourStep?.anchor === 'entry-labels' && labelCatalog.length === 0
+  const labelQuick = quickChips(labelCatalog, (item) => pickedLabels.has(item.name))
   const labelsSection =
     labelCatalog.length > 0 ? (
       <TourAnchor id="entry-labels">
       <View style={styles.chipGroup}>
         <Text style={styles.groupLabel}>Labels</Text>
-        <ChipCloud>
-          {labelCatalog.map((item) => {
+        <View style={styles.chipCloud}>
+          {labelQuick.shown.map((item) => {
             const on = pickedLabels.has(item.name)
             return (
               <Pressable
@@ -687,7 +654,17 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
               </Pressable>
             )
           })}
-        </ChipCloud>
+          {labelQuick.more ? (
+            <Pressable
+              onPress={() => setPicker('labels')}
+              style={styles.chip}
+              accessibilityRole="button"
+              accessibilityLabel="All labels"
+            >
+              <Text style={styles.chipText}>···</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
       </TourAnchor>
     ) : showLabelTour ? (
@@ -711,12 +688,14 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
               accounts={accounts}
               selectedId={pickedAccountId}
               onPick={pickAccount}
+              onMore={() => setPicker('accounts')}
             />
             <AccountChipGroup
               label="To"
               accounts={accounts}
               selectedId={pickedToAccountId}
               onPick={pickToAccount}
+              onMore={() => setPicker('to')}
             />
           </>
         ) : (
@@ -725,6 +704,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             accounts={accounts}
             selectedId={pickedAccountId}
             onPick={pickAccount}
+            onMore={() => setPicker('accounts')}
           />
         )}
       </TourAnchor>
@@ -927,6 +907,85 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
         </Pressable>
       </View>
       </TourAnchor>
+      <EditorChipSheet
+        visible={picker !== null}
+        title={
+          picker === 'categories'
+            ? 'Category'
+            : picker === 'labels'
+              ? 'Labels'
+              : picker === 'to'
+                ? 'To account'
+                : 'Account'
+        }
+        onClose={() => setPicker(null)}
+      >
+        {picker === 'categories' ? (
+          <View style={styles.chipCloud}>
+            {chipItems.map((item) => {
+              const on =
+                !item.isNew &&
+                entryCategory !== null &&
+                namesMatch(entryCategory, item.name)
+              return (
+                <Pressable
+                  key={item.key}
+                  onPress={() => {
+                    applyChip(item.name)
+                    setPicker(null)
+                  }}
+                  style={[
+                    styles.chip,
+                    on && styles.chipOn,
+                    item.isNew && styles.chipNew,
+                  ]}
+                >
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                    {item.isNew
+                      ? `${item.name} (new)`
+                      : formatCategoryLabel(item.name, item.emoji)}
+                  </Text>
+                </Pressable>
+              )
+            })}
+          </View>
+        ) : picker === 'labels' ? (
+          <View style={styles.chipCloud}>
+            {labelCatalog.map((item) => {
+              const on = pickedLabels.has(item.name)
+              return (
+                <Pressable
+                  key={item.id}
+                  onPress={() => toggleLabel(item.name)}
+                  style={[styles.chip, on && styles.chipOn]}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={item.name}
+                >
+                  <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                    {item.name}
+                  </Text>
+                </Pressable>
+              )
+            })}
+          </View>
+        ) : picker === 'accounts' || picker === 'to' ? (
+          <View style={styles.chipCloud}>
+            {accounts.map((item) => (
+              <AccountChip
+                key={item.id}
+                item={item}
+                selected={(picker === 'to' ? pickedToAccountId : pickedAccountId) === item.id}
+                onPress={() => {
+                  if (picker === 'to') pickToAccount(item.id)
+                  else pickAccount(item.id)
+                  setPicker(null)
+                }}
+              />
+            ))}
+          </View>
+        ) : null}
+      </EditorChipSheet>
     </SafeAreaView>
   )
 }
@@ -1047,10 +1106,6 @@ function makeStyles(colors: ThemeColors) {
     fontWeight: '500',
     color: colors.textMuted,
   },
-  chipSlot: {
-    maxHeight: CHIP_SLOT_HEIGHT,
-    overflow: 'hidden',
-  },
   chipCloud: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1058,22 +1113,6 @@ function makeStyles(colors: ThemeColors) {
     alignContent: 'flex-start',
     gap: space.sm,
     width: '100%',
-  },
-  chipFadeTop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: CHIP_FADE_HEIGHT,
-    zIndex: 1,
-  },
-  chipFadeBottom: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: CHIP_FADE_HEIGHT,
-    zIndex: 1,
   },
   chip: {
     height: CHIP_ROW_HEIGHT - 4,
