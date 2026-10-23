@@ -28,7 +28,7 @@ import { localMonthRange } from '../db/util'
 import { addLocalDays, formatLocalDay, parseLocalDay } from '../filter'
 import { AccountIcon } from './AccountIcon'
 import {
-  formatBudgetScope,
+  formatBudgetTitle,
   formatCategoryLabel,
   formatTxnAccount,
 } from '../format'
@@ -484,7 +484,7 @@ export function ActivityFilterSheet({
                   {budgets.map((item) => (
                     <Chip
                       key={item.id}
-                      label={formatBudgetScope(item)}
+                      label={formatBudgetTitle(item)}
                       on={draft.budgetIds.includes(item.id)}
                       color={item.color}
                       onPress={() =>

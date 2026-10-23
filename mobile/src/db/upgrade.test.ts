@@ -11,11 +11,13 @@ import { MIGRATIONS, migrate } from './client'
 vi.mock('expo-sqlite', () => ({ openDatabaseAsync: vi.fn() }))
 
 // Build version v from an empty database: the baseline fast path, then the first
-// `v - BASELINE_SCHEMA_VERSION` steps. Adding migration 21 only needs a seed for
-// 21 in `seeds` — this loop runs it and checks those rows survive the upgrade.
+// `v - BASELINE_SCHEMA_VERSION` steps. Adding a migration only needs a seed for
+// that version in `seeds` — this loop runs it and checks those rows survive.
 const seeds: Partial<Record<number, (db: SQLiteDatabase) => Promise<void>>> = {
   20: seedV20,
   21: seedV21,
+  22: seedV22,
+  23: seedV23,
 }
 
 type Row = Record<string, unknown>
@@ -168,6 +170,16 @@ async function seedV21(db: SQLiteDatabase): Promise<void> {
   )
 }
 
+async function seedV22(db: SQLiteDatabase): Promise<void> {
+  await seedV21(db)
+  await db.execAsync('UPDATE budgets SET pin_order = display_order')
+}
+
+async function seedV23(db: SQLiteDatabase): Promise<void> {
+  await seedV22(db)
+  await db.execAsync("UPDATE budgets SET name = 'Needs' WHERE rowid = (SELECT MIN(rowid) FROM budgets)")
+}
+
 for (let version = BASELINE_SCHEMA_VERSION; version <= SCHEMA_VERSION; version += 1) {
   it(`keeps a seeded v${version} ledger intact when upgrading to v${SCHEMA_VERSION}`, async () => {
     const seed = seeds[version]
@@ -212,6 +224,11 @@ it('upgrades a fresh database through every migration', async () => {
   )).toEqual([{ name: 'saved_filters' }])
   const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(budgets)')
   expect(columns.map((column) => column.name)).toContain('filter_json')
+  expect(columns.map((column) => column.name)).toContain('pin_order')
+  expect(columns.map((column) => column.name)).toContain('name')
+  expect(await db.getAllAsync(
+    "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'budgets_display_order'",
+  )).toEqual([])
   expect(await db.getAllAsync('PRAGMA foreign_key_check')).toEqual([])
 })
 
@@ -264,5 +281,34 @@ it('backfills v20 budget scopes into filter_json', async () => {
   expect(await db.getAllAsync(
     'SELECT budget_id, label_id FROM budget_labels ORDER BY budget_id, label_id',
   )).toEqual(legacyLabels)
+  expect(await db.getAllAsync('PRAGMA foreign_key_check')).toEqual([])
+})
+
+it('copies v21 display_order 1, 2, 3, and NULL into pin_order', async () => {
+  const db = openDatabase()
+  await migrate(db, {}, MIGRATIONS.slice(0, 1))
+  expect(await userVersion(db)).toBe(21)
+  await db.execAsync(`
+    INSERT INTO budgets (
+      id, amount_paise, starts_at, ends_at, repeats, every, color, display_order, created_at, updated_at
+    ) VALUES
+      ('b:1', 1, '2026-10-01', '2026-10-31', 1, 'month', '#0369a1', 1, '2026-10-01', '2026-10-01'),
+      ('b:2', 1, '2026-10-01', '2026-10-31', 1, 'month', '#0369a1', 2, '2026-10-02', '2026-10-02'),
+      ('b:3', 1, '2026-10-01', '2026-10-31', 1, 'month', '#0369a1', 3, '2026-10-03', '2026-10-03'),
+      ('b:none', 1, '2026-10-01', '2026-10-31', 1, 'month', '#7c3aed', NULL, '2026-10-04', '2026-10-04');
+  `)
+  await migrate(db)
+  expect(await userVersion(db)).toBe(SCHEMA_VERSION)
+  expect(await db.getAllAsync(
+    'SELECT id, display_order, pin_order, name FROM budgets ORDER BY id',
+  )).toEqual([
+    { id: 'b:1', display_order: 1, pin_order: 1, name: null },
+    { id: 'b:2', display_order: 2, pin_order: 2, name: null },
+    { id: 'b:3', display_order: 3, pin_order: 3, name: null },
+    { id: 'b:none', display_order: null, pin_order: null, name: null },
+  ])
+  expect(await db.getAllAsync(
+    "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'budgets_display_order'",
+  )).toEqual([])
   expect(await db.getAllAsync('PRAGMA foreign_key_check')).toEqual([])
 })

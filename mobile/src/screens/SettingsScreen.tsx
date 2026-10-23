@@ -326,7 +326,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
           />
           <SettingsRow
             title="Budgets"
-            detail="Create and choose which three show on Activity"
+            detail="Create budgets and choose which ones show on Activity"
             value={String(counts.budgets)}
             onPress={() => navigation.navigate('Budgets')}
           />

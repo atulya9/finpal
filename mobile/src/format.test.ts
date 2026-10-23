@@ -2,18 +2,34 @@ import { describe, expect, it } from 'vitest'
 import {
   accountDisplayEmoji,
   formatAccountLabel,
+  formatAccountShort,
   formatAccountSubtitle,
   formatBudgetScope,
+  formatBudgetTitle,
   formatTxnAccount,
 } from './format'
+
+function acct(name: string) {
+  return { name, institution: null, last4: null }
+}
+
+describe('formatBudgetTitle', () => {
+  const scope = { categories: [{ name: 'rent', emoji: null }], labels: [], accounts: [] }
+
+  it('uses the name, or the scope when the name is blank', () => {
+    expect(formatBudgetTitle({ ...scope, name: 'Needs' })).toBe('Needs')
+    expect(formatBudgetTitle({ ...scope, name: '   ' })).toBe('rent')
+    expect(formatBudgetTitle({ ...scope, name: null })).toBe('rent')
+  })
+})
 
 describe('formatBudgetScope', () => {
   it('says overall when nothing is scoped', () => {
     expect(
       formatBudgetScope({
-        categoryName: null,
-        categoryEmoji: null,
+        categories: [],
         labels: [],
+        accounts: [],
       }),
     ).toBe('Overall')
   })
@@ -21,9 +37,9 @@ describe('formatBudgetScope', () => {
   it('uses the category when there are no labels', () => {
     expect(
       formatBudgetScope({
-        categoryName: 'food',
-        categoryEmoji: '🍽️',
+        categories: [{ name: 'food', emoji: '🍽️' }],
         labels: [],
+        accounts: [],
       }),
     ).toBe('🍽️  food')
   })
@@ -31,9 +47,9 @@ describe('formatBudgetScope', () => {
   it('lists labels when there is no category', () => {
     expect(
       formatBudgetScope({
-        categoryName: null,
-        categoryEmoji: null,
+        categories: [],
         labels: [{ name: 'weekend' }, { name: 'goa' }],
+        accounts: [],
       }),
     ).toBe('weekend, goa')
   })
@@ -41,11 +57,58 @@ describe('formatBudgetScope', () => {
   it('joins a category with labels', () => {
     expect(
       formatBudgetScope({
-        categoryName: 'food',
-        categoryEmoji: null,
+        categories: [{ name: 'food', emoji: null }],
         labels: [{ name: 'weekend' }],
+        accounts: [],
       }),
     ).toBe('food · weekend')
+  })
+
+  it('joins several categories, then labels, then accounts', () => {
+    expect(
+      formatBudgetScope({
+        categories: [
+          { name: 'rent', emoji: '🏠' },
+          { name: 'bills', emoji: null },
+        ],
+        labels: [{ name: 'home' }],
+        accounts: [acct('HDFC'), acct('Cash')],
+      }),
+    ).toBe('🏠  rent, bills · home · HDFC, Cash')
+  })
+
+  it('shows the first two categories and +N when there are more', () => {
+    expect(
+      formatBudgetScope({
+        categories: [
+          { name: 'rent', emoji: '🏠' },
+          { name: 'bills', emoji: '💡' },
+          { name: 'groceries', emoji: '🛒' },
+        ],
+        labels: [{ name: 'home' }, { name: '' }],
+        accounts: [acct('HDFC')],
+      }),
+    ).toBe('🏠  rent, 💡  bills +1 · home · HDFC')
+  })
+
+  it('tells accounts at the same bank apart by their last digits', () => {
+    const sbi = (last4: string | null) => ({
+      name: 'State Bank of India', institution: 'SBI', last4, type: 'bank' as const, iconKey: 'sbi',
+    })
+    expect(formatBudgetScope({ categories: [], labels: [], accounts: [sbi('1234'), sbi('9876')] }))
+      .toBe('SBI ••1234, SBI ••9876')
+    expect(formatAccountShort(sbi(null))).toBe('SBI')
+    expect(formatAccountShort({ ...sbi('1234'), name: 'Salary' })).toBe('Salary')
+  })
+
+  it('lists accounts when nothing else is scoped', () => {
+    expect(
+      formatBudgetScope({
+        categories: [],
+        labels: [],
+        accounts: [acct(''), acct('Cash')],
+      }),
+    ).toBe('Cash')
   })
 })
 

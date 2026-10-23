@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { namesMatch, normalizeName } from '../parseEntry'
 import {
+  countRulesUsingLabels,
   createLabel,
   deleteLabel,
   deleteLabels,
@@ -41,6 +42,15 @@ type Editor =
  * Create / rename / delete labels. Multi-select only swaps row actions
  * and the footer button — list chrome stays put.
  */
+/** A failed count should not swallow the confirmation; it just omits the rules note. */
+async function ruleCountFor(names: string[]): Promise<number> {
+  try {
+    return await countRulesUsingLabels(names)
+  } catch {
+    return 0
+  }
+}
+
 export function LabelsScreen({ onBack }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
   const [labels, setLabels] = useState<LabelRecord[] | null>(null)
@@ -176,9 +186,10 @@ export function LabelsScreen({ onBack }: Props) {
 
     if (others.some((n) => namesMatch(n, key))) {
       const from = editor.label.name
+      const rules = await ruleCountFor([from])
       Alert.alert(
         'Merge labels?',
-        `"${key}" already exists. Save will merge "${from}" into "${key}" on past transactions.`,
+        `"${key}" already exists. Save will merge "${from}" into "${key}" on past transactions${mergeRulesNote(rules)}.`,
         [
           { text: 'Cancel', style: 'cancel' },
           {
@@ -200,10 +211,11 @@ export function LabelsScreen({ onBack }: Props) {
     closeEditor()
   }
 
-  function confirmDelete(item: LabelRecord) {
+  async function confirmDelete(item: LabelRecord) {
+    const rules = await ruleCountFor([item.name])
     Alert.alert(
       'Delete label?',
-      `"${item.name}" will be removed and cleared on past transactions. This cannot be undone.`,
+      `"${item.name}" will be removed and cleared on past transactions${rulesNote(rules)}. This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -217,16 +229,17 @@ export function LabelsScreen({ onBack }: Props) {
     )
   }
 
-  function confirmDeleteSelected() {
+  async function confirmDeleteSelected() {
     const list = [...selected]
     if (list.length === 0) return
+    const rules = await ruleCountFor(list)
     const preview =
       list.length <= 3
         ? list.map((n) => `"${n}"`).join(', ')
         : `${list.length} labels`
     Alert.alert(
       list.length === 1 ? 'Delete label?' : `Delete ${list.length} labels?`,
-      `${preview} will be removed and cleared on past transactions. This cannot be undone.`,
+      `${preview} will be removed and cleared on past transactions${rulesNote(rules)}. This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -382,7 +395,7 @@ export function LabelsScreen({ onBack }: Props) {
                   </View>
                 ) : (
                   <Pressable
-                    onPress={() => confirmDelete(item)}
+                    onPress={() => void confirmDelete(item)}
                     style={styles.iconBtn}
                     accessibilityRole="button"
                     accessibilityLabel={`Delete ${item.name}`}
@@ -403,7 +416,7 @@ export function LabelsScreen({ onBack }: Props) {
       <View style={styles.footer}>
         {selecting ? (
           <Pressable
-            onPress={confirmDeleteSelected}
+            onPress={() => void confirmDeleteSelected()}
             disabled={selectedCount === 0}
             style={({ pressed }) => [
               styles.deleteBtn,
@@ -658,4 +671,18 @@ function makeStyles(colors: ThemeColors) {
     fontWeight: '700',
   },
 })
+}
+
+/** Rules that set a deleted label stop setting it; a rule that did nothing else is removed. */
+function rulesNote(count: number): string {
+  if (count === 0) return ''
+  return count === 1 ? ', and from 1 SMS rule' : `, and from ${count} SMS rules`
+}
+
+/** Rules naming a merged label follow it to the surviving name. */
+function mergeRulesNote(count: number): string {
+  if (count === 0) return ''
+  return count === 1
+    ? ', and 1 SMS rule will use the new name'
+    : `, and ${count} SMS rules will use the new name`
 }

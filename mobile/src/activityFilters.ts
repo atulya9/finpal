@@ -205,7 +205,11 @@ function withoutDate(filter: Filter): Filter {
 /** Pinned Activity glance holds at most this many rows. */
 export const ACTIVITY_BUDGET_SLOTS = 3
 
-/** Which budgets sit in the collapsed glance vs behind See all. */
+/**
+ * Which budgets sit in the collapsed glance vs behind See all.
+ * Collapsed never shows more than `slots` rows; pinned come first.
+ * When not filling, only pinned budgets are eligible for those slots.
+ */
 export function budgetGlance<TActive, TInactive>(
   pinned: TActive[],
   unpinned: TActive[],
@@ -214,10 +218,11 @@ export function budgetGlance<TActive, TInactive>(
   slots = ACTIVITY_BUDGET_SLOTS,
 ): { active: TActive[]; inactive: TInactive[]; extra: boolean } {
   if (!fillCollapsed) {
+    const active = pinned.slice(0, slots)
     return {
-      active: pinned,
+      active,
       inactive: [],
-      extra: unpinned.length > 0 || inactive.length > 0,
+      extra: pinned.length > active.length || unpinned.length > 0 || inactive.length > 0,
     }
   }
   const active = [...pinned, ...unpinned].slice(0, slots)

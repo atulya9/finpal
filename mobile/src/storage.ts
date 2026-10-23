@@ -27,6 +27,7 @@ export { loadMerchantPreferenceStatus, type MerchantPreferenceStatus } from './d
 export { undoMerchantPreference, type SaveEnrichmentOptions } from './db/smsEnrichment'
 export { differsFromPreference } from './merchantPreferenceDiff'
 export {
+  countRulesUsingLabels,
   createLabel,
   deleteLabel,
   deleteLabels,
@@ -57,7 +58,7 @@ export {
   loadAllBudgetProgress,
   loadBudgetRecords,
   pickUnusedBudgetColor,
-  setBudgetDisplayOrder,
+  setBudgetPinOrder,
   updateBudget,
   type BudgetInput,
   type BudgetProgress,

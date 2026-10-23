@@ -2,7 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MIGRATION_21_SQL, SCHEMA_SQL } from './schema'
+import { CURRENT_SCHEMA_SQL } from './schema'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock('./client', () => ({ getDb: async () => state.db }))
@@ -66,8 +66,7 @@ function visibleIds(): string[] {
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = ON')
-  sqlite.exec(SCHEMA_SQL)
-  sqlite.exec(MIGRATION_21_SQL)
+  sqlite.exec(CURRENT_SCHEMA_SQL)
   state.db = adapter()
 })
 
@@ -90,6 +89,23 @@ describe('deleteAccounts', () => {
     expect(tombstone.merged_into_id).toBeNull()
     expect(tombstone.last4).toBe('1111')
     expect(sqlite.prepare('SELECT account_id FROM transactions').get()).toEqual({ account_id: null })
+  })
+
+  it('drops a deleted account from budgets but keeps it in saved filters', async () => {
+    insertAccount('hdfc', '1111', 'hdfc')
+    insertAccount('icici', '2222', 'icici')
+    const json = JSON.stringify({ version: 1, kinds: ['spend'], accountIds: ['hdfc', 'icici'] })
+    sqlite.prepare(`INSERT INTO budgets
+      (id, amount_paise, starts_at, ends_at, repeats, every, color, filter_json, created_at, updated_at)
+      VALUES ('b1', 1, '2026-10-01', '2026-10-31', 1, 'month', '#0369a1', ?, '2026-10-01', '2026-10-01')`).run(json)
+    sqlite.prepare(`INSERT INTO saved_filters (id, name, filter_json, position, created_at, updated_at)
+      VALUES ('s1', 'Cards', ?, 0, '2026-10-01', '2026-10-01')`).run(json)
+    const { deleteAccounts } = await import('./accounts')
+    await deleteAccounts(['hdfc'])
+    const budget = sqlite.prepare("SELECT filter_json FROM budgets WHERE id = 'b1'").get() as { filter_json: string }
+    const saved = sqlite.prepare("SELECT filter_json FROM saved_filters WHERE id = 's1'").get() as { filter_json: string }
+    expect(JSON.parse(budget.filter_json).accountIds).toEqual(['icici'])
+    expect(JSON.parse(saved.filter_json).accountIds).toEqual(['hdfc', 'icici'])
   })
 
   it('drops an account-only rule and keeps the rest of a rule', async () => {

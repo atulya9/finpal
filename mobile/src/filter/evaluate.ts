@@ -162,7 +162,8 @@ export function matchesFilter(
   if (filled(filter.accountIds)) {
     const hit =
       (item.accountId != null && filter.accountIds.includes(item.accountId)) ||
-      (item.counterpartyAccountId != null &&
+      (purposeOf(item) === 'transfer' &&
+        item.counterpartyAccountId != null &&
         filter.accountIds.includes(item.counterpartyAccountId))
     if (!hit) return false
   }

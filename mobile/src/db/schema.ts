@@ -10,13 +10,23 @@ export const DB_NAME = 'finpal.db'
  * and no budget_labels rows. Saved activity filters live in saved_filters
  * (MIGRATION_21_SQL). SCHEMA_SQL itself stays the frozen v20 baseline.
  *
+ * v22 adds budgets.pin_order (MIGRATION_22_SQL). NULL means not pinned; a lower
+ * number is earlier, with no cap. display_order is legacy: the v20 check still
+ * only allows NULL, 1, 2, or 3, and the column cannot be dropped without a
+ * table rebuild (upgrade tests require seeded columns to survive). It is never
+ * read. New writes leave it NULL. The unique index budgets_display_order is
+ * dropped so more than one budget can be pinned.
+ *
+ * v23 adds budgets.name (MIGRATION_23_SQL), an optional user title; NULL shows
+ * the budget's scope instead.
+ *
  * Timestamps: ledger tables (categories, labels, accounts, transactions, budgets,
  * saved_filters, sms_rules, merchant_preference_revisions.created_at,
  * sms_enrichments.updated_at) store ISO-8601 text. SMS tables
  * (sms_events.received_at) and merchant_preference_revisions.applies_from
  * store epoch milliseconds.
  */
-export const SCHEMA_VERSION = 21
+export const SCHEMA_VERSION = 23
 /** Oldest user_version this build can open or restore. Older ones are pre-release dev databases. */
 export const BASELINE_SCHEMA_VERSION = 20
 
@@ -236,7 +246,6 @@ CREATE TABLE merchant_preference_revision_labels (
 
 /**
  * v21 DDL, applied by MIGRATIONS[0] after the v20 baseline. Not part of SCHEMA_SQL.
- * Tests that open SCHEMA_SQL and then call v21 code exec this themselves.
  */
 export const MIGRATION_21_SQL = `
 ALTER TABLE budgets ADD COLUMN filter_json TEXT;
@@ -251,3 +260,24 @@ CREATE TABLE saved_filters (
 );
 CREATE INDEX saved_filters_position ON saved_filters (position);
 `
+
+/**
+ * v22 DDL, applied by MIGRATIONS[1] after v21. Not part of SCHEMA_SQL.
+ * Copies display_order into pin_order, then drops the 3-slot unique index.
+ * display_order remains as a legacy column and is not read.
+ */
+export const MIGRATION_22_SQL = `
+ALTER TABLE budgets ADD COLUMN pin_order INTEGER;
+UPDATE budgets SET pin_order = display_order;
+DROP INDEX IF EXISTS budgets_display_order;
+`
+
+export const MIGRATION_23_SQL = `
+ALTER TABLE budgets ADD COLUMN name TEXT;
+`
+
+/** Frozen v20 baseline plus every later migration's DDL. Tests that need the schema this build opens exec this. */
+export const CURRENT_SCHEMA_SQL = `${SCHEMA_SQL}
+${MIGRATION_21_SQL}
+${MIGRATION_22_SQL}
+${MIGRATION_23_SQL}`

@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { BudgetProgressBar } from './BudgetProgressBar'
 import { budgetGlance } from '../activityFilters'
-import { formatBudgetScope, formatPaiseAsInr } from '../format'
+import { formatBudgetTitle, formatPaiseAsInr } from '../format'
 import type { BudgetProgress, BudgetRecord } from '../storage'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { displayAccent, font, space, touchMin, type ThemeColors } from '../theme'
@@ -27,8 +27,10 @@ export function ActivityBudgets({
   onToggle,
 }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
-  const pinned = active.filter((item) => item.budget.displayOrder !== null)
-  const more = active.filter((item) => item.budget.displayOrder === null)
+  const pinned = active
+    .filter((item) => item.budget.pinOrder !== null)
+    .sort((a, b) => (a.budget.pinOrder ?? 0) - (b.budget.pinOrder ?? 0))
+  const more = active.filter((item) => item.budget.pinOrder === null)
   const glance = budgetGlance(pinned, more, inactive, fillCollapsed)
   const visible = expanded ? active : glance.active
   const visibleInactive = expanded ? inactive : glance.inactive
@@ -78,7 +80,7 @@ export function ActivityBudgets({
 function InactiveRow({ item, message }: { item: BudgetRecord; message: string }) {
   const { scheme } = useTheme()
   const { styles } = useThemedStyles(makeStyles)
-  const title = formatBudgetScope(item)
+  const title = formatBudgetTitle(item)
   const accent = displayAccent(item.color, scheme)
   return (
     <View

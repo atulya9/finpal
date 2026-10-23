@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, it } from 'vitest'
-import { SCHEMA_SQL, SCHEMA_VERSION } from '../db/schema'
+import { CURRENT_SCHEMA_SQL, SCHEMA_VERSION } from '../db/schema'
 import { createBackup, openBackup } from './index'
 
 function snapshot(db: DatabaseSync) {
@@ -91,7 +91,7 @@ it.each([
   let restored: DatabaseSync | undefined
   try {
     source = new DatabaseSync(sourcePath)
-    source.exec(SCHEMA_SQL)
+    source.exec(CURRENT_SCHEMA_SQL)
     source.exec(`PRAGMA journal_mode = DELETE; PRAGMA foreign_keys = ON; PRAGMA user_version = ${SCHEMA_VERSION}`)
     seed(source)
     const original = snapshot(source)

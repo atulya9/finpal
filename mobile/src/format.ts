@@ -195,6 +195,23 @@ export function formatTxnAccount(
   return null
 }
 
+/**
+ * Text-only account name that tells accounts at the same bank apart, e.g. "HDFC Bank ••1234".
+ * A name the user chose is kept as is.
+ */
+export function formatAccountShort(item: {
+  name: string
+  institution: string | null
+  last4: string | null
+  type?: AccountType | null
+  iconKey?: string | null
+}): string {
+  if (isDistinctAccountLabel(item)) return item.name.trim()
+  const bank = bankDisplayName(item) ?? item.name.trim()
+  const digits = item.last4?.trim() ?? ''
+  return digits ? `${bank} ••${digits}` : bank
+}
+
 /** "HDFC → Groww" when both sides have a caption. */
 export function formatAccountRoute(
   from: string | null | undefined,
@@ -257,20 +274,31 @@ function nameIncludesInstitution(name: string, institution: string): boolean {
   return foldedName.includes(foldedInst)
 }
 
-/** Overall, a category, labels, or "category · label, label". */
+/**
+ * Categories, then labels, then account names, joined with " · ".
+ * More than two categories show the first two and "+N". "Overall" when nothing is set.
+ */
 export function formatBudgetScope(budget: {
-  categoryName: string | null
-  categoryEmoji: string | null
+  categories: { name: string; emoji?: string | null }[]
   labels: { name: string }[]
+  accounts: { name: string; institution: string | null; last4: string | null; type?: AccountType | null; iconKey?: string | null }[]
 }): string {
-  const category = budget.categoryName
-    ? formatCategoryLabel(budget.categoryName, budget.categoryEmoji)
-    : null
-  const tags = budget.labels.map((l) => l.name).filter(Boolean).join(', ')
-  if (category && tags) return `${category} · ${tags}`
-  if (category) return category
-  if (tags) return tags
-  return 'Overall'
+  const categoryLabels = budget.categories
+    .map((category) => formatCategoryLabel(category.name, category.emoji))
+    .filter((label) => label.length > 0)
+  const categories = categoryLabels.length > 2
+    ? `${categoryLabels.slice(0, 2).join(', ')} +${categoryLabels.length - 2}`
+    : categoryLabels.join(', ')
+  const tags = budget.labels.map((label) => label.name).filter(Boolean).join(', ')
+  const accounts = budget.accounts.map(formatAccountShort).filter(Boolean).join(', ')
+  const parts = [categories, tags, accounts].filter((part) => part.length > 0)
+  if (parts.length === 0) return 'Overall'
+  return parts.join(' · ')
+}
+
+/** The budget's own name, or its scope when unnamed. */
+export function formatBudgetTitle(budget: Parameters<typeof formatBudgetScope>[0] & { name?: string | null }): string {
+  return budget.name?.trim() || formatBudgetScope(budget)
 }
 
 export function formatWhen(iso: string): string {

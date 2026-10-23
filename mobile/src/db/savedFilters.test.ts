@@ -10,7 +10,7 @@ import {
   reorderSavedFilters,
   updateSavedFilter,
 } from './savedFilters'
-import { MIGRATION_21_SQL, SCHEMA_SQL } from './schema'
+import { CURRENT_SCHEMA_SQL } from './schema'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock('./client', () => ({ getDb: async () => state.db }))
@@ -20,8 +20,7 @@ let sqlite: DatabaseSync
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = ON')
-  sqlite.exec(SCHEMA_SQL)
-  sqlite.exec(MIGRATION_21_SQL)
+  sqlite.exec(CURRENT_SCHEMA_SQL)
   const db = {
     getFirstAsync: async (sql: string, ...params: (string | number | null)[]) =>
       sqlite.prepare(sql).get(...params) ?? null,

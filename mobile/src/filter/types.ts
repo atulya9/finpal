@@ -30,7 +30,7 @@ export type Filter = {
   version: typeof FILTER_VERSION
   date?: FilterDate
   kinds?: TxPurpose[]
-  /** Matches the paying account or the transfer counterparty account. */
+  /** The row's own account; a transfer also matches its other side. A stray counterparty on spend or income is ignored. */
   accountIds?: string[]
   /** Stable category ids. A rename does not change a stored filter. */
   categoryIds?: string[]
