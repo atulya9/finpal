@@ -116,9 +116,6 @@ function makeStyles(colors: ThemeColors) {
     paddingHorizontal: space.lg,
     paddingTop: space.md,
     paddingBottom: space.md,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
     gap: space.md,
   },
   inactiveSection: {

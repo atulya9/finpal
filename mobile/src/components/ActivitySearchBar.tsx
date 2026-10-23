@@ -18,6 +18,8 @@ type Props = {
   onChangeText: (value: string) => void
   filterCount?: number
   onFilterPress: () => void
+  /** Shown while set: pass it only when there is something to clear. */
+  onClearFilters?: () => void
 }
 
 /** Space so the last list row can scroll above the floating controls. */
@@ -28,6 +30,7 @@ export function ActivitySearchBar({
   onChangeText,
   filterCount = 0,
   onFilterPress,
+  onClearFilters,
 }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
   const wrapRef = useRef<View>(null)
@@ -105,6 +108,16 @@ export function ActivitySearchBar({
           </Pressable>
         ) : null}
       </View>
+      {onClearFilters ? (
+        <Pressable
+          onPress={onClearFilters}
+          style={({ pressed }) => [styles.clearFiltersBtn, pressed && styles.filterPressed]}
+          accessibilityRole="button"
+          accessibilityLabel="Clear filters"
+        >
+          <Ionicons name="close" size={20} color={colors.text} />
+        </Pressable>
+      ) : null}
       <Pressable
         onPress={onFilterPress}
         style={({ pressed }) => [
@@ -191,6 +204,17 @@ function makeStyles(colors: ThemeColors) {
     height: touchMin,
     borderRadius: touchMin / 2,
     backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...floatShadow,
+  },
+  clearFiltersBtn: {
+    width: touchMin,
+    height: touchMin,
+    borderRadius: touchMin / 2,
+    backgroundColor: colors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     ...floatShadow,

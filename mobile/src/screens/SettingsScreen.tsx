@@ -10,6 +10,7 @@ import { loadAutoBackupState, subscribeAutoBackupState } from '../backup/autoBac
 import { loadLastBackup } from '../backup/lastBackup'
 import { backupAgeTitle, type LastBackup } from '../backup/status'
 import type { SettingsStackParamList } from '../navigation'
+import type { ThemeChoice } from '../appSettings'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { showTutorialPrompt } from '../onboarding'
 import { notificationPrefsLabel } from '../notifications/prefs'
@@ -27,12 +28,21 @@ import {
   type AppSettings,
 } from '../storage'
 import {
+  ACCENTS,
+  DARK_PALETTES,
+  LIGHT_PALETTES,
+  accentTokensFor,
   font,
+  paletteById,
   radius,
-  showAmoledOption,
   space,
   touchMin,
+  type AccentId,
   type AppearancePreference,
+  type ColorScheme,
+  type DarkPaletteId,
+  type LightPaletteId,
+  type PaletteId,
   type ThemeColors,
 } from '../theme'
 import type { StartupView } from '../types'
@@ -81,10 +91,12 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
   const {
     appearance,
-    amoled,
     scheme,
+    themeLight,
+    themeDark,
     setAppearance,
-    setAmoled,
+    setPalette,
+    setAccent,
   } = useTheme()
 
   useFocusEffect(
@@ -208,7 +220,6 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
     [onStartupViewChange],
   )
 
-  const showAmoled = showAmoledOption(appearance, scheme)
   const reloading = reload != null
   const progress = reload && reload.total > 0 ? Math.min(1, reload.done / reload.total) : 0
 
@@ -383,14 +394,9 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
           />
           <SettingsRow
             title="Appearance"
+            detail={appearanceDetail(scheme, scheme === 'light' ? themeLight : themeDark)}
             value={
-              appearance === 'system'
-                ? 'System'
-                : appearance === 'light'
-                  ? 'Light'
-                  : amoled
-                    ? 'Dark, black'
-                    : 'Dark'
+              appearance === 'system' ? 'System' : appearance === 'light' ? 'Light' : 'Dark'
             }
             onPress={() => setSheet('appearance')}
           />
@@ -407,7 +413,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
         </View>
       </ScrollView>
 
-      <BottomSheet visible={sheet != null} onClose={() => setSheet(null)}>
+      <BottomSheet visible={sheet != null} onClose={() => setSheet(null)} scroll inline>
             {sheet === 'startup' ? (
               <>
                 <Text style={styles.sheetTitle}>Opens to</Text>
@@ -478,24 +484,12 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
                     </Pressable>
                   ))}
                 </View>
-                {showAmoled ? (
-                  <Pressable
-                    onPress={() => setAmoled(!amoled)}
-                    style={styles.amoledRow}
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: amoled }}
-                  >
-                    <View style={styles.linkCopy}>
-                      <Text style={styles.rowTitle}>AMOLED black</Text>
-                      <Text style={styles.rowDetail}>
-                        True black background on OLED screens.
-                      </Text>
-                    </View>
-                    <View style={[styles.switchTrack, amoled && styles.switchTrackOn]}>
-                      <View style={[styles.switchThumb, amoled && styles.switchThumbOn]} />
-                    </View>
-                  </Pressable>
-                ) : null}
+                <ThemeChoices
+                  scheme={scheme}
+                  choice={scheme === 'light' ? themeLight : themeDark}
+                  onPalette={(id) => setPalette(scheme, id)}
+                  onAccent={(id) => setAccent(scheme, id)}
+                />
               </>
             )}
       </BottomSheet>
@@ -570,6 +564,121 @@ function BankTextRowView({
       icon="refresh"
       onPress={onReload}
     />
+  )
+}
+
+function appearanceDetail(
+  scheme: ColorScheme,
+  choice: { palette: PaletteId; accent: AccentId },
+): string {
+  const palette = paletteById(choice.palette)
+  const accent = ACCENTS.find((item) => item.id === choice.accent)
+  const schemeName = scheme === 'light' ? 'Light' : 'Dark'
+  return `${schemeName} · ${palette.name}, ${accent?.name ?? 'Teal'}`
+}
+
+function ThemeChoices({
+  scheme,
+  choice,
+  onPalette,
+  onAccent,
+}: {
+  scheme: ColorScheme
+  choice: ThemeChoice<LightPaletteId> | ThemeChoice<DarkPaletteId>
+  onPalette: (id: PaletteId) => void
+  onAccent: (id: AccentId) => void
+}) {
+  const { colors, styles } = useThemedStyles(makeStyles)
+  const palettes = scheme === 'light' ? LIGHT_PALETTES : DARK_PALETTES
+  const active = palettes.find((palette) => palette.id === choice.palette) ?? palettes[0]!
+  return (
+    <View style={styles.themeSection}>
+      <View style={styles.themeBlock}>
+        <Text style={styles.accentLabel}>Theme</Text>
+        <View
+          style={styles.paletteRow}
+          accessibilityRole="radiogroup"
+          accessibilityLabel="Theme"
+        >
+          {palettes.map((palette) => {
+            const on = palette.id === choice.palette
+            // The open palette shows its real accent. Others preview the accent
+            // picking them would keep: the chosen one, or that palette's suggestion.
+            const dotAccent = (on || choice.accentChosen) ? choice.accent : palette.suggestedAccent
+            const dot = accentTokensFor(palette.id, dotAccent).primary
+            return (
+              <Pressable
+                key={palette.id}
+                onPress={() => onPalette(palette.id)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={palette.name}
+                style={styles.paletteHit}
+              >
+                <View
+                  style={[
+                    styles.palettePreview,
+                    {
+                      backgroundColor: palette.colors.background,
+                      borderColor: on ? colors.primary : colors.border,
+                    },
+                  ]}
+                >
+                  <View
+                    style={[styles.paletteChip, { backgroundColor: palette.colors.surface }]}
+                  >
+                    <View style={[styles.paletteBar, { backgroundColor: palette.colors.text }]} />
+                  </View>
+                  <View style={[styles.paletteDot, { backgroundColor: dot }]} />
+                </View>
+                <Text style={[styles.paletteLabel, on && styles.paletteLabelOn]} numberOfLines={1}>
+                  {palette.name}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      </View>
+      <View style={styles.themeBlock}>
+        <Text style={styles.accentLabel}>Accent</Text>
+        <View
+          style={[
+            styles.swatchRow,
+            { backgroundColor: active.colors.background, borderColor: active.colors.border },
+          ]}
+          accessibilityRole="radiogroup"
+          accessibilityLabel="Accent"
+        >
+          {ACCENTS.map((accent) => {
+            const tokens = accentTokensFor(active.id, accent.id)
+            const on = accent.id === choice.accent
+            return (
+              <Pressable
+                key={accent.id}
+                onPress={() => onAccent(accent.id)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={`${accent.name} accent`}
+                style={styles.swatchHit}
+              >
+                <View style={[styles.swatchRing, on && { borderColor: active.colors.text }]}>
+                  <View style={[styles.swatch, { backgroundColor: tokens.primary }]}>
+                    {on ? (
+                      <Ionicons name="checkmark" size={14} color={tokens.onPrimary} />
+                    ) : null}
+                  </View>
+                </View>
+              </Pressable>
+            )
+          })}
+        </View>
+      </View>
+      <Text style={styles.themeHint}>
+        {scheme === 'light'
+          ? 'Switch to Dark to change its look'
+          : 'Switch to Light to change its look'}
+      </Text>
+    </View>
   )
 }
 
@@ -777,10 +886,6 @@ function makeStyles(colors: ThemeColors) {
     alignItems: 'center',
     gap: space.md,
   },
-  linkCopy: {
-    flex: 1,
-    gap: space.xs,
-  },
   segment: {
     flexDirection: 'row',
     marginTop: space.sm,
@@ -806,35 +911,97 @@ function makeStyles(colors: ThemeColors) {
   segmentTextOn: {
     color: colors.text,
   },
-  amoledRow: {
+  themeSection: {
+    marginTop: space.md,
+    gap: space.md,
+  },
+  themeBlock: {
+    gap: space.xs,
+  },
+  paletteRow: {
+    flexDirection: 'row',
+    gap: space.sm,
+  },
+  paletteHit: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    gap: 4,
+  },
+  palettePreview: {
+    alignSelf: 'stretch',
+    height: 48,
+    borderRadius: radius.md,
+    borderWidth: 2,
+    paddingHorizontal: 5,
+    paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
-    marginTop: space.sm,
-    paddingTop: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
+    gap: 4,
   },
-  switchTrack: {
-    width: 48,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.segmentTrack,
-    padding: 3,
+  paletteChip: {
+    flex: 1,
+    height: 26,
+    borderRadius: 5,
+    justifyContent: 'center',
+    paddingHorizontal: 5,
+  },
+  paletteBar: {
+    height: 4,
+    width: '72%',
+    borderRadius: 2,
+  },
+  paletteDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  paletteLabel: {
+    fontSize: font.caption,
+    fontWeight: '600',
+    color: colors.textMuted,
+    textAlign: 'center',
+  },
+  paletteLabelOn: {
+    color: colors.text,
+    fontWeight: '700',
+  },
+  themeHint: {
+    fontSize: font.caption,
+    color: colors.textMuted,
+  },
+  accentLabel: {
+    fontSize: font.caption,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  swatchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  swatchHit: {
+    flex: 1,
+    minHeight: touchMin,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  switchTrackOn: {
-    backgroundColor: colors.primary,
+  swatchRing: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  switchThumb: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: colors.knob,
-  },
-  switchThumbOn: {
-    alignSelf: 'flex-end',
-    backgroundColor: colors.onPrimary,
+  swatch: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   })
 }

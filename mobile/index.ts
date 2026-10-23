@@ -1,3 +1,4 @@
+import 'react-native-gesture-handler'
 import './src/debug/install'
 import './src/backup/preMigrationDevice'
 import './src/backup/autoBackupDevice'

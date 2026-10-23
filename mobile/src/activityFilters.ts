@@ -10,6 +10,7 @@ import {
   type FilterDate,
   type IgnoreStatus,
 } from './filter'
+import { UNKNOWN_CATEGORY } from './monthSummary'
 import type { ManualTransaction, TxPurpose } from './types'
 
 export type { IgnoreStatus }
@@ -27,6 +28,23 @@ export type ActivityFilters = {
   budgetIds: string[]
 }
 
+/** One history-month row that resolved to a catalog id. */
+export type HistoryFacet = {
+  kind: 'category' | 'label' | 'account'
+  id: string
+}
+
+export type HistoryFacetCatalogs = {
+  categories: readonly { id: string; name: string }[]
+  labels: readonly { id: string; name: string }[]
+  accounts: readonly { id: string }[]
+}
+
+/** A summary row before it has been checked against the catalogs. */
+export type HistoryFacetRow =
+  | { kind: 'category' | 'label'; name: string }
+  | { kind: 'account'; id: string | null }
+
 export function defaultFilters(_now = new Date()): ActivityFilters {
   return {
     filter: {
@@ -36,6 +54,102 @@ export function defaultFilters(_now = new Date()): ActivityFilters {
     monthCursor: null,
     budgetIds: [],
   }
+}
+
+function sameFacetName(a: string, b: string): boolean {
+  return a.trim().localeCompare(b.trim(), undefined, { sensitivity: 'accent' }) === 0
+}
+
+/**
+ * Catalog facet for one history-month row, or null when it cannot be a real filter.
+ * Category and label match a catalog name (trim, case-insensitive); the first hit wins.
+ * The synthetic Unknown category is never pressable: Filter has no uncategorized choice,
+ * and that row also absorbs a catalog category of the same name.
+ * An account is pressable only when its id is still in the catalog.
+ */
+export function historyFacetForRow(
+  row: HistoryFacetRow,
+  catalogs: HistoryFacetCatalogs,
+): HistoryFacet | null {
+  if (row.kind === 'account') {
+    if (!row.id || !catalogs.accounts.some((account) => account.id === row.id)) return null
+    return { kind: 'account', id: row.id }
+  }
+  if (row.kind === 'category' && sameFacetName(row.name, UNKNOWN_CATEGORY)) return null
+  const name = row.name.trim()
+  if (!name) return null
+  const rows = row.kind === 'category' ? catalogs.categories : catalogs.labels
+  const match = rows.find((item) => sameFacetName(item.name, name))
+  if (!match) return null
+  return { kind: row.kind, id: match.id }
+}
+
+/**
+ * Filter state the sheet would apply for this one catalog id.
+ * An unknown id returns `base` unchanged — never a broken filter.
+ */
+export function filtersForHistoryFacet(
+  base: ActivityFilters,
+  facet: HistoryFacet,
+  catalogs: HistoryFacetCatalogs,
+): ActivityFilters {
+  const rows =
+    facet.kind === 'category'
+      ? catalogs.categories
+      : facet.kind === 'label'
+        ? catalogs.labels
+        : catalogs.accounts
+  if (!historyFacetResolves(facet, catalogs)) return base
+  const key =
+    facet.kind === 'category'
+      ? 'categoryIds'
+      : facet.kind === 'label'
+        ? 'labelIds'
+        : 'accountIds'
+  return {
+    ...base,
+    filter: { ...base.filter, [key]: [facet.id] },
+  }
+}
+
+/**
+ * Clear every facet (categories, labels, accounts, kinds, status, budgets) but
+ * keep the period the user is looking at. Search and review are screen state.
+ */
+export function clearedFilters(filters: ActivityFilters): ActivityFilters {
+  const base = defaultFilters()
+  return {
+    ...base,
+    monthCursor: filters.monthCursor,
+    filter: { ...base.filter, date: filters.filter.date },
+  }
+}
+
+/** The facet's id is still in its catalog (not deleted or merged away). */
+export function historyFacetResolves(
+  facet: HistoryFacet,
+  catalogs: HistoryFacetCatalogs,
+): boolean {
+  const rows =
+    facet.kind === 'category'
+      ? catalogs.categories
+      : facet.kind === 'label'
+        ? catalogs.labels
+        : catalogs.accounts
+  return Boolean(facet.id) && rows.some((row) => row.id === facet.id)
+}
+
+/**
+ * A clean Activity view for one month and one facet: no other facets, kinds,
+ * status or budgets. Search, review and selection are reset by the screen.
+ */
+export function filtersForOpenInActivity(
+  month: string | null,
+  facet: HistoryFacet,
+  catalogs: HistoryFacetCatalogs,
+): ActivityFilters {
+  const base: ActivityFilters = { ...defaultFilters(), monthCursor: month }
+  return filtersForHistoryFacet(base, facet, catalogs)
 }
 
 export function normalizeCustomRange(
@@ -113,7 +227,8 @@ export function withCurrentMonth(
   }
 }
 
-function monthRangeFromCursor(cursor: string): { from: Date; to: Date } {
+/** Local month containing `cursor` (`YYYY-MM`). Inclusive start, exclusive end. */
+export function monthRangeFromCursor(cursor: string): { from: Date; to: Date } {
   const [year, month] = cursor.split('-').map(Number)
   const from = new Date(year!, (month ?? 1) - 1, 1)
   return { from, to: new Date(from.getFullYear(), from.getMonth() + 1, 1) }

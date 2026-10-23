@@ -237,7 +237,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
       const revisions = [...sessionRevisions.current]
       onChanged()
       toast.show({
-        message: 'Changes saved', actionLabel: 'Undo',
+        message: 'Changes saved', actionLabel: 'Undo', durationMs: 3000,
         onAction: () => {
           void restoreTransactionEditSnapshot(initial, { preferenceRevisionIds: revisions }).then(onChanged).catch(() => {
             toast.show({ message: "Couldn't undo changes." })

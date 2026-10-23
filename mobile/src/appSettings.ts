@@ -1,10 +1,30 @@
-import type { AppearancePreference } from './theme'
+import {
+  isAccentId,
+  isDarkPaletteId,
+  isLightPaletteId,
+  type AccentId,
+  type AppearancePreference,
+  type DarkPaletteId,
+  type LightPaletteId,
+} from './theme'
 import type { StartupView } from './types'
+
+/**
+ * Palette and accent for one appearance.
+ * `accentChosen` is set when the user picks an accent. Until then, choosing
+ * a palette also adopts that palette's suggested accent.
+ */
+export type ThemeChoice<P extends string> = {
+  palette: P
+  accent: AccentId
+  accentChosen: boolean
+}
 
 export type AppSettings = {
   startupView: StartupView
   appearance: AppearancePreference
-  amoled: boolean
+  themeLight: ThemeChoice<LightPaletteId>
+  themeDark: ThemeChoice<DarkPaletteId>
   /** Start sheet dismissed. An existing ledger sets this at boot. */
   startSheetSeen: boolean
   /** At least one transaction has been saved on this phone. */
@@ -22,10 +42,23 @@ export type AppSettings = {
   debugLog: boolean
 }
 
+export const DEFAULT_THEME_LIGHT: ThemeChoice<LightPaletteId> = {
+  palette: 'paper',
+  accent: 'teal',
+  accentChosen: false,
+}
+
+export const DEFAULT_THEME_DARK: ThemeChoice<DarkPaletteId> = {
+  palette: 'forest',
+  accent: 'teal',
+  accentChosen: false,
+}
+
 export const DEFAULT_SETTINGS: AppSettings = {
   startupView: 'entry',
   appearance: 'system',
-  amoled: false,
+  themeLight: DEFAULT_THEME_LIGHT,
+  themeDark: DEFAULT_THEME_DARK,
   startSheetSeen: false,
   hasSavedTransaction: false,
   activityHintPending: false,
@@ -36,24 +69,93 @@ export const DEFAULT_SETTINGS: AppSettings = {
   debugLog: false,
 }
 
+/** Top-level fields, with each theme merged on its own so a palette write cannot drop the accent. */
+export type SettingsPatch = Omit<Partial<AppSettings>, 'themeLight' | 'themeDark'> & {
+  themeLight?: Partial<ThemeChoice<LightPaletteId>>
+  themeDark?: Partial<ThemeChoice<DarkPaletteId>>
+}
+
+export function applySettingsPatch(current: AppSettings, patch: SettingsPatch): AppSettings {
+  const { themeLight, themeDark, ...rest } = patch
+  return {
+    ...current,
+    ...rest,
+    themeLight: { ...current.themeLight, ...themeLight },
+    themeDark: { ...current.themeDark, ...themeDark },
+  }
+}
+
 export function parseAppSettings(raw: unknown): AppSettings {
-  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SETTINGS }
-  const parsed = raw as Partial<AppSettings>
+  const record = asRecord(raw)
+  if (!record) return freshSettings()
   const appearance: AppearancePreference =
-    parsed.appearance === 'light' || parsed.appearance === 'dark'
-      ? parsed.appearance
+    record.appearance === 'light' || record.appearance === 'dark'
+      ? record.appearance
       : 'system'
   return {
-    startupView: parsed.startupView === 'activity' ? 'activity' : 'entry',
+    startupView: record.startupView === 'activity' ? 'activity' : 'entry',
     appearance,
-    amoled: parsed.amoled === true,
-    startSheetSeen: parsed.startSheetSeen === true,
-    hasSavedTransaction: parsed.hasSavedTransaction === true,
-    activityHintPending: parsed.activityHintPending === true,
-    exploreTutorialOffered: parsed.exploreTutorialOffered === true,
-    exploreTutorialDismissed: parsed.exploreTutorialDismissed === true,
-    tutorialSeen: parsed.tutorialSeen === true,
-    tutorialPromptDismissed: parsed.tutorialPromptDismissed === true,
-    debugLog: parsed.debugLog === true,
+    themeLight: parseThemeLight(record),
+    themeDark: parseThemeDark(record),
+    startSheetSeen: record.startSheetSeen === true,
+    hasSavedTransaction: record.hasSavedTransaction === true,
+    activityHintPending: record.activityHintPending === true,
+    exploreTutorialOffered: record.exploreTutorialOffered === true,
+    exploreTutorialDismissed: record.exploreTutorialDismissed === true,
+    tutorialSeen: record.tutorialSeen === true,
+    tutorialPromptDismissed: record.tutorialPromptDismissed === true,
+    debugLog: record.debugLog === true,
+  }
+}
+
+function freshSettings(): AppSettings {
+  return {
+    ...DEFAULT_SETTINGS,
+    themeLight: { ...DEFAULT_SETTINGS.themeLight },
+    themeDark: { ...DEFAULT_SETTINGS.themeDark },
+  }
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  return value as Record<string, unknown>
+}
+
+/**
+ * New `themeLight` wins. Otherwise the old `accentLight` is kept, and a
+ * non-teal value counts as an explicit accent choice.
+ */
+function parseThemeLight(raw: Record<string, unknown>): ThemeChoice<LightPaletteId> {
+  const theme = asRecord(raw.themeLight)
+  if (theme) {
+    return {
+      palette: isLightPaletteId(theme.palette) ? theme.palette : 'paper',
+      accent: isAccentId(theme.accent) ? theme.accent : 'teal',
+      accentChosen: theme.accentChosen === true,
+    }
+  }
+  const legacy = raw.accentLight
+  return {
+    palette: 'paper',
+    accent: isAccentId(legacy) ? legacy : 'teal',
+    accentChosen: isAccentId(legacy) && legacy !== 'teal',
+  }
+}
+
+/** New `themeDark` wins. Otherwise `amoled: true` selects Black and `accentDark` is kept. */
+function parseThemeDark(raw: Record<string, unknown>): ThemeChoice<DarkPaletteId> {
+  const theme = asRecord(raw.themeDark)
+  if (theme) {
+    return {
+      palette: isDarkPaletteId(theme.palette) ? theme.palette : 'forest',
+      accent: isAccentId(theme.accent) ? theme.accent : 'teal',
+      accentChosen: theme.accentChosen === true,
+    }
+  }
+  const legacy = raw.accentDark
+  return {
+    palette: raw.amoled === true ? 'black' : 'forest',
+    accent: isAccentId(legacy) ? legacy : 'teal',
+    accentChosen: isAccentId(legacy) && legacy !== 'teal',
   }
 }

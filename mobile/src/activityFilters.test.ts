@@ -19,8 +19,14 @@ import {
   startOfLocalDay,
   transactionMatchesBudget,
   transactionMatchesFilters,
+  filtersForHistoryFacet,
+  filtersForOpenInActivity,
+  clearedFilters,
+  historyFacetForRow,
   type ActivityFilters,
+  type HistoryFacetCatalogs,
 } from './activityFilters'
+import { UNKNOWN_CATEGORY } from './monthSummary'
 import type { BudgetRecord } from './db/budgets'
 import type { Filter } from './filter'
 import type { ManualTransaction } from './types'
@@ -427,6 +433,159 @@ describe('budgetGlance', () => {
   })
 })
 
+describe('filtersForHistoryFacet', () => {
+  const catalogs: HistoryFacetCatalogs = {
+    categories: [
+      { id: 'cat-food', name: 'Food' },
+      { id: 'cat-rent', name: 'Rent' },
+    ],
+    labels: [{ id: 'lab-trip', name: 'Trip' }],
+    accounts: [{ id: 'acct-hdfc' }],
+  }
+
+  function october(): ActivityFilters {
+    return facet({ labelIds: ['lab-keep'] }, { monthCursor: '2026-10' })
+  }
+
+  it('selects a category by id', () => {
+    const base = october()
+    const next = filtersForHistoryFacet(
+      base,
+      { kind: 'category', id: 'cat-food' },
+      catalogs,
+    )
+    expect(next.filter.categoryIds).toEqual(['cat-food'])
+    expect(next.filter.labelIds).toEqual(['lab-keep'])
+    expect(next.filter.accountIds).toBeUndefined()
+    expect(next.monthCursor).toBe('2026-10')
+    expect(next.filter.date).toEqual({ preset: 'month' })
+    expect(base.filter.categoryIds).toBeUndefined()
+  })
+
+  it('selects a label by id', () => {
+    const next = filtersForHistoryFacet(
+      october(),
+      { kind: 'label', id: 'lab-trip' },
+      catalogs,
+    )
+    expect(next.filter.labelIds).toEqual(['lab-trip'])
+    expect(next.filter.categoryIds).toBeUndefined()
+    expect(next.monthCursor).toBe('2026-10')
+  })
+
+  it('selects an account by id', () => {
+    const next = filtersForHistoryFacet(
+      october(),
+      { kind: 'account', id: 'acct-hdfc' },
+      catalogs,
+    )
+    expect(next.filter.accountIds).toEqual(['acct-hdfc'])
+    expect(next.filter.categoryIds).toBeUndefined()
+    expect(next.filter.labelIds).toEqual(['lab-keep'])
+    expect(next.monthCursor).toBe('2026-10')
+  })
+
+  it('ignores an unknown category or label id', () => {
+    const base = october()
+    expect(
+      filtersForHistoryFacet(base, { kind: 'category', id: 'cat-missing' }, catalogs),
+    ).toBe(base)
+    expect(
+      filtersForHistoryFacet(base, { kind: 'label', id: 'lab-missing' }, catalogs),
+    ).toBe(base)
+    expect(
+      filtersForHistoryFacet(base, { kind: 'category', id: '' }, catalogs),
+    ).toBe(base)
+  })
+
+  it('ignores a missing account id', () => {
+    const base = october()
+    expect(
+      filtersForHistoryFacet(base, { kind: 'account', id: 'acct-missing' }, catalogs),
+    ).toBe(base)
+  })
+})
+
+describe('historyFacetForRow', () => {
+  const catalogs: HistoryFacetCatalogs = {
+    categories: [
+      { id: 'cat-food', name: 'Food' },
+      { id: 'cat-rent', name: 'Rent' },
+      { id: 'cat-unknown', name: UNKNOWN_CATEGORY },
+    ],
+    labels: [
+      { id: 'lab-trip', name: 'Trip' },
+      { id: 'lab-unknown', name: UNKNOWN_CATEGORY },
+    ],
+    accounts: [{ id: 'acct-hdfc' }],
+  }
+
+  it('resolves a category by trimmed case-insensitive name', () => {
+    expect(
+      historyFacetForRow({ kind: 'category', name: '  food ' }, catalogs),
+    ).toEqual({ kind: 'category', id: 'cat-food' })
+  })
+
+  it('uses the first matching catalog name', () => {
+    expect(
+      historyFacetForRow(
+        { kind: 'category', name: 'FOOD' },
+        {
+          ...catalogs,
+          categories: [
+            { id: 'cat-first', name: 'Food' },
+            { id: 'cat-second', name: 'food' },
+          ],
+        },
+      ),
+    ).toEqual({ kind: 'category', id: 'cat-first' })
+  })
+
+  it('resolves a label by trimmed case-insensitive name', () => {
+    expect(historyFacetForRow({ kind: 'label', name: 'TRIP' }, catalogs)).toEqual({
+      kind: 'label',
+      id: 'lab-trip',
+    })
+  })
+
+  it('resolves an account id that is still in the catalog', () => {
+    expect(
+      historyFacetForRow({ kind: 'account', id: 'acct-hdfc' }, catalogs),
+    ).toEqual({ kind: 'account', id: 'acct-hdfc' })
+  })
+
+  it('does not make the Unknown category pressable', () => {
+    expect(
+      historyFacetForRow({ kind: 'category', name: UNKNOWN_CATEGORY }, catalogs),
+    ).toBeNull()
+    expect(
+      historyFacetForRow({ kind: 'category', name: ' unknown ' }, catalogs),
+    ).toBeNull()
+    expect(
+      historyFacetForRow({ kind: 'category', name: 'UNKNOWN' }, catalogs),
+    ).toBeNull()
+  })
+
+  it('still resolves a label named Unknown', () => {
+    expect(
+      historyFacetForRow({ kind: 'label', name: UNKNOWN_CATEGORY }, catalogs),
+    ).toEqual({ kind: 'label', id: 'lab-unknown' })
+  })
+
+  it('returns null when the name is unknown or blank', () => {
+    expect(historyFacetForRow({ kind: 'category', name: 'Nope' }, catalogs)).toBeNull()
+    expect(historyFacetForRow({ kind: 'label', name: '   ' }, catalogs)).toBeNull()
+    expect(historyFacetForRow({ kind: 'label', name: 'Gone' }, catalogs)).toBeNull()
+  })
+
+  it('returns null when the account id is missing or archived', () => {
+    expect(historyFacetForRow({ kind: 'account', id: null }, catalogs)).toBeNull()
+    expect(
+      historyFacetForRow({ kind: 'account', id: 'acct-missing' }, catalogs),
+    ).toBeNull()
+  })
+})
+
 describe('pruneMissingIds', () => {
   it('drops ids missing from the catalogs and keeps the same object when nothing changes', () => {
     const base = defaultFilters(new Date(2026, 9, 15))
@@ -436,5 +595,63 @@ describe('pruneMissingIds', () => {
     expect(pruned.filter.labelIds).toEqual(['x'])
     expect(pruneMissingIds(pruned, new Set(['a']), new Set(['x']))).toBe(pruned)
     expect(pruneMissingIds(base, new Set(), new Set())).toBe(base)
+  })
+})
+
+describe('filtersForOpenInActivity', () => {
+  const catalogs: HistoryFacetCatalogs = {
+    categories: [{ id: 'cat-food', name: 'Food' }],
+    labels: [{ id: 'lab-trip', name: 'Trip' }],
+    accounts: [{ id: 'acct-hdfc' }],
+  }
+
+  it('is that month with only that facet', () => {
+    const next = filtersForOpenInActivity('2026-10', { kind: 'category', id: 'cat-food' }, catalogs)
+    expect(next.monthCursor).toBe('2026-10')
+    expect(next.budgetIds).toEqual([])
+    expect(next.filter.date).toEqual({ preset: 'month' })
+    expect(next.filter.categoryIds).toEqual(['cat-food'])
+    expect(next.filter.labelIds).toBeUndefined()
+    expect(next.filter.accountIds).toBeUndefined()
+    expect(next.filter.kinds).toBeUndefined()
+    expect(next.filter.ignored).toBeUndefined()
+  })
+
+  it('opens the plain month when the facet is gone', () => {
+    const next = filtersForOpenInActivity('2026-10', { kind: 'label', id: 'lab-gone' }, catalogs)
+    expect(next.monthCursor).toBe('2026-10')
+    expect(activeFilterCount(next)).toBe(0)
+  })
+})
+
+describe('clearedFilters', () => {
+  it('drops every facet and keeps the period', () => {
+    const busy: ActivityFilters = {
+      monthCursor: '2026-08',
+      budgetIds: ['b1'],
+      filter: {
+        ...defaultFilters().filter,
+        date: { preset: 'month' },
+        categoryIds: ['cat-food'],
+        labelIds: ['lab-trip'],
+        accountIds: ['acct-hdfc'],
+        kinds: ['spend'],
+        ignored: ['ignored'],
+      },
+    }
+    const next = clearedFilters(busy)
+    expect(activeFilterCount(next)).toBe(0)
+    expect(next.monthCursor).toBe('2026-08')
+    expect(next.filter.date).toEqual({ preset: 'month' })
+    expect(next.budgetIds).toEqual([])
+  })
+
+  it('keeps a custom range', () => {
+    const range = defaultFilters()
+    const custom: ActivityFilters = {
+      ...range,
+      filter: { ...range.filter, date: { preset: 'year' }, categoryIds: ['c'] },
+    }
+    expect(clearedFilters(custom).filter.date).toEqual({ preset: 'year' })
   })
 })
