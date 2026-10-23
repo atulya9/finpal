@@ -2,19 +2,19 @@
   "expo": {
     "name": "Finpal",
     "slug": "finpal",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "site.finpal.app",
-      "version": "0.2.0",
-      "buildNumber": "4"
+      "version": "0.3.0",
+      "buildNumber": "5"
     },
     "android": {
       "package": "site.finpal.app",
-      "versionCode": 4,
+      "versionCode": 5,
       "permissions": ["RECEIVE_SMS", "READ_SMS"],
       "adaptiveIcon": {
         "backgroundColor": "#1C2430",
