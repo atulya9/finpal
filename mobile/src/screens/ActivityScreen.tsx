@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
+  CommonActions,
   useFocusEffect,
   useNavigation,
   type NavigationProp,
@@ -10,7 +11,6 @@ import {
   Alert,
   FlatList,
   Keyboard,
-  PanResponder,
   Pressable,
   StyleSheet,
   Text,
@@ -18,7 +18,8 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import { AccountIcon } from '../components/AccountIcon'
+import { MonthPagePreview } from '../components/MonthPagePreview'
+import { MonthPager, type MonthPagerHandle } from '../components/MonthPager'
 import { StepChevron } from '../components/StepChevron'
 import { TourAnchor } from '../components/TourAnchor'
 import { ActivityBudgets } from '../components/ActivityBudgets'
@@ -27,35 +28,44 @@ import {
   ACTIVITY_SEARCH_INSET,
   ActivitySearchBar,
 } from '../components/ActivitySearchBar'
+import { TotalsHeader } from '../components/TotalsHeader'
+import { TransactionRow } from '../components/TransactionRow'
 import {
   activeFilterCount,
   activeMonthCursor,
   defaultFilters,
   filterRange,
+  filtersForOpenInActivity,
+  clearedFilters,
+  historyFacetResolves,
   isCurrentMonthCursor,
   isCurrentMonthView,
+  monthCursorTitle,
   rangeCaption,
   shiftMonthCursor,
   transactionMatchesFilters,
   pruneMissingIds,
   withCurrentMonth,
   type ActivityFilters,
+  type HistoryFacet,
 } from '../activityFilters'
 import { transactionMatchesSearch } from '../activitySearch'
+import { activityTotals, totalsCaption } from '../activityTotals'
 import { animateLayout } from '../layoutAnim'
+import { budgetViewedMonthForKey, neighbourMonthRangeKeys, readMonthEntry } from '../monthPreview'
+import { clampedMonthDelta, type MonthShiftResult } from '../monthSwipe'
+import { useMonthPrefetch } from '../useMonthPrefetch'
 import {
   subscribeNotificationDestination,
   takeNotificationDestination,
 } from '../notifications/destination'
 import { filtersCoveringWindow } from '../notifications/schedule'
-import type { ActivityStackParamList, TabParamList } from '../navigation'
+import type { ActivityReturnTrip, ActivityStackParamList, TabParamList } from '../navigation'
 import { showActivityHint, showExploreTutorial } from '../onboarding'
+import { soleChoice } from '../filter/types'
 import {
-  formatAccountRoute,
-  formatPaiseAsInr,
-  formatPaiseCompact,
-  formatTxnAccount,
-  formatWhenRelative,
+  formatAccountShort,
+  formatBudgetTitle,
 } from '../format'
 import {
   deleteTransactions,
@@ -78,12 +88,7 @@ import {
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 import type { ManualTransaction } from '../types'
-import {
-  countsAsIncome,
-  countsAsSpend,
-  countsAsTransfer,
-  purposeOf,
-} from '../txnKind'
+import { purposeLabel } from '../txnKind'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
@@ -93,52 +98,51 @@ type Props = {
   resetKey?: number
   /** `YYYY-MM` asked for by History. Applied once, then cleared. */
   month?: string
+  /** Category, label, or account from month detail. Applied once catalogs load, then cleared. */
+  facet?: HistoryFacet
+  /** Set by "Open in Activity": how to get back to the drill-down. Taken once. */
+  returnTo?: ActivityReturnTrip
 }
 
-function activityTitle(item: ManualTransaction): string {
-  const note = item.note.trim()
-  if (note) return note
-  if (item.confirmed === false) return 'Review'
-  if (item.category) return item.category
-  const purpose = purposeOf(item)
-  if (purpose === 'transfer') return 'Transfer'
-  return purpose === 'income' ? 'Income' : 'Spend'
+/** Activity's own view before "Open in Activity" replaced it. */
+type ReturnTripState = ActivityReturnTrip & {
+  before: { filters: ActivityFilters; query: string; reviewOnly: boolean }
+  /** Filters as applied for the trip; any other filters mean the user moved on. */
+  appliedKey: string | null
 }
 
-function activityMark(
-  item: ManualTransaction,
-):
-  | { kind: 'emoji'; value: string }
-  | { kind: 'tagged' }
-  | { kind: 'transfer' }
-  | { kind: 'uncategorised' } {
-  if (item.categoryEmoji) return { kind: 'emoji', value: item.categoryEmoji }
-  const purpose = purposeOf(item)
-  if (purpose === 'transfer') return { kind: 'transfer' }
-  if (item.category) return { kind: 'tagged' }
-  return { kind: 'uncategorised' }
+function filtersKey(filters: ActivityFilters): string {
+  return JSON.stringify([filters.monthCursor, filters.filter, filters.budgetIds])
 }
 
-/** Whole rupees when there are no paise, so the net stays on one line. */
-function formatActivityNet(paise: number): string {
-  const text = formatPaiseAsInr(Math.abs(paise))
-  const shown = text.endsWith('.00') ? text.slice(0, -3) : text
-  return paise < 0 ? `−${shown}` : shown
+function historyFacetToken(facet: HistoryFacet): string {
+  return `${facet.kind}:${facet.id}`
 }
 
-function amountPrefix(item: ManualTransaction): string {
-  const purpose = purposeOf(item)
-  if (purpose === 'transfer') return ''
-  return item.direction === 'debit' ? '−' : '+'
-}
-
-export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
+export function ActivityScreen({
+  refreshKey = 0,
+  resetKey = 0,
+  month,
+  facet,
+  returnTo,
+}: Props) {
   const navigation =
     useNavigation<NativeStackNavigationProp<ActivityStackParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
-  const [rows, setRows] = useState<ManualTransaction[] | null>(null)
+  // Rows and the range they were loaded for commit together, so a month
+  // transition can tell a stale reload from the month it is entering.
+  const [loaded, setLoaded] = useState<{
+    rows: ManualTransaction[]
+    rangeKey: number
+    /** Bumped only when a storage reload lands, not when a cache hit commits. */
+    generation: number
+  } | null>(null)
+  const loadedGeneration = useRef(0)
+  const rows = loaded?.rows ?? null
   const [budgetActive, setBudgetActive] = useState<BudgetProgress[]>([])
   const [budgetInactive, setBudgetInactive] = useState<BudgetRecord[]>([])
+  /** Which budget window `budgetActive` was loaded for. Rows can commit sooner. */
+  const [budgetLoadedFor, setBudgetLoadedFor] = useState<number | 'live' | null>(null)
   const [budgetsExpanded, setBudgetsExpanded] = useState(false)
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<ActivityFilters>(() =>
@@ -148,28 +152,18 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
   const [categories, setCategories] = useState<CategoryRecord[]>([])
   const [labels, setLabels] = useState<LabelRecord[]>([])
   const [accounts, setAccounts] = useState<AccountRecord[]>([])
+  const [catalogsReady, setCatalogsReady] = useState(false)
+  const appliedFacet = useRef<string | null>(null)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [hints, setHints] = useState<AppSettings | null>(null)
   const [reviewOnly, setReviewOnly] = useState(false)
-  const monthSwipe = useRef({
-    enabled: false,
-    shift: (_delta: number) => {},
-  })
-  const monthPan = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (event, gesture) => {
-        if (!monthSwipe.current.enabled) return false
-        // Leave the screen-edge back swipe alone.
-        if (event.nativeEvent.pageX < 32) return false
-        return Math.abs(gesture.dx) > 28 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.8
-      },
-      onPanResponderRelease: (_event, gesture) => {
-        if (gesture.dx <= -64) monthSwipe.current.shift(1)
-        else if (gesture.dx >= 64) monthSwipe.current.shift(-1)
-      },
-    }),
-  ).current
+  const monthPagerRef = useRef<MonthPagerHandle>(null)
+  const listRef = useRef<FlatList<ManualTransaction>>(null)
+  const filtersRef = useRef(filters)
+  useLayoutEffect(() => {
+    filtersRef.current = filters
+  }, [filters])
 
   useEffect(() => {
     if (!month) return
@@ -179,8 +173,98 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
       filter: { ...prev.filter, date: { preset: 'month' } },
     }))
     setReviewOnly(false)
+    // Arriving on a month some other way ends any trip. "Open in Activity"
+    // sets a fresh one right after, in the facet effect.
+    setReturnTrip(null)
     navigation.setParams({ month: undefined })
   }, [month, navigation])
+
+  // Activity's view as of the last render, i.e. before any param effect below
+  // changes it in this commit.
+  const viewBefore = useRef({ filters, query, reviewOnly })
+  viewBefore.current = { filters, query, reviewOnly }
+  const pendingTrip = useRef<ReturnTripState | null>(null)
+  const [returnTrip, setReturnTrip] = useState<ReturnTripState | null>(null)
+  const returnTripRef = useRef(returnTrip)
+  returnTripRef.current = returnTrip
+
+  useEffect(() => {
+    if (!returnTo) return
+    // A trip opened from inside a trip still returns Activity to the view
+    // from before the first one.
+    const before = returnTripRef.current?.before ?? viewBefore.current
+    pendingTrip.current = { ...returnTo, before, appliedKey: null }
+    navigation.setParams({ returnTo: undefined })
+  }, [navigation, returnTo])
+
+  useEffect(() => {
+    // Once per visit. A catalog reload while this param is still set must
+    // not put the facet back after the user clears it. Clearing the param
+    // ends the visit, so the next Open in Activity can apply the same facet.
+    if (!facet) {
+      appliedFacet.current = null
+      return
+    }
+    if (!catalogsReady) return
+    const token = historyFacetToken(facet)
+    if (appliedFacet.current === token) return
+    appliedFacet.current = token
+    // A clean view: that month and this facet only. The month param effect
+    // has already set the cursor in this same batch.
+    setFilters((prev) =>
+      filtersForOpenInActivity(prev.monthCursor, facet, { categories, labels, accounts }),
+    )
+    setQuery('')
+    setReviewOnly(false)
+    setSelecting(false)
+    setSelected(new Set())
+    setFilterOpen(false)
+    // No chip over an unfiltered month when the facet is gone.
+    setReturnTrip(
+      historyFacetResolves(facet, { categories, labels, accounts }) ? pendingTrip.current : null,
+    )
+    pendingTrip.current = null
+    navigation.setParams({ facet: undefined })
+  }, [accounts, catalogsReady, categories, facet, labels, navigation])
+
+  // Pin the trip to the filters it opened with; changing the month or any
+  // filter means the user moved on, so the way back goes away.
+  useEffect(() => {
+    if (!returnTrip) return
+    const key = filtersKey(filters)
+    if (returnTrip.appliedKey === null) {
+      setReturnTrip({ ...returnTrip, appliedKey: key })
+    } else if (returnTrip.appliedKey !== key) {
+      setReturnTrip(null)
+    }
+  }, [filters, returnTrip])
+
+  const takeReturnTrip = useCallback(() => {
+    if (!returnTrip) return
+    const { before, routes } = returnTrip
+    setReturnTrip(null)
+    setFilters(before.filters)
+    setQuery(before.query)
+    setReviewOnly(before.reviewOnly)
+    setSelecting(false)
+    setSelected(new Set())
+    setFilterOpen(false)
+    // Keep this Activity route (same key, so it stays mounted) and rebuild the
+    // screens above it. Keyless routes make the state stale, so the stack
+    // rehydrates them as fresh screens.
+    const root = navigation.getState().routes[0]!
+    navigation.dispatch(
+      CommonActions.reset({
+        index: routes.length,
+        routes: [
+          { key: root.key, name: root.name },
+          ...routes.map((r) =>
+            r.name === 'MonthDetail' ? { ...r, params: { ...r.params, returning: true } } : r,
+          ),
+        ],
+      }),
+    )
+  }, [navigation, returnTrip])
 
   useEffect(() => {
     function apply() {
@@ -207,7 +291,16 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
   const [appliedReset, setAppliedReset] = useState(resetKey)
   if (appliedReset !== resetKey) {
     setAppliedReset(resetKey)
-    if (!isCurrentMonthView(filters)) {
+    if (returnTrip) {
+      // Leaving a trip this way restores Activity's own view, on this month.
+      setReturnTrip(null)
+      setQuery(returnTrip.before.query)
+      setReviewOnly(false)
+      setFilterOpen(false)
+      setSelecting(false)
+      setSelected(new Set())
+      setFilters(withCurrentMonth(returnTrip.before.filters))
+    } else if (!isCurrentMonthView(filters)) {
       setFilterOpen(false)
       setReviewOnly(false)
       setSelecting(false)
@@ -226,10 +319,11 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
       : null
 
   const reload = useCallback(async (isActive: () => boolean) => {
+    const requestedKey = rangeFrom
     const [txns, budgets, nextCategories, nextLabels, nextAccounts, settings] =
       await Promise.all([
         loadTransactions({
-          from: new Date(rangeFrom),
+          from: new Date(requestedKey),
           to: new Date(rangeTo),
         }),
         loadAllBudgetProgress(undefined, budgetMonthFrom === null ? undefined : new Date(budgetMonthFrom)),
@@ -239,10 +333,12 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
         loadSettings(),
       ])
     if (!isActive()) return
-    setRows(txns)
+    loadedGeneration.current += 1
+    setLoaded({ rows: txns, rangeKey: requestedKey, generation: loadedGeneration.current })
     setHints(settings)
     setBudgetActive(budgets.active)
     setBudgetInactive(budgets.inactive)
+    setBudgetLoadedFor(budgetMonthFrom === null ? 'live' : budgetMonthFrom)
     setCategories(nextCategories)
     setLabels(nextLabels)
     setFilters((prev) =>
@@ -253,6 +349,7 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
       ),
     )
     setAccounts(nextAccounts)
+    setCatalogsReady(true)
   }, [rangeFrom, rangeTo, budgetMonthFrom])
 
   const refreshBudgets = useCallback(async () => {
@@ -295,29 +392,70 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
     [filtered],
   )
 
-  const visible = useMemo(() => {
-    const base = reviewOnly ? reviewRows : filtered
-    return base.filter((item) => transactionMatchesSearch(item, query))
-  }, [filtered, query, reviewOnly, reviewRows])
+  const searched = useMemo(
+    () => filtered.filter((item) => transactionMatchesSearch(item, query)),
+    [filtered, query],
+  )
 
-  const monthTotals = useMemo(() => {
-    let spend = 0
-    let income = 0
-    let transferred = 0
-    for (const t of filtered) {
-      if (countsAsSpend(t)) spend += t.amountPaise
-      else if (countsAsIncome(t)) income += t.amountPaise
-      if (countsAsTransfer(t)) transferred += t.amountPaise
+  const visible = useMemo(
+    () =>
+      reviewOnly
+        ? searched.filter((item) => item.confirmed === false && !item.ignored)
+        : searched,
+    [searched, reviewOnly],
+  )
+
+  // Totals follow the list: the filter facets, then the search. Review rows are
+  // never in the totals, so the reviewOnly toggle stays untouched here.
+  const monthTotals = useMemo(() => activityTotals(searched), [searched])
+
+  // Names for the "what narrows the totals" caption; a date preset alone
+  // is a period, not a narrowing, so it never joins the list.
+  const facetNames = useMemo(() => {
+    const categoryById = new Map(categories.map((item) => [item.id, item.name]))
+    const labelById = new Map(labels.map((item) => [item.id, item.name]))
+    const accountById = new Map(accounts.map((item) => [item.id, formatAccountShort(item)]))
+    const budgetById = new Map(budgetRecords.map((item) => [item.id, item]))
+    const names: string[] = []
+    for (const id of filters.filter.categoryIds ?? []) {
+      const name = categoryById.get(id)
+      if (name) names.push(name)
     }
-    return { spend, income, net: income - spend, transferred }
-  }, [filtered])
+    for (const id of filters.filter.labelIds ?? []) {
+      const name = labelById.get(id)
+      if (name) names.push(name)
+    }
+    for (const id of filters.filter.accountIds ?? []) {
+      const name = accountById.get(id)
+      if (name) names.push(name)
+    }
+    for (const id of filters.budgetIds) {
+      const budget = budgetById.get(id)
+      if (budget) names.push(formatBudgetTitle(budget))
+    }
+    for (const kind of filters.filter.kinds ?? []) names.push(purposeLabel(kind))
+    if (soleChoice(filters.filter.ignored) === 'ignored') names.push('Ignored')
+    return names
+  }, [accounts, budgetRecords, categories, filters, labels])
+  const totalsNarrow = totalsCaption({
+    facetNames,
+    query,
+    filtered: activeFilterCount(filters) > 0,
+  })
 
   const searching = query.trim().length > 0
   const filterCount = activeFilterCount(filters)
+  // A date preset alone counts as a filter, but Clear keeps the period.
+  const canClearFilters =
+    reviewOnly || filtersKey(clearedFilters(filters)) !== filtersKey(filters)
   const periodLabel = rangeCaption(filters)
   const monthCursor = activeMonthCursor(filters)
   const monthMode = datePreset === 'month'
   const atCurrentMonth = isCurrentMonthCursor(monthCursor)
+  // Cap can reveal the new month before its reload lands. Until the committed
+  // rows are for this range, keep the month label and don't paint the old rows.
+  // Other range changes (filter sheet, presets) keep the old rows until the reload.
+  const rowsReady = !monthMode || loaded?.rangeKey === rangeFrom
 
   const selectedCount = selected.size
   const unignoreSelected = useMemo(() => {
@@ -340,8 +478,66 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
     const picked = new Set(filters.budgetIds)
     return budgetInactive.filter((item) => picked.has(item.id))
   }, [budgetInactive, filters.budgetIds])
+  // A cached month can paint before this month's budget reload. Keep the
+  // previous window's bars off the new header.
+  const budgetsReady =
+    budgetLoadedFor === (budgetMonthFrom === null ? 'live' : budgetMonthFrom)
   const showBudgetChrome =
-    shownBudgetActive.length > 0 || shownBudgetInactive.length > 0
+    rowsReady &&
+    budgetsReady &&
+    (shownBudgetActive.length > 0 || shownBudgetInactive.length > 0)
+
+  const prefetchBudgets = useMemo(
+    () =>
+      monthMode && budgetsReady
+        ? { active: budgetActive, inactive: budgetInactive }
+        : null,
+    [budgetActive, budgetInactive, budgetsReady, monthMode],
+  )
+  const monthPrefetch = useMonthPrefetch({
+    enabled: monthMode,
+    cursor: monthCursor,
+    currentKey: rangeFrom,
+    refreshKey,
+    loaded,
+    budgets: prefetchBudgets,
+  })
+
+  const commitCachedMonth = (rangeKey: number, liveBudget: boolean) => {
+    const hit = monthPrefetch.read(rangeKey)
+    if (!hit) return false
+    setLoaded((curr) => {
+      if (curr?.rangeKey === rangeKey) return curr
+      return {
+        rows: hit.rows as ManualTransaction[],
+        rangeKey,
+        generation: curr?.generation ?? loadedGeneration.current,
+      }
+    })
+    const budgetKey = liveBudget ? 'live' : rangeKey
+    setBudgetLoadedFor((curr) => (curr === budgetKey ? curr : budgetKey))
+    setBudgetActive((curr) =>
+      curr === hit.budgets.active ? curr : (hit.budgets.active as BudgetProgress[]),
+    )
+    setBudgetInactive((curr) =>
+      curr === hit.budgets.inactive ? curr : (hit.budgets.inactive as BudgetRecord[]),
+    )
+    return true
+  }
+
+  // Only a month change (or a neighbour landing for the month we just moved
+  // to) commits from the cache. Once this window's rows and budgets are on
+  // screen, cache updates must not commit again: that re-seeds the cache from
+  // the same budgets and loops.
+  const committedKeys = useRef({ rows: loaded?.rangeKey, budgets: budgetLoadedFor })
+  committedKeys.current = { rows: loaded?.rangeKey, budgets: budgetLoadedFor }
+  useLayoutEffect(() => {
+    if (!monthMode) return
+    const liveBudget = budgetMonthFrom === null
+    const done = committedKeys.current
+    if (done.rows === rangeFrom && done.budgets === (liveBudget ? 'live' : rangeFrom)) return
+    commitCachedMonth(rangeFrom, liveBudget)
+  }, [budgetMonthFrom, monthMode, monthPrefetch.cache, monthPrefetch.read, rangeFrom])
 
   function exitSelectMode() {
     animateLayout(200)
@@ -361,14 +557,18 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
         setFilterOpen(false)
         return true
       }
-      // A past month is not a new screen, so back must not leave the app.
+      if (returnTrip) {
+        takeReturnTrip()
+        return true
+      }
+      // A past month is not its own screen, so back must not leave the app.
       if (!isCurrentMonthView(filters)) {
         setReviewOnly(false)
         setFilters((prev) => withCurrentMonth(prev))
         return true
       }
       return false
-    }, [filterOpen, filters, selecting]),
+    }, [filterOpen, filters, returnTrip, selecting, takeReturnTrip]),
   )
 
   function enterSelectMode(initial?: string) {
@@ -387,21 +587,29 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
     })
   }
 
-  function shiftMonth(delta: number) {
-    if (!monthMode || selecting) return
-    if (delta > 0 && atCurrentMonth) return
-    const next = shiftMonthCursor(monthCursor, delta)
+  function shiftMonth(delta: number): MonthShiftResult {
+    const prev = filtersRef.current
+    const currentKey = filterRange(prev).from.getTime()
+    if (delta === 0 || prev.filter.date?.preset !== 'month') {
+      return { applied: 0, rangeKey: currentKey }
+    }
+    const cursor = activeMonthCursor(prev)
+    const allowed = clampedMonthDelta(cursor, delta)
+    if (allowed === 0) return { applied: 0, rangeKey: currentKey }
     setReviewOnly(false)
-    setFilters((prev) => ({
+    const nextCursor = shiftMonthCursor(cursor, allowed)
+    // The ref updates before React paints so another step in this same
+    // turn sees the month this step just landed on.
+    const next: ActivityFilters = {
       ...prev,
-      monthCursor: isCurrentMonthCursor(next) ? null : next,
+      monthCursor: isCurrentMonthCursor(nextCursor) ? null : nextCursor,
       filter: { ...prev.filter, date: { preset: 'month' } },
-    }))
-  }
-
-  monthSwipe.current = {
-    enabled: monthMode && !selecting,
-    shift: shiftMonth,
+    }
+    filtersRef.current = next
+    const rangeKey = filterRange(next).from.getTime()
+    const cached = commitCachedMonth(rangeKey, isCurrentMonthCursor(nextCursor))
+    setFilters(next)
+    return { applied: allowed, rangeKey, cached }
   }
 
   function applySelectedIgnore() {
@@ -411,11 +619,25 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
     void (async () => {
       await setTransactionsIgnored(ids, ignored)
       const chosen = new Set(ids)
-      setRows((curr) =>
-        (curr ?? []).map((row) =>
-          chosen.has(row.id) ? { ...row, ignored } : row,
-        ),
+      setLoaded((curr) =>
+        curr
+          ? {
+              ...curr,
+              rows: curr.rows.map((row) =>
+                chosen.has(row.id) ? { ...row, ignored } : row,
+              ),
+            }
+          : curr,
       )
+      monthPrefetch.patch((existing) => {
+        let touched = false
+        const next = existing.map((row) => {
+          if (!chosen.has(row.id)) return row
+          touched = true
+          return { ...row, ignored }
+        })
+        return touched ? next : existing
+      })
       await refreshBudgets()
       exitSelectMode()
     })()
@@ -438,9 +660,15 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
             void (async () => {
               await deleteTransactions(ids)
               const gone = new Set(ids)
-              setRows((curr) =>
-                (curr ?? []).filter((t) => !gone.has(t.id)),
+              setLoaded((curr) =>
+                curr
+                  ? { ...curr, rows: curr.rows.filter((t) => !gone.has(t.id)) }
+                  : curr,
               )
+              monthPrefetch.patch((existing) => {
+                const next = existing.filter((row) => !gone.has(row.id))
+                return next.length === existing.length ? existing : next
+              })
               await refreshBudgets()
               exitSelectMode()
             })()
@@ -472,7 +700,57 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
   const showTourLink =
     hints != null && showExploreTutorial(hints) && !selecting
 
-  if (rows === null) {
+  const neighbourKeys = neighbourMonthRangeKeys(monthCursor)
+  const previousKey = neighbourKeys.previous
+  const nextKey = neighbourKeys.next
+  const monthCache = monthPrefetch.cache
+  // Keystrokes stay on the real list. The preview follows a deferred query so a
+  // drag does not reshape on every character, and it is not built while idle.
+  const deferredQuery = useDeferredValue(query)
+  const renderPreview = useCallback(
+    (direction: -1 | 1) => {
+      if (!monthMode || selecting) return null
+      const key = direction < 0 ? previousKey : nextKey
+      if (key == null) return null
+      const entry = readMonthEntry(monthCache, key)
+      const title = monthCursorTitle(shiftMonthCursor(monthCursor, direction))
+      const live = budgetViewedMonthForKey(key) == null
+      return (
+        <MonthPagePreview
+          rangeKey={key}
+          title={title}
+          rows={entry?.rows ?? null}
+          filters={filters}
+          query={deferredQuery}
+          budgetActive={entry?.budgets.active ?? null}
+          budgetInactive={entry?.budgets.inactive ?? null}
+          budgetsExpanded={budgetsExpanded}
+          budgetPeriodLabel={live ? undefined : title}
+          caption={totalsNarrow}
+          showHint={showHint}
+          showTourLink={showTourLink}
+          palette={colors}
+        />
+      )
+    },
+    [
+      budgetsExpanded,
+      colors,
+      deferredQuery,
+      filters,
+      monthCache,
+      monthCursor,
+      monthMode,
+      nextKey,
+      previousKey,
+      selecting,
+      showHint,
+      showTourLink,
+      totalsNarrow,
+    ],
+  )
+
+  if (loaded === null || rows === null) {
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <View style={styles.centered}>
@@ -484,9 +762,30 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.listWrap} {...monthPan.panHandlers}>
+      {returnTrip ? (
+        <Pressable
+          onPress={takeReturnTrip}
+          style={({ pressed }) => [styles.returnTrip, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`Back to ${returnTrip.label}`}
+        >
+          <Text style={styles.returnTripText} numberOfLines={1}>‹ {returnTrip.label}</Text>
+        </Pressable>
+      ) : null}
+      <View style={styles.listWrap}>
+      <MonthPager
+        ref={monthPagerRef}
+        enabled={monthMode && !selecting}
+        atCurrentMonth={atCurrentMonth}
+        rowsKey={loaded.rangeKey}
+        onShift={shiftMonth}
+        onEntered={() => listRef.current?.scrollToOffset({ offset: 0, animated: false })}
+        renderPreview={renderPreview}
+      >
       <FlatList
-        data={visible}
+        key={monthMode ? String(rangeFrom) : 'span'}
+        ref={listRef}
+        data={rowsReady ? visible : []}
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -501,7 +800,7 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
                 <TourAnchor id="activity-month" style={styles.monthSwitcher}>
                   <StepChevron
                     direction="back"
-                    onPress={() => shiftMonth(-1)}
+                    onPress={() => monthPagerRef.current?.shift(-1)}
                     accessibilityLabel="Previous month"
                   />
                   <Text
@@ -514,7 +813,7 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
                   </Text>
                   <StepChevron
                     direction="forward"
-                    onPress={() => shiftMonth(1)}
+                    onPress={() => monthPagerRef.current?.shift(1)}
                     disabled={atCurrentMonth}
                     accessibilityLabel="Next month"
                   />
@@ -553,36 +852,9 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
                 ) : null}
               </View>
             </View>
-            <Text
-              style={[
-                styles.hero,
-                monthTotals.net > 0
-                  ? styles.credit
-                  : monthTotals.net < 0
-                    ? styles.debit
-                    : null,
-              ]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.55}
-            >
-              {formatActivityNet(monthTotals.net)}
-            </Text>
-            <Text style={styles.heroSub}>
-              <Text style={styles.credit}>
-                {formatPaiseCompact(monthTotals.income)} income
-              </Text>
-              {' · '}
-              <Text style={styles.debit}>
-                {formatPaiseCompact(monthTotals.spend)} spend
-              </Text>
-              {monthTotals.transferred > 0 ? (
-                <Text style={styles.moved}>
-                  {' · '}
-                  {formatPaiseCompact(monthTotals.transferred)} moved
-                </Text>
-              ) : null}
-            </Text>
+            {rowsReady ? (
+              <TotalsHeader totals={monthTotals} caption={totalsNarrow} />
+            ) : null}
             {showHint || showTourLink ? (
               <View style={styles.intro}>
                 {showHint ? (
@@ -622,7 +894,7 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
                 ) : null}
               </View>
             ) : null}
-            {reviewRows.length > 0 ? (
+            {rowsReady && reviewRows.length > 0 ? (
               <Pressable
                 onPress={() => setReviewOnly((on) => !on)}
                 style={styles.review}
@@ -648,8 +920,8 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
               </Pressable>
             ) : null}
             <ActivityBudgets
-              active={shownBudgetActive}
-              inactive={shownBudgetInactive}
+              active={rowsReady && budgetsReady ? shownBudgetActive : []}
+              inactive={rowsReady && budgetsReady ? shownBudgetInactive : []}
               expanded={budgetsExpanded}
               periodLabel={budgetMonthFrom === null ? undefined : periodLabel}
               fillCollapsed={filters.budgetIds.length > 0 || (budgetMonthFrom !== null && shownBudgetActive.length === 0)}
@@ -675,201 +947,51 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
           </View>
         }
         ListEmptyComponent={
-          <View
-            style={[
-              styles.empty,
-              showBudgetChrome && styles.emptyUnderHeader,
-            ]}
-          >
-            <Text style={styles.emptyTitle}>
-              {sorted.length === 0
-                ? datePreset === 'month'
-                  ? 'No transactions this month'
-                  : 'No transactions in this period'
-                : 'No matching transactions'}
-            </Text>
-            <Text style={styles.emptyBody}>
-              {sorted.length === 0
-                ? 'Open the Add tab and save a transaction.'
-                : searching
-                  ? 'Try a note, category, account, label, or amount.'
-                  : 'Try different filters.'}
-            </Text>
-          </View>
-        }
-        renderItem={({ item }) => {
-          const isOn = selected.has(item.id)
-          const title = activityTitle(item)
-          const mark = activityMark(item)
-          const fromCaption = formatTxnAccount(
-            {
-              name: item.accountName,
-              institution: item.accountInstitution,
-              last4: item.accountLast4,
-              type: item.accountType,
-              iconKey: item.accountIconKey,
-            },
-            { fallback: 'bank' },
-          )
-          const toCaption = item.counterpartyAccountId
-            ? formatTxnAccount(
-                {
-                  name: item.counterpartyAccountName,
-                  institution: item.counterpartyAccountInstitution,
-                  last4: item.counterpartyAccountLast4,
-                  type: item.counterpartyAccountType,
-                  iconKey: item.counterpartyAccountIconKey,
-                },
-                { fallback: 'bank' },
-              )
-            : null
-          const purpose = purposeOf(item)
-          const held = item.confirmed === false && !item.ignored
-          const quiet = item.ignored || held
-          const accountCaption =
-            purpose === 'transfer'
-              ? formatAccountRoute(fromCaption, toCaption)
-              : fromCaption
-          const showAccount = Boolean(
-            item.accountId ||
-              item.accountName ||
-              item.accountLast4 ||
-              item.counterpartyAccountId,
-          )
-          const accountMark = item.accountId
-            ? {
-                iconKey: item.accountIconKey,
-                type: item.accountType,
-                name: item.accountName,
-              }
-            : {
-                iconKey: item.counterpartyAccountIconKey,
-                type: item.counterpartyAccountType,
-                name: item.counterpartyAccountName,
-              }
-          return (
-            <Pressable
-              onPress={() => {
-                if (selecting) toggleSelected(item.id)
-                else navigation.navigate('TransactionEditor', { transaction: item })
-              }}
-              onLongPress={() => {
-                if (!selecting) enterSelectMode(item.id)
-                else toggleSelected(item.id)
-              }}
-              delayLongPress={280}
-              style={({ pressed }) => [
-                styles.row,
-                quiet && styles.rowIgnored,
-                pressed && styles.rowPressed,
+          !rowsReady ? (
+            <View style={[styles.empty, styles.emptyUnderHeader]}>
+              <ActivityIndicator color={colors.primary} />
+            </View>
+          ) : (
+            <View
+              style={[
+                styles.empty,
+                showBudgetChrome && styles.emptyUnderHeader,
               ]}
-              accessibilityRole={selecting ? 'checkbox' : 'button'}
-              accessibilityState={selecting ? { checked: isOn } : undefined}
-              accessibilityLabel={
-                item.ignored ? `${title}, ignored` : held ? `${title}, needs review` : title
-              }
-              accessibilityHint={
-                selecting ? undefined : 'Opens the transaction. Hold to select.'
-              }
             >
-              <View style={styles.rowEmoji} accessibilityElementsHidden>
-                {mark.kind === 'emoji' ? (
-                  <Text style={styles.rowEmojiText}>{mark.value}</Text>
-                ) : (
-                  <Ionicons
-                    name={
-                      mark.kind === 'tagged'
-                        ? 'pricetag-outline'
-                        : mark.kind === 'transfer'
-                          ? 'swap-horizontal-outline'
-                          : 'alert-circle-outline'
-                    }
-                    size={22}
-                    color={colors.textMuted}
-                  />
-                )}
-              </View>
-              <View style={styles.rowMain}>
-                <Text
-                  style={[
-                    styles.rowTitle,
-                    quiet && styles.rowTitleIgnored,
-                  ]}
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                >
-                  {title}
-                </Text>
-                <View style={styles.rowMeta}>
-                  {item.ignored || held ? (
-                    <Text style={[styles.rowMetaText, styles.rowMetaFixed]}>
-                      {item.ignored ? 'Ignored · ' : 'Review · '}
-                    </Text>
-                  ) : null}
-                  {showAccount ? (
-                    <>
-                      <AccountIcon
-                        iconKey={accountMark.iconKey}
-                        type={accountMark.type ?? 'other'}
-                        name={accountMark.name}
-                        size={16}
-                      />
-                      {accountCaption ? (
-                        <View style={styles.rowMetaAccount}>
-                          <Text
-                            style={styles.rowMetaText}
-                            numberOfLines={1}
-                            ellipsizeMode="tail"
-                          >
-                            {' '}{accountCaption}
-                          </Text>
-                        </View>
-                      ) : null}
-                      <Text style={[styles.rowMetaText, styles.rowMetaFixed]}> · </Text>
-                    </>
-                  ) : null}
-                  <Text style={[styles.rowMetaText, styles.rowMetaFixed]} numberOfLines={1}>
-                    {formatWhenRelative(item.createdAt)}
-                  </Text>
-                </View>
-                {item.labels.length > 0 ? (
-                  <View style={styles.rowLabelCloud}>
-                    {item.labels.map((name) => (
-                      <View key={name} style={styles.rowLabelChip}>
-                        <Text style={styles.rowLabelChipText} numberOfLines={1}>
-                          {name}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-              <Text
-                style={[
-                  styles.rowAmount,
-                  quiet
-                    ? styles.amountIgnored
-                    : purpose === 'spend'
-                      ? styles.debit
-                      : purpose === 'income'
-                        ? styles.credit
-                        : styles.amountNeutral,
-                ]}
-              >
-                {amountPrefix(item)}
-                {formatPaiseAsInr(item.amountPaise)}
+              <Text style={styles.emptyTitle}>
+                {sorted.length === 0
+                  ? datePreset === 'month'
+                    ? 'No transactions this month'
+                    : 'No transactions in this period'
+                  : 'No matching transactions'}
               </Text>
-              {selecting ? (
-                <View style={[styles.checkbox, isOn && styles.checkboxOn]}>
-                  {isOn ? (
-                    <Ionicons name="checkmark" size={16} color={colors.onPrimary} />
-                  ) : null}
-                </View>
-              ) : null}
-            </Pressable>
+              <Text style={styles.emptyBody}>
+                {sorted.length === 0
+                  ? 'Open the Add tab and save a transaction.'
+                  : searching
+                    ? 'Try a note, category, account, label, or amount.'
+                    : 'Try different filters.'}
+              </Text>
+            </View>
           )
-        }}
+        }
+        renderItem={({ item }) => (
+          <TransactionRow
+            item={item}
+            selecting={selecting}
+            selected={selected.has(item.id)}
+            onPress={() => {
+              if (selecting) toggleSelected(item.id)
+              else navigation.navigate('TransactionEditor', { transaction: item })
+            }}
+            onLongPress={() => {
+              if (!selecting) enterSelectMode(item.id)
+              else toggleSelected(item.id)
+            }}
+          />
+        )}
       />
+      </MonthPager>
       </View>
 
       {selecting ? (
@@ -918,6 +1040,14 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
           value={query}
           onChangeText={setQuery}
           filterCount={filterCount}
+          onClearFilters={
+            canClearFilters
+              ? () => {
+                  setFilters((prev) => clearedFilters(prev))
+                  setReviewOnly(false)
+                }
+              : undefined
+          }
           onFilterPress={() => {
             Keyboard.dismiss()
             setFilterOpen(true)
@@ -940,6 +1070,14 @@ export function ActivityScreen({ refreshKey = 0, resetKey = 0, month }: Props) {
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
+  returnTrip: {
+    minHeight: touchMin,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+    paddingHorizontal: space.lg,
+    maxWidth: '100%',
+  },
+  returnTripText: { color: colors.primary, fontSize: font.body, fontWeight: '600' },
   safe: {
     flex: 1,
     backgroundColor: colors.background,
@@ -1016,22 +1154,6 @@ function makeStyles(colors: ThemeColors) {
     flexShrink: 0,
     marginLeft: 'auto',
   },
-  hero: {
-    marginTop: space.sm,
-    paddingHorizontal: space.lg,
-    fontSize: 40,
-    fontWeight: '600',
-    letterSpacing: -0.8,
-    color: colors.text,
-  },
-  heroSub: {
-    marginTop: space.sm,
-    paddingHorizontal: space.lg,
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  moved: { color: colors.textMuted, fontWeight: '600' },
   review: {
     marginTop: space.md,
     marginHorizontal: space.lg,
@@ -1070,9 +1192,6 @@ function makeStyles(colors: ThemeColors) {
     textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
-  debit: { color: colors.debit },
-  credit: { color: colors.credit },
-  amountNeutral: { color: colors.text },
   intro: {
     marginTop: space.md,
     paddingHorizontal: space.lg,
@@ -1140,120 +1259,6 @@ function makeStyles(colors: ThemeColors) {
     color: colors.textMuted,
     textAlign: 'center',
     lineHeight: 20,
-  },
-  row: {
-    minHeight: touchMin + 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    backgroundColor: colors.background,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    gap: space.sm,
-  },
-  rowPressed: {
-    opacity: 0.92,
-  },
-  rowIgnored: {
-    backgroundColor: colors.surfaceMuted,
-  },
-  amountIgnored: {
-    color: colors.textMuted,
-  },
-  rowEmoji: {
-    width: 32,
-    height: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowEmojiText: {
-    fontSize: 22,
-    lineHeight: 28,
-  },
-  rowMain: {
-    flex: 1,
-    minWidth: 0,
-    marginRight: space.sm,
-  },
-  rowTitle: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  rowTitleIgnored: {
-    color: colors.textMuted,
-  },
-  rowMeta: {
-    marginTop: 2,
-    flexDirection: 'row',
-    alignItems: 'center',
-    minWidth: 0,
-  },
-  rowMetaAccount: {
-    flexShrink: 1,
-    minWidth: 0,
-    overflow: 'hidden',
-  },
-  rowMetaText: {
-    fontSize: font.caption,
-    color: colors.textMuted,
-  },
-  rowMetaFixed: {
-    flexShrink: 0,
-  },
-  rowLabelCloud: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 4,
-    marginTop: 4,
-  },
-  rowLabelChip: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: radius.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.background,
-  },
-  rowLabelChipText: {
-    fontSize: font.caption,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  rowAmount: {
-    fontSize: font.body,
-    fontWeight: '700',
-  },
-  rowActions: {
-    width: touchMin,
-    minHeight: touchMin,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  rowActionsSelect: {
-    justifyContent: 'center',
-  },
-  iconBtn: {
-    minWidth: touchMin,
-    minHeight: touchMin,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: radius.sm,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surface,
-  },
-  checkboxOn: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
   },
   footer: {
     paddingHorizontal: space.lg,

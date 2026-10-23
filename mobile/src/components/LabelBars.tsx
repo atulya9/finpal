@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { categoryColor, visibleBarPx } from '../chartScale'
 import { formatPaiseCompact } from '../format'
@@ -10,9 +10,16 @@ const BAR_H = 8
 
 type Props = {
   labels: LabelSpend[]
+  /**
+   * Catalog id for a row. Null keeps that row plain.
+   * Together with `onPressLabel`, only resolved rows are pressable.
+   */
+  labelId?: (name: string) => string | null
+  onPressLabel?: (name: string, id: string) => void
+  monthLabel?: string
 }
 
-export function LabelBars({ labels }: Props) {
+export function LabelBars({ labels, labelId, onPressLabel, monthLabel }: Props) {
   const { scheme } = useTheme()
   const { colors, styles } = useThemedStyles(makeStyles)
   const [trackW, setTrackW] = useState(0)
@@ -27,8 +34,8 @@ export function LabelBars({ labels }: Props) {
         const color = categoryColor(index, false, scheme)
         const amount = item.spendPaise > 0 ? item.spendPaise : item.incomePaise
         const barW = visibleBarPx(amount, maxPaise, trackW)
-        return (
-          <View key={item.name} style={styles.row}>
+        const body = (
+          <>
             <View style={styles.legendRow}>
               <View style={[styles.swatch, { backgroundColor: color }]} />
               <Text style={styles.legendName} numberOfLines={1}>
@@ -68,7 +75,32 @@ export function LabelBars({ labels }: Props) {
                 />
               ) : null}
             </View>
-          </View>
+          </>
+        )
+        const id = labelId?.(item.name) ?? null
+        if (!onPressLabel || !id) {
+          return (
+            <View key={item.name} style={styles.row}>
+              {body}
+            </View>
+          )
+        }
+        const shownMonth = monthLabel ? ` in ${monthLabel}` : ''
+        return (
+          <Pressable
+            key={item.name}
+            onPress={() => onPressLabel(item.name, id)}
+            style={({ pressed }) => [
+              styles.row,
+              styles.pressable,
+              pressed && styles.pressed,
+            ]}
+            hitSlop={{ top: space.sm, bottom: space.sm }}
+            accessibilityRole="button"
+            accessibilityLabel={`Show ${item.name}${shownMonth}`}
+          >
+            {body}
+          </Pressable>
         )
       })}
     </View>
@@ -84,6 +116,8 @@ function makeStyles(colors: ThemeColors) {
   row: {
     gap: 6,
   },
+  pressable: { cursor: 'pointer', justifyContent: 'center' },
+  pressed: { opacity: 0.92 },
   legendRow: {
     flexDirection: 'row',
     alignItems: 'center',

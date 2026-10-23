@@ -10,8 +10,9 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack'
 import { ActivityScreen } from './screens/ActivityScreen'
 import { HistoryMonthScreen } from './screens/HistoryMonthScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
+import { MonthDetailScreen } from './screens/MonthDetailScreen'
 import { TransactionEditorScreen } from './screens/TransactionEditorScreen'
-import type { ActivityStackParamList } from './navigation'
+import type { ActivityReturnTrip, ActivityStackParamList } from './navigation'
 
 const Stack = createNativeStackNavigator<ActivityStackParamList>()
 
@@ -25,7 +26,10 @@ const screenOptions = {
   gestureEnabled: true,
 }
 
-/** Pop History and month detail so Activity shows its home screen again. */
+/**
+ * Pop History, a month, or month detail back to Activity.
+ * Targets the nested stack and pops to its first route, the root.
+ */
 export function popActivityStackToHome(
   navigation: NavigationContainerRef<ParamListBase>,
 ) {
@@ -36,7 +40,7 @@ export function popActivityStackToHome(
   const nested = activity?.state as NavigationState | undefined
   if (!nested || nested.type !== 'stack' || (nested.index ?? 0) === 0) return
   navigation.dispatch({
-    ...StackActions.popTo('ActivityHome'),
+    ...StackActions.popToTop(),
     target: nested.key,
   })
 }
@@ -63,11 +67,13 @@ export function ActivityStack({
   return (
     <Stack.Navigator screenOptions={screenOptions}>
       <Stack.Screen name="ActivityHome">
-        {({ navigation, route }) => (
+        {({ route }) => (
           <ActivityScreen
             refreshKey={refreshKey + editorRefresh}
             resetKey={resetKey}
             month={route.params?.month}
+            facet={route.params?.facet}
+            returnTo={route.params?.returnTo}
           />
         )}
       </Stack.Screen>
@@ -88,14 +94,51 @@ export function ActivityStack({
           return (
             <HistoryMonthScreen
               month={route.params.month}
+              refreshKey={refreshKey + editorRefresh}
               backLabel={previous === 'History' ? year : 'Activity'}
               onBack={() => popBack(navigation)}
-              onOpenActivity={(month) =>
-                navigation.popTo('ActivityHome', { month })
+              onOpenActivity={(month) => {
+                navigation.popToTop()
+                navigation.navigate('ActivityHome', { month })
+              }}
+              onOpenFacet={(month, facet) =>
+                navigation.push('MonthDetail', { month, facet })
               }
             />
           )
         }}
+      </Stack.Screen>
+      <Stack.Screen
+        name="MonthDetail"
+        options={({ route }) => (route.params.returning ? { animation: 'fade' } : {})}
+      >
+        {({ navigation, route }) => (
+          <MonthDetailScreen
+            month={route.params.month}
+            facet={route.params.facet}
+            refreshKey={refreshKey + editorRefresh}
+            onBack={() => popBack(navigation)}
+            onOpenInActivity={(label) => {
+              const state = navigation.getState()
+              // Everything above Activity up to this screen: History, the month, this drill-down.
+              const routes: ActivityReturnTrip['routes'] = []
+              for (const r of state.routes.slice(1, state.index + 1)) {
+                if (r.name === 'History' || r.name === 'HistoryMonth' || r.name === 'MonthDetail') {
+                  routes.push({ name: r.name, params: r.params } as ActivityReturnTrip['routes'][number])
+                }
+              }
+              navigation.popToTop()
+              navigation.navigate('ActivityHome', {
+                month: route.params.month,
+                facet: route.params.facet,
+                returnTo: { label, routes },
+              })
+            }}
+            onOpenTransaction={(transaction) =>
+              navigation.navigate('TransactionEditor', { transaction })
+            }
+          />
+        )}
       </Stack.Screen>
       {/* One editor per transaction: opening another never swaps params under a live editor. */}
       <Stack.Screen name="TransactionEditor" getId={({ params }) => params.transaction.id}>

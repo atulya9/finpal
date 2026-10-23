@@ -9,6 +9,7 @@ import {
   type SetStateAction,
 } from 'react'
 import { Appearance, Text, View } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import {
   DarkTheme,
   DefaultTheme,
@@ -111,26 +112,30 @@ export default function App() {
     const dark = Appearance.getColorScheme() === 'dark'
     const colors = dark ? darkColors : lightColors
     return (
-      <SafeAreaProvider style={{ flex: 1, backgroundColor: colors.background }}>
-        <StatusBar style={dark ? 'light' : 'dark'} />
-        <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
-          <Text style={{ color: colors.text, fontSize: 16, textAlign: 'center' }}>{bootError}</Text>
-        </View>
-      </SafeAreaProvider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaProvider style={{ flex: 1, backgroundColor: colors.background }}>
+          <StatusBar style={dark ? 'light' : 'dark'} />
+          <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
+            <Text style={{ color: colors.text, fontSize: 16, textAlign: 'center' }}>{bootError}</Text>
+          </View>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
     )
   }
 
   if (boot === null || initialRoute === null) {
     const dark = Appearance.getColorScheme() === 'dark'
     return (
-      <SafeAreaProvider
-        style={{
-          flex: 1,
-          backgroundColor: dark ? darkColors.background : lightColors.background,
-        }}
-      >
-        <StatusBar style={dark ? 'light' : 'dark'} />
-      </SafeAreaProvider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaProvider
+          style={{
+            flex: 1,
+            backgroundColor: dark ? darkColors.background : lightColors.background,
+          }}
+        >
+          <StatusBar style={dark ? 'light' : 'dark'} />
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
     )
   }
 
@@ -138,22 +143,24 @@ export default function App() {
   const showWelcome = !boot.startSheetSeen && !welcomeDismissed
 
   return (
-    <SafeAreaProvider>
-      <ThemeProvider initial={boot}>
-        {showWelcome ? (
-          <WelcomeHost onDone={() => void finishWelcome()} />
-        ) : (
-          <ThemedApp
-            initialRoute={initialRoute}
-            activityRefresh={activityRefresh}
-            setActivityRefresh={setActivityRefresh}
-            entryFocus={entryFocus}
-            setEntryFocus={setEntryFocus}
-            onStartupViewChange={onStartupViewChange}
-          />
-        )}
-      </ThemeProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <ThemeProvider initial={boot}>
+          {showWelcome ? (
+            <WelcomeHost onDone={() => void finishWelcome()} />
+          ) : (
+            <ThemedApp
+              initialRoute={initialRoute}
+              activityRefresh={activityRefresh}
+              setActivityRefresh={setActivityRefresh}
+              entryFocus={entryFocus}
+              setEntryFocus={setEntryFocus}
+              onStartupViewChange={onStartupViewChange}
+            />
+          )}
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   )
 }
 

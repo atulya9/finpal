@@ -1,4 +1,5 @@
 import type { NavigatorScreenParams } from '@react-navigation/native'
+import type { HistoryFacet } from './activityFilters'
 import type { AccountRecord } from './db/accounts'
 import type { BudgetRecord } from './db/budgets'
 import type { CategoryRecord } from './db/categories'
@@ -10,10 +11,32 @@ export type TabParamList = {
   Settings: NavigatorScreenParams<SettingsStackParamList> | undefined
 }
 
+/**
+ * Where "Open in Activity" came from, so Back can rebuild that stack
+ * (History → month summary → drill-down) and restore Activity's own view.
+ */
+export type ActivityReturnTrip = {
+  /** e.g. "Groceries · October 2026" */
+  label: string
+  routes: Array<
+    | { name: 'History'; params?: ActivityStackParamList['History'] }
+    | { name: 'HistoryMonth'; params: ActivityStackParamList['HistoryMonth'] }
+    | { name: 'MonthDetail'; params: ActivityStackParamList['MonthDetail'] }
+  >
+}
+
 export type ActivityStackParamList = {
-  ActivityHome: { month?: string } | undefined
+  ActivityHome:
+    | {
+        month?: string
+        facet?: HistoryFacet
+        returnTo?: ActivityReturnTrip
+      }
+    | undefined
   History: { year?: number } | undefined
   HistoryMonth: { month: string }
+  /** `returning`: rebuilt by Activity's way back, so it fades in rather than pushing. */
+  MonthDetail: { month: string; facet: HistoryFacet; returning?: boolean }
   TransactionEditor: { transaction: ManualTransaction }
 }
 

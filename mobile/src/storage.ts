@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import {
-  DEFAULT_SETTINGS,
+  applySettingsPatch,
   parseAppSettings,
   type AppSettings,
+  type SettingsPatch,
 } from './appSettings'
 import { getDb } from './db/client'
 import {
@@ -96,26 +97,31 @@ export async function readyLedger(): Promise<void> {
 
 export async function loadSettings(): Promise<AppSettings> {
   const raw = await AsyncStorage.getItem(SETTINGS_KEY)
-  if (!raw) return { ...DEFAULT_SETTINGS }
+  if (!raw) return parseAppSettings(null)
   try {
     return parseAppSettings(JSON.parse(raw))
   } catch {
-    return { ...DEFAULT_SETTINGS }
+    return parseAppSettings(null)
   }
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {
-  await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
+  // Mirror the pre-palette fields for one release so a downgrade or an older
+  // build restoring this backup keeps AMOLED and the accents.
+  const legacy = {
+    amoled: settings.themeDark.palette === 'black',
+    accentLight: settings.themeLight.accent,
+    accentDark: settings.themeDark.accent,
+  }
+  await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings, ...legacy }))
 }
 
 let settingsWrite: Promise<unknown> = Promise.resolve()
 
 /** Merge into the latest saved settings. Writes are queued so two callers cannot clobber each other. */
-export function updateSettings(
-  patch: Partial<AppSettings>,
-): Promise<AppSettings> {
+export function updateSettings(patch: SettingsPatch): Promise<AppSettings> {
   const run = settingsWrite.then(async () => {
-    const next = { ...(await loadSettings()), ...patch }
+    const next = applySettingsPatch(await loadSettings(), patch)
     await saveSettings(next)
     return next
   })
