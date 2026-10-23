@@ -59,6 +59,14 @@ export async function seenSmsBody(db: SQLiteDatabase, body: string): Promise<boo
   return found != null
 }
 
+/** Newest text that came in from the iOS Shortcut, or a paste (ms), or null. */
+export async function latestShortcutEventAt(db: SQLiteDatabase): Promise<number | null> {
+  const row = await db.getFirstAsync<{ at: number | null }>(
+    "SELECT MAX(received_at) AS at FROM sms_events WHERE source = 'shortcut'",
+  )
+  return row?.at ?? null
+}
+
 export async function saveSmsEvent(
   db: SQLiteDatabase,
   message: IncomingSms,

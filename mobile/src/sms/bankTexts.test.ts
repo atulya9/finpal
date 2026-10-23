@@ -4,7 +4,8 @@ import { bankTextRows } from './bankTexts'
 import { smsIdentity } from './identity'
 import {
   SHORTCUT_ACTION_TITLE,
-  SHORTCUT_FILTER_WORDS,
+  SHORTCUT_MESSAGE_CONTAINS,
+  describeShortcutStatus,
   shortcutMisses,
   shortcutSetupSteps,
 } from './shortcut'
@@ -22,17 +23,34 @@ it('keeps the Android inbox actions', () => {
 })
 
 it('documents the Shortcut setup and the ways a text is missed', () => {
-  const steps = shortcutSetupSteps().join('\n')
+  const steps = shortcutSetupSteps()
+  const text = steps.map((s) => `${s.title}\n${s.body}`).join('\n')
   const misses = shortcutMisses().join('\n')
-  expect(steps).toContain(SHORTCUT_ACTION_TITLE)
-  expect(steps).toContain('Shortcut Input')
-  expect(steps).toContain('Run Immediately')
-  expect(steps).toContain('Ask Before Running')
+  expect(steps).toHaveLength(5)
+  expect(text).toContain(SHORTCUT_ACTION_TITLE)
+  expect(text).toContain('Shortcut Input')
+  expect(text).toContain('Run Immediately')
+  expect(text).toContain('Ask Before Running')
+  expect(text).toContain(SHORTCUT_MESSAGE_CONTAINS)
   expect(misses).toContain('Ask Before Running')
-  for (const word of SHORTCUT_FILTER_WORDS) {
-    expect(steps).toContain(word)
-    expect(misses).toContain(word)
-  }
+  expect(misses).toContain(SHORTCUT_MESSAGE_CONTAINS)
+})
+
+it('describes one automation, not one per keyword', () => {
+  const text = shortcutSetupSteps()
+    .map((s) => s.body)
+    .join('\n')
+  expect(text).not.toMatch(/one automation for each/i)
+  expect(text).not.toMatch(/debited|credited|salary/)
+})
+
+it('reports whether a Shortcut text has arrived', () => {
+  const fmt = () => 'Yesterday at 4:30 pm'
+  expect(describeShortcutStatus(null, fmt)).toBe('Waiting for your first bank text.')
+  expect(describeShortcutStatus(0, fmt)).toBe('Waiting for your first bank text.')
+  expect(describeShortcutStatus(1_700_000_000_000, fmt)).toBe(
+    'Working: last text received yesterday at 4:30 pm.',
+  )
 })
 
 it('keeps the App Intent title and identity in the app-target Swift', () => {

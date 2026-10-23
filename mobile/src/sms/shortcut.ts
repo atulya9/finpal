@@ -5,8 +5,12 @@ import { classifySender } from './sender'
 /** Shown as the Shortcuts action. Keep this equal to the App Intent title. */
 export const SHORTCUT_ACTION_TITLE = 'Log bank text'
 
-/** Message Contains words for the Personal Automations. One automation each. */
-export const SHORTCUT_FILTER_WORDS = ['debited', 'UPI', 'credited', 'salary'] as const
+/**
+ * Message Contains for the one Personal Automation. A single space matches
+ * every text, so one automation covers debits, credits and UPI, and a text
+ * never runs twice. Finpal ignores texts that are not from a bank.
+ */
+export const SHORTCUT_MESSAGE_CONTAINS = 'a single space'
 
 /** Matches the native queue. Longer texts are cut before they are stored. */
 export const SHORTCUT_BODY_LIMIT = 4000
@@ -15,23 +19,56 @@ const SENDER_LIMIT = 80
 
 export type ShortcutAddStatus = 'added' | 'unchanged' | 'failed'
 
-export function shortcutSetupSteps(): readonly string[] {
-  const words = SHORTCUT_FILTER_WORDS.join(', ')
+export type ShortcutSetupStep = {
+  title: string
+  body: string
+}
+
+export function shortcutSetupSteps(): readonly ShortcutSetupStep[] {
   return [
-    'Open Shortcuts. Tap Automation, then the plus, then Message.',
-    `Choose Message Contains. Enter one of these words: ${words}. Make one automation for each word.`,
-    `Add the action ${SHORTCUT_ACTION_TITLE}. Set Text to Shortcut Input. Leave Sender empty.`,
-    'Turn on Run Immediately. If the switch says Ask Before Running, turn it off.',
+    {
+      title: 'Start a Message automation',
+      body: 'Open Shortcuts. Tap Automation, then the plus, then Message.',
+    },
+    {
+      title: 'Match every text',
+      body: `In Message Contains, type ${SHORTCUT_MESSAGE_CONTAINS}. Choose Run Immediately, not Ask Before Running. Tap Next.`,
+    },
+    {
+      title: `Add ${SHORTCUT_ACTION_TITLE}`,
+      body: `Tap Create New Shortcut. Search for ${SHORTCUT_ACTION_TITLE} and add it.`,
+    },
+    {
+      title: 'Pass the text in',
+      body: 'Set Text to Shortcut Input. If Sender offers the message Sender, choose it; otherwise leave Sender empty.',
+    },
+    {
+      title: 'Save',
+      body: 'Tap the check mark. The next bank text you receive comes into Finpal.',
+    },
   ]
 }
 
 export function shortcutMisses(): readonly string[] {
-  const words = SHORTCUT_FILTER_WORDS.join(', ')
   return [
-    `The text did not contain ${words}.`,
+    `Message Contains is not ${SHORTCUT_MESSAGE_CONTAINS}, so some texts do not match.`,
     'Ask Before Running is still on, so iPhone waits for a tap.',
     'Open Finpal if the text is not in Activity yet. A Shortcut that did not finish is added when the app opens.',
   ]
+}
+
+/**
+ * Status line under the guide. `lastAt` is the newest Shortcut text in ms,
+ * or null before the first one arrives.
+ */
+export function describeShortcutStatus(
+  lastAt: number | null,
+  formatWhen: (iso: string) => string,
+): string {
+  if (lastAt == null || !Number.isFinite(lastAt) || lastAt <= 0) {
+    return 'Waiting for your first bank text.'
+  }
+  return `Working: last text received ${formatWhen(new Date(lastAt).toISOString()).toLowerCase()}.`
 }
 
 /**

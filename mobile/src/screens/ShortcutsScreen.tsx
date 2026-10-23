@@ -1,5 +1,7 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useFocusEffect } from '@react-navigation/native'
 import {
+  AppState,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -13,16 +15,18 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { getDb } from '../db/client'
 import { applyIncomingSms } from '../sms/applySms'
-import { seenSmsBody } from '../sms/events'
+import { latestShortcutEventAt, seenSmsBody } from '../sms/events'
 import {
   describeShortcutAdd,
+  describeShortcutStatus,
   shortcutIncoming,
   shortcutMisses,
   shortcutSetupSteps,
   type ShortcutAddStatus,
 } from '../sms/shortcut'
+import { formatWhenRelative } from '../format'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
-import { BackButton } from '../ui'
+import { BackButton, Button } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
@@ -34,7 +38,34 @@ export function ShortcutsScreen({ onBack }: Props) {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<ShortcutAddStatus | null>(null)
   const [openHint, setOpenHint] = useState<string | null>(null)
+  const [step, setStep] = useState(0)
+  const [lastAt, setLastAt] = useState<number | null>(null)
   const canAdd = draft.trim().length > 0 && !busy
+  const steps = shortcutSetupSteps()
+  const current = steps[step]
+  const onLastStep = step === steps.length - 1
+
+  const refreshStatus = useCallback(async () => {
+    try {
+      setLastAt(await latestShortcutEventAt(await getDb()))
+    } catch {
+      // Status is a hint; keep the last value.
+    }
+  }, [])
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshStatus()
+    }, [refreshStatus]),
+  )
+
+  // Coming back from Shortcuts (or a first text arriving) should update the line.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshStatus()
+    })
+    return () => sub.remove()
+  }, [refreshStatus])
 
   useAndroidBackPress(
     useCallback(() => {
@@ -64,13 +95,16 @@ export function ShortcutsScreen({ onBack }: Props) {
       }
       const booked = await applyIncomingSms(message)
       setResult(booked ? 'added' : 'unchanged')
-      if (booked) setDraft('')
+      if (booked) {
+        setDraft('')
+        void refreshStatus()
+      }
     } catch {
       setResult('failed')
     } finally {
       setBusy(false)
     }
-  }, [busy, draft])
+  }, [busy, draft, refreshStatus])
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -91,22 +125,46 @@ export function ShortcutsScreen({ onBack }: Props) {
           <Text style={styles.lead}>About five minutes, once.</Text>
           <Text style={styles.section}>Set up</Text>
           <View style={styles.card}>
-            {shortcutSetupSteps().map((step, index) => (
-              <View key={step} style={styles.step}>
-                <Text style={styles.stepIndex}>{index + 1}</Text>
-                <Text style={styles.stepText}>{step}</Text>
-              </View>
-            ))}
+            <Text style={styles.stepCount} accessibilityLiveRegion="polite">
+              Step {step + 1} of {steps.length}
+            </Text>
+            <Text style={styles.stepTitle} accessibilityRole="header">
+              {current.title}
+            </Text>
+            <Text style={styles.stepText}>{current.body}</Text>
+            <View style={styles.stepNav}>
+              <Button
+                variant="secondary"
+                label="Back"
+                disabled={step === 0}
+                style={styles.stepNavButton}
+                onPress={() => setStep((s) => Math.max(0, s - 1))}
+              />
+              <Button
+                label={onLastStep ? 'Start over' : 'Next'}
+                style={styles.stepNavButton}
+                onPress={() => setStep((s) => (onLastStep ? 0 : s + 1))}
+              />
+            </View>
             <Pressable
               onPress={() => void openShortcuts()}
-              style={({ pressed }) => [styles.primary, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.link, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel="Open Shortcuts"
             >
-              <Text style={styles.primaryText}>Open Shortcuts</Text>
+              <Text style={styles.linkText}>Open Shortcuts</Text>
             </Pressable>
             {openHint ? <Text style={styles.note}>{openHint}</Text> : null}
           </View>
+
+          {onLastStep || lastAt != null ? (
+            <View style={[styles.card, styles.statusCard]}>
+              <View style={[styles.statusDot, lastAt != null && styles.statusDotOn]} />
+              <Text style={styles.stepText}>
+                {describeShortcutStatus(lastAt, formatWhenRelative)}
+              </Text>
+            </View>
+          ) : null}
 
           <Text style={styles.section}>If a text does not arrive</Text>
           <View style={styles.card}>
@@ -208,15 +266,47 @@ function makeStyles(colors: ThemeColors) {
       backgroundColor: colors.surface,
       gap: space.md,
     },
-    step: {
+    stepCount: {
+      fontSize: font.caption,
+      fontWeight: '600',
+      color: colors.textMuted,
+    },
+    stepTitle: {
+      fontSize: font.body,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    stepNav: {
       flexDirection: 'row',
       gap: space.sm,
     },
-    stepIndex: {
-      width: 18,
-      fontSize: font.small,
-      fontWeight: '700',
+    stepNavButton: {
+      flex: 1,
+    },
+    link: {
+      minHeight: touchMin,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    linkText: {
+      fontSize: font.body,
+      fontWeight: '600',
       color: colors.primary,
+    },
+    statusCard: {
+      marginTop: space.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    statusDot: {
+      width: 8,
+      height: 8,
+      borderRadius: radius.pill,
+      backgroundColor: colors.textMuted,
+    },
+    statusDotOn: {
+      backgroundColor: colors.primary,
     },
     stepText: {
       flex: 1,
