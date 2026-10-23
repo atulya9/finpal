@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deleteCategories, updateCategory } from './categories'
 import { deleteLabels, updateLabel } from './labels'
-import { MIGRATION_21_SQL, SCHEMA_SQL } from './schema'
+import { CURRENT_SCHEMA_SQL } from './schema'
 import { retargetStoredFilters } from './storedFilters'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
@@ -16,8 +16,7 @@ let db: SQLiteDatabase
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = ON')
-  sqlite.exec(SCHEMA_SQL)
-  sqlite.exec(MIGRATION_21_SQL)
+  sqlite.exec(CURRENT_SCHEMA_SQL)
   const adapter = {
     getFirstAsync: async (sql: string, ...params: (string | number | null)[]) =>
       sqlite.prepare(sql).get(...params) ?? null,

@@ -2,8 +2,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createBudget, loadAllBudgetProgress, loadBudgetRecords, setBudgetDisplayOrder, updateBudget, type BudgetInput } from './budgets'
-import { MIGRATION_21_SQL, SCHEMA_SQL } from './schema'
+import { createBudget, loadAllBudgetProgress, loadBudgetRecords, setBudgetPinOrder, updateBudget, type BudgetInput } from './budgets'
+import { CURRENT_SCHEMA_SQL } from './schema'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock('./client', () => ({ getDb: async () => state.db }))
@@ -32,12 +32,12 @@ function adapter(): SQLiteDatabase {
   return db as unknown as SQLiteDatabase
 }
 
-function budgetInput(displayOrder: number | null = null): BudgetInput {
+function budgetInput(): BudgetInput {
   return {
     amountPaise: 50_000,
     color: '#0369a1',
-    displayOrder,
-    categoryId: null,
+    categoryIds: [],
+    accountIds: [],
     labelIds: [],
     startsAt: new Date(2026, 9, 1).toISOString(),
     endsAt: new Date(2026, 9, 31).toISOString(),
@@ -51,8 +51,7 @@ function budgetInput(displayOrder: number | null = null): BudgetInput {
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = ON')
-  sqlite.exec(SCHEMA_SQL)
-  sqlite.exec(MIGRATION_21_SQL)
+  sqlite.exec(CURRENT_SCHEMA_SQL)
   state.db = adapter()
 })
 
@@ -120,44 +119,72 @@ describe('historical budget progress', () => {
   })
 })
 
-describe('createBudget display', () => {
-  it('shows a new budget while fewer than three exist', async () => {
+describe('createBudget pin', () => {
+  it('pins each new budget at the end of the pinned list', async () => {
     const first = await createBudget(budgetInput())
-    expect(first.map((budget) => budget.displayOrder)).toEqual([1])
+    expect(first.map((budget) => budget.pinOrder)).toEqual([0])
 
     const second = await createBudget(budgetInput())
-    expect(second.map((budget) => budget.displayOrder).sort()).toEqual([1, 2])
+    expect(second.map((budget) => budget.pinOrder)).toEqual([0, 1])
 
     const third = await createBudget(budgetInput())
-    expect(third.map((budget) => budget.displayOrder).sort()).toEqual([1, 2, 3])
+    expect(third.map((budget) => budget.pinOrder)).toEqual([0, 1, 2])
+
+    const fourth = await createBudget(budgetInput())
+    expect(fourth.map((budget) => budget.pinOrder)).toEqual([0, 1, 2, 3])
+    expect(sqlite.prepare('SELECT display_order FROM budgets').all()).toEqual([
+      { display_order: null },
+      { display_order: null },
+      { display_order: null },
+      { display_order: null },
+    ])
   })
 
-  it('leaves a new budget hidden once three already exist, even with a free slot', async () => {
+  it('pins a new budget after the ones still pinned, with no cap', async () => {
     let rows = await createBudget(budgetInput())
     rows = await createBudget(budgetInput())
     rows = await createBudget(budgetInput())
     rows = await createBudget(budgetInput())
-    rows = await createBudget(budgetInput())
-    const shown = rows.filter((budget) => budget.displayOrder !== null).slice(0, 2)
-    rows = await setBudgetDisplayOrder(shown.map((budget) => budget.id))
-    expect(rows.filter((budget) => budget.displayOrder !== null)).toHaveLength(2)
+    const shown = rows.filter((budget) => budget.pinOrder !== null).slice(0, 2)
+    rows = await setBudgetPinOrder(shown.map((budget) => budget.id))
+    expect(rows.filter((budget) => budget.pinOrder !== null).map((budget) => budget.pinOrder)).toEqual([0, 1])
 
     const before = new Set(rows.map((budget) => budget.id))
     rows = await createBudget(budgetInput())
     const created = rows.find((budget) => !before.has(budget.id))
-    expect(created?.displayOrder).toBeNull()
-    expect(rows.filter((budget) => budget.displayOrder !== null)).toHaveLength(2)
+    expect(created?.pinOrder).toBe(2)
+    expect(rows.filter((budget) => budget.pinOrder !== null)).toHaveLength(3)
+    expect(rows.map((budget) => budget.pinOrder)).toEqual([0, 1, 2, null, null])
   })
 
-  it('does not show a budget again when it is edited', async () => {
+  it('pins every listed budget in order and clears the rest', async () => {
     let rows = await createBudget(budgetInput())
     rows = await createBudget(budgetInput())
     rows = await createBudget(budgetInput())
     rows = await createBudget(budgetInput())
-    const hidden = rows.find((budget) => budget.displayOrder === null)
-    expect(hidden).toBeTruthy()
-    rows = await updateBudget(hidden!.id, budgetInput())
-    expect(rows.find((budget) => budget.id === hidden!.id)?.displayOrder).toBeNull()
+    const ids = [rows[3]!.id, rows[1]!.id, rows[0]!.id, rows[2]!.id]
+    rows = await setBudgetPinOrder(ids)
+    expect(rows.map((budget) => [budget.id, budget.pinOrder])).toEqual(ids.map((id, index) => [id, index]))
+    expect(sqlite.prepare('SELECT display_order FROM budgets').all()).toEqual([
+      { display_order: null },
+      { display_order: null },
+      { display_order: null },
+      { display_order: null },
+    ])
+  })
+
+  it('does not change a pin when the budget is edited', async () => {
+    let rows = await createBudget(budgetInput())
+    rows = await createBudget(budgetInput())
+    rows = await setBudgetPinOrder([rows[0]!.id])
+    const hidden = rows.find((budget) => budget.pinOrder === null)!
+    const shown = rows.find((budget) => budget.pinOrder === 0)!
+    rows = await updateBudget(hidden.id, { ...budgetInput(), amountPaise: 1_200 })
+    expect(rows.find((budget) => budget.id === hidden.id)?.pinOrder).toBeNull()
+    expect(rows.find((budget) => budget.id === shown.id)?.pinOrder).toBe(0)
+    rows = await updateBudget(shown.id, { ...budgetInput(), amountPaise: 3_400 })
+    expect(rows.find((budget) => budget.id === shown.id)).toMatchObject({ pinOrder: 0, amountPaise: 3_400 })
+    expect(rows.find((budget) => budget.id === hidden.id)?.pinOrder).toBeNull()
   })
 })
 
@@ -172,6 +199,21 @@ describe('budget filters', () => {
       VALUES (?, ?, ?, '2026-10-01', '2026-10-01')`).run(id, name, sortOrder)
   }
 
+  function insertAccount(
+    id: string,
+    name: string,
+    options: { archived?: boolean; mergedInto?: string } = {},
+  ) {
+    sqlite.prepare(`INSERT INTO accounts
+      (id, name, type, archived_at, merged_into_id, created_at, updated_at)
+      VALUES (?, ?, 'bank', ?, ?, '2026-10-01', '2026-10-01')`).run(
+      id,
+      name,
+      options.archived ? '2026-10-01' : null,
+      options.mergedInto ?? null,
+    )
+  }
+
   it('stores scope in filter_json and derives the category and labels from it', async () => {
     insertCategory('cat:food', 'food', '🍽️')
     insertCategory('cat:travel', 'travel', '🚕')
@@ -180,14 +222,13 @@ describe('budget filters', () => {
 
     const created = await createBudget({
       ...budgetInput(),
-      categoryId: 'cat:food',
+      categoryIds: ['cat:food'],
       labelIds: ['lab:weekend', 'lab:weekend', ''],
     })
     expect(created).toHaveLength(1)
     expect(created[0]).toMatchObject({
-      categoryId: 'cat:food',
-      categoryName: 'food',
-      categoryEmoji: '🍽️',
+      categories: [{ id: 'cat:food', name: 'food', emoji: '🍽️' }],
+      accounts: [],
       labels: [{ id: 'lab:weekend', name: 'weekend' }],
       filter: {
         version: 1,
@@ -198,6 +239,7 @@ describe('budget filters', () => {
         labelIds: ['lab:weekend'],
       },
     })
+    expect(created[0]!.filter.accountIds).toBeUndefined()
     expect(sqlite.prepare('SELECT category_id FROM budgets').get()).toEqual({ category_id: null })
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM budget_labels').get()).toEqual({ n: 0 })
 
@@ -213,7 +255,7 @@ describe('budget filters', () => {
       merchants: [{ op: 'contains', value: 'swiggy' }],
       amount: { minPaise: 100 },
     }), id)
-    await updateBudget(id, { ...budgetInput(), categoryId: 'cat:travel', labelIds: [] })
+    await updateBudget(id, { ...budgetInput(), categoryIds: ['cat:travel'], labelIds: [] })
     const stored = JSON.parse(
       (sqlite.prepare('SELECT filter_json, category_id FROM budgets WHERE id = ?').get(id) as {
         filter_json: string
@@ -229,6 +271,7 @@ describe('budget filters', () => {
       amount: { minPaise: 100 },
     })
     expect(stored.labelIds).toBeUndefined()
+    expect(stored.accountIds).toBeUndefined()
     expect((sqlite.prepare('SELECT category_id FROM budgets WHERE id = ?').get(id) as {
       category_id: string | null
     }).category_id).toBeNull()
@@ -242,8 +285,8 @@ describe('budget filters', () => {
       ignored: ['active'],
       review: ['confirmed'],
     })
-    expect(fallback?.categoryId).toBeNull()
-    expect(fallback?.categoryName).toBeNull()
+    expect(fallback?.categories).toEqual([])
+    expect(fallback?.accounts).toEqual([])
     expect(fallback?.labels).toEqual([])
   })
 
@@ -319,28 +362,38 @@ describe('budget filters', () => {
     spend('september', 999, september, { categoryId: 'cat:food', labelIds: ['lab:weekend'] })
 
     await createBudget(budgetInput())
-    await createBudget({ ...budgetInput(), categoryId: 'cat:food' })
+    await createBudget({ ...budgetInput(), categoryIds: ['cat:food'] })
     await createBudget({ ...budgetInput(), labelIds: ['lab:weekend'] })
     const both = (await createBudget({
       ...budgetInput(),
-      categoryId: 'cat:food',
+      categoryIds: ['cat:food'],
       labelIds: ['lab:weekend'],
-    })).find((budget) => budget.categoryId === 'cat:food' && budget.labels.length === 1)!
+    })).find((budget) =>
+      budget.categories.length === 1
+      && budget.categories[0]?.id === 'cat:food'
+      && budget.labels.length === 1
+    )!
 
     const progress = await loadAllBudgetProgress(october)
     expect(progress.active).toHaveLength(4)
     for (const item of progress.active) {
+      expect(item.budget.categories.length).toBeLessThanOrEqual(1)
+      expect(item.budget.accounts).toEqual([])
       expect(item.spentPaise).toBe(legacySpend(
         item.window.from.toISOString(),
         item.window.to.toISOString(),
-        item.budget.categoryId,
+        item.budget.categories[0]?.id ?? null,
         item.budget.labels.map((label) => label.id),
       ))
     }
-    const spent = (categoryId: string | null, labelId?: string) => progress.active.find((item) =>
-      item.budget.categoryId === categoryId
-      && item.budget.labels.map((label) => label.id).join() === (labelId ?? ''),
-    )!.spentPaise
+    const spent = (categoryId: string | null, labelId?: string) => progress.active.find((item) => {
+      const ids = item.budget.categories.map((category) => category.id)
+      const categoryMatches = categoryId === null
+        ? ids.length === 0
+        : ids.length === 1 && ids[0] === categoryId
+      return categoryMatches
+        && item.budget.labels.map((label) => label.id).join() === (labelId ?? '')
+    })!.spentPaise
     expect(spent(null)).toBe(420)
     expect(spent('cat:food')).toBe(300)
     expect(spent(null, 'lab:weekend')).toBe(140)
@@ -357,7 +410,9 @@ describe('budget filters', () => {
     const again = await loadAllBudgetProgress(october)
     const reread = again.active.find((item) => item.budget.id === both.id)!
     expect(reread.spentPaise).toBe(100)
-    expect(reread.budget.categoryId).toBe('cat:food')
+    expect(reread.budget.categories).toEqual([
+      { id: 'cat:food', name: 'food', emoji: null },
+    ])
     expect(reread.budget.labels.map((label) => label.id)).toEqual(['lab:weekend'])
     expect(legacySpend(
       reread.window.from.toISOString(),
@@ -378,5 +433,190 @@ describe('budget filters', () => {
     await createBudget(budgetInput())
     const progress = await loadAllBudgetProgress(new Date(2026, 9, 16, 12))
     expect(progress.active[0]!.spentPaise).toBe(130)
+  })
+
+  it('round-trips several categories and accounts, and keeps other facets', async () => {
+    insertCategory('cat:rent', 'rent', '🏠')
+    insertCategory('cat:bills', 'bills', '💡')
+    insertCategory('cat:groceries', 'groceries', '🛒')
+    insertLabel('lab:home', 'home', 0)
+    insertAccount('acct:hdfc', 'HDFC')
+    insertAccount('acct:cash', 'Cash')
+    insertAccount('acct:old', 'Old card', { archived: true })
+    insertAccount('acct:merged', 'Merged', { mergedInto: 'acct:hdfc' })
+
+    const created = await createBudget({
+      ...budgetInput(),
+      categoryIds: ['cat:rent', 'cat:bills', 'cat:rent', ''],
+      accountIds: ['acct:hdfc', 'acct:cash', 'acct:hdfc'],
+      labelIds: ['lab:home'],
+    })
+    expect(created[0]).toMatchObject({
+      categories: [
+        { id: 'cat:rent', name: 'rent', emoji: '🏠' },
+        { id: 'cat:bills', name: 'bills', emoji: '💡' },
+      ],
+      accounts: [
+        expect.objectContaining({ id: 'acct:hdfc', name: 'HDFC' }),
+        expect.objectContaining({ id: 'acct:cash', name: 'Cash' }),
+      ],
+      labels: [{ id: 'lab:home', name: 'home' }],
+      filter: {
+        version: 1,
+        kinds: ['spend'],
+        ignored: ['active'],
+        review: ['confirmed'],
+        categoryIds: ['cat:rent', 'cat:bills'],
+        accountIds: ['acct:hdfc', 'acct:cash'],
+        labelIds: ['lab:home'],
+      },
+    })
+
+    const id = created[0]!.id
+    sqlite.prepare('UPDATE budgets SET filter_json = ? WHERE id = ?').run(JSON.stringify({
+      ...created[0]!.filter,
+      merchants: [{ op: 'contains', value: 'swiggy' }],
+      categoryIds: ['cat:rent', 'cat:missing', 'cat:groceries', 'cat:bills'],
+      accountIds: ['acct:old', 'acct:gone', 'acct:merged', 'acct:hdfc'],
+    }), id)
+    const loaded = (await loadBudgetRecords()).find((budget) => budget.id === id)!
+    expect(loaded.categories).toEqual([
+      { id: 'cat:rent', name: 'rent', emoji: '🏠' },
+      { id: 'cat:groceries', name: 'groceries', emoji: '🛒' },
+      { id: 'cat:bills', name: 'bills', emoji: '💡' },
+    ])
+    expect(loaded.accounts).toEqual([
+      expect.objectContaining({ id: 'acct:old', name: 'Old card' }),
+      expect.objectContaining({ id: 'acct:merged', name: 'Merged' }),
+      expect.objectContaining({ id: 'acct:hdfc', name: 'HDFC' }),
+    ])
+    expect(loaded.filter.merchants).toEqual([{ op: 'contains', value: 'swiggy' }])
+
+    await updateBudget(id, {
+      ...budgetInput(),
+      categoryIds: ['cat:rent'],
+      accountIds: ['acct:cash'],
+      labelIds: [],
+    })
+    const stored = JSON.parse(
+      (sqlite.prepare('SELECT filter_json FROM budgets WHERE id = ?').get(id) as {
+        filter_json: string
+      }).filter_json,
+    )
+    expect(stored.categoryIds).toEqual(['cat:rent'])
+    expect(stored.accountIds).toEqual(['acct:cash'])
+    expect(stored.labelIds).toBeUndefined()
+    expect(stored.merchants).toEqual([{ op: 'contains', value: 'swiggy' }])
+    expect(stored.kinds).toEqual(['spend'])
+
+    await updateBudget(id, {
+      ...budgetInput(),
+      categoryIds: [],
+      accountIds: [],
+      labelIds: [],
+    })
+    const cleared = JSON.parse(
+      (sqlite.prepare('SELECT filter_json FROM budgets WHERE id = ?').get(id) as {
+        filter_json: string
+      }).filter_json,
+    )
+    expect(cleared.categoryIds).toBeUndefined()
+    expect(cleared.accountIds).toBeUndefined()
+    expect(cleared.labelIds).toBeUndefined()
+    expect(cleared.merchants).toEqual([{ op: 'contains', value: 'swiggy' }])
+    const overall = (await loadBudgetRecords()).find((budget) => budget.id === id)!
+    expect(overall.categories).toEqual([])
+    expect(overall.accounts).toEqual([])
+  })
+
+  it('counts spend only in the selected categories paid from the selected accounts', async () => {
+    insertCategory('cat:rent', 'rent')
+    insertCategory('cat:bills', 'bills')
+    insertCategory('cat:food', 'food')
+    insertAccount('acct:hdfc', 'HDFC')
+    insertAccount('acct:cash', 'Cash')
+    insertAccount('acct:card', 'Card')
+    const october = new Date(2026, 9, 16, 12)
+
+    function spend(
+      id: string,
+      amount: number,
+      categoryId: string | null,
+      accountId: string | null,
+      options: { kind?: string; counterpartyId?: string; ignored?: boolean } = {},
+    ) {
+      const at = october.toISOString()
+      sqlite.prepare(`INSERT INTO transactions
+        (id, amount_paise, kind, direction, origin, received_at, created_at, updated_at,
+         category_id, account_id, counterparty_account_id, confirmed_at, ignored_at)
+        VALUES (?, ?, ?, 'debit', 'manual', ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+        id,
+        amount,
+        options.kind ?? 'spend',
+        at,
+        at,
+        at,
+        categoryId,
+        accountId,
+        options.counterpartyId ?? null,
+        at,
+        options.ignored ? at : null,
+      )
+    }
+
+    spend('rent-hdfc', 100, 'cat:rent', 'acct:hdfc')
+    spend('bills-cash', 40, 'cat:bills', 'acct:cash')
+    spend('food-hdfc', 70, 'cat:food', 'acct:hdfc')
+    spend('rent-card', 50, 'cat:rent', 'acct:card')
+    spend('rent-none', 30, 'cat:rent', null)
+    spend('none-hdfc', 20, null, 'acct:hdfc')
+    spend('transfer', 999, 'cat:rent', 'acct:hdfc', {
+      kind: 'transfer',
+      counterpartyId: 'acct:cash',
+    })
+    spend('ignored', 500, 'cat:rent', 'acct:hdfc', { ignored: true })
+
+    await createBudget({
+      ...budgetInput(),
+      categoryIds: ['cat:rent', 'cat:bills'],
+      accountIds: [],
+    })
+    await createBudget({
+      ...budgetInput(),
+      categoryIds: ['cat:rent', 'cat:bills'],
+      accountIds: ['acct:hdfc', 'acct:cash'],
+    })
+
+    const progress = await loadAllBudgetProgress(october)
+    const open = progress.active.find((item) => item.budget.accounts.length === 0)!
+    const scoped = progress.active.find((item) => item.budget.accounts.length === 2)!
+    expect(open.budget.categories.map((category) => category.id)).toEqual(['cat:rent', 'cat:bills'])
+    expect(scoped.budget.accounts.map((account) => account.id)).toEqual(['acct:hdfc', 'acct:cash'])
+    expect(open.spentPaise).toBe(220)
+    expect(scoped.spentPaise).toBe(140)
+  })
+})
+
+describe('budget pins', () => {
+  it('pins each new budget after the last pin, even with gaps', async () => {
+    let rows = await createBudget(budgetInput())
+    rows = await createBudget(budgetInput())
+    rows = await setBudgetPinOrder([rows[1]!.id, rows[0]!.id])
+    sqlite.prepare('UPDATE budgets SET pin_order = 7 WHERE id = ?').run(rows[0]!.id)
+    rows = await createBudget(budgetInput())
+    expect(rows.map((budget) => budget.pinOrder).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([1, 7, 8])
+  })
+})
+
+describe('budget names', () => {
+  it('stores a trimmed name, treats blank as none, and keeps it on edit', async () => {
+    let rows = await createBudget({ ...budgetInput(), name: '  Needs  ' })
+    expect(rows[0]!.name).toBe('Needs')
+    rows = await updateBudget(rows[0]!.id, { ...budgetInput(), name: 'Wants', amountPaise: 2_000 })
+    expect(rows[0]).toMatchObject({ name: 'Wants', amountPaise: 2_000 })
+    rows = await updateBudget(rows[0]!.id, { ...budgetInput(), name: '   ' })
+    expect(rows[0]!.name).toBeNull()
+    rows = await createBudget(budgetInput())
+    expect(rows.find((budget) => budget.name === null)).toBeTruthy()
   })
 })

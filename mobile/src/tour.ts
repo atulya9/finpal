@@ -126,12 +126,12 @@ export const TOURS: Record<TourId, Tour> = {
   budgets: {
     id: 'budgets',
     title: 'Budgets',
-    summary: 'A cap for a category over a date range. Pin up to three and they show on Activity.',
+    summary: 'A cap for categories, accounts or labels over a date range. Pin budgets to show them on Activity.',
     steps: [
       {
         place: { tab: 'Settings', screen: 'Budgets' },
         anchor: 'budgets-add',
-        body: 'Tap New budget. A budget caps a category, or all spending, between two dates.',
+        body: 'Tap New budget. A budget caps some categories, accounts or labels, or all spending, between two dates.',
       },
       {
         place: { tab: 'Settings', screen: 'BudgetEditor' },
@@ -141,7 +141,7 @@ export const TOURS: Record<TourId, Tour> = {
       {
         place: { tab: 'Settings', screen: 'BudgetEditor' },
         anchor: 'budget-category',
-        body: 'Pick a category, or leave Overall for all spending.',
+        body: 'Pick categories, or leave All categories for all spending.',
       },
       {
         place: { tab: 'Settings', screen: 'BudgetEditor' },
@@ -151,7 +151,7 @@ export const TOURS: Record<TourId, Tour> = {
       {
         place: { tab: 'Settings', screen: 'Budgets' },
         anchor: 'budgets-list',
-        body: 'Hold the handle and drag a budget up. The first three show on Activity.',
+        body: 'Hold the handle and drag a budget up. Pinned budgets show on Activity.',
       },
     ],
   },

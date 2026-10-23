@@ -1,5 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native'
-import { formatBudgetScope, formatPaiseCompact } from '../format'
+import { formatBudgetTitle, formatPaiseCompact } from '../format'
 import type { BudgetProgress } from '../storage'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { displayAccent, font, space, type ThemeColors } from '../theme'
@@ -12,7 +12,7 @@ export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
   const { styles } = useThemedStyles(makeStyles)
   const accent = displayAccent(item.budget.color, scheme)
   const barColor = item.over ? displayAccent(OVER_ACCENT, scheme) : accent
-  const title = formatBudgetScope(item.budget)
+  const title = formatBudgetTitle(item.budget)
   const remaining = formatPaiseCompact(Math.abs(item.remainingPaise))
   const hero = item.over ? `over by ${remaining}` : `${remaining} left`
   const caption = `${formatPaiseCompact(item.spentPaise)} / ${formatPaiseCompact(item.budget.amountPaise)} · ${item.window.label}`

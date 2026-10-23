@@ -297,17 +297,19 @@ describe('filter SQL parity', () => {
     },
     { name: 'transfer only', filter: { version: 1, kinds: ['transfer'] }, expected: ['tx-xfer'] },
     {
-      name: 'hdfc account or counterparty',
+      // tx-pending is a spend with a leftover counterparty; only transfers match their other side.
+      name: 'hdfc account, or either side of a transfer',
       filter: { version: 1, accountIds: ['acct-hdfc'] },
       expected: [
-        'tx-food', 'tx-salary', 'tx-xfer', 'tx-ignored', 'tx-pending',
+        'tx-food', 'tx-salary', 'tx-xfer', 'tx-ignored',
         'tx-old', 'tx-newyear', 'tx-end',
       ],
     },
     {
-      name: 'icici account or counterparty',
+      // tx-march is a cash spend with a leftover ICICI counterparty, so it no longer matches.
+      name: 'icici account, or either side of a transfer',
       filter: { version: 1, accountIds: ['acct-icici'] },
-      expected: ['tx-xfer', 'tx-unkout', 'tx-both', 'tx-march'],
+      expected: ['tx-xfer', 'tx-unkout', 'tx-both'],
     },
     {
       name: 'category id',
@@ -521,6 +523,7 @@ describe('filter SQL parity', () => {
       'spend',
       'spend',
       'acct-hdfc',
+      'transfer',
       'acct-hdfc',
     ])
     expect(built.where).not.toContain('acct-hdfc')

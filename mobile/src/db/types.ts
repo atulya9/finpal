@@ -109,18 +109,3 @@ export type AccountRow = {
   updated_at: string
 }
 
-export type BudgetRow = {
-  id: string
-  category_id: string | null
-  amount_paise: number
-  starts_at: string
-  ends_at: string
-  repeats: number
-  every: BudgetEvery
-  active_from: string | null
-  until_at: string | null
-  color: string
-  display_order: number | null
-  created_at: string
-  updated_at: string
-}

@@ -214,13 +214,20 @@ describe('matchesFilter', () => {
     ).toBe(false)
   })
 
-  it('matches either account side, category and label ids, and no category as a miss', () => {
+  it('matches either side of a transfer only, category and label ids, and no category as a miss', () => {
     expect(
       matchesFilter(
-        tx({ counterpartyAccountId: 'acct-hdfc' }),
+        tx({ kind: 'transfer', counterpartyAccountId: 'acct-hdfc' }),
         filter({ accountIds: ['acct-hdfc'] }),
       ),
     ).toBe(true)
+    // A spend paid from another account must not count for HDFC because of a stray counterparty.
+    expect(
+      matchesFilter(
+        tx({ kind: 'spend', accountId: 'other', counterpartyAccountId: 'acct-hdfc' }),
+        filter({ accountIds: ['acct-hdfc'] }),
+      ),
+    ).toBe(false)
     expect(
       matchesFilter(tx({ accountId: 'other' }), filter({ accountIds: ['acct-hdfc'] })),
     ).toBe(false)
@@ -595,9 +602,11 @@ describe('budgetFilter', () => {
   function budget(
     partial: Partial<BudgetRecord> & Pick<BudgetRecord, 'id'>,
   ): BudgetRecord {
-    const categoryId = partial.categoryId ?? null
+    const categories = partial.categories ?? []
+    const accounts = partial.accounts ?? []
     const labels = partial.labels ?? []
     return {
+      name: null,
       amountPaise: 10_000_00,
       repeats: true,
       every: 'month',
@@ -606,24 +615,27 @@ describe('budgetFilter', () => {
       activeFrom: null,
       untilAt: null,
       color: '#0369a1',
-      displayOrder: null,
-      categoryId,
-      categoryName: null,
-      categoryEmoji: null,
+      pinOrder: null,
+      categories,
+      accounts,
       labels,
       ...partial,
       filter: partial.filter ?? filter({
         kinds: ['spend'],
         ignored: ['active'],
         review: ['confirmed'],
-        ...(categoryId ? { categoryIds: [categoryId] } : {}),
+        ...(categories.length > 0 ? { categoryIds: categories.map((category) => category.id) } : {}),
+        ...(accounts.length > 0 ? { accountIds: accounts.map((account) => account.id) } : {}),
         ...(labels.length > 0 ? { labelIds: labels.map((label) => label.id) } : {}),
       }),
     }
   }
 
   const overall = budget({ id: 'b-all' })
-  const dining = budget({ id: 'b-food', categoryName: 'Dining', categoryId: 'c1' })
+  const dining = budget({
+    id: 'b-food',
+    categories: [{ id: 'c1', name: 'Dining', emoji: null }],
+  })
   const tagged = budget({ id: 'b-tag', labels: [{ id: 'l1', name: 'weekend' }] })
 
   it('builds spend that is active and confirmed, without a date', () => {
@@ -636,6 +648,27 @@ describe('budgetFilter', () => {
     expect(budgetFilter(dining).categoryIds).toEqual(['c1'])
     expect(budgetFilter(tagged).labelIds).toEqual(['l1'])
     expect(budgetFilter(overall).date).toBeUndefined()
+  })
+
+  it('matches any of several categories and any of several accounts, ANDed', () => {
+    const needs = budget({
+      id: 'b-needs',
+      categories: [
+        { id: 'c-rent', name: 'Rent', emoji: null },
+        { id: 'c-bills', name: 'Bills', emoji: null },
+      ],
+      accounts: [
+        { id: 'a-hdfc', name: 'HDFC', institution: null, last4: null, type: 'bank', iconKey: null, emoji: null },
+        { id: 'a-card', name: 'Card', institution: null, last4: null, type: 'credit_card', iconKey: null, emoji: null },
+      ],
+    })
+    const hit = (partial: Partial<ManualTransaction>) => matchesFilter(tx(partial), budgetFilter(needs))
+    expect(hit({ categoryId: 'c-rent', accountId: 'a-hdfc' })).toBe(true)
+    expect(hit({ categoryId: 'c-bills', accountId: 'a-card' })).toBe(true)
+    expect(hit({ categoryId: 'c-rent', accountId: 'a-cash' })).toBe(false)
+    expect(hit({ categoryId: 'c-food', accountId: 'a-hdfc' })).toBe(false)
+    expect(hit({ categoryId: null, accountId: 'a-hdfc' })).toBe(false)
+    expect(hit({ categoryId: 'c-rent', accountId: null })).toBe(false)
   })
 
   it('matches the same rows a budget used to count', () => {
@@ -675,8 +708,7 @@ describe('budgetFilter', () => {
     ).toBe(false)
     const both = budget({
       id: 'b-both',
-      categoryId: 'c1',
-      categoryName: 'Dining',
+      categories: [{ id: 'c1', name: 'Dining', emoji: null }],
       labels: [{ id: 'l1', name: 'weekend' }],
     })
     expect(

@@ -4,6 +4,8 @@ import {
   BASELINE_SCHEMA_VERSION,
   DB_NAME,
   MIGRATION_21_SQL,
+  MIGRATION_22_SQL,
+  MIGRATION_23_SQL,
   SCHEMA_SQL,
   SCHEMA_VERSION,
   SEED_CASH_ACCOUNT,
@@ -206,6 +208,16 @@ async function migrationV21(db: SQLiteDatabase): Promise<void> {
   }
 }
 
+/** v22: any number of budgets can be pinned, in pin_order. display_order is left untouched. */
+async function migrationV22(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(MIGRATION_22_SQL)
+}
+
+/** v23: optional budget name. */
+async function migrationV23(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(MIGRATION_23_SQL)
+}
+
 /**
  * Ordered schema changes after the v20 baseline. MIGRATIONS[i] upgrades
  * user_version BASELINE_SCHEMA_VERSION + i to BASELINE_SCHEMA_VERSION + i + 1.
@@ -213,6 +225,8 @@ async function migrationV21(db: SQLiteDatabase): Promise<void> {
  */
 export const MIGRATIONS: readonly Migration[] = [
   migrationV21,
+  migrationV22,
+  migrationV23,
 ]
 
 export type SchemaErrorCode = 'pre-release' | 'too-new' | 'migration-failed'

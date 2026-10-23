@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MIGRATION_21_SQL, SCHEMA_SQL, SEED_CATEGORIES } from './schema'
+import { CURRENT_SCHEMA_SQL, SEED_CATEGORIES } from './schema'
 import { applyIncomingSms } from '../sms/applySms'
 import { replaceSmsLedger } from '../sms/reloadLedger'
 import { loadTransactions, updateTransaction } from './transactions'
@@ -20,8 +20,7 @@ let db: SQLiteDatabase
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys=ON')
-  sqlite.exec(SCHEMA_SQL)
-  sqlite.exec(MIGRATION_21_SQL)
+  sqlite.exec(CURRENT_SCHEMA_SQL)
   for (const category of SEED_CATEGORIES) sqlite.prepare(`INSERT INTO categories
     (id,name,emoji,kind,created_at,updated_at) VALUES (?,?,?,'spend','2026-10-01','2026-10-01')`).run(category.id, category.name, category.emoji)
   const adapter = {

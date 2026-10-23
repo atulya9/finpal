@@ -150,6 +150,8 @@ export async function deleteAccounts(ids: string[]): Promise<AccountRecord[]> {
       if (!row || row.merged_into_id || row.archived_at) continue
 
       await retargetRuleAccounts(txn, [id], null, now)
+      // Budgets drop the account (like a deleted category); saved filters keep it and match nothing.
+      await retargetStoredFilters(txn, 'account', id, null)
       await txn.runAsync(
         `UPDATE transactions
          SET account_id = NULL, updated_at = ?

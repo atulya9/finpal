@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import {
   Alert,
   Keyboard,
@@ -27,6 +27,7 @@ import {
   type BudgetPreset,
 } from '../budgetSchedule'
 import {
+  formatAccountShort,
   formatCategoryLabel,
   formatPaiseAsInr,
   formatPaiseForInput,
@@ -35,11 +36,13 @@ import {
 import {
   BUDGET_COLORS,
   createBudget,
+  loadAccountRecords,
   loadBudgetRecords,
   loadCategoryRecords,
   loadLabelRecords,
   pickUnusedBudgetColor,
   updateBudget,
+  type AccountRecord,
   type BudgetRecord,
   type CategoryRecord,
   type LabelRecord,
@@ -52,6 +55,7 @@ import {
   touchMin,
   type ThemeColors,
 } from '../theme'
+import { AccountIcon } from '../components/AccountIcon'
 import { TourAnchor } from '../components/TourAnchor'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { useTour } from '../TourContext'
@@ -73,11 +77,15 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
   const { scheme } = useTheme()
   const { colors, styles } = useThemedStyles(makeStyles)
   const editing = mode.kind === 'edit' ? mode.budget : null
+  const [name, setName] = useState(editing?.name ?? '')
   const [amountText, setAmountText] = useState(
     editing ? formatPaiseForInput(editing.amountPaise) : '',
   )
-  const [categoryId, setCategoryId] = useState<string | null>(
-    editing?.categoryId ?? null,
+  const [categoryIds, setCategoryIds] = useState<Set<string>>(
+    () => new Set(editing?.categories.map((category) => category.id) ?? []),
+  )
+  const [accountIds, setAccountIds] = useState<Set<string>>(
+    () => new Set(editing?.accounts.map((account) => account.id) ?? []),
   )
   const [repeats, setRepeats] = useState(editing ? editing.repeats : true)
   const [startsAt, setStartsAt] = useState<Date>(() =>
@@ -88,12 +96,33 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
   )
   const [iosField, setIosField] = useState<'start' | 'end' | null>(null)
   const [categories, setCategories] = useState<CategoryRecord[]>([])
+  const [accounts, setAccounts] = useState<AccountRecord[]>([])
+  // Archived or merged accounts already in the budget still need a chip so they can be removed.
+  const accountChoices = useMemo(() => {
+    const active = accounts.map((item) => ({
+      id: item.id,
+      label: formatAccountShort({ ...item, iconKey: item.icon_key }),
+      iconKey: item.icon_key,
+      emoji: item.emoji,
+      type: item.type,
+    }))
+    const known = new Set(active.map((item) => item.id))
+    const gone = (editing?.accounts ?? [])
+      .filter((item) => !known.has(item.id))
+      .map((item) => ({
+        id: item.id,
+        label: `${formatAccountShort(item)} (archived)`,
+        iconKey: item.iconKey,
+        emoji: item.emoji,
+        type: item.type,
+      }))
+    return [...active, ...gone]
+  }, [accounts, editing])
   const [catalog, setCatalog] = useState<LabelRecord[]>([])
   const [labelIds, setLabelIds] = useState<Set<string>>(
     () => new Set(editing?.labels.map((l) => l.id) ?? []),
   )
   const [color, setColor] = useState(editing?.color ?? BUDGET_COLORS[0])
-  const displayOrder = editing?.displayOrder ?? null
   const { step: tourStep } = useTour()
   const scrollRef = useRef<ScrollView>(null)
   const contentRef = useRef<View>(null)
@@ -107,12 +136,15 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
   )
 
   useEffect(() => {
-    void Promise.all([loadCategoryRecords(), loadLabelRecords()]).then(
-      ([nextCategories, nextLabels]) => {
-        setCategories(nextCategories)
-        setCatalog(nextLabels)
-      },
-    )
+    void Promise.all([
+      loadCategoryRecords(),
+      loadLabelRecords(),
+      loadAccountRecords(),
+    ]).then(([nextCategories, nextLabels, nextAccounts]) => {
+      setCategories(nextCategories)
+      setCatalog(nextLabels)
+      setAccounts(nextAccounts)
+    })
     if (!editing) {
       void loadBudgetRecords().then((rows) => {
         setColor(pickUnusedBudgetColor(rows.map((b) => b.color)))
@@ -206,17 +238,18 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
 
     const kept = editing && scheduleUnchanged ? editing : null
     const input = {
+      name,
       amountPaise,
       repeats,
       every: kept ? kept.every : inferEvery(startsAt, endsAt),
-      categoryId,
+      categoryIds: [...categoryIds],
+      accountIds: [...accountIds],
       labelIds: [...labelIds],
       startsAt: localDayIso(startsAt),
       endsAt: localDayIso(endsAt),
       activeFrom: kept ? kept.activeFrom : null,
       untilAt: kept ? kept.untilAt : null,
       color,
-      displayOrder,
     }
 
     const next = editing
@@ -252,6 +285,23 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
         >
+          <View style={styles.field}>
+            <Text style={styles.label}>Name</Text>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder="Optional, e.g. Needs"
+              placeholderTextColor={colors.textMuted}
+              style={styles.input}
+              maxLength={40}
+              returnKeyType="done"
+              accessibilityLabel="Budget name"
+            />
+            <Text style={styles.hint}>
+              Left blank, the budget is titled by its categories, labels and accounts.
+            </Text>
+          </View>
+
           <TourAnchor id="budget-amount">
             <View style={styles.field}>
               <Text style={styles.label}>Amount</Text>
@@ -277,34 +327,49 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
 
           <TourAnchor id="budget-category">
             <View ref={categoryRef} collapsable={false} style={styles.field}>
-              <Text style={styles.label}>Category</Text>
+              <Text style={styles.label}>Categories</Text>
               <Text style={styles.hint}>
-                Optional. Overall applies to all spend unless you pick labels.
+                Optional. Counts spend in any of these.
               </Text>
               <View style={styles.chipCloud}>
                 <Pressable
-                  onPress={() => setCategoryId(null)}
-                  style={[styles.chip, categoryId === null && styles.chipOn]}
+                  onPress={() => setCategoryIds(new Set())}
+                  style={({ pressed }) => [
+                    styles.chip,
+                    categoryIds.size === 0 && styles.chipOn,
+                    pressed && styles.pressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: categoryIds.size === 0 }}
+                  accessibilityLabel="All categories"
                 >
                   <Text
                     style={[
                       styles.chipText,
-                      categoryId === null && styles.chipTextOn,
+                      categoryIds.size === 0 && styles.chipTextOn,
                     ]}
                   >
-                    Overall
+                    All categories
                   </Text>
                 </Pressable>
                 {categories.map((item) => {
-                  const on = categoryId === item.id
+                  const on = categoryIds.has(item.id)
+                  const label = formatCategoryLabel(item.name, item.emoji)
                   return (
                     <Pressable
                       key={item.id}
-                      onPress={() => setCategoryId(item.id)}
-                      style={[styles.chip, on && styles.chipOn]}
+                      onPress={() => setCategoryIds((prev) => toggleMember(prev, item.id))}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        on && styles.chipOn,
+                        pressed && styles.pressed,
+                      ]}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      accessibilityLabel={label}
                     >
                       <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                        {formatCategoryLabel(item.name, item.emoji)}
+                        {label}
                       </Text>
                     </Pressable>
                   )
@@ -312,6 +377,60 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
               </View>
             </View>
           </TourAnchor>
+
+          {accounts.length > 1 || accountIds.size > 0 ? (
+            <View style={styles.field}>
+              <Text style={styles.label}>Accounts</Text>
+              <Text style={styles.hint}>
+                Optional. Counts spend paid from any of these.
+              </Text>
+              <View style={styles.chipCloud}>
+                <Pressable
+                  onPress={() => setAccountIds(new Set())}
+                  style={({ pressed }) => [
+                    styles.chip,
+                    accountIds.size === 0 && styles.chipOn,
+                    pressed && styles.pressed,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: accountIds.size === 0 }}
+                  accessibilityLabel="All accounts"
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      accountIds.size === 0 && styles.chipTextOn,
+                    ]}
+                  >
+                    All accounts
+                  </Text>
+                </Pressable>
+                {accountChoices.map((item) => {
+                  const on = accountIds.has(item.id)
+                  return (
+                    <Pressable
+                      key={item.id}
+                      onPress={() => setAccountIds((prev) => toggleMember(prev, item.id))}
+                      style={({ pressed }) => [
+                        styles.chip,
+                        styles.accountChip,
+                        on && styles.chipOn,
+                        pressed && styles.pressed,
+                      ]}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: on }}
+                      accessibilityLabel={item.label}
+                    >
+                      <AccountIcon iconKey={item.iconKey} emoji={item.emoji} type={item.type} size={18} />
+                      <Text style={[styles.chipText, on && styles.chipTextOn]}>
+                        {item.label}
+                      </Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+            </View>
+          ) : null}
 
           <View style={styles.field}>
             <Text style={styles.label}>Labels</Text>
@@ -475,6 +594,13 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
   )
 }
 
+function toggleMember(selected: Set<string>, id: string): Set<string> {
+  const next = new Set(selected)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  return next
+}
+
 function formatDay(d: Date): string {
   return d.toLocaleDateString('en-IN', {
     day: 'numeric',
@@ -555,6 +681,10 @@ function makeStyles(colors: ThemeColors) {
     fontSize: font.body,
     color: colors.text,
     backgroundColor: colors.surface,
+  },
+  accountChip: {
+    flexDirection: 'row',
+    gap: space.xs,
   },
   chipCloud: {
     flexDirection: 'row',

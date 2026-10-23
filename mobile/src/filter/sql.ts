@@ -37,9 +37,9 @@ export function buildFilterSql(
   if (filter.accountIds && filter.accountIds.length > 0) {
     const marks = filter.accountIds.map(() => '?').join(', ')
     clauses.push(
-      `(${alias}.account_id IN (${marks}) OR ${alias}.counterparty_account_id IN (${marks}))`,
+      `(${alias}.account_id IN (${marks}) OR (${alias}.kind = ? AND ${alias}.counterparty_account_id IN (${marks})))`,
     )
-    params.push(...filter.accountIds, ...filter.accountIds)
+    params.push(...filter.accountIds, 'transfer', ...filter.accountIds)
   }
 
   if (filter.categoryIds && filter.categoryIds.length > 0) {

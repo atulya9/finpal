@@ -19,14 +19,14 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons, MaterialIcons } from '@expo/vector-icons'
 import { TourAnchor } from '../components/TourAnchor'
 import { formatBudgetWhen } from '../budgetSchedule'
-import { formatBudgetScope, formatPaiseAsInr } from '../format'
+import { formatBudgetScope, formatBudgetTitle, formatPaiseAsInr } from '../format'
 import { animateLayout } from '../layoutAnim'
 import type { SettingsStackParamList } from '../navigation'
 import {
   deleteBudget,
   deleteBudgets,
   loadBudgetRecords,
-  setBudgetDisplayOrder,
+  setBudgetPinOrder,
   type BudgetRecord,
 } from '../storage'
 import {
@@ -90,12 +90,12 @@ export function BudgetsScreen({ onBack }: Props) {
   const displayed = useMemo(
     () =>
       (budgets ?? [])
-        .filter((b) => b.displayOrder !== null)
-        .sort((a, b) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0)),
+        .filter((b) => b.pinOrder !== null)
+        .sort((a, b) => (a.pinOrder ?? 0) - (b.pinOrder ?? 0)),
     [budgets],
   )
   const hidden = useMemo(
-    () => (budgets ?? []).filter((b) => b.displayOrder === null),
+    () => (budgets ?? []).filter((b) => b.pinOrder === null),
     [budgets],
   )
 
@@ -132,7 +132,7 @@ export function BudgetsScreen({ onBack }: Props) {
   }
 
   function persistDisplayed(next: BudgetRecord[]) {
-    return setBudgetDisplayOrder(next.map((b) => b.id)).then(setBudgets)
+    return setBudgetPinOrder(next.map((b) => b.id)).then(setBudgets)
   }
 
   function startDrag(item: BudgetRecord, e: GestureResponderEvent, row: View | null) {
@@ -191,15 +191,7 @@ export function BudgetsScreen({ onBack }: Props) {
     if (!session) return
 
     const { displayed: shown, hidden: rest } = splitSections(rowsRef.current)
-    let overflow = false
-    if (shown.length > 3) {
-      overflow = true
-      rest.unshift(...shown.splice(3))
-    }
     commitRows(buildRows(shown, rest, { dragging: false }))
-    if (overflow) {
-      Alert.alert('Activity', 'You can show up to 3 budgets.')
-    }
     void persistDisplayed(shown)
   }
 
@@ -323,8 +315,7 @@ export function BudgetsScreen({ onBack }: Props) {
         </View>
         <Text style={styles.heading}>Budgets</Text>
         <Text style={styles.subheading}>
-          Hold the six dots and drag to show a budget on Activity (max 3). Tap
-          to edit.
+          Hold the six dots and drag to show a budget on Activity. Tap to edit.
         </Text>
       </View>
 
@@ -687,11 +678,13 @@ function moveRow(list: RowItem[], from: number, to: number): RowItem[] {
 }
 
 function budgetTitle(item: BudgetRecord): string {
-  return formatBudgetScope(item)
+  return formatBudgetTitle(item)
 }
 
+/** A named budget shows its scope here, since the title no longer does. */
 function budgetMeta(item: BudgetRecord): string {
-  return formatBudgetWhen(item)
+  const when = formatBudgetWhen(item)
+  return item.name ? `${formatBudgetScope(item)} · ${when}` : when
 }
 
 function makeStyles(colors: ThemeColors) {

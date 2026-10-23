@@ -76,9 +76,11 @@ function tx(
 function budget(
   partial: Partial<BudgetRecord> & Pick<BudgetRecord, 'id'>,
 ): BudgetRecord {
-  const categoryId = partial.categoryId ?? null
+  const categories = partial.categories ?? []
+  const accounts = partial.accounts ?? []
   const labels = partial.labels ?? []
   return {
+    name: null,
     amountPaise: 10_000_00,
     repeats: true,
     every: 'month',
@@ -87,10 +89,9 @@ function budget(
     activeFrom: null,
     untilAt: null,
     color: '#0369a1',
-    displayOrder: null,
-    categoryId,
-    categoryName: null,
-    categoryEmoji: null,
+    pinOrder: null,
+    categories,
+    accounts,
     labels,
     ...partial,
     filter: partial.filter ?? {
@@ -98,7 +99,8 @@ function budget(
       kinds: ['spend'],
       ignored: ['active'],
       review: ['confirmed'],
-      ...(categoryId ? { categoryIds: [categoryId] } : {}),
+      ...(categories.length > 0 ? { categoryIds: categories.map((category) => category.id) } : {}),
+      ...(accounts.length > 0 ? { accountIds: accounts.map((account) => account.id) } : {}),
       ...(labels.length > 0 ? { labelIds: labels.map((label) => label.id) } : {}),
     },
   }
@@ -283,8 +285,7 @@ describe('transactionMatchesBudget', () => {
   const overall = budget({ id: 'b-all' })
   const dining = budget({
     id: 'b-food',
-    categoryName: 'Dining',
-    categoryId: 'c1',
+    categories: [{ id: 'c1', name: 'Dining', emoji: null }],
   })
   const tagged = budget({
     id: 'b-tag',
@@ -388,6 +389,14 @@ describe('budgetGlance', () => {
   it('keeps unpinned budgets behind See all unless filling', () => {
     expect(budgetGlance(['p'], ['h'], ['i'], false)).toEqual({
       active: ['p'],
+      inactive: [],
+      extra: true,
+    })
+  })
+
+  it('caps pinned budgets at three in the collapsed glance', () => {
+    expect(budgetGlance(['p1', 'p2', 'p3', 'p4'], ['h'], [], false)).toEqual({
+      active: ['p1', 'p2', 'p3'],
       inactive: [],
       extra: true,
     })

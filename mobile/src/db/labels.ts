@@ -82,6 +82,7 @@ export async function updateLabel(
 
     if (toRow && toRow.id !== fromRow.id) {
       await retargetStoredFilters(txn, 'label', fromRow.id, toRow.id)
+      await retargetRuleLabels(txn, fromKey, toKey)
       await txn.runAsync(`INSERT OR IGNORE INTO merchant_preference_revision_labels (revision_id,label_id)
         SELECT revision_id,? FROM merchant_preference_revision_labels WHERE label_id=?`, toRow.id, fromRow.id)
       await txn.runAsync('DELETE FROM merchant_preference_revision_labels WHERE label_id=?', fromRow.id)
@@ -106,6 +107,7 @@ export async function updateLabel(
       return
     }
 
+    if (!namesMatch(fromKey, toKey)) await retargetRuleLabels(txn, fromKey, toKey)
     await txn.runAsync(
       'UPDATE labels SET name = ?, updated_at = ? WHERE id = ?',
       toKey,
@@ -155,6 +157,42 @@ async function remapEnrichmentLabels(db: SQLiteDatabase, fromId: string, toId: s
   }
 }
 
+/**
+ * SMS rules name their label as text, so a rule would quietly recreate a deleted label
+ * and keep the old name after a rename. Point those rules at the new name, or clear the
+ * label (`null`); a rule left with nothing to do is removed. Returns how many rules changed.
+ */
+async function retargetRuleLabels(txn: SQLiteDatabase, from: string, to: string | null): Promise<number> {
+  const rows = await txn.getAllAsync<{ id: string; then_json: string }>('SELECT id, then_json FROM sms_rules')
+  let changed = 0
+  for (const row of rows) {
+    let then: { action?: string; category?: string; merchant?: string; label?: string; accountId?: string }
+    try { then = JSON.parse(row.then_json) } catch { continue }
+    if (!then || typeof then.label !== 'string' || !namesMatch(normalizeName(then.label), from)) continue
+    changed += 1
+    if (to) then.label = to
+    else delete then.label
+    if (then.action === 'label' && !then.category && !then.merchant?.trim() && !then.label?.trim() && !then.accountId?.trim()) {
+      await txn.runAsync('DELETE FROM sms_rules WHERE id = ?', row.id)
+    } else {
+      await txn.runAsync('UPDATE sms_rules SET then_json = ?, updated_at = ? WHERE id = ?', JSON.stringify(then), nowIso(), row.id)
+    }
+  }
+  return changed
+}
+
+/** How many SMS rules set one of these labels, for the delete confirmation. */
+export async function countRulesUsingLabels(names: string[]): Promise<number> {
+  const keys = uniqueNames(names)
+  const rows = await (await getDb()).getAllAsync<{ then_json: string }>('SELECT then_json FROM sms_rules')
+  return rows.filter((row) => {
+    try {
+      const label: unknown = JSON.parse(row.then_json)?.label
+      return typeof label === 'string' && keys.some((key) => namesMatch(normalizeName(label), key))
+    } catch { return false }
+  }).length
+}
+
 export async function deleteLabel(name: string): Promise<LabelRecord[]> {
   return deleteLabels([name])
 }
@@ -171,6 +209,7 @@ export async function deleteLabels(names: string[]): Promise<LabelRecord[]> {
         name,
       )
       if (row) await retargetStoredFilters(txn, 'label', row.id, null)
+      await retargetRuleLabels(txn, name, null)
       await txn.runAsync(
         'DELETE FROM labels WHERE name = ? COLLATE NOCASE',
         name,

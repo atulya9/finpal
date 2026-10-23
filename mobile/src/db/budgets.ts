@@ -8,7 +8,7 @@ import {
 import { parseFilter } from '../filter/evaluate'
 import { buildFilterSql } from '../filter/sql'
 import { FILTER_VERSION, type Filter } from '../filter/types'
-import type { BudgetEvery } from './types'
+import type { AccountType, BudgetEvery } from './types'
 import { getDb } from './client'
 import { newId, nowIso } from './util'
 
@@ -42,20 +42,36 @@ export type BudgetRecord = BudgetSchedule & {
   id: string
   amountPaise: number
   color: string
-  displayOrder: number | null
-  /** Stored scope. Category and label fields below are derived from it for the editor. */
+  /** User title. Null shows the scope (categories, labels, accounts) instead. */
+  name: string | null
+  /** NULL when not pinned. Lower numbers come first. */
+  pinOrder: number | null
+  /** Stored scope. Category, account, and label fields below are derived from it. */
   filter: Filter
-  categoryId: string | null
-  categoryName: string | null
-  categoryEmoji: string | null
+  /** Filter order. Ids whose category row is gone are skipped. */
+  categories: { id: string; name: string; emoji: string | null }[]
+  /** Filter order. Kept when the account row exists, including archived or merged. */
+  accounts: BudgetAccount[]
   labels: BudgetLabel[]
 }
 
+export type BudgetAccount = {
+  id: string
+  name: string
+  institution: string | null
+  last4: string | null
+  type: AccountType
+  iconKey: string | null
+  emoji: string | null
+}
+
 export type BudgetInput = BudgetSchedule & {
+  /** Blank is stored as null. */
+  name?: string | null
   amountPaise: number
   color: string
-  displayOrder: number | null
-  categoryId: string | null
+  categoryIds: string[]
+  accountIds: string[]
   labelIds: string[]
 }
 
@@ -69,11 +85,16 @@ type BudgetSqlRow = {
   active_from: string | null
   until_at: string | null
   color: string
-  display_order: number | null
+  pin_order: number | null
   filter_json: string | null
+  name: string | null
 }
 
 type Db = Awaited<ReturnType<typeof getDb>>
+
+function cleanName(name: string | null | undefined): string | null {
+  return name?.trim() || null
+}
 
 function parseEvery(value: string): BudgetEvery {
   if (value === 'week' || value === 'month' || value === 'year' || value === 'span') {
@@ -86,30 +107,17 @@ function parseRepeats(value: number | string | null): boolean {
   return value === 1 || value === '1'
 }
 
-function parseDisplayOrder(value: number | null): number | null {
-  if (value === 1 || value === 2 || value === 3) return value
-  return null
+function parsePinOrder(value: number | null): number | null {
+  if (typeof value !== 'number' || !Number.isInteger(value)) return null
+  return value
 }
+
+/** Pin a new budget after every budget that is already pinned. */
 
 export function pickUnusedBudgetColor(used: string[]): string {
   const taken = new Set(used.map((c) => c.toLowerCase()))
   const free = BUDGET_COLORS.find((c) => !taken.has(c.toLowerCase()))
   return free ?? BUDGET_COLORS[used.length % BUDGET_COLORS.length]!
-}
-
-/**
- * Glance slot for a budget that is about to be created.
- * The first budgets are shown. Once three exist, a new one stays off the glance
- * even when a display slot is free.
- */
-export function displayOrderForNewBudget(
-  existing: readonly { displayOrder: number | null }[],
-): number | null {
-  if (existing.length >= 3) return null
-  const taken = new Set(existing.map((budget) => budget.displayOrder))
-  if (!taken.has(1)) return 1
-  if (!taken.has(2)) return 2
-  return 3
 }
 
 function spendFilter(): Filter {
@@ -144,17 +152,45 @@ function uniqueIds(ids: readonly string[]): string[] {
   return next
 }
 
-/** Replace only the category and label facets. Every other facet stays. */
-function withScope(base: Filter, categoryId: string | null, labelIds: readonly string[]): Filter {
+/** Replace category, label, and account facets. Every other facet stays. Empty lists omit the facet. */
+function withScope(
+  base: Filter,
+  categoryIds: readonly string[],
+  labelIds: readonly string[],
+  accountIds: readonly string[],
+): Filter {
   const next: Filter = { ...base }
-  const labels = uniqueIds(labelIds)
-  // The editor shows one category; keep any others while that one is unchanged.
-  if (categoryId) {
-    next.categoryIds = base.categoryIds?.[0] === categoryId ? [...base.categoryIds] : [categoryId]
-  } else delete next.categoryIds
-  if (labels.length > 0) next.labelIds = labels
-  else delete next.labelIds
+  setIdFacet(next, 'categoryIds', categoryIds)
+  setIdFacet(next, 'labelIds', labelIds)
+  setIdFacet(next, 'accountIds', accountIds)
   return next
+}
+
+function setIdFacet(
+  filter: Filter,
+  key: 'categoryIds' | 'labelIds' | 'accountIds',
+  ids: readonly string[],
+): void {
+  const next = uniqueIds(ids)
+  if (next.length > 0) filter[key] = next
+  else delete filter[key]
+}
+
+/** Filter order, first id wins. Rows that are not in `rows` are skipped. */
+function inFilterOrder<T>(
+  ids: readonly string[] | undefined,
+  rows: Map<string, T>,
+): ({ id: string } & T)[] {
+  const out: ({ id: string } & T)[] = []
+  const seen = new Set<string>()
+  for (const id of ids ?? []) {
+    if (!id || seen.has(id)) continue
+    seen.add(id)
+    const row = rows.get(id)
+    if (!row) continue
+    out.push({ id, ...row })
+  }
+  return out
 }
 
 function withoutDate(filter: Filter): Filter {
@@ -166,11 +202,11 @@ function withoutDate(filter: Filter): Filter {
 
 const SELECT_SQL = `
   SELECT b.id, b.amount_paise, b.starts_at, b.ends_at, b.repeats, b.every,
-         b.active_from, b.until_at, b.color, b.display_order, b.filter_json
+         b.active_from, b.until_at, b.color, b.pin_order, b.filter_json, b.name
   FROM budgets b
   ORDER BY
-    CASE WHEN b.display_order IS NULL THEN 1 ELSE 0 END,
-    b.display_order ASC,
+    CASE WHEN b.pin_order IS NULL THEN 1 ELSE 0 END,
+    b.pin_order ASC,
     b.created_at DESC
 `
 
@@ -178,16 +214,13 @@ export async function loadBudgetRecords(): Promise<BudgetRecord[]> {
   const db = await getDb()
   const rows = await db.getAllAsync<BudgetSqlRow>(SELECT_SQL)
   const loaded = rows.map((row) => ({ row, filter: readStoredFilter(row.filter_json) }))
-  const categoryIds = [...new Set(loaded.flatMap((item) => {
-    const id = item.filter.categoryIds?.[0]
-    return id ? [id] : []
-  }))]
+  const categoryIds = [...new Set(loaded.flatMap((item) => item.filter.categoryIds ?? []))]
+  const accountIds = [...new Set(loaded.flatMap((item) => item.filter.accountIds ?? []))]
   const labelIds = [...new Set(loaded.flatMap((item) => item.filter.labelIds ?? []))]
   const categories = await loadCategoriesByIds(db, categoryIds)
+  const accounts = await loadAccountsByIds(db, accountIds)
   const labels = await loadLabelsByIds(db, labelIds)
   return loaded.map(({ row, filter }) => {
-    const categoryId = filter.categoryIds?.[0] ?? null
-    const category = categoryId ? categories.get(categoryId) : undefined
     const wanted = new Set(filter.labelIds ?? [])
     return {
       id: row.id,
@@ -199,11 +232,11 @@ export async function loadBudgetRecords(): Promise<BudgetRecord[]> {
       activeFrom: row.active_from,
       untilAt: row.until_at,
       color: row.color,
-      displayOrder: parseDisplayOrder(row.display_order),
+      name: row.name?.trim() || null,
+      pinOrder: parsePinOrder(row.pin_order),
       filter,
-      categoryId,
-      categoryName: category?.name ?? null,
-      categoryEmoji: category?.emoji ?? null,
+      categories: inFilterOrder(filter.categoryIds, categories),
+      accounts: inFilterOrder(filter.accountIds, accounts),
       labels: labels.filter((label) => wanted.has(label.id)),
     }
   })
@@ -221,6 +254,39 @@ async function loadCategoriesByIds(
     ...ids,
   )
   for (const row of rows) map.set(row.id, { name: row.name, emoji: row.emoji })
+  return map
+}
+
+/** Includes archived and merged accounts. Missing ids are omitted by the caller. */
+async function loadAccountsByIds(
+  db: Db,
+  ids: string[],
+): Promise<Map<string, Omit<BudgetAccount, 'id'>>> {
+  const map = new Map<string, Omit<BudgetAccount, 'id'>>()
+  if (ids.length === 0) return map
+  const placeholders = ids.map(() => '?').join(', ')
+  const rows = await db.getAllAsync<{
+    id: string
+    name: string
+    institution: string | null
+    last4: string | null
+    type: AccountType
+    icon_key: string | null
+    emoji: string | null
+  }>(
+    `SELECT id, name, institution, last4, type, icon_key, emoji FROM accounts WHERE id IN (${placeholders})`,
+    ...ids,
+  )
+  for (const row of rows) {
+    map.set(row.id, {
+      name: row.name,
+      institution: row.institution,
+      last4: row.last4,
+      type: row.type,
+      iconKey: row.icon_key,
+      emoji: row.emoji,
+    })
+  }
   return map
 }
 
@@ -292,27 +358,6 @@ async function sumSpendInWindow(
   return Math.trunc(row?.spent ?? 0)
 }
 
-async function claimDisplayOrder(
-  db: Db,
-  order: number | null,
-  exceptId?: string,
-): Promise<void> {
-  if (order === null) return
-  if (exceptId) {
-    await db.runAsync(
-      `UPDATE budgets SET display_order = NULL
-       WHERE display_order = ? AND id != ?`,
-      order,
-      exceptId,
-    )
-  } else {
-    await db.runAsync(
-      'UPDATE budgets SET display_order = NULL WHERE display_order = ?',
-      order,
-    )
-  }
-}
-
 export async function createBudget(
   input: BudgetInput,
 ): Promise<BudgetRecord[]> {
@@ -320,16 +365,20 @@ export async function createBudget(
   const now = nowIso()
   const existing = await loadBudgetRecords()
   const color = input.color || pickUnusedBudgetColor(existing.map((b) => b.color))
-  const displayOrder = parseDisplayOrder(input.displayOrder) ?? displayOrderForNewBudget(existing)
   const id = newId()
-  const filter = withScope(spendFilter(), input.categoryId, input.labelIds)
+  const filter = withScope(
+    spendFilter(),
+    input.categoryIds,
+    input.labelIds,
+    input.accountIds,
+  )
   await db.withExclusiveTransactionAsync(async (txn) => {
-    await claimDisplayOrder(txn, displayOrder)
     await txn.runAsync(
       `INSERT INTO budgets
         (id, category_id, filter_json, amount_paise, starts_at, ends_at, repeats, every,
-         active_from, until_at, color, display_order, created_at, updated_at)
-       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         active_from, until_at, color, name, display_order, pin_order, created_at, updated_at)
+       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL,
+         (SELECT COALESCE(MAX(pin_order), -1) + 1 FROM budgets), ?, ?)`,
       id,
       JSON.stringify(filter),
       input.amountPaise,
@@ -340,7 +389,7 @@ export async function createBudget(
       input.activeFrom,
       input.untilAt,
       color,
-      displayOrder,
+      cleanName(input.name),
       now,
       now,
     )
@@ -354,23 +403,23 @@ export async function updateBudget(
 ): Promise<BudgetRecord[]> {
   const db = await getDb()
   const now = nowIso()
-  const displayOrder = parseDisplayOrder(input.displayOrder)
   await db.withExclusiveTransactionAsync(async (txn) => {
-    await claimDisplayOrder(txn, displayOrder, id)
     const existing = await txn.getFirstAsync<{ filter_json: string | null }>(
       'SELECT filter_json FROM budgets WHERE id = ?',
       id,
     )
     const filter = withScope(
       readStoredFilter(existing?.filter_json ?? null),
-      input.categoryId,
+      input.categoryIds,
       input.labelIds,
+      input.accountIds,
     )
+    // pin_order stays as it is. display_order is legacy and left NULL.
     await txn.runAsync(
       `UPDATE budgets
        SET category_id = NULL, filter_json = ?, amount_paise = ?, starts_at = ?, ends_at = ?,
            repeats = ?, every = ?, active_from = ?, until_at = ?,
-           color = ?, display_order = ?, updated_at = ?
+           color = ?, name = ?, display_order = NULL, updated_at = ?
        WHERE id = ?`,
       JSON.stringify(filter),
       input.amountPaise,
@@ -381,7 +430,7 @@ export async function updateBudget(
       input.activeFrom,
       input.untilAt,
       input.color,
-      displayOrder,
+      cleanName(input.name),
       now,
       id,
     )
@@ -390,19 +439,18 @@ export async function updateBudget(
   return loadBudgetRecords()
 }
 
-/** `ids` are the budgets to show, in order (max 3). Everyone else is hidden. */
-export async function setBudgetDisplayOrder(
-  ids: string[],
+/** `pinnedIds` are the pinned budgets, in order. Everyone else is unpinned. */
+export async function setBudgetPinOrder(
+  pinnedIds: string[],
 ): Promise<BudgetRecord[]> {
-  const top = ids.slice(0, 3)
   const db = await getDb()
   const now = nowIso()
   await db.withExclusiveTransactionAsync(async (txn) => {
-    await txn.runAsync('UPDATE budgets SET display_order = NULL')
-    for (const [i, id] of top.entries()) {
+    await txn.runAsync('UPDATE budgets SET pin_order = NULL, display_order = NULL')
+    for (const [i, id] of pinnedIds.entries()) {
       await txn.runAsync(
-        'UPDATE budgets SET display_order = ?, updated_at = ? WHERE id = ?',
-        i + 1,
+        'UPDATE budgets SET pin_order = ?, updated_at = ? WHERE id = ?',
+        i,
         now,
         id,
       )
