@@ -7,6 +7,7 @@ import {
   formatBudgetScope,
   formatBudgetTitle,
   formatTxnAccount,
+  formatWhenRelative,
 } from './format'
 
 function acct(name: string) {
@@ -289,5 +290,37 @@ describe('formatTxnAccount', () => {
         { fallback: 'bank' },
       ),
     ).toBe('HDFC')
+  })
+})
+
+describe('formatWhenRelative', () => {
+  // Local wall-clock times, so the day boundaries follow the phone's calendar.
+  const at = (y: number, mo: number, d: number, h: number, mi = 0) =>
+    new Date(y, mo - 1, d, h, mi).toISOString()
+  const now = new Date(2026, 9, 24, 0, 30) // 24 Oct 2026, 12:30 AM
+
+  it('counts minutes and hours across midnight', () => {
+    expect(formatWhenRelative(at(2026, 10, 24, 0, 30), now)).toBe('Now')
+    expect(formatWhenRelative(at(2026, 10, 24, 0, 29), now)).toBe('1 minute ago')
+    expect(formatWhenRelative(at(2026, 10, 23, 23, 50), now)).toBe('40 minutes ago')
+    expect(formatWhenRelative(at(2026, 10, 23, 23, 0), now)).toBe('1 hour ago')
+    expect(formatWhenRelative(at(2026, 10, 23, 19, 0), now)).toBe('5 hours ago')
+  })
+
+  it('switches to a clock time at six hours', () => {
+    const noon = new Date(2026, 9, 24, 12, 0)
+    expect(formatWhenRelative(at(2026, 10, 24, 6, 1), noon)).toBe('5 hours ago')
+    expect(formatWhenRelative(at(2026, 10, 24, 5, 59), noon)).toBe('Today at 5:59 AM')
+    expect(formatWhenRelative(at(2026, 10, 23, 18, 0), now)).toBe('Yesterday at 6:00 PM')
+  })
+
+  it('shows only the date for older rows', () => {
+    expect(formatWhenRelative(at(2026, 10, 2, 11, 48), now)).toBe('2 Oct')
+    expect(formatWhenRelative(at(2025, 10, 2, 11, 48), now)).toBe('2 Oct 2025')
+  })
+
+  it('labels a future time by its day', () => {
+    expect(formatWhenRelative(at(2026, 10, 24, 9, 14), now)).toBe('Today at 9:14 AM')
+    expect(formatWhenRelative(at(2026, 11, 2, 9, 14), now)).toBe('2 Nov')
   })
 })

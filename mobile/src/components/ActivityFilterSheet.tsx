@@ -48,6 +48,7 @@ import {
 } from '../theme'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { TX_PURPOSES, purposeLabel } from '../txnKind'
+import { Chip } from '../ui'
 
 type Props = {
   visible: boolean
@@ -276,7 +277,7 @@ export function ActivityFilterSheet({
                   <Chip
                     key={item.value}
                     label={item.label}
-                    on={
+                    selected={
                       item.value === 'month'
                         ? draft.filter.date?.preset === 'month' &&
                           draft.monthCursor == null
@@ -318,7 +319,8 @@ export function ActivityFilterSheet({
                   <Chip
                     key={value}
                     label={purposeLabel(value)}
-                    on={(draft.filter.kinds ?? []).includes(value)}
+                    selected={(draft.filter.kinds ?? []).includes(value)}
+                    multiple
                     onPress={() =>
                       setDraft((prev) => ({
                         ...prev,
@@ -337,7 +339,8 @@ export function ActivityFilterSheet({
               <View style={styles.chipCloud}>
                 <Chip
                   label="Active"
-                  on={(draft.filter.ignored ?? []).includes('active')}
+                  selected={(draft.filter.ignored ?? []).includes('active')}
+                  multiple
                   onPress={() =>
                     setDraft((prev) => ({
                       ...prev,
@@ -353,7 +356,8 @@ export function ActivityFilterSheet({
                 />
                 <Chip
                   label="Ignored"
-                  on={(draft.filter.ignored ?? []).includes('ignored')}
+                  selected={(draft.filter.ignored ?? []).includes('ignored')}
+                  multiple
                   onPress={() =>
                     setDraft((prev) => ({
                       ...prev,
@@ -391,7 +395,8 @@ export function ActivityFilterSheet({
                         key={item.id}
                         label={caption ?? ''}
                         accessibilityLabel={item.name}
-                        icon={
+                        multiple
+                        leading={
                           <AccountIcon
                             iconKey={item.icon_key}
                             emoji={item.emoji}
@@ -400,7 +405,7 @@ export function ActivityFilterSheet({
                             size={18}
                           />
                         }
-                        on={(draft.filter.accountIds ?? []).includes(item.id)}
+                        selected={(draft.filter.accountIds ?? []).includes(item.id)}
                         onPress={() =>
                           setDraft((prev) => ({
                             ...prev,
@@ -429,7 +434,8 @@ export function ActivityFilterSheet({
                     <Chip
                       key={item.id}
                       label={formatCategoryLabel(item.name, item.emoji)}
-                      on={(draft.filter.categoryIds ?? []).includes(item.id)}
+                      selected={(draft.filter.categoryIds ?? []).includes(item.id)}
+                      multiple
                       onPress={() =>
                         setDraft((prev) => ({
                           ...prev,
@@ -457,7 +463,8 @@ export function ActivityFilterSheet({
                     <Chip
                       key={item.id}
                       label={item.name}
-                      on={(draft.filter.labelIds ?? []).includes(item.id)}
+                      selected={(draft.filter.labelIds ?? []).includes(item.id)}
+                      multiple
                       onPress={() =>
                         setDraft((prev) => ({
                           ...prev,
@@ -485,8 +492,16 @@ export function ActivityFilterSheet({
                     <Chip
                       key={item.id}
                       label={formatBudgetTitle(item)}
-                      on={draft.budgetIds.includes(item.id)}
-                      color={item.color}
+                      selected={draft.budgetIds.includes(item.id)}
+                      multiple
+                      leading={
+                        <View
+                          style={[
+                            styles.dot,
+                            { backgroundColor: displayAccent(item.color, scheme) },
+                          ]}
+                        />
+                      }
                       onPress={() =>
                         setDraft((prev) => ({
                           ...prev,
@@ -518,47 +533,6 @@ function Section({
       <Text style={styles.sectionTitle}>{title}</Text>
       {children}
     </View>
-  )
-}
-
-function Chip({
-  label,
-  on,
-  onPress,
-  color,
-  icon,
-  accessibilityLabel,
-}: {
-  label: string
-  on: boolean
-  onPress: () => void
-  color?: string
-  icon?: ReactNode
-  accessibilityLabel?: string
-}) {
-  const { scheme } = useTheme()
-  const { colors, styles } = useThemedStyles(makeStyles)
-  return (
-    <Pressable
-      onPress={onPress}
-      style={[styles.chip, on && styles.chipOn]}
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: on }}
-      accessibilityLabel={accessibilityLabel ?? label}
-    >
-      {icon}
-      {color ? (
-        <View
-          style={[
-            styles.dot,
-            { backgroundColor: displayAccent(color, scheme) },
-          ]}
-        />
-      ) : null}
-      {label ? (
-        <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-      ) : null}
-    </Pressable>
   )
 }
 
@@ -613,7 +587,7 @@ function makeStyles(colors: ThemeColors) {
     alignSelf: 'center',
     width: 36,
     height: 4,
-    borderRadius: 2,
+    borderRadius: radius.xs,
     backgroundColor: colors.border,
     marginTop: space.sm,
   },
@@ -668,33 +642,10 @@ function makeStyles(colors: ThemeColors) {
     flexWrap: 'wrap',
     gap: space.sm,
   },
-  chip: {
-    minHeight: touchMin - 8,
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  chipOn: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryMuted,
-  },
-  chipText: {
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  chipTextOn: {
-    color: colors.primary,
-  },
   dot: {
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: radius.xs,
   },
   dateRow: {
     flexDirection: 'row',
@@ -702,7 +653,7 @@ function makeStyles(colors: ThemeColors) {
   },
   dateField: {
     flex: 1,
-    minHeight: touchMin + 8,
+    minHeight: touchMin + space.sm,
     borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
@@ -718,7 +669,7 @@ function makeStyles(colors: ThemeColors) {
     letterSpacing: 0.4,
   },
   dateValue: {
-    marginTop: 2,
+    marginTop: space.xxs,
     fontSize: font.body,
     fontWeight: '600',
     color: colors.text,

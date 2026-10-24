@@ -11,7 +11,6 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Ionicons } from '@expo/vector-icons'
 import { firstGrapheme, graphemes } from '../db/util'
 import { namesMatch, normalizeName } from '../parseEntry'
 import {
@@ -20,6 +19,7 @@ import {
   type CategoryRecord,
 } from '../storage'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { BackButton, Button } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
@@ -125,15 +125,7 @@ export function CategoryEditorScreen({
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Pressable
-          onPress={onBack}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Back to categories"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.primary} />
-          <Text style={styles.backText}>Categories</Text>
-        </Pressable>
+        <BackButton label="Categories" onPress={onBack} />
         <Text style={styles.heading}>{title}</Text>
       </View>
 
@@ -162,11 +154,9 @@ export function CategoryEditorScreen({
                 <Pressable
                   key={item}
                   onPress={() => setEmoji(item)}
-                  style={[
-                    styles.emojiChip,
-                    emoji === item && styles.emojiChipOn,
-                  ]}
+                  style={[styles.emojiChip, emoji === item && styles.emojiChipOn]}
                   accessibilityRole="button"
+                  accessibilityState={{ selected: emoji === item }}
                   accessibilityLabel={`Use ${item}`}
                 >
                   <Text style={styles.emojiChipText}>{item}</Text>
@@ -192,14 +182,7 @@ export function CategoryEditorScreen({
         </ScrollView>
 
         <View style={styles.footer}>
-          <Pressable
-            onPress={() => void save()}
-            style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}
-          >
-            <Text style={styles.saveBtnText}>
-              {editing ? 'Save' : 'Add category'}
-            </Text>
-          </Pressable>
+          <Button label={editing ? 'Save' : 'Add category'} onPress={() => void save()} />
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -223,19 +206,6 @@ function makeStyles(colors: ThemeColors) {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
     gap: space.xs,
-  },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    minHeight: touchMin - 8,
-    marginLeft: -space.sm,
-    paddingRight: space.sm,
-  },
-  backText: {
-    fontSize: font.body,
-    color: colors.primary,
-    fontWeight: '600',
   },
   heading: {
     fontSize: font.title,
@@ -277,7 +247,7 @@ function makeStyles(colors: ThemeColors) {
     borderColor: colors.border,
     borderRadius: radius.md,
     textAlign: 'center',
-    fontSize: 24,
+    fontSize: font.title,
     color: colors.text,
     backgroundColor: colors.surface,
   },
@@ -301,7 +271,7 @@ function makeStyles(colors: ThemeColors) {
     backgroundColor: colors.primaryMuted,
   },
   emojiChipText: {
-    fontSize: 20,
+    fontSize: 20, // design-exempt: emoji glyph, not a text style
   },
   footer: {
     paddingHorizontal: space.lg,
@@ -309,21 +279,6 @@ function makeStyles(colors: ThemeColors) {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
-  },
-  saveBtn: {
-    minHeight: touchMin + 4,
-    borderRadius: radius.lg,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.88,
-  },
-  saveBtnText: {
-    color: colors.onPrimary,
-    fontSize: font.body,
-    fontWeight: '700',
   },
 })
 }

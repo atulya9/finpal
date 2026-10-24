@@ -11,7 +11,6 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Ionicons } from '@expo/vector-icons'
 import { getDb } from '../db/client'
 import { applyIncomingSms } from '../sms/applySms'
 import { seenSmsBody } from '../sms/events'
@@ -23,6 +22,7 @@ import {
   type ShortcutAddStatus,
 } from '../sms/shortcut'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { BackButton } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
@@ -75,15 +75,7 @@ export function ShortcutsScreen({ onBack }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Pressable
-          onPress={onBack}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Back to customize"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.primary} />
-          <Text style={styles.backText}>Customize</Text>
-        </Pressable>
+        <BackButton label="Customize" onPress={onBack} />
         <Text style={styles.heading}>Shortcuts</Text>
         <Text style={styles.subheading}>
           iPhone does not let an app read Messages. A Shortcut can pass a new
@@ -181,19 +173,6 @@ function makeStyles(colors: ThemeColors) {
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: colors.border,
       gap: space.xs,
-    },
-    backBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      minHeight: touchMin - 8,
-      marginLeft: -space.sm,
-      paddingRight: space.sm,
-    },
-    backText: {
-      fontSize: font.body,
-      color: colors.primary,
-      fontWeight: '600',
     },
     heading: {
       fontSize: font.title,

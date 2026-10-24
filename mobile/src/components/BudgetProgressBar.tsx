@@ -5,7 +5,7 @@ import { useTheme, useThemedStyles } from '../ThemeContext'
 import { displayAccent, font, space, type ThemeColors } from '../theme'
 
 /** Light red accent for a full bar. `displayAccent` swaps in the dark twin. */
-const OVER_ACCENT = '#dc2626'
+const OVER_ACCENT = '#dc2626' // design-exempt: keyed into ACCENT_DARK; not a theme token
 
 export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
   const { scheme } = useTheme()
@@ -54,7 +54,7 @@ export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
   item: {
-    gap: 6,
+    gap: space.sm,
   },
   top: {
     flexDirection: 'row',
@@ -64,7 +64,7 @@ function makeStyles(colors: ThemeColors) {
   dot: {
     width: 10,
     height: 10,
-    borderRadius: 5,
+    borderRadius: 5, // design-exempt: circle, half of the 10px dot; radius.xs would square it
   },
   name: {
     flex: 1,
@@ -84,13 +84,13 @@ function makeStyles(colors: ThemeColors) {
   },
   track: {
     height: 6,
-    borderRadius: 3,
+    borderRadius: 3, // design-exempt: 6px progress track; half-height capsule, not radius.xs
     backgroundColor: colors.border,
     overflow: 'hidden',
   },
   fill: {
     height: 6,
-    borderRadius: 3,
+    borderRadius: 3, // design-exempt: matches the track capsule
   },
   caption: {
     fontSize: font.caption,

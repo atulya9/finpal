@@ -55,8 +55,9 @@ import {
   type CategoryRecord,
   type LabelRecord,
 } from '../storage'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { control, font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useTheme, useThemedStyles } from '../ThemeContext'
+import { Button, Chip, SegmentedControl } from '../ui'
 import type { ManualTransaction, TxPurpose } from '../types'
 import {
   TX_PURPOSES,
@@ -73,7 +74,6 @@ type Props = {
   onSaved?: () => void
 }
 
-const CHIP_ROW_HEIGHT = touchMin
 /** Same quick row as the transaction editor. The rest open in a sheet. */
 const QUICK_CHIPS = 5
 /** After the first save this session, do not steal focus back. */
@@ -103,7 +103,6 @@ function AccountChip({
   selected: boolean
   onPress: () => void
 }) {
-  const { styles } = useThemedStyles(makeStyles)
   const caption = formatTxnAccount(
     {
       name: item.name,
@@ -115,26 +114,21 @@ function AccountChip({
     { fallback: 'bank' },
   )
   return (
-    <Pressable
+    <Chip
+      label={caption ?? ''}
+      selected={selected}
       onPress={onPress}
-      style={[styles.chip, styles.chipAccount, selected && styles.chipOn]}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
       accessibilityLabel={item.name}
-    >
-      <AccountIcon
-        iconKey={item.icon_key}
-        emoji={item.emoji}
-        type={item.type}
-        name={item.name}
-        size={18}
-      />
-      {caption ? (
-        <Text style={[styles.chipText, selected && styles.chipTextOn]}>
-          {caption}
-        </Text>
-      ) : null}
-    </Pressable>
+      leading={
+        <AccountIcon
+          iconKey={item.icon_key}
+          emoji={item.emoji}
+          type={item.type}
+          name={item.name}
+          size={18}
+        />
+      }
+    />
   )
 }
 
@@ -166,17 +160,48 @@ function AccountChipGroup({
           />
         ))}
         {more ? (
-          <Pressable
+          <Chip
+            label="···"
             onPress={onMore}
-            style={styles.chip}
-            accessibilityRole="button"
             accessibilityLabel={`All ${label.toLowerCase()}`}
-          >
-            <Text style={styles.chipText}>···</Text>
-          </Pressable>
+          />
         ) : null}
       </View>
     </View>
+  )
+}
+
+/** Dashed outline: Chip has no border-style prop, and "(new)" needs that cue. */
+function CategoryOption({
+  item,
+  selected,
+  onPress,
+}: {
+  item: ChipItem
+  selected: boolean
+  onPress: () => void
+}) {
+  const { styles } = useThemedStyles(makeStyles)
+  if (item.isNew) {
+    return (
+      <Pressable
+        onPress={onPress}
+        style={[styles.chip, styles.chipNew]}
+        accessibilityRole="button"
+        accessibilityLabel={`${item.name} (new)`}
+      >
+        <Text style={styles.chipText}>{`${item.name} (new)`}</Text>
+      </Pressable>
+    )
+  }
+  return (
+    <Chip
+      label={item.name}
+      selected={selected}
+      onPress={onPress}
+      accessibilityLabel={formatCategoryLabel(item.name, item.emoji)}
+      leading={item.emoji ? <Text style={styles.emoji}>{item.emoji}</Text> : undefined}
+    />
   )
 }
 
@@ -184,6 +209,17 @@ function AccountChipGroup({
  * Landing entry: purpose, amount + note, category/label chips, datetime.
  * Submit via the keyboard action key or the Add button.
  */
+/** How a preview part yields when the line is too long. */
+type PreviewPart = { text: string; shrink: 'fixed' | 'first' | 'later' }
+
+// flexShrink is weighted, so the note (10) takes nearly all the cut before
+// account and labels (1) lose anything. Amount and category never shrink.
+const PREVIEW_SHRINK = {
+  fixed: { flexShrink: 0 },
+  first: { flexShrink: 10, minWidth: 0 },
+  later: { flexShrink: 1, minWidth: 0 },
+} as const
+
 export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const navigation = useNavigation<NavigationProp<TabParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
@@ -318,15 +354,17 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   }, [allCategories])
 
   const previewParts = useMemo(() => {
-    const parts: string[] = []
+    // `fixed` parts (amount, category) never truncate; the note gives way first.
+    const parts: PreviewPart[] = []
     if (amountPaise !== null && amountPaise > 0) {
-      parts.push(formatPaiseAsInr(amountPaise))
+      parts.push({ text: formatPaiseAsInr(amountPaise), shrink: 'fixed' })
     }
-    if (entryNote) parts.push(entryNote)
+    if (entryNote) parts.push({ text: entryNote, shrink: 'first' })
     if (entryCategory) {
-      parts.push(
-        formatCategoryLabel(entryCategory, emojiByName.get(entryCategory)),
-      )
+      parts.push({
+        text: formatCategoryLabel(entryCategory, emojiByName.get(entryCategory)),
+        shrink: 'fixed',
+      })
     }
     if (needsRoute && (entryAccount || entryToAccount)) {
       const from = entryAccount
@@ -344,13 +382,13 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             { fallback: 'bank' },
           ) ?? entryToAccount.name
         : null
-      if (from && to) parts.push(`${from} → ${to}`)
-      else if (from) parts.push(from)
-      else if (to) parts.push(to)
+      if (from && to) parts.push({ text: `${from} → ${to}`, shrink: 'later' })
+      else if (from) parts.push({ text: from, shrink: 'later' })
+      else if (to) parts.push({ text: to, shrink: 'later' })
     } else if (entryAccount) {
-      parts.push(entryAccountCaption ?? entryAccount.name)
+      parts.push({ text: entryAccountCaption ?? entryAccount.name, shrink: 'later' })
     }
-    for (const name of entryLabels) parts.push(name)
+    for (const name of entryLabels) parts.push({ text: name, shrink: 'later' })
     return parts
   }, [
     amountPaise,
@@ -596,32 +634,20 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
               entryCategory !== null &&
               namesMatch(entryCategory, item.name)
             return (
-              <Pressable
+              <CategoryOption
                 key={item.key}
+                item={item}
+                selected={on}
                 onPress={() => applyChip(item.name)}
-                style={[
-                  styles.chip,
-                  on && styles.chipOn,
-                  item.isNew && styles.chipNew,
-                ]}
-              >
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                  {item.isNew
-                    ? `${item.name} (new)`
-                    : formatCategoryLabel(item.name, item.emoji)}
-                </Text>
-              </Pressable>
+              />
             )
           })}
           {categoryQuick.more ? (
-            <Pressable
+            <Chip
+              label="···"
               onPress={() => setPicker('categories')}
-              style={styles.chip}
-              accessibilityRole="button"
               accessibilityLabel="All categories"
-            >
-              <Text style={styles.chipText}>···</Text>
-            </Pressable>
+            />
           ) : null}
         </View>
       </View>
@@ -640,29 +666,21 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
           {labelQuick.shown.map((item) => {
             const on = pickedLabels.has(item.name)
             return (
-              <Pressable
+              <Chip
                 key={item.id}
+                label={item.name}
+                selected={on}
+                multiple
                 onPress={() => toggleLabel(item.name)}
-                style={[styles.chip, on && styles.chipOn]}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={item.name}
-              >
-                <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                  {item.name}
-                </Text>
-              </Pressable>
+              />
             )
           })}
           {labelQuick.more ? (
-            <Pressable
+            <Chip
+              label="···"
               onPress={() => setPicker('labels')}
-              style={styles.chip}
-              accessibilityRole="button"
               accessibilityLabel="All labels"
-            >
-              <Text style={styles.chipText}>···</Text>
-            </Pressable>
+            />
           ) : null}
         </View>
       </View>
@@ -725,45 +743,20 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       >
         <View style={[styles.formCluster, { paddingTop: heroOffset }]}>
           <TourAnchor id="entry-purpose">
-          <View style={styles.typeBar}>
-            <View style={styles.purposeRow} accessibilityRole="tablist">
-              {TX_PURPOSES.map((value) => {
-                const on = purpose === value
-                return (
-                  <Pressable
-                    key={value}
-                    onPress={() => pickPurpose(value)}
-                    style={[
-                      styles.purposeBtn,
-                      on &&
-                        (value === 'spend'
-                          ? styles.segmentOnExpense
-                          : value === 'income'
-                            ? styles.segmentOnIncome
-                            : styles.segmentOnTransfer),
-                    ]}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: on }}
-                    accessibilityLabel={purposeLabel(value)}
-                  >
-                    <Text
-                      style={[
-                        styles.segmentText,
-                        on &&
-                          (value === 'spend'
-                            ? styles.segmentTextExpense
-                            : value === 'income'
-                              ? styles.segmentTextIncome
-                              : styles.segmentTextTransfer),
-                      ]}
-                    >
-                      {purposeLabel(value)}
-                    </Text>
-                  </Pressable>
-                )
-              })}
-            </View>
-          </View>
+          <SegmentedControl
+            options={TX_PURPOSES.map((value) => ({
+              value,
+              label: purposeLabel(value),
+              tint:
+                value === 'spend'
+                  ? colors.debit
+                  : value === 'income'
+                    ? colors.credit
+                    : undefined,
+            }))}
+            value={purpose}
+            onChange={pickPurpose}
+          />
           </TourAnchor>
 
           <TourAnchor id="entry-amount">
@@ -790,16 +783,16 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             <View
               style={styles.previewSlot}
               accessibilityLiveRegion="polite"
-              accessibilityLabel={previewParts.join(', ')}
+              accessibilityLabel={previewParts.map((part) => part.text).join(', ')}
             >
               <View style={styles.previewRow}>
                 {previewParts.map((part, i) => (
                   <Text
-                    key={`${i}:${part}`}
-                    style={styles.preview}
+                    key={`${i}:${part.text}`}
+                    style={[styles.preview, PREVIEW_SHRINK[part.shrink]]}
                     numberOfLines={1}
                   >
-                    {part}
+                    {part.text}
                   </Text>
                 ))}
               </View>
@@ -834,7 +827,11 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             </>
           )}
 
-          <Pressable onPress={openDateTime} style={styles.dateBtn}>
+          <Pressable
+            onPress={openDateTime}
+            style={styles.dateBtn}
+            accessibilityRole="button"
+          >
             <Text style={styles.dateBtnText}>
               {when.toLocaleString('en-IN', {
                 day: 'numeric',
@@ -861,15 +858,16 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
                 accentColor={colors.primary}
                 onValueChange={onIosValueChange}
               />
-              <Pressable
+              <Button
+                variant="text"
+                size="sm"
+                label="Done"
                 onPress={() => {
                   setIosPickerOpen(false)
                   inputRef.current?.focus()
                 }}
-                style={styles.dateDone}
-              >
-                <Text style={styles.dateDoneText}>Done</Text>
-              </Pressable>
+                style={styles.centered}
+              />
             </View>
           ) : null}
         </View>
@@ -928,46 +926,29 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
                 entryCategory !== null &&
                 namesMatch(entryCategory, item.name)
               return (
-                <Pressable
+                <CategoryOption
                   key={item.key}
+                  item={item}
+                  selected={on}
                   onPress={() => {
                     applyChip(item.name)
                     setPicker(null)
                   }}
-                  style={[
-                    styles.chip,
-                    on && styles.chipOn,
-                    item.isNew && styles.chipNew,
-                  ]}
-                >
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                    {item.isNew
-                      ? `${item.name} (new)`
-                      : formatCategoryLabel(item.name, item.emoji)}
-                  </Text>
-                </Pressable>
+                />
               )
             })}
           </View>
         ) : picker === 'labels' ? (
           <View style={styles.chipCloud}>
-            {labelCatalog.map((item) => {
-              const on = pickedLabels.has(item.name)
-              return (
-                <Pressable
-                  key={item.id}
-                  onPress={() => toggleLabel(item.name)}
-                  style={[styles.chip, on && styles.chipOn]}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: on }}
-                  accessibilityLabel={item.name}
-                >
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                    {item.name}
-                  </Text>
-                </Pressable>
-              )
-            })}
+            {labelCatalog.map((item) => (
+              <Chip
+                key={item.id}
+                label={item.name}
+                selected={pickedLabels.has(item.name)}
+                multiple
+                onPress={() => toggleLabel(item.name)}
+              />
+            ))}
           </View>
         ) : picker === 'accounts' || picker === 'to' ? (
           <View style={styles.chipCloud}>
@@ -1006,48 +987,6 @@ function makeStyles(colors: ThemeColors) {
   screenContentPicker: {
     paddingBottom: space.xl,
   },
-  typeBar: {
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  purposeRow: {
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    backgroundColor: colors.segmentTrack,
-    borderRadius: radius.pill,
-    padding: 3,
-    gap: 3,
-  },
-  purposeBtn: {
-    flex: 1,
-    minHeight: touchMin,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentOnExpense: {
-    backgroundColor: colors.debitMuted,
-  },
-  segmentOnIncome: {
-    backgroundColor: colors.creditMuted,
-  },
-  segmentOnTransfer: {
-    backgroundColor: colors.segmentFill,
-  },
-  segmentText: {
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  segmentTextExpense: {
-    color: colors.onDebitMuted,
-  },
-  segmentTextIncome: {
-    color: colors.onCreditMuted,
-  },
-  segmentTextTransfer: {
-    color: colors.text,
-  },
   spacerBottom: {
     flex: 1,
     minHeight: space.md,
@@ -1058,7 +997,7 @@ function makeStyles(colors: ThemeColors) {
   },
   input: {
     width: '100%',
-    fontSize: 40,
+    fontSize: font.hero,
     fontWeight: '600',
     color: colors.text,
     letterSpacing: -0.5,
@@ -1067,7 +1006,7 @@ function makeStyles(colors: ThemeColors) {
     paddingHorizontal: 0,
   },
   previewSlot: {
-    minHeight: 18,
+    minHeight: font.label,
     justifyContent: 'center',
     marginTop: -space.sm,
   },
@@ -1077,11 +1016,10 @@ function makeStyles(colors: ThemeColors) {
     gap: space.xl,
   },
   preview: {
-    flexShrink: 1,
     fontSize: font.small,
     color: colors.primary,
     fontWeight: '600',
-    lineHeight: 18,
+    lineHeight: font.label,
   },
   legendBlock: {
     gap: space.xs,
@@ -1091,11 +1029,11 @@ function makeStyles(colors: ThemeColors) {
     fontSize: font.small,
     fontWeight: '600',
     color: colors.textMuted,
-    lineHeight: 18,
+    lineHeight: font.label,
   },
   legendHint: {
     fontSize: font.caption,
-    lineHeight: 16,
+    lineHeight: font.body,
     color: colors.textMuted,
   },
   chipGroup: {
@@ -1114,8 +1052,11 @@ function makeStyles(colors: ThemeColors) {
     gap: space.sm,
     width: '100%',
   },
+  emoji: {
+    fontSize: font.small,
+  },
   chip: {
-    height: CHIP_ROW_HEIGHT - 4,
+    minHeight: control.chip,
     paddingHorizontal: space.md,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -1123,14 +1064,6 @@ function makeStyles(colors: ThemeColors) {
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  chipAccount: {
-    flexDirection: 'row',
-    gap: space.sm,
-  },
-  chipOn: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryMuted,
   },
   chipNew: {
     borderStyle: 'dashed',
@@ -1140,8 +1073,8 @@ function makeStyles(colors: ThemeColors) {
     fontWeight: '600',
     color: colors.textMuted,
   },
-  chipTextOn: {
-    color: colors.primary,
+  centered: {
+    alignSelf: 'center',
   },
   dateBtn: {
     alignSelf: 'center',
@@ -1161,16 +1094,6 @@ function makeStyles(colors: ThemeColors) {
   },
   iosPickerWrap: {
     alignItems: 'center',
-  },
-  dateDone: {
-    minHeight: touchMin,
-    paddingHorizontal: space.sm,
-    justifyContent: 'center',
-  },
-  dateDoneText: {
-    color: colors.primary,
-    fontWeight: '600',
-    fontSize: font.body,
   },
   addBar: {
     paddingHorizontal: space.lg,
@@ -1210,7 +1133,7 @@ function makeStyles(colors: ThemeColors) {
     color: colors.background,
   },
   pressed: {
-    opacity: 0.88,
+    opacity: opacity.pressed,
   },
 })
 }

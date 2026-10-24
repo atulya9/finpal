@@ -11,7 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons'
 import { useReportTourAnchor } from './TourAnchor'
 import { useThemedStyles } from '../ThemeContext'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 
 type Props = {
   value: string
@@ -102,7 +102,7 @@ export function ActivitySearchBar({
             style={styles.clearBtn}
             accessibilityRole="button"
             accessibilityLabel="Clear search"
-            hitSlop={8}
+            hitSlop={space.sm}
           >
             <Ionicons name="close-circle" size={18} color={colors.textMuted} />
           </Pressable>
@@ -146,7 +146,7 @@ export function ActivitySearchBar({
 
 const floatShadow = Platform.select({
   ios: {
-    shadowColor: '#000',
+    shadowColor: '#000', // design-exempt: iOS drop shadow, not a theme ink
     shadowOpacity: 0.14,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 3 },
@@ -194,8 +194,8 @@ function makeStyles(colors: ThemeColors) {
     color: colors.text,
   },
   clearBtn: {
-    minWidth: touchMin - 8,
-    minHeight: touchMin - 8,
+    minWidth: touchMin - space.sm,
+    minHeight: touchMin - space.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -220,16 +220,16 @@ function makeStyles(colors: ThemeColors) {
     ...floatShadow,
   },
   filterPressed: {
-    opacity: 0.88,
+    opacity: opacity.pressed,
   },
   badge: {
     position: 'absolute',
-    top: -4,
-    right: -4,
+    top: -space.xs,
+    right: -space.xs,
     minWidth: 18,
     height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 4,
+    borderRadius: radius.pill,
+    paddingHorizontal: space.xs,
     backgroundColor: colors.text,
     alignItems: 'center',
     justifyContent: 'center',
@@ -238,7 +238,7 @@ function makeStyles(colors: ThemeColors) {
   },
   badgeText: {
     color: colors.background,
-    fontSize: 10,
+    fontSize: 10, // design-exempt: fits 18pt badge
     fontWeight: '700',
   },
   })

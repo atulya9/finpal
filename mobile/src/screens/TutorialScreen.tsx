@@ -2,7 +2,8 @@ import { useCallback, useEffect } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { font, opacity, space, type ThemeColors } from '../theme'
+import { BackButton, Card } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { TOUR_ORDER, TOURS } from '../tour'
 import { useTour } from '../TourContext'
@@ -31,15 +32,7 @@ export function TutorialScreen({ onBack }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Pressable
-          onPress={onBack}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Back to customize"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.primary} />
-          <Text style={styles.backText}>Customize</Text>
-        </Pressable>
+        <BackButton label="Customize" onPress={onBack} />
         <Text style={styles.heading}>Tutorial</Text>
         <Text style={styles.subheading}>
           Tap a topic and follow it on the real screen.
@@ -52,16 +45,18 @@ export function TutorialScreen({ onBack }: Props) {
             <Pressable
               key={id}
               onPress={() => start(id)}
-              style={({ pressed }) => [styles.card, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.tourPress, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel={`Show me ${tour.title}`}
             >
-              <Text style={styles.cardTitle}>{tour.title}</Text>
-              <Text style={styles.cardBody}>{tour.summary}</Text>
-              <View style={styles.showRow}>
-                <Text style={styles.showText}>Show me</Text>
-                <Ionicons name="arrow-forward" size={16} color={colors.primary} />
-              </View>
+              <Card style={styles.tourCard}>
+                <Text style={styles.cardTitle}>{tour.title}</Text>
+                <Text style={styles.cardBody}>{tour.summary}</Text>
+                <View style={styles.showRow}>
+                  <Text style={styles.showText}>Show me</Text>
+                  <Ionicons name="arrow-forward" size={16} color={colors.primary} />
+                </View>
+              </Card>
             </Pressable>
           )
         })}
@@ -85,19 +80,6 @@ function makeStyles(colors: ThemeColors) {
       borderBottomColor: colors.border,
       gap: space.xs,
     },
-    backBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      minHeight: touchMin - 8,
-      marginLeft: -space.sm,
-      paddingRight: space.sm,
-    },
-    backText: {
-      fontSize: font.body,
-      color: colors.primary,
-      fontWeight: '600',
-    },
     heading: {
       fontSize: font.title,
       fontWeight: '700',
@@ -111,14 +93,11 @@ function makeStyles(colors: ThemeColors) {
     scroll: {
       paddingBottom: space.xl,
     },
-    card: {
+    tourPress: {
       marginHorizontal: space.lg,
       marginTop: space.lg,
-      padding: space.lg,
-      borderRadius: radius.lg,
-      backgroundColor: colors.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+    },
+    tourCard: {
       gap: space.sm,
     },
     cardTitle: {
@@ -143,7 +122,7 @@ function makeStyles(colors: ThemeColors) {
       color: colors.primary,
     },
     pressed: {
-      opacity: 0.92,
+      opacity: opacity.pressed,
     },
   })
 }

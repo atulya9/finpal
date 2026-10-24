@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
   Keyboard,
@@ -40,6 +40,7 @@ import { differsFromPreference, pastCountText } from '../merchantPreferenceDiff'
 import { createAutosaver, type Autosaver, type AutosaveState } from '../editorAutosave'
 import { groupEditorAmount, buildEditedTransaction, hasEditorChanges, parseEditorAmount, type EditorDraft } from '../transactionEditor'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { BackButton, Button, Chip, IconButton, SegmentedControl } from '../ui'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { useToast } from '../ToastContext'
 import type { ManualTransaction, TxPurpose } from '../types'
@@ -116,25 +117,6 @@ function useEditorAutosave(base: ManualTransaction, getCurrent: (lastSaved: Manu
     changed, flush, discard, reset, markSaved: autosaver.markSaved, setError: autosaver.setError,
     hasSaved: () => autosaver.hasSaved, saved: state.saved, saving: state.saving, error: state.error, savedRow,
   }
-}
-
-function EditorChip({ label, accessibilityLabel = label, selected = false, role = 'button', onPress, children }: {
-  label: string
-  accessibilityLabel?: string
-  selected?: boolean
-  role?: 'button' | 'radio' | 'checkbox'
-  onPress: () => void
-  children?: ReactNode
-}) {
-  const { styles } = useThemedStyles(makeStyles)
-  return (
-    <Pressable onPress={onPress} style={[styles.chip, selected && styles.chipOn]}
-      accessibilityRole={role} accessibilityLabel={accessibilityLabel}
-      accessibilityState={role === 'checkbox' ? { checked: selected } : role === 'radio' ? { selected } : undefined}>
-      {children}
-      <Text style={[styles.chipText, selected && styles.chipTextOn]}>{label}</Text>
-    </Pressable>
-  )
 }
 
 function accountCaption(account: AccountRecord): string {
@@ -442,44 +424,52 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
     const id = side === 'to' ? draft.toAccountId : draft.accountId
     const account = accounts.find(item => item.id === id)
     const label = account ? accountCaption(account) : 'No account'
+    const sideName = purpose === 'transfer' ? (side === 'from' ? 'From' : 'To') : 'Account'
     return (
-      <Pressable onPress={() => openSheet(side)} style={[styles.dateBtn, styles.accountChip]}
-        accessibilityRole="button" accessibilityLabel={`${purpose === 'transfer' ? side === 'from' ? 'From' : 'To' : 'Account'}: ${label}`}>
-        {account ? <AccountIcon iconKey={account.icon_key} emoji={account.emoji} type={account.type} name={account.name} size={20} /> : null}
-        <Text numberOfLines={1} style={styles.dateBtnText}>{purpose === 'transfer' ? `${side === 'from' ? 'From' : 'To'}: ` : ''}{label}</Text>
-      </Pressable>
+      <Chip
+        label={purpose === 'transfer' ? `${side === 'from' ? 'From' : 'To'}: ${label}` : label}
+        onPress={() => openSheet(side)}
+        accessibilityLabel={`${sideName}: ${label}`}
+        leading={account ? <AccountIcon iconKey={account.icon_key} emoji={account.emoji} type={account.type} name={account.name} size={20} /> : undefined}
+        style={styles.accountChip}
+      />
     )
   }
 
   const whenLabel = formatWhen(when.toISOString())
-  const dateChip = <Pressable onPress={openDateTime} style={styles.dateBtn} accessibilityRole="button" accessibilityLabel={whenLabel}>
-    <Text style={styles.dateBtnText}>{whenLabel}</Text>
-  </Pressable>
+  const dateChip = (
+    <Pressable
+      onPress={openDateTime}
+      style={styles.dateBtn}
+      accessibilityRole="button"
+      accessibilityLabel={whenLabel}
+    >
+      <Text style={styles.dateBtnText}>{whenLabel}</Text>
+    </Pressable>
+  )
+  const purposeOptions = TX_PURPOSES.map(value => ({
+    value,
+    label: purposeLabel(value),
+    tint: value === 'spend' ? colors.debit : value === 'income' ? colors.credit : undefined,
+  }))
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Pressable onPress={onBack} style={styles.backBtn} accessibilityRole="button" accessibilityLabel="Back to activity">
-          <Ionicons name="chevron-back" size={22} color={colors.primary} />
-          <Text style={styles.backText}>Activity</Text>
-        </Pressable>
+        <BackButton label="Activity" onPress={onBack} />
         <View style={styles.titleRow}>
           <Text style={styles.heading} accessibilityRole="header">Edit transaction</Text>
           <Text style={styles.status} accessibilityLiveRegion="polite">{autosave.saving || busy ? 'Saving…' : autosave.saved ? '✓ Saved' : ''}</Text>
-          <Pressable onPress={() => openSheet('actions')} disabled={locked} style={styles.iconBtn}
-            accessibilityRole="button" accessibilityLabel="More actions" accessibilityState={{ disabled: locked }}>
-            <Ionicons name="ellipsis-horizontal" size={24} color={colors.textMuted} />
-          </Pressable>
+          <IconButton icon="ellipsis-horizontal" tone="muted" size={24} accessibilityLabel="More actions"
+            onPress={() => openSheet('actions')} disabled={locked} />
         </View>
       </View>
       {autosave.error ? <Text style={styles.error} accessibilityRole="alert">Couldn't save. Retrying when you edit again.</Text> : null}
       {needsReview ? <View style={[styles.rememberBar, styles.reviewBar]}>
         <View style={styles.rememberRow}>
           <Text style={styles.rememberText}>Waiting for review. Check the details, then confirm.</Text>
-          <Pressable onPress={confirmReview} disabled={locked} style={[styles.textBtn, locked && styles.disabled]}
-            accessibilityRole="button" accessibilityLabel="Confirm transaction" accessibilityState={{ disabled: locked }}>
-            <Text style={styles.accentText}>Confirm</Text>
-          </Pressable>
+          <Button variant="text" size="sm" label="Confirm" onPress={confirmReview} disabled={locked}
+            accessibilityLabel="Confirm transaction" style={styles.centered} />
         </View>
       </View> : null}
       {loadError ? <Pressable onPress={() => setLoadKey(key => key + 1)} style={styles.retry} accessibilityRole="button" accessibilityLabel="Retry loading editor">
@@ -488,15 +478,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.fields} pointerEvents={locked ? 'none' : 'auto'} accessibilityElementsHidden={locked} importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'}>
-            <View style={styles.purposeRow} accessibilityRole="radiogroup" accessibilityLabel="Type">
-              {TX_PURPOSES.map(value => <Pressable key={value} onPress={() => switchPurpose(value)}
-                style={[styles.purposeBtn, purpose === value && (value === 'spend' ? styles.segmentOnExpense
-                  : value === 'income' ? styles.segmentOnIncome : styles.segmentOnTransfer)]} accessibilityRole="radio"
-                accessibilityLabel={purposeLabel(value)} accessibilityState={{ selected: purpose === value }}>
-                <Text style={[styles.segmentText, purpose === value && (value === 'spend' ? styles.segmentTextExpense
-                  : value === 'income' ? styles.segmentTextIncome : styles.segmentTextTransfer)]}>{purposeLabel(value)}</Text>
-              </Pressable>)}
-            </View>
+            <SegmentedControl options={purposeOptions} value={purpose} onChange={switchPurpose} />
 
             <View style={styles.hero}>
               <View style={[styles.amountRow, invalidAmount && styles.amountInvalid]}>
@@ -528,14 +510,15 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
             {purpose !== 'transfer' ? <View style={styles.field}>
               <View style={styles.labelRow}>
                 <Text style={styles.label}>Category</Text>
-                <Pressable onPress={() => openSheet('categories')} style={styles.textBtn} accessibilityRole="button" accessibilityLabel="All categories">
-                  <Text style={styles.accentText}>All</Text>
-                </Pressable>
+                <Button variant="text" size="sm" label="All" onPress={() => openSheet('categories')}
+                  accessibilityLabel="All categories" style={styles.centered} />
               </View>
               <View style={styles.chipCloud}>
-                {quickCategories.map(item => <EditorChip key={item.id} label={formatCategoryLabel(item.name, item.emoji)} role="radio"
-                  selected={category === item.name} onPress={() => edit({ category: item.name })} />)}
-                <EditorChip label="···" accessibilityLabel="All categories" onPress={() => openSheet('categories')} />
+                {quickCategories.map(item => <Chip key={item.id} label={item.name} selected={category === item.name}
+                  accessibilityLabel={formatCategoryLabel(item.name, item.emoji)}
+                  leading={item.emoji ? <Text style={styles.emoji}>{item.emoji}</Text> : undefined}
+                  onPress={() => edit({ category: item.name })} />)}
+                <Chip label="···" accessibilityLabel="All categories" onPress={() => openSheet('categories')} />
               </View>
               {base.enrichment?.fields?.category ? <Text style={styles.hint}>
                 {category !== base.category ? 'Your change to this transaction.'
@@ -549,8 +532,8 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
             <View style={styles.field}>
               <Text style={styles.label}>Labels</Text>
               <View style={styles.chipCloud}>
-                {labels.map(name => <EditorChip key={name} label={name} role="checkbox" selected onPress={() => toggleLabel(name)} />)}
-                <EditorChip label="+ Add" onPress={() => openSheet('labels')} />
+                {labels.map(name => <Chip key={name} label={name} multiple selected onPress={() => toggleLabel(name)} />)}
+                <Chip label="+ Add" onPress={() => openSheet('labels')} />
               </View>
             </View>
 
@@ -576,9 +559,8 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
             {Platform.OS === 'ios' && iosPickerOpen ? <View style={styles.iosPickerWrap} onLayout={() => scrollRef.current?.scrollToEnd({ animated: true })}>
               <DateTimePicker value={when} mode="datetime" display="spinner" themeVariant={scheme} accentColor={colors.primary}
                 onValueChange={onIosValueChange} accessibilityRole="adjustable" accessibilityLabel="Transaction date and time" />
-              <Pressable onPress={() => setIosPickerOpen(false)} style={styles.textBtn} accessibilityRole="button" accessibilityLabel="Done choosing date and time">
-                <Text style={styles.accentText}>Done</Text>
-              </Pressable>
+              <Button variant="text" size="sm" label="Done" onPress={() => setIosPickerOpen(false)}
+                accessibilityLabel="Done choosing date and time" style={styles.centered} />
             </View> : null}
           </View>
         </ScrollView>
@@ -587,12 +569,9 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
           <View style={styles.rememberRow}>
             <Text style={[styles.rememberText, styles.accentText]}>{differs
               ? `${appliedThisSession ? 'Update remembered' : 'Remember'} for ${merchantName}` : `✓ Remembered for ${merchantName}`}</Text>
-            <Pressable onPress={differs ? remember : undoRemembered} disabled={locked || (!!differs && invalidAmount)}
-              style={[styles.textBtn, (locked || (!!differs && invalidAmount)) && styles.disabled]}
-              accessibilityRole="button" accessibilityLabel={differs ? `Apply remembered selections for ${merchantName}` : `Undo remembered selections for ${merchantName}`}
-              accessibilityState={{ disabled: locked || (!!differs && invalidAmount) }}>
-              <Text style={styles.accentText}>{differs ? 'Apply' : 'Undo'}</Text>
-            </Pressable>
+            <Button variant="text" size="sm" label={differs ? 'Apply' : 'Undo'} onPress={differs ? remember : undoRemembered}
+              disabled={locked || (!!differs && invalidAmount)} style={styles.centered}
+              accessibilityLabel={differs ? `Apply remembered selections for ${merchantName}` : `Undo remembered selections for ${merchantName}`} />
           </View>
           {differs ? <Text style={styles.hint}>Saves name, type, category, labels, ignore</Text> : null}
           {differs && status.pastCount > 0 ? <Pressable onPress={() => setApplyToPast(value => !value)} disabled={locked}
@@ -627,11 +606,13 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
           </Pressable>)}
           {accounts.length === 0 ? <Text style={styles.hint}>No accounts yet. Create them in Customize.</Text> : null}
         </> : sheet === 'categories' ? <View style={styles.chipCloud}>
-          <EditorChip label="Uncategorised" role="radio" selected={!category} onPress={() => { edit({ category: '' }); setSheet(null) }} />
-          {categories.map(item => <EditorChip key={item.id} label={formatCategoryLabel(item.name, item.emoji)} role="radio"
-            selected={category === item.name} onPress={() => { edit({ category: item.name }); setSheet(null) }} />)}
+          <Chip label="Uncategorised" selected={!category} onPress={() => { edit({ category: '' }); setSheet(null) }} />
+          {categories.map(item => <Chip key={item.id} label={item.name} selected={category === item.name}
+            accessibilityLabel={formatCategoryLabel(item.name, item.emoji)}
+            leading={item.emoji ? <Text style={styles.emoji}>{item.emoji}</Text> : undefined}
+            onPress={() => { edit({ category: item.name }); setSheet(null) }} />)}
         </View> : sheet === 'labels' ? catalog.length ? <View style={styles.chipCloud}>
-          {catalog.map(item => <EditorChip key={item.id} label={item.name} role="checkbox" selected={labels.includes(item.name)} onPress={() => toggleLabel(item.name)} />)}
+          {catalog.map(item => <Chip key={item.id} label={item.name} multiple selected={labels.includes(item.name)} onPress={() => toggleLabel(item.name)} />)}
         </View> : <Text style={styles.hint}>No labels yet. Create them in Customize.</Text> : null}
       </EditorChipSheet>
     </SafeAreaView>
@@ -651,11 +632,8 @@ function makeStyles(colors: ThemeColors) {
     safe: { flex: 1, backgroundColor: colors.background },
     flex: { flex: 1 },
     header: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.lg, backgroundColor: colors.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, gap: space.xs },
-    backBtn: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', minHeight: touchMin, marginLeft: -space.sm, paddingRight: space.sm },
-    backText: { fontSize: font.body, color: colors.primary, fontWeight: '600' },
     titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
     heading: { fontSize: font.title, fontWeight: '700', color: colors.text, flexShrink: 1 },
-    iconBtn: { minHeight: touchMin, minWidth: touchMin, alignItems: 'center', justifyContent: 'center' },
     status: { flex: 1, textAlign: 'right', fontSize: font.small, color: colors.textMuted },
     error: { color: colors.danger, fontSize: font.small, paddingHorizontal: space.lg, paddingVertical: space.sm },
     errorText: { color: colors.danger, fontSize: font.small },
@@ -663,43 +641,31 @@ function makeStyles(colors: ThemeColors) {
     scroll: { padding: space.lg, paddingBottom: space.xl },
     fields: { gap: space.lg },
     field: { gap: space.sm },
-    purposeRow: { alignSelf: 'stretch', flexDirection: 'row', backgroundColor: colors.segmentTrack, borderRadius: radius.pill, padding: 3, gap: 3 },
-    purposeBtn: { flex: 1, minHeight: touchMin, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
-    segmentOnExpense: { backgroundColor: colors.debitMuted },
-    segmentOnIncome: { backgroundColor: colors.creditMuted },
-    segmentOnTransfer: { backgroundColor: colors.segmentFill },
-    segmentText: { fontSize: font.small, fontWeight: '600', color: colors.textMuted },
-    segmentTextExpense: { color: colors.onDebitMuted },
-    segmentTextIncome: { color: colors.onCreditMuted },
-    segmentTextTransfer: { color: colors.text },
     hero: { alignItems: 'center', gap: space.xs },
     amountRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: colors.border, maxWidth: '100%' },
     amountInvalid: { borderBottomColor: colors.danger },
-    amountPrefix: { fontSize: 28, color: colors.textMuted, paddingRight: space.xs },
-    amountInput: { flexShrink: 1, minWidth: touchMin, minHeight: touchMin, fontSize: 40, fontWeight: '600', letterSpacing: -0.5, color: colors.text, textAlign: 'center', paddingVertical: space.sm },
+    amountPrefix: { fontSize: font.display, color: colors.textMuted, paddingRight: space.xs },
+    amountInput: { flexShrink: 1, minWidth: touchMin, minHeight: touchMin, fontSize: font.hero, fontWeight: '600', letterSpacing: -0.5, color: colors.text, textAlign: 'center', paddingVertical: space.sm },
     ignoredAmount: { color: colors.textMuted, textDecorationLine: 'line-through' },
     nameInput: { width: '100%', minHeight: touchMin, fontSize: font.title, color: colors.text, textAlign: 'center', paddingVertical: space.xs },
     badge: { color: colors.textMuted, backgroundColor: colors.surfaceMuted, fontSize: font.caption, paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: radius.sm },
     accountDate: { gap: space.sm },
     centerRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexWrap: 'wrap', gap: space.sm },
     centerText: { textAlign: 'center' },
-    accountChip: { flexShrink: 1, flexDirection: 'row', gap: space.sm },
+    accountChip: { flexShrink: 1, maxWidth: '100%' },
     labelRow: { minHeight: touchMin, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.sm },
     label: { fontSize: font.body, fontWeight: '600', color: colors.text },
     accentText: { fontSize: font.body, fontWeight: '600', color: colors.primary },
-    muted: { color: colors.textMuted, opacity: 0.5 },
-    hint: { fontSize: font.small, color: colors.textMuted, lineHeight: 18 },
+    muted: { color: colors.textMuted, opacity: 0.5 }, // design-exempt: quieter than opacity.disabled
+    hint: { fontSize: font.small, color: colors.textMuted, lineHeight: font.label },
     chipCloud: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-    chip: { minHeight: touchMin, minWidth: touchMin, paddingHorizontal: space.md, flexDirection: 'row', gap: space.sm, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-    chipOn: { borderColor: colors.primary, backgroundColor: colors.primaryMuted },
-    chipText: { fontSize: font.small, fontWeight: '600', color: colors.textMuted, flexShrink: 1 },
-    chipTextOn: { color: colors.primary },
+    emoji: { fontSize: font.small },
+    centered: { alignSelf: 'center' },
     dateBtn: { alignSelf: 'center', minHeight: touchMin, paddingHorizontal: space.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
     dateBtnText: { fontSize: font.body, color: colors.text, fontWeight: '500', flexShrink: 1 },
-    textBtn: { minHeight: touchMin, minWidth: touchMin, paddingHorizontal: space.sm, justifyContent: 'center', alignItems: 'center' },
     ignoreRow: { minHeight: touchMin, flexDirection: 'row', alignItems: 'center', gap: space.sm },
     switch: { minWidth: touchMin, minHeight: touchMin },
-    smsBody: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: space.md, fontSize: font.small, lineHeight: 20, color: colors.text, backgroundColor: colors.surface },
+    smsBody: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: space.md, fontSize: font.small, lineHeight: 20, color: colors.text, backgroundColor: colors.surface }, // design-exempt: SMS body rhythm
     iosPickerWrap: { alignItems: 'center' },
     rememberBar: { paddingHorizontal: space.lg, paddingVertical: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.primaryMuted },
     reviewBar: { borderTopWidth: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
@@ -707,6 +673,5 @@ function makeStyles(colors: ThemeColors) {
     rememberText: { flex: 1, fontSize: font.small },
     checkboxRow: { minHeight: touchMin, flexDirection: 'row', alignItems: 'center', gap: space.sm },
     menuItem: { minHeight: touchMin, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm },
-    disabled: { opacity: 0.5 },
   })
 }

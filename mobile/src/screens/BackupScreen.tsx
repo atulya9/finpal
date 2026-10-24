@@ -39,9 +39,13 @@ import {
 import { backupStatus, newestBackup, rememberedBackup, type BackupStatus, type LastBackup } from '../backup/status'
 import { isMigrating, isRestoring } from '../db/client'
 import { BASELINE_SCHEMA_VERSION, SCHEMA_VERSION } from '../db/schema'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { control, font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
+import { BackButton, Button, Card, Section } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
+
+const GRAB_WIDTH = 36
+const GRAB_HEIGHT = 4
 
 type Props = { onBack: () => void }
 type Operation =
@@ -587,17 +591,11 @@ export function BackupScreen({ onBack }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Pressable
+        <BackButton
+          label={onMain ? 'Customize' : 'Backup'}
           onPress={onMain ? onBack : () => setView('main')}
           disabled={disabled}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel={onMain ? 'Back to customize' : 'Back to backup'}
-          accessibilityState={{ disabled }}
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.primary} />
-          <Text style={styles.backText}>{onMain ? 'Customize' : 'Backup'}</Text>
-        </Pressable>
+        />
         <Text style={styles.heading}>{onMain ? 'Backup' : 'Restore'}</Text>
         <Text style={styles.subheading}>
           {onMain
@@ -617,9 +615,7 @@ export function BackupScreen({ onBack }: Props) {
                   error={settings.lastError ? autoBackupErrorMessage(settings.lastError) : null}
                 />
                 {errorFix ? (
-                  <Pressable onPress={fixError} disabled={disabled} style={styles.textButton} accessibilityRole="button" accessibilityState={{ disabled }}>
-                    <Text style={styles.textButtonText}>{errorFix}</Text>
-                  </Pressable>
+                  <Button variant="text" label={errorFix} onPress={fixError} disabled={disabled} />
                 ) : null}
                 {settings.turnedOffByRestore ? (
                   <Text style={styles.body}>Scheduled backups were turned off after restoring. Choose Daily or Weekly to turn them on again.</Text>
@@ -644,7 +640,7 @@ export function BackupScreen({ onBack }: Props) {
                 ) : null}
               </View>
 
-              <View style={styles.group}>
+              <Card padded={false}>
                 <View style={styles.settingRow}>
                   <Text style={styles.rowTitle}>Location</Text>
                   <Segmented
@@ -733,9 +729,9 @@ export function BackupScreen({ onBack }: Props) {
                     disabled={disabled}
                   />
                 </View>
-              </View>
+              </Card>
 
-              <View style={styles.group}>
+              <Card padded={false}>
                 <Pressable
                   onPress={openRestore}
                   disabled={disabled}
@@ -747,12 +743,12 @@ export function BackupScreen({ onBack }: Props) {
                   <Text style={[styles.rowTitle, styles.flex]}>Restore</Text>
                   <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
                 </Pressable>
-              </View>
+              </Card>
             </>
           ) : (
             <>
-              <View style={styles.section}>
-                <Text style={styles.sectionLabel}>From Google Drive</Text>
+              <Section title="From Google Drive">
+                <View style={styles.section}>
                 {driveAccount ? (
                   driveBackups === null ? (
                     busy === 'drive-list' || driveChecking ? (
@@ -769,7 +765,7 @@ export function BackupScreen({ onBack }: Props) {
                     {busy === 'drive-list' ? (
                       <Text style={styles.emptyLine} accessibilityLiveRegion="polite">Loading backups…</Text>
                     ) : null}
-                    <View style={styles.group}>
+                    <Card padded={false}>
                       {driveBackups.map((file, index) => {
                         const rowBusy = busy === 'drive-download' && downloadingId === file.id
                         const encrypted = file.encrypted === true
@@ -804,7 +800,7 @@ export function BackupScreen({ onBack }: Props) {
                           </Pressable>
                         )
                       })}
-                    </View>
+                    </Card>
                     </>
                   )
                 ) : driveChecking ? (
@@ -812,7 +808,7 @@ export function BackupScreen({ onBack }: Props) {
                 ) : driveUnreachable ? (
                   <Text style={styles.emptyLine} accessibilityLiveRegion="polite">Couldn't reach Google Drive.</Text>
                 ) : (
-                  <View style={styles.group}>
+                  <Card padded={false}>
                     <Pressable
                       onPress={connectForRestore}
                       disabled={disabled}
@@ -826,13 +822,14 @@ export function BackupScreen({ onBack }: Props) {
                         ? <ActivityIndicator color={colors.primary} />
                         : <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />}
                     </Pressable>
-                  </View>
+                  </Card>
                 )}
               </View>
+              </Section>
 
-              <View style={styles.section}>
-                <Text style={styles.sectionLabel}>Other</Text>
-                <View style={styles.group}>
+              <Section title="Other">
+                <View style={styles.section}>
+                <Card padded={false}>
                   <Pressable
                     onPress={pickFile}
                     disabled={disabled}
@@ -846,16 +843,17 @@ export function BackupScreen({ onBack }: Props) {
                       ? <ActivityIndicator color={colors.primary} />
                       : <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />}
                   </Pressable>
-                </View>
+                </Card>
                 {busy === 'preview' ? (
                   <Text style={styles.body} accessibilityRole="progressbar" accessibilityLiveRegion="polite">
                     Checking backup…
                   </Text>
                 ) : null}
-              </View>
+                </View>
+              </Section>
 
               {selected ? (
-                <View style={styles.card}>
+                <Card style={styles.stack}>
                   <Text style={styles.cardTitle}>{selected.name}</Text>
                   <PassphraseField
                     label="Backup passphrase"
@@ -879,11 +877,11 @@ export function BackupScreen({ onBack }: Props) {
                       Unlocking… {Math.round(progress * 100)}%
                     </Text>
                   ) : null}
-                </View>
+                </Card>
               ) : null}
 
               {unlocked ? (
-                <View style={styles.card}>
+                <Card style={styles.stack}>
                   <Text style={styles.cardTitle}>Backup preview</Text>
                   <Text style={styles.body}>Created {formatBackupDate(unlocked.header.createdAt)}</Text>
                   {Object.entries(BACKUP_TABLE_LABELS).map(([table, label]) => (
@@ -906,7 +904,7 @@ export function BackupScreen({ onBack }: Props) {
                     {busy === 'restore' ? <ActivityIndicator color={colors.onDanger} /> : null}
                     <Text style={styles.destructiveText}>{busy === 'restore' ? 'Replacing data…' : 'Replace everything'}</Text>
                   </Pressable>
-                </View>
+                </Card>
               ) : null}
             </>
           )}
@@ -929,6 +927,7 @@ function folderLabel(name: string): string {
   return name.split(/[:/]/).filter(Boolean).pop() || 'Chosen folder'
 }
 
+/** Hug-content radios. Shared `SegmentedControl` cannot disable or stay intrinsic-width. */
 function Segmented<T extends string>({ label, value, options, onChange, disabled }: {
   label: string
   value: T
@@ -962,18 +961,18 @@ function Segmented<T extends string>({ label, value, options, onChange, disabled
 function LoadingRow({ label }: { label: string }) {
   const { colors, styles } = useThemedStyles(makeStyles)
   return (
-    <View
-      style={styles.group}
-      accessible
-      accessibilityRole="text"
-      accessibilityLiveRegion="polite"
-      accessibilityLabel={label}
-    >
-      <View style={styles.row}>
+    <Card padded={false}>
+      <View
+        style={styles.row}
+        accessible
+        accessibilityRole="text"
+        accessibilityLiveRegion="polite"
+        accessibilityLabel={label}
+      >
         <ActivityIndicator color={colors.primary} />
         <Text style={styles.rowMessage}>{label}</Text>
       </View>
-    </View>
+    </Card>
   )
 }
 
@@ -1051,27 +1050,13 @@ function PassphraseSheet({ disabled, onConfirm, onCancel }: {
           {(passphrase || confirmation) && validation ? (
             <Text style={styles.error} accessibilityLiveRegion="polite">{validation}</Text>
           ) : null}
-          <Pressable
-            onPress={() => {
-              if (!canSave) return
-              onConfirm(passphrase)
-            }}
+          <Button
+            label="Save passphrase"
+            onPress={() => onConfirm(passphrase)}
             disabled={!canSave}
-            style={({ pressed }) => [styles.button, !canSave && styles.disabled, pressed && styles.pressed]}
-            accessibilityRole="button"
             accessibilityLabel="Save passphrase"
-            accessibilityState={{ disabled: !canSave }}
-          >
-            <Text style={styles.buttonText}>Save passphrase</Text>
-          </Pressable>
-          <Pressable
-            onPress={onCancel}
-            style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}
-            accessibilityRole="button"
-            accessibilityLabel="Cancel"
-          >
-            <Text style={styles.textButtonText}>Cancel</Text>
-          </Pressable>
+          />
+          <Button variant="text" label="Cancel" onPress={onCancel} accessibilityLabel="Cancel" />
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -1118,26 +1103,11 @@ function makeStyles(colors: ThemeColors) {
       borderBottomColor: colors.border,
       gap: space.xs,
     },
-    backBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      minHeight: touchMin - 8,
-      marginLeft: -space.sm,
-      paddingRight: space.sm,
-    },
-    backText: { fontSize: font.body, color: colors.primary, fontWeight: '600' },
     heading: { fontSize: font.title, fontWeight: '700', color: colors.text },
     subheading: { fontSize: font.small, lineHeight: 20, color: colors.textMuted },
     scroll: { padding: space.lg, paddingBottom: space.xl, gap: space.lg },
     action: { gap: space.sm },
     section: { gap: space.sm },
-    sectionLabel: {
-      marginLeft: space.xs,
-      fontSize: font.small,
-      fontWeight: '700',
-      color: colors.textMuted,
-    },
     body: { fontSize: font.small, lineHeight: 20, color: colors.textMuted },
     emptyLine: {
       marginLeft: space.xs,
@@ -1156,20 +1126,13 @@ function makeStyles(colors: ThemeColors) {
     bannerNeutral: { backgroundColor: colors.surface, borderColor: colors.border },
     bannerOk: { backgroundColor: colors.creditMuted, borderColor: colors.creditMutedBorder },
     bannerWarn: { backgroundColor: colors.debitMuted, borderColor: colors.debitMutedBorder },
-    bannerCopy: { flex: 1, gap: 2 },
+    bannerCopy: { flex: 1, gap: space.xxs },
     bannerTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
     bannerTitleOk: { color: colors.onCreditMuted },
     bannerTitleWarn: { color: colors.onDebitMuted },
     bannerDetail: { fontSize: font.small, lineHeight: 20, color: colors.textMuted },
     bannerDetailOk: { color: colors.onCreditMuted },
     bannerDetailWarn: { color: colors.onDebitMuted },
-    group: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.lg,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      overflow: 'hidden',
-    },
     row: {
       minHeight: touchMin,
       paddingHorizontal: space.md,
@@ -1199,16 +1162,16 @@ function makeStyles(colors: ThemeColors) {
       paddingHorizontal: space.md,
       marginTop: -space.sm,
     },
-    inlineBtn: { minHeight: touchMin - 8, justifyContent: 'center', paddingLeft: space.sm },
+    inlineBtn: { minHeight: control.back, justifyContent: 'center', paddingLeft: space.sm },
     segment: {
       flexDirection: 'row',
       flexShrink: 1,
       backgroundColor: colors.segmentTrack,
       borderRadius: radius.lg,
-      padding: 3,
+      padding: space.xxs,
     },
     segmentBtn: {
-      minHeight: touchMin - 4,
+      minHeight: control.chip,
       paddingHorizontal: space.md,
       borderRadius: radius.md,
       alignItems: 'center',
@@ -1218,22 +1181,16 @@ function makeStyles(colors: ThemeColors) {
     segmentText: { fontSize: font.small, fontWeight: '600', color: colors.textMuted },
     segmentTextOn: { color: colors.text },
     rowTitle: { fontSize: font.body, fontWeight: '600', color: colors.text },
-    rowDetail: { marginTop: 2, fontSize: font.caption, lineHeight: 18, color: colors.textMuted },
+    rowDetail: { marginTop: space.xxs, fontSize: font.caption, lineHeight: 18, color: colors.textMuted },
     rowMessage: { flex: 1, fontSize: font.small, lineHeight: 20, color: colors.textMuted },
-    detailLine: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
+    detailLine: { flexDirection: 'row', alignItems: 'center', marginTop: space.xxs },
     metaText: { fontSize: font.caption, color: colors.textMuted },
-    accentLabel: { flex: 1, fontSize: font.body, fontWeight: '600', color: colors.primary },
     accountEmail: { flex: 1, fontSize: font.small, color: colors.textMuted },
-    disconnectBtn: { minHeight: touchMin, justifyContent: 'center', paddingLeft: space.sm },
     disconnectText: { fontSize: font.body, fontWeight: '600', color: colors.danger },
-    card: {
-      padding: space.lg,
-      borderRadius: radius.lg,
-      backgroundColor: colors.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      gap: space.md,
-    },
+    stack: { gap: space.md },
+    previewRow: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
+    count: { fontSize: font.small, fontWeight: '600', color: colors.text },
+    textButtonText: { fontSize: font.body, fontWeight: '600', color: colors.primary },
     cardTitle: { fontSize: font.body, fontWeight: '600', color: colors.text },
     sheetTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
     field: { gap: space.sm },
@@ -1252,7 +1209,7 @@ function makeStyles(colors: ThemeColors) {
     error: { fontSize: font.small, lineHeight: 20, color: colors.danger },
     warning: { color: colors.danger },
     button: {
-      minHeight: touchMin + 4,
+      minHeight: control.button,
       paddingHorizontal: space.md,
       paddingVertical: space.sm,
       borderRadius: radius.lg,
@@ -1265,18 +1222,10 @@ function makeStyles(colors: ThemeColors) {
     buttonText: { fontSize: font.body, fontWeight: '700', color: colors.onPrimary },
     secondaryButton: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.primary },
     secondaryButtonText: { color: colors.primary },
-    textButton: {
-      minHeight: touchMin,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    textButtonText: { fontSize: font.body, fontWeight: '600', color: colors.primary },
     destructive: { backgroundColor: colors.danger },
     destructiveText: { fontSize: font.body, fontWeight: '700', color: colors.onDanger },
-    disabled: { opacity: 0.5 },
-    pressed: { opacity: 0.85 },
-    previewRow: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md },
-    count: { fontSize: font.small, fontWeight: '600', color: colors.text },
+    disabled: { opacity: opacity.disabled },
+    pressed: { opacity: opacity.pressed },
     sheetRoot: { flex: 1, justifyContent: 'flex-end' },
     sheetBackdrop: {
       ...StyleSheet.absoluteFill,
@@ -1291,9 +1240,9 @@ function makeStyles(colors: ThemeColors) {
     },
     grab: {
       alignSelf: 'center',
-      width: 36,
-      height: 4,
-      borderRadius: 2,
+      width: GRAB_WIDTH,
+      height: GRAB_HEIGHT,
+      borderRadius: 2, // design-exempt: grab handle, half of the 4pt bar
       backgroundColor: colors.border,
       marginTop: space.sm,
     },

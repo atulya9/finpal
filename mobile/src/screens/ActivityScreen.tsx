@@ -17,7 +17,6 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Ionicons } from '@expo/vector-icons'
 import { MonthPagePreview } from '../components/MonthPagePreview'
 import { MonthPager, type MonthPagerHandle } from '../components/MonthPager'
 import { StepChevron } from '../components/StepChevron'
@@ -85,8 +84,9 @@ import {
   type CategoryRecord,
   type LabelRecord,
 } from '../storage'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
+import { Button, IconButton } from '../ui'
 import type { ManualTransaction } from '../types'
 import { purposeLabel } from '../txnKind'
 import { useAndroidBackPress } from '../useAndroidBackPress'
@@ -110,6 +110,9 @@ type ReturnTripState = ActivityReturnTrip & {
   /** Filters as applied for the trip; any other filters mean the user moved on. */
   appliedKey: string | null
 }
+
+/** Past the push animation, so Activity changes while hidden. */
+const RESTORE_AFTER_MS = 400
 
 function filtersKey(filters: ActivityFilters): string {
   return JSON.stringify([filters.monthCursor, filters.filter, filters.budgetIds])
@@ -242,13 +245,25 @@ export function ActivityScreen({
   const takeReturnTrip = useCallback(() => {
     if (!returnTrip) return
     const { before, routes } = returnTrip
-    setReturnTrip(null)
-    setFilters(before.filters)
-    setQuery(before.query)
-    setReviewOnly(before.reviewOnly)
-    setSelecting(false)
-    setSelected(new Set())
-    setFilterOpen(false)
+    const restore = () => {
+      setReturnTrip(null)
+      setFilters(before.filters)
+      setQuery(before.query)
+      setReviewOnly(before.reviewOnly)
+      setSelecting(false)
+      setSelected(new Set())
+      setFilterOpen(false)
+    }
+    if (routes.length === 0) {
+      restore()
+      return
+    }
+    // Restore Activity's own view only once the drill-down covers it, so the
+    // unfiltered list never flashes before the screens come back.
+    const unsubscribe = navigation.addListener('blur', () => {
+      unsubscribe()
+      setTimeout(restore, RESTORE_AFTER_MS)
+    })
     // Keep this Activity route (same key, so it stays mounted) and rebuild the
     // screens above it. Keyless routes make the state stale, so the stack
     // rehydrates them as fresh screens.
@@ -792,6 +807,7 @@ export function ActivityScreen({
         contentContainerStyle={[
           styles.list,
           !selecting && styles.listSearchPad,
+          rowsReady && visible.length === 0 && styles.listGrow,
         ]}
         ListHeaderComponent={
           <View>
@@ -862,14 +878,13 @@ export function ActivityScreen({
                     <Text style={styles.introText}>
                       Activity is this month. History is the whole year.
                     </Text>
-                    <Pressable
-                      onPress={() => void dismissActivityHint()}
-                      style={styles.introDismiss}
-                      accessibilityRole="button"
+                    <IconButton
+                      icon="close"
+                      tone="muted"
+                      size={18}
                       accessibilityLabel="Dismiss"
-                    >
-                      <Ionicons name="close" size={18} color={colors.textMuted} />
-                    </Pressable>
+                      onPress={() => void dismissActivityHint()}
+                    />
                   </View>
                 ) : null}
                 {showTourLink ? (
@@ -882,14 +897,13 @@ export function ActivityScreen({
                     >
                       <Text style={styles.introLink}>Explore the tutorial</Text>
                     </Pressable>
-                    <Pressable
-                      onPress={() => void dismissExploreTutorial()}
-                      style={styles.introDismiss}
-                      accessibilityRole="button"
+                    <IconButton
+                      icon="close"
+                      tone="muted"
+                      size={18}
                       accessibilityLabel="Dismiss tutorial link"
-                    >
-                      <Ionicons name="close" size={18} color={colors.textMuted} />
-                    </Pressable>
+                      onPress={() => void dismissExploreTutorial()}
+                    />
                   </View>
                 ) : null}
               </View>
@@ -955,6 +969,7 @@ export function ActivityScreen({
             <View
               style={[
                 styles.empty,
+                styles.emptyCentered,
                 showBudgetChrome && styles.emptyUnderHeader,
               ]}
             >
@@ -975,9 +990,10 @@ export function ActivityScreen({
             </View>
           )
         }
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <TransactionRow
             item={item}
+            first={index === 0}
             selecting={selecting}
             selected={selected.has(item.id)}
             onPress={() => {
@@ -997,42 +1013,26 @@ export function ActivityScreen({
       {selecting ? (
         <View style={styles.footer}>
           <View style={styles.footerActions}>
-            <Pressable
-              onPress={applySelectedIgnore}
+            <Button
+              variant="secondary"
+              icon={unignoreSelected ? 'eye-outline' : 'eye-off-outline'}
+              iconSize={18}
+              label={unignoreSelected ? 'Unignore' : 'Ignore'}
               disabled={selectedCount === 0}
-              style={({ pressed }) => [
-                styles.ignoreBtn,
-                selectedCount === 0 && styles.btnDisabled,
-                pressed && selectedCount > 0 && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: selectedCount === 0 }}
               accessibilityLabel={unignoreSelected ? 'Unignore selected' : 'Ignore selected'}
-            >
-              <Ionicons
-                name={unignoreSelected ? 'eye-outline' : 'eye-off-outline'}
-                size={18}
-                color={colors.primary}
-              />
-              <Text style={styles.ignoreBtnText}>
-                {unignoreSelected ? 'Unignore selected' : 'Ignore selected'}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={confirmDeleteSelected}
+              onPress={applySelectedIgnore}
+              style={styles.footerAction}
+            />
+            <Button
+              variant="danger"
+              icon="trash-outline"
+              iconSize={18}
+              label="Delete"
               disabled={selectedCount === 0}
-              style={({ pressed }) => [
-                styles.deleteBtn,
-                selectedCount === 0 && styles.btnDisabled,
-                pressed && selectedCount > 0 && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: selectedCount === 0 }}
               accessibilityLabel="Delete selected"
-            >
-              <Ionicons name="trash-outline" size={18} color={colors.onDanger} />
-              <Text style={styles.deleteBtnText}>Delete selected</Text>
-            </Pressable>
+              onPress={confirmDeleteSelected}
+              style={styles.footerAction}
+            />
           </View>
         </View>
       ) : (
@@ -1108,7 +1108,7 @@ function makeStyles(colors: ThemeColors) {
   },
   monthAction: {
     flexShrink: 0,
-    minHeight: touchMin - 8,
+    minHeight: touchMin - space.sm,
     justifyContent: 'center',
     paddingLeft: space.sm,
   },
@@ -1167,8 +1167,8 @@ function makeStyles(colors: ThemeColors) {
   },
   reviewCopy: { flex: 1 },
   reviewTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
-  reviewBody: { marginTop: 2, fontSize: font.caption, color: colors.textMuted },
-  reviewMore: { color: colors.textMuted, fontSize: 18, fontWeight: '600' },
+  reviewBody: { marginTop: space.xxs, fontSize: font.caption, color: colors.textMuted },
+  reviewMore: { color: colors.textMuted, fontSize: font.label, fontWeight: '600' },
   detailLink: {
     paddingHorizontal: space.lg,
     paddingTop: space.md,
@@ -1210,19 +1210,13 @@ function makeStyles(colors: ThemeColors) {
   },
   introLinkHit: {
     flex: 1,
-    minHeight: touchMin - 8,
+    minHeight: touchMin - space.sm,
     justifyContent: 'center',
   },
   introLink: {
     fontSize: font.small,
     fontWeight: '600',
     color: colors.primary,
-  },
-  introDismiss: {
-    minWidth: touchMin,
-    minHeight: touchMin - 8,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   listWrap: {
     flex: 1,
@@ -1236,10 +1230,14 @@ function makeStyles(colors: ThemeColors) {
   listSpaced: {
     paddingTop: space.sm,
   },
-  listEmpty: {
+  listGrow: {
     flexGrow: 1,
+  },
+  /** Fills the space under the header so the message sits in the middle. */
+  emptyCentered: {
+    flex: 1,
     justifyContent: 'center',
-    padding: space.xl,
+    paddingBottom: space.xl * 2,
   },
   empty: {
     alignItems: 'center',
@@ -1271,49 +1269,11 @@ function makeStyles(colors: ThemeColors) {
     flexDirection: 'row',
     gap: space.sm,
   },
-  ignoreBtn: {
+  footerAction: {
     flex: 1,
-    minHeight: touchMin + 4,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.xs,
-    paddingHorizontal: space.sm,
-  },
-  ignoreBtnText: {
-    color: colors.primary,
-    fontSize: font.small,
-    fontWeight: '700',
-    textAlign: 'center',
-    flexShrink: 1,
-  },
-  deleteBtn: {
-    flex: 1,
-    minHeight: touchMin + 4,
-    borderRadius: radius.lg,
-    backgroundColor: colors.danger,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.xs,
-    paddingHorizontal: space.sm,
-  },
-  deleteBtnText: {
-    color: colors.onDanger,
-    fontSize: font.small,
-    fontWeight: '700',
-    textAlign: 'center',
-    flexShrink: 1,
-  },
-  btnDisabled: {
-    opacity: 0.45,
   },
   pressed: {
-    opacity: 0.88,
+    opacity: opacity.pressed,
   },
 })
 }

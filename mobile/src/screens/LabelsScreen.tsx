@@ -22,12 +22,16 @@ import {
   updateLabel,
   type LabelRecord,
 } from '../storage'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
+import { BackButton, Button, Card, IconButton } from '../ui'
 import { FadeScaleModal } from '../components/FadeScaleModal'
 import { TourAnchor } from '../components/TourAnchor'
 import { animateLayout } from '../layoutAnim'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
+
+const CHECKBOX_SIZE = 24
+const FOCUS_AFTER_SHOW_MS = Platform.OS === 'android' ? 120 : 0
 
 type Props = {
   onBack: () => void
@@ -256,51 +260,60 @@ export function LabelsScreen({ onBack }: Props) {
     )
   }
 
+  // Android can finish the fade before the modal window takes focus, so a
+  // focus call (or autoFocus) right then leaves the keyboard down.
+  const focusEditorInput = useCallback(() => {
+    setTimeout(() => {
+      inputRef.current?.blur()
+      inputRef.current?.focus()
+    }, FOCUS_AFTER_SHOW_MS)
+  }, [])
+
   const editorTitle = editor.kind === 'edit' ? 'Rename label' : 'New label'
   const editorCard = (
       <View
         ref={cardRef}
+        collapsable={false}
         style={[
-          styles.modalCard,
+          styles.modalWrap,
           androidLift > 0 && { transform: [{ translateY: -androidLift }] },
         ]}
       >
-        <Text style={styles.modalTitle}>{editorTitle}</Text>
-        <TextInput
-          ref={inputRef}
-          value={draft}
-          onChangeText={setDraft}
-          placeholder="weekend"
-          placeholderTextColor={colors.textMuted}
-          style={styles.modalInput}
-          autoFocus
-          showSoftInputOnFocus
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="done"
-          onSubmitEditing={() => void saveEditor()}
-        />
-        <View style={styles.modalActions}>
-          <Pressable
-            onPress={closeEditor}
-            style={styles.modalCancel}
-            accessibilityRole="button"
-            accessibilityLabel="Cancel"
-          >
-            <Text style={styles.modalCancelText}>Cancel</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => void saveEditor()}
-            style={({ pressed }) => [
-              styles.modalSave,
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Save label"
-          >
-            <Text style={styles.modalSaveText}>Save</Text>
-          </Pressable>
-        </View>
+        <Card style={styles.modalCard}>
+          <Text style={styles.modalTitle}>{editorTitle}</Text>
+          <TextInput
+            ref={inputRef}
+            value={draft}
+            onChangeText={setDraft}
+            placeholder="weekend"
+            placeholderTextColor={colors.textMuted}
+            style={styles.modalInput}
+            autoFocus
+            showSoftInputOnFocus
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="done"
+            onSubmitEditing={() => void saveEditor()}
+          />
+          <View style={styles.modalActions}>
+            {/* Muted dismiss. Button `text` is always primary. */}
+            <Pressable
+              onPress={closeEditor}
+              style={styles.modalCancel}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel"
+            >
+              <Text style={styles.modalCancelText}>Cancel</Text>
+            </Pressable>
+            <Button
+              size="sm"
+              label="Save"
+              onPress={() => void saveEditor()}
+              accessibilityLabel="Save label"
+              style={styles.modalSave}
+            />
+          </View>
+        </Card>
       </View>
   )
 
@@ -308,30 +321,16 @@ export function LabelsScreen({ onBack }: Props) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <Pressable
-            onPress={onBack}
-            style={styles.backBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Back to customize"
-          >
-            <Ionicons name="chevron-back" size={22} color={colors.primary} />
-            <Text style={styles.backText}>Customize</Text>
-          </Pressable>
+          <BackButton label="Customize" onPress={onBack} />
           {labels && labels.length > 0 ? (
-            <Pressable
-              onPress={() =>
-                selecting ? exitSelectMode() : enterSelectMode()
-              }
+            <Button
+              variant="text"
+              size="sm"
+              label={selecting ? 'Cancel' : 'Select'}
+              onPress={() => (selecting ? exitSelectMode() : enterSelectMode())}
+              accessibilityLabel={selecting ? 'Cancel selection' : 'Select labels'}
               style={styles.selectToggle}
-              accessibilityRole="button"
-              accessibilityLabel={
-                selecting ? 'Cancel selection' : 'Select labels'
-              }
-            >
-              <Text style={styles.selectToggleText}>
-                {selecting ? 'Cancel' : 'Select'}
-              </Text>
-            </Pressable>
+            />
           ) : null}
         </View>
         <Text style={styles.heading}>Labels</Text>
@@ -394,18 +393,12 @@ export function LabelsScreen({ onBack }: Props) {
                     ) : null}
                   </View>
                 ) : (
-                  <Pressable
-                    onPress={() => void confirmDelete(item)}
-                    style={styles.iconBtn}
-                    accessibilityRole="button"
+                  <IconButton
+                    icon="trash-outline"
+                    tone="danger"
                     accessibilityLabel={`Delete ${item.name}`}
-                  >
-                    <Ionicons
-                      name="trash-outline"
-                      size={20}
-                      color={colors.danger}
-                    />
-                  </Pressable>
+                    onPress={() => void confirmDelete(item)}
+                  />
                 )}
               </View>
             </Pressable>
@@ -415,27 +408,16 @@ export function LabelsScreen({ onBack }: Props) {
 
       <View style={styles.footer}>
         {selecting ? (
-          <Pressable
-            onPress={() => void confirmDeleteSelected()}
+          <Button
+            variant="danger"
+            icon="trash-outline"
+            label="Delete selected"
             disabled={selectedCount === 0}
-            style={({ pressed }) => [
-              styles.deleteBtn,
-              selectedCount === 0 && styles.btnDisabled,
-              pressed && selectedCount > 0 && styles.pressed,
-            ]}
-          >
-            <Ionicons name="trash-outline" size={20} color={colors.onDanger} />
-            <Text style={styles.deleteBtnText}>Delete selected</Text>
-          </Pressable>
+            onPress={() => void confirmDeleteSelected()}
+          />
         ) : (
           <TourAnchor id="labels-add">
-          <Pressable
-            onPress={openCreate}
-            style={({ pressed }) => [styles.addBtn, pressed && styles.pressed]}
-          >
-            <Ionicons name="add" size={22} color={colors.onPrimary} />
-            <Text style={styles.addBtnText}>New label</Text>
-          </Pressable>
+          <Button label="New label" icon="add" iconSize={22} onPress={openCreate} />
           </TourAnchor>
         )}
       </View>
@@ -443,7 +425,7 @@ export function LabelsScreen({ onBack }: Props) {
       <FadeScaleModal
         visible={editorOpen}
         onRequestClose={closeEditor}
-        onShown={() => inputRef.current?.focus()}
+        onShown={focusEditorInput}
         onHidden={finishCloseEditor}
       >
         {editorCard}
@@ -472,28 +454,8 @@ function makeStyles(colors: ThemeColors) {
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    minHeight: touchMin - 8,
-    marginLeft: -space.sm,
-    paddingRight: space.sm,
-  },
-  backText: {
-    fontSize: font.body,
-    color: colors.primary,
-    fontWeight: '600',
-  },
   selectToggle: {
-    minHeight: touchMin - 8,
-    justifyContent: 'center',
-    paddingHorizontal: space.sm,
-  },
-  selectToggleText: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.primary,
+    alignSelf: 'center',
   },
   heading: {
     fontSize: font.title,
@@ -529,7 +491,7 @@ function makeStyles(colors: ThemeColors) {
     textAlign: 'center',
   },
   row: {
-    minHeight: touchMin + 8,
+    minHeight: touchMin + space.sm,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: space.lg,
@@ -540,7 +502,7 @@ function makeStyles(colors: ThemeColors) {
     gap: space.md,
   },
   rowPressed: {
-    opacity: 0.92,
+    opacity: opacity.pressed,
   },
   rowTitle: {
     flex: 1,
@@ -558,15 +520,9 @@ function makeStyles(colors: ThemeColors) {
   rowActionsSelect: {
     justifyContent: 'center',
   },
-  iconBtn: {
-    minWidth: touchMin,
-    minHeight: touchMin,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   checkbox: {
-    width: 24,
-    height: 24,
+    width: CHECKBOX_SIZE,
+    height: CHECKBOX_SIZE,
     borderRadius: radius.sm,
     borderWidth: 2,
     borderColor: colors.border,
@@ -585,46 +541,12 @@ function makeStyles(colors: ThemeColors) {
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
   },
-  addBtn: {
-    minHeight: touchMin + 4,
-    borderRadius: radius.lg,
-    backgroundColor: colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.sm,
-  },
-  addBtnText: {
-    color: colors.onPrimary,
-    fontSize: font.body,
-    fontWeight: '700',
-  },
-  deleteBtn: {
-    minHeight: touchMin + 4,
-    borderRadius: radius.lg,
-    backgroundColor: colors.danger,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.sm,
-  },
-  deleteBtnText: {
-    color: colors.onDanger,
-    fontSize: font.body,
-    fontWeight: '700',
-  },
-  btnDisabled: {
-    opacity: 0.45,
-  },
-  pressed: {
-    opacity: 0.88,
+  modalWrap: {
+    zIndex: 1,
   },
   modalCard: {
-    backgroundColor: colors.surface,
     borderRadius: radius.xl,
-    padding: space.lg,
     gap: space.md,
-    zIndex: 1,
   },
   modalTitle: {
     fontSize: font.body,
@@ -658,17 +580,7 @@ function makeStyles(colors: ThemeColors) {
     color: colors.textMuted,
   },
   modalSave: {
-    minHeight: touchMin,
-    paddingHorizontal: space.lg,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalSaveText: {
-    color: colors.onPrimary,
-    fontSize: font.body,
-    fontWeight: '700',
+    alignSelf: 'center',
   },
 })
 }

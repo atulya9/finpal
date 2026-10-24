@@ -4,6 +4,7 @@ Tracker-first React Native app. Root [`AGENTS.md`](../AGENTS.md) has product rul
 
 - Do not reintroduce Capacitor, Expo Go as the default workflow, or a WebView of the website.
 - Prefer `npm run ios` / `npm run android` (`expo run:*`).
+- UI: follow [`DESIGN.md`](DESIGN.md). Build with tokens from `src/theme.ts` and components from `src/ui/` (Button, BackButton, IconButton, Chip) rather than restyling per screen.
 - Shell: scrollable bottom tabs in `App.tsx` (Add · Activity · Settings); screens under `src/screens/`.
 - Ledger is **SQLite** (`src/db/`, `expo-sqlite`, `finpal.db`). Amounts are **integer paise**.
 - Entry/Activity use **categories** (at most one per transaction; optional on Add). Labels (many per transaction) are picked on Add/edit and shown on Activity. **Accounts** (at most one) are picked on Add and Activity edit, shown on the list, and available in search/filters. Manage categories, labels, and accounts in Customize.
