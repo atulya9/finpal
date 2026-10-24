@@ -133,6 +133,7 @@ export function parseToolTransfer(raw: unknown): ToolTransfer | null {
     if (typeof f.isMetro === 'boolean') fields.isMetro = f.isMetro
     if (isNonNegNumber(f.ltcg112A)) fields.ltcg112A = f.ltcg112A
     if (isNonNegNumber(f.otherCapitalGains)) fields.otherCapitalGains = f.otherCapitalGains
+    if (isNonNegNumber(f.slabCapitalGains)) fields.slabCapitalGains = f.slabCapitalGains
 
     if (Object.keys(fields).length === 0) return null
 

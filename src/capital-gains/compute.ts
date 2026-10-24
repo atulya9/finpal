@@ -173,7 +173,7 @@ export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreak
     'Loss set-off (§§70/74): short-term losses against any capital gain; long-term losses only against LTCG. Order: STCL→STCG, then LTCG; LTCL→LTCG. Non-equity LTCG absorbs losses before §112A equity LTCG.',
   )
   notes.push(
-    'Property and unlisted-share STCG may be taxed at slab rates in law — this tool uses a flat 20% special-rate sketch for non-equity STCG.',
+    'Non-equity STCG (property, unlisted shares, debt MFs) is taxed at slab rates in law. This tool has no other income, so it shows a flat 20% sketch; send gains to the income tax calculator to tax it at your slab rate.',
   )
   notes.push(
     'Debt/non-equity MF units acquired on/after 1 Apr 2023 are always short-term (Finance Act 2023). Uncheck the flag for older units to use the 24-month test.',

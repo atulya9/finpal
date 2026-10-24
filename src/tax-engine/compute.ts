@@ -62,6 +62,7 @@ export function computeTax(input: TaxInput): TaxResult {
   const businessIncome = finiteOrZero(input.businessIncome ?? 0)
   const ltcg112A = clampNonNegative(input.ltcg112A ?? 0)
   const otherCapitalGains = clampNonNegative(input.otherCapitalGains ?? 0)
+  const slabCapitalGains = clampNonNegative(input.slabCapitalGains ?? 0)
 
   if (housePropertyIncome !== 0) {
     notes.push(
@@ -167,7 +168,7 @@ export function computeTax(input: TaxInput): TaxResult {
   }
 
   const grossOrdinaryIncome = roundRupee(
-    salaryIncome + otherIncome + housePropertyIncome + businessIncome,
+    salaryIncome + otherIncome + housePropertyIncome + businessIncome + slabCapitalGains,
   )
   const capitalGainsIncome = roundRupee(ltcg112A + otherCapitalGains)
 
@@ -176,6 +177,7 @@ export function computeTax(input: TaxInput): TaxResult {
     roundRupee(
       salaryAfterExemptions +
         otherIncome +
+        slabCapitalGains +
         housePropertyIncome +
         businessIncome -
         standardDeductionApplied -
@@ -206,9 +208,14 @@ export function computeTax(input: TaxInput): TaxResult {
       `LTCG u/s 112A: ${((rules.ltcg112A.rate) * 100).toFixed(1)}% on gains above ₹${rules.ltcg112A.exemption.toLocaleString('en-IN')} (tax ₹${taxOnLtcg112A.toLocaleString('en-IN')}).`,
     )
   }
+  if (slabCapitalGains > 0) {
+    notes.push(
+      `Non-equity STCG of ₹${slabCapitalGains.toLocaleString('en-IN')} taxed at your slab rate (no automatic loss set-off).`,
+    )
+  }
   if (otherCapitalGains > 0) {
     notes.push(
-      `Other capital gains: simplified ${rules.otherCapitalGainsRate * 100}% special rate (tax ₹${taxOnOtherCg.toLocaleString('en-IN')}). Non-equity STCG (property, unlisted shares, debt MFs) is slab-rate income in law; other LTCG is usually 12.5%.`,
+      `Other capital gains: simplified ${rules.otherCapitalGainsRate * 100}% special rate (tax ₹${taxOnOtherCg.toLocaleString('en-IN')}). Other LTCG is usually 12.5%; enter non-equity STCG separately so it is taxed at slab rates.`,
     )
   }
 

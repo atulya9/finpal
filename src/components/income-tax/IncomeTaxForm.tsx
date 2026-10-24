@@ -439,9 +439,16 @@ export function AdditionalInfoSection() {
         <MoneyField
           control={control}
           name="otherCapitalGains"
-          label="Other capital gains (STCG / other LTCG)"
-          hint="Taxed at a flat 20% sketch. Short-term gains on property, unlisted shares or debt MFs are slab-rate income — enter those under Other taxable income instead."
+          label="STCG u/s 111A / other LTCG"
+          hint="Listed-equity STCG and non-equity LTCG — simplified flat 20% (other LTCG is usually 12.5%)"
           error={errors.otherCapitalGains?.message}
+        />
+        <MoneyField
+          control={control}
+          name="slabCapitalGains"
+          label="Non-equity STCG (property, unlisted shares, debt MFs)"
+          hint="Short-term gains taxed at your slab rate, including listed shares sold without STT and foreign shares"
+          error={errors.slabCapitalGains?.message}
         />
       </div>
       <div className="space-y-2">

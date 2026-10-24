@@ -31,12 +31,14 @@ describe('toTaxEngineInput', () => {
       otherIncome: 50_000,
       ltcg112A: 200_000,
       otherCapitalGains: 10_000,
+      slabCapitalGains: 30_000,
       businessIncome: 30_000,
       housePropertyIncome: 20_000,
     })
     expect(input.otherIncome).toBe(50_000)
     expect(input.ltcg112A).toBe(200_000)
     expect(input.otherCapitalGains).toBe(10_000)
+    expect(input.slabCapitalGains).toBe(30_000)
     expect(input.businessIncome).toBe(30_000)
     expect(input.housePropertyIncome).toBe(20_000)
   })
