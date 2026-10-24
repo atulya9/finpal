@@ -1,0 +1,52 @@
+name: Bank text not recognised
+description: Finpal missed or misread a bank SMS. Send a redacted copy so a template can be added.
+title: 'Bank text: '
+labels: [bank-format]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Redact before posting. This issue is public.**
+        - Amounts → `{amount}`, dates → `{date}` (keep the same date format)
+        - Account and card digits → `XX1111`
+        - UPI IDs, reference numbers, phone numbers, names and merchants → placeholders like `{upi}`, `{ref}`, `{name}`, `{merchant}`
+        - Keep the bank's wording, spacing and punctuation exactly as they are
+  - type: input
+    id: sender
+    attributes:
+      label: Sender ID
+      description: The SMS header, e.g. VM-HDFCBK-S. It routes the text to the right bank.
+      placeholder: VM-HDFCBK-S
+    validations:
+      required: true
+  - type: textarea
+    id: text
+    attributes:
+      label: Redacted text
+      placeholder: 'Rs.{amount} debited from A/c XX1111 on {date} to {upi}. UPI Ref {ref}.'
+      render: text
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: What Finpal did
+      options:
+        - Ignored it
+        - Read it with the wrong amount, direction or merchant
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: expected
+    attributes:
+      label: What it should have been
+      description: Direction, and which placeholder is the amount and merchant.
+      placeholder: 'Debit; amount is {amount}; merchant is {upi}'
+  - type: checkboxes
+    id: redacted
+    attributes:
+      label: Privacy check
+      options:
+        - label: I removed real amounts, digits, names, UPI IDs and reference numbers.
+          required: true

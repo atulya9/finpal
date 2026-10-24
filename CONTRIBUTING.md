@@ -37,6 +37,15 @@ npm run test -- --config vitest.mobile.config.ts
 
 Run the tests for the files you touch before opening a PR.
 
+## Contributor License Agreement
+
+Before your first pull request can be merged, sign the [CLA](CLA.md). The CLA bot comments on your PR with the sentence to reply with; you sign once. You keep the copyright in your work, and the CLA lets the maintainer keep the option to dual-license or relicense Finpal later.
+
+## Questions and issues
+
+- Questions and feedback: [Discussions](https://github.com/atulya9/finpal/discussions).
+- Bugs, feature requests and bank texts Finpal didn't recognise: use the [issue templates](https://github.com/atulya9/finpal/issues/new/choose). Redact bank texts first.
+
 ## Branch and commit conventions
 
 - Work on a feature branch and open a PR — don't push to `main`.
