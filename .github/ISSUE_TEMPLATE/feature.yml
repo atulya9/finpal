@@ -1,0 +1,30 @@
+name: Feature request
+description: Suggest a new tool, a calculation change, or an app feature.
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Area
+      options:
+        - Website calculators
+        - Mobile app
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem or task, in your words.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help
+  - type: textarea
+    id: rules
+    attributes:
+      label: Tax or finance rules involved
+      description: For tax changes, the section and FY (e.g. §80C, FY 2026–27), with a link to the source if you have one.

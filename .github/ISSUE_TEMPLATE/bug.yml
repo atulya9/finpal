@@ -1,0 +1,44 @@
+name: Bug report
+description: Something in the website or the app is broken or wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Don't paste real bank texts, account numbers, amounts or screenshots with real data.** Replace them with made-up values.
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where
+      options:
+        - Website (finpal.site)
+        - Android app
+        - iOS app
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: App version (Customize → About) or the website page URL.
+      placeholder: 0.3.0 / https://finpal.site/tools/income-tax
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Tap …
+        3. See …
+  - type: input
+    id: device
+    attributes:
+      label: Device and OS
+      placeholder: Pixel 8, Android 16 / Chrome 140 on macOS
