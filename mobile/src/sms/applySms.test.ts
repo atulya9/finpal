@@ -6,7 +6,7 @@ import { CURRENT_SCHEMA_SQL } from '../db/schema'
 import { saveUserSmsRules } from '../db/smsRules'
 import { deleteAccounts, mergeAccounts } from '../db/accounts'
 import { applyIncomingSms } from './applySms'
-import { seenSmsBody } from './events'
+import { latestShortcutEventAt, seenSmsBody } from './events'
 import { clauseToRule } from './ruleClause'
 import type { IncomingSms } from './capture'
 import { SMS_UNREFERENCED_PAIR_WINDOW_MS } from './matchWindow'
@@ -237,6 +237,21 @@ describe('durable SMS events and reversals', () => {
     expect(await seenSmsBody(state.db as SQLiteDatabase, 'Rs.1.00 debited from A/c XX1111.')).toBe(
       false,
     )
+  })
+
+  it('reports the newest Shortcut text only', async () => {
+    const db = state.db as SQLiteDatabase
+    expect(await latestShortcutEventAt(db)).toBeNull()
+    await applyIncomingSms(debit('live-only'))
+    expect(await latestShortcutEventAt(db)).toBeNull()
+    const run = { ...spend(), sender: '', source: 'shortcut' as const }
+    await applyIncomingSms({ ...run, id: 'sms:first' })
+    await applyIncomingSms({
+      ...run,
+      id: 'sms:later',
+      receivedAt: run.receivedAt + 24 * 60 * 60 * 1000,
+    })
+    expect(await latestShortcutEventAt(db)).toBe(run.receivedAt + 24 * 60 * 60 * 1000)
   })
 
   it('books repayment receipts to a card destination without counting income', async () => {

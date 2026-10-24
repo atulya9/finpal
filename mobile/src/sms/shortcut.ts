@@ -68,7 +68,10 @@ export function describeShortcutStatus(
   if (lastAt == null || !Number.isFinite(lastAt) || lastAt <= 0) {
     return 'Waiting for your first bank text.'
   }
-  return `Working: last text received ${formatWhen(new Date(lastAt).toISOString()).toLowerCase()}.`
+  const when = formatWhen(new Date(lastAt).toISOString()).replace(/^(Now|Yesterday)\b/, (w) =>
+    w.toLowerCase(),
+  )
+  return `Working: last text received ${when}.`
 }
 
 /**
@@ -116,7 +119,8 @@ export function shortcutIncoming(
 
 /**
  * Normalize a queued Shortcut delivery. The queue id is kept so it can be
- * acknowledged. An untrusted sender is blanked before the parser sees it.
+ * acknowledged. The automation passes every text, so an untrusted sender is
+ * kept and the parser ignores it. Only a paste blanks it.
  */
 export function normalizeShortcutDelivery(message: IncomingSms): IncomingSms | null {
   const text = shortcutBody(message.body)
@@ -124,7 +128,7 @@ export function normalizeShortcutDelivery(message: IncomingSms): IncomingSms | n
   return {
     ...message,
     body: text,
-    sender: shortcutSender(message.sender),
+    sender: message.sender.trim().slice(0, SENDER_LIMIT),
     source: 'shortcut',
   }
 }

@@ -66,7 +66,7 @@ it('drops queued texts when Android SMS access is off', async () => {
   expect(state.applied).toHaveLength(0)
 })
 
-it('books a shortcut text on iPhone without SMS access and drops a phone-number sender', async () => {
+it('drains a shortcut text on iPhone without SMS access and keeps a phone-number sender', async () => {
   state.access = { platform: 'ios', receive: false }
   state.pending = [
     {
@@ -79,7 +79,9 @@ it('books a shortcut text on iPhone without SMS access and drops a phone-number 
   ]
   await drainIfAllowed(() => {})
   expect(state.pending).toHaveLength(0)
-  expect(state.seen).toEqual([{ id: 'sms:from-shortcut', sender: '', source: 'shortcut' }])
+  expect(state.seen).toEqual([
+    { id: 'sms:from-shortcut', sender: '+91 98765 43210', source: 'shortcut' },
+  ])
 })
 
 it('stops at a storage failure and retries the same pending head later', async () => {

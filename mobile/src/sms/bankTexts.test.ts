@@ -51,6 +51,9 @@ it('reports whether a Shortcut text has arrived', () => {
   expect(describeShortcutStatus(1_700_000_000_000, fmt)).toBe(
     'Working: last text received yesterday at 4:30 pm.',
   )
+  expect(describeShortcutStatus(1_700_000_000_000, () => '12 Oct at 4:30 pm')).toBe(
+    'Working: last text received 12 Oct at 4:30 pm.',
+  )
 })
 
 it('keeps the App Intent title and identity in the app-target Swift', () => {

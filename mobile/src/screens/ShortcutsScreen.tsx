@@ -14,9 +14,10 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { getDb } from '../db/client'
+import { getDb, waitForDbIdle } from '../db/client'
 import { applyIncomingSms } from '../sms/applySms'
 import { latestShortcutEventAt, seenSmsBody } from '../sms/events'
+import { subscribeSms } from '../sms/inbox'
 import {
   describeShortcutAdd,
   describeShortcutStatus,
@@ -69,12 +70,24 @@ export function ShortcutsScreen({ onBack }: Props) {
     }, [refreshStatus]),
   )
 
-  // Coming back from Shortcuts (or a first text arriving) should update the line.
+  // Coming back from Shortcuts, or a text arriving while this screen is open,
+  // queues a drain. Read the status once that write has finished.
   useEffect(() => {
+    const afterCapture = () => {
+      setTimeout(() => {
+        void waitForDbIdle()
+          .catch(() => undefined)
+          .then(refreshStatus)
+      }, 0)
+    }
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void refreshStatus()
+      if (state === 'active') afterCapture()
     })
-    return () => sub.remove()
+    const sms = subscribeSms(afterCapture)
+    return () => {
+      sub.remove()
+      sms?.remove()
+    }
   }, [refreshStatus])
 
   useAndroidBackPress(

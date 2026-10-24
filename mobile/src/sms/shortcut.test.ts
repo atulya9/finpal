@@ -40,7 +40,7 @@ it('rejects an empty paste', () => {
   expect(shortcutIncoming('   ', 'VM-HDFCBK-S', 1000)).toBeNull()
 })
 
-it('keeps the native queue id when a phone number is blanked', () => {
+it('keeps a phone-number sender from the automation so the parser ignores it', () => {
   const normalized = normalizeShortcutDelivery({
     id: 'sms:from-shortcut',
     sender: '9876543210',
@@ -50,8 +50,12 @@ it('keeps the native queue id when a phone number is blanked', () => {
   })
   expect(normalized).toMatchObject({
     id: 'sms:from-shortcut',
-    sender: '',
+    sender: '9876543210',
     source: 'shortcut',
+  })
+  expect(parseSms(normalized!)).toMatchObject({
+    outcome: 'ignore',
+    reason: 'untrusted_sender',
   })
 })
 
