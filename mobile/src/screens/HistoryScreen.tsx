@@ -20,6 +20,7 @@ import {
 import { loadTransactions, loadTransactionYears } from '../storage'
 import { font, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
+import { BackButton } from '../ui'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
@@ -101,19 +102,12 @@ export function HistoryScreen({ year: yearProp, onBack, onOpenMonth }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Pressable
-          onPress={onBack}
-          style={styles.back}
-          accessibilityRole="button"
-          accessibilityLabel="Back to Activity"
-        >
-          <Text style={styles.backText}>‹ Activity</Text>
-        </Pressable>
+        <BackButton label="Activity" onPress={onBack} />
 
         <View style={styles.yearLine}>
           <StepChevron
             direction="back"
-            size={40}
+            size={touchMin - space.xs}
             disabled={!canBack}
             onPress={() => setYear((value) => value - 1)}
             accessibilityLabel="Previous year"
@@ -129,7 +123,7 @@ export function HistoryScreen({ year: yearProp, onBack, onOpenMonth }: Props) {
           </Pressable>
           <StepChevron
             direction="forward"
-            size={40}
+            size={touchMin - space.xs}
             disabled={!canForward}
             onPress={() => setYear((value) => value + 1)}
             accessibilityLabel="Next year"
@@ -246,21 +240,19 @@ function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingHorizontal: space.lg, paddingBottom: space.xl },
-    back: { minHeight: touchMin, justifyContent: 'center', alignSelf: 'flex-start' },
-    backText: { color: colors.primary, fontSize: font.body, fontWeight: '700' },
     yearLine: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       marginTop: space.sm,
     },
-    yearBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: touchMin },
-    year: { fontSize: 28, fontWeight: '700', color: colors.text, letterSpacing: -0.5 },
-    caret: { color: colors.primary, fontSize: 14, fontWeight: '700' },
+    yearBtn: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: touchMin },
+    year: { fontSize: font.display, fontWeight: '700', color: colors.text, letterSpacing: -0.5 },
+    caret: { color: colors.primary, fontSize: font.small, fontWeight: '700' },
     spinner: { marginTop: space.xl },
     hero: {
       marginTop: space.md,
-      fontSize: 40,
+      fontSize: font.hero,
       fontWeight: '600',
       color: colors.text,
       letterSpacing: -0.8,
@@ -275,7 +267,7 @@ function makeStyles(colors: ThemeColors) {
     credit: { color: colors.credit },
     debit: { color: colors.debit },
     row: {
-      minHeight: 52,
+      minHeight: touchMin + space.sm,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
@@ -286,7 +278,7 @@ function makeStyles(colors: ThemeColors) {
     rowCopy: { flex: 1, minWidth: 0 },
     rowTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
     rowTitleOn: { color: colors.primary },
-    rowMeta: { marginTop: 2, fontSize: font.caption, color: colors.textMuted, fontWeight: '600' },
+    rowMeta: { marginTop: space.xxs, fontSize: font.caption, color: colors.textMuted, fontWeight: '600' },
     rowAmt: { fontSize: font.body, fontWeight: '700', color: colors.text },
     yearList: { maxHeight: 320 },
     sheetLabel: {
@@ -296,14 +288,14 @@ function makeStyles(colors: ThemeColors) {
       marginBottom: space.sm,
     },
     pick: {
-      minHeight: 52,
+      minHeight: touchMin + space.sm,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: colors.border,
     },
-    pickYear: { fontSize: 18, fontWeight: '700', color: colors.text },
+    pickYear: { fontSize: font.label, fontWeight: '700', color: colors.text },
     pickMeta: { color: colors.primary, fontSize: font.small, fontWeight: '700' },
     sheetNote: {
       marginTop: space.md,

@@ -7,7 +7,7 @@ import {
   formatTxnAccount,
   formatWhenRelative,
 } from '../format'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useTheme } from '../ThemeContext'
 import type { ManualTransaction } from '../types'
 import { purposeOf } from '../txnKind'
@@ -18,6 +18,8 @@ type Props = {
   selected: boolean
   onPress: () => void
   onLongPress: () => void
+  /** First row in its list: draws the divider above it too. */
+  first?: boolean
 }
 
 function activityTitle(item: ManualTransaction): string {
@@ -57,6 +59,7 @@ export function TransactionRow({
   selected,
   onPress,
   onLongPress,
+  first = false,
 }: Props) {
   const { colors } = useTheme()
   const styles = rowStyles(colors)
@@ -97,6 +100,19 @@ export function TransactionRow({
       item.accountLast4 ||
       item.counterpartyAccountId,
   )
+  // A transfer between two known accounts shows both marks: [from] 5544 → [to] 6321.
+  const transferRoute =
+    purpose === 'transfer' && item.accountId && item.counterpartyAccountId && fromCaption && toCaption
+      ? {
+          from: fromCaption,
+          to: toCaption,
+          toMark: {
+            iconKey: item.counterpartyAccountIconKey,
+            type: item.counterpartyAccountType,
+            name: item.counterpartyAccountName,
+          },
+        }
+      : null
   const accountMark = item.accountId
     ? {
         iconKey: item.accountIconKey,
@@ -115,6 +131,7 @@ export function TransactionRow({
       delayLongPress={280}
       style={({ pressed }) => [
         styles.row,
+        first && styles.rowFirst,
         quiet && styles.rowIgnored,
         pressed && styles.rowPressed,
       ]}
@@ -153,10 +170,8 @@ export function TransactionRow({
           {title}
         </Text>
         <View style={styles.rowMeta}>
-          {item.ignored || held ? (
-            <Text style={[styles.rowMetaText, styles.rowMetaFixed]}>
-              {item.ignored ? 'Ignored · ' : 'Review · '}
-            </Text>
+          {held ? (
+            <Text style={[styles.rowMetaText, styles.rowMetaFixed]}>Review · </Text>
           ) : null}
           {showAccount ? (
             <>
@@ -166,7 +181,27 @@ export function TransactionRow({
                 name={accountMark.name}
                 size={16}
               />
-              {accountCaption ? (
+              {transferRoute ? (
+                <>
+                  <View style={styles.rowMetaAccount}>
+                    <Text style={styles.rowMetaText} numberOfLines={1} ellipsizeMode="tail">
+                      {' '}{transferRoute.from}
+                    </Text>
+                  </View>
+                  <Text style={[styles.rowMetaText, styles.rowMetaFixed]}> → </Text>
+                  <AccountIcon
+                    iconKey={transferRoute.toMark.iconKey}
+                    type={transferRoute.toMark.type ?? 'other'}
+                    name={transferRoute.toMark.name}
+                    size={16}
+                  />
+                  <View style={styles.rowMetaAccount}>
+                    <Text style={styles.rowMetaText} numberOfLines={1} ellipsizeMode="tail">
+                      {' '}{transferRoute.to}
+                    </Text>
+                  </View>
+                </>
+              ) : accountCaption ? (
                 <View style={styles.rowMetaAccount}>
                   <Text
                     style={styles.rowMetaText}
@@ -180,7 +215,8 @@ export function TransactionRow({
               <Text style={[styles.rowMetaText, styles.rowMetaFixed]}> · </Text>
             </>
           ) : null}
-          <Text style={[styles.rowMetaText, styles.rowMetaFixed]} numberOfLines={1}>
+          {/* The time gives way first, so the account stays readable. */}
+          <Text style={[styles.rowMetaText, styles.rowMetaTime]} numberOfLines={1} ellipsizeMode="tail">
             {formatWhenRelative(item.createdAt)}
           </Text>
         </View>
@@ -206,6 +242,7 @@ export function TransactionRow({
               : purpose === 'income'
                 ? styles.credit
                 : styles.amountNeutral,
+          item.ignored && styles.amountStruck,
         ]}
       >
         {amountPrefix(item)}
@@ -236,7 +273,7 @@ function rowStyles(colors: ThemeColors): ReturnType<typeof makeStyles> {
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     row: {
-      minHeight: touchMin + 8,
+      minHeight: touchMin + space.sm,
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: space.lg,
@@ -246,14 +283,22 @@ function makeStyles(colors: ThemeColors) {
       borderBottomColor: colors.border,
       gap: space.sm,
     },
+    rowFirst: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+    },
     rowPressed: {
-      opacity: 0.92,
+      opacity: opacity.pressed,
     },
     rowIgnored: {
       backgroundColor: colors.surfaceMuted,
     },
     amountIgnored: {
       color: colors.textMuted,
+    },
+    /** Struck through: an ignored row is left out of every total. */
+    amountStruck: {
+      textDecorationLine: 'line-through',
     },
     rowEmoji: {
       width: 32,
@@ -262,7 +307,7 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
     },
     rowEmojiText: {
-      fontSize: 22,
+      fontSize: font.title,
       lineHeight: 28,
     },
     rowMain: {
@@ -279,16 +324,22 @@ function makeStyles(colors: ThemeColors) {
       color: colors.textMuted,
     },
     rowMeta: {
-      marginTop: 2,
+      marginTop: space.xxs,
       flexDirection: 'row',
       alignItems: 'center',
       minWidth: 0,
     },
     rowMetaAccount: {
-      flexShrink: 1,
-      minWidth: 0,
+      // Keeps its width while the time truncates; only a very long name is cut.
+      flexShrink: 0,
+      maxWidth: '70%',
       overflow: 'hidden',
     },
+    rowMetaTime: {
+      flexShrink: 1,
+      minWidth: 0,
+    },
+
     rowMetaText: {
       fontSize: font.caption,
       color: colors.textMuted,
@@ -299,12 +350,12 @@ function makeStyles(colors: ThemeColors) {
     rowLabelCloud: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: 4,
-      marginTop: 4,
+      gap: space.xs,
+      marginTop: space.xs,
     },
     rowLabelChip: {
-      paddingHorizontal: 6,
-      paddingVertical: 2,
+      paddingHorizontal: space.sm,
+      paddingVertical: space.xxs,
       borderRadius: radius.sm,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.border,

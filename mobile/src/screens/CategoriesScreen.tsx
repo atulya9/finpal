@@ -27,9 +27,16 @@ import {
   setCategoryOrder,
   type CategoryRecord,
 } from '../storage'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
+import { BackButton, Button, IconButton } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
+
+const CHECKBOX_SIZE = 24
+const FLOAT_ELEVATION = 8
+const FLOAT_SHADOW_RADIUS = 10
+const FLOAT_SHADOW_OFFSET = 4
+const GRIP_MIN_WIDTH = 36
 
 type Props = {
   onBack: () => void
@@ -262,30 +269,16 @@ export function CategoriesScreen({ onBack }: Props) {
     >
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <Pressable
-            onPress={onBack}
-            style={styles.backBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Back to customize"
-          >
-            <Ionicons name="chevron-back" size={22} color={colors.primary} />
-            <Text style={styles.backText}>Customize</Text>
-          </Pressable>
+          <BackButton label="Customize" onPress={onBack} />
           {categories && categories.length > 0 ? (
-            <Pressable
-              onPress={() =>
-                selecting ? exitSelectMode() : enterSelectMode()
-              }
+            <Button
+              variant="text"
+              size="sm"
+              label={selecting ? 'Cancel' : 'Select'}
+              onPress={() => (selecting ? exitSelectMode() : enterSelectMode())}
+              accessibilityLabel={selecting ? 'Cancel selection' : 'Select categories'}
               style={styles.selectToggle}
-              accessibilityRole="button"
-              accessibilityLabel={
-                selecting ? 'Cancel selection' : 'Select categories'
-              }
-            >
-              <Text style={styles.selectToggleText}>
-                {selecting ? 'Cancel' : 'Select'}
-              </Text>
-            </Pressable>
+            />
           ) : null}
         </View>
         <Text style={styles.heading}>Categories</Text>
@@ -360,26 +353,20 @@ export function CategoriesScreen({ onBack }: Props) {
 
       <View style={styles.footer}>
         {selecting ? (
-          <Pressable
-            onPress={() => void confirmDeleteSelected()}
+          <Button
+            variant="danger"
+            icon="trash-outline"
+            label="Delete selected"
             disabled={selectedCount === 0}
-            style={({ pressed }) => [
-              styles.deleteBtn,
-              selectedCount === 0 && styles.btnDisabled,
-              pressed && selectedCount > 0 && styles.pressed,
-            ]}
-          >
-            <Ionicons name="trash-outline" size={20} color={colors.onDanger} />
-            <Text style={styles.deleteBtnText}>Delete selected</Text>
-          </Pressable>
+            onPress={() => void confirmDeleteSelected()}
+          />
         ) : (
-          <Pressable
+          <Button
+            label="New category"
+            icon="add"
+            iconSize={22}
             onPress={() => navigation.navigate('CategoryEditor', { kind: 'create' })}
-            style={({ pressed }) => [styles.addBtn, pressed && styles.pressed]}
-          >
-            <Ionicons name="add" size={22} color={colors.onPrimary} />
-            <Text style={styles.addBtnText}>New category</Text>
-          </Pressable>
+          />
         )}
       </View>
       {floatItem ? (
@@ -506,7 +493,7 @@ function CategoryRow({
         <View
           {...pan.panHandlers}
           style={styles.grip}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
+          hitSlop={{ top: space.sm, bottom: space.sm, left: space.sm, right: space.xs }}
           accessible
           accessibilityRole="adjustable"
           accessibilityLabel={`Reorder ${item.name}`}
@@ -536,14 +523,12 @@ function CategoryRow({
             </View>
           </Pressable>
         ) : (
-          <Pressable
-            onPress={onDelete}
-            style={styles.iconBtn}
-            accessibilityRole="button"
+          <IconButton
+            icon="trash-outline"
+            tone="danger"
             accessibilityLabel={`Delete ${item.name}`}
-          >
-            <Ionicons name="trash-outline" size={20} color={colors.danger} />
-          </Pressable>
+            onPress={onDelete}
+          />
         )}
       </View>
     </View>
@@ -559,7 +544,7 @@ function targetIndex(
   let y = space.sm
   let to = from
   for (let i = 0; i < items.length; i++) {
-    const height = layouts.get(items[i]!.id)?.height ?? touchMin + 8
+    const height = layouts.get(items[i]!.id)?.height ?? touchMin + space.sm
     const mid = y + height / 2
     y += height
     if (i < from && contentY < mid) to = Math.min(to, i)
@@ -597,28 +582,8 @@ function makeStyles(colors: ThemeColors) {
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    minHeight: touchMin - 8,
-    marginLeft: -space.sm,
-    paddingRight: space.sm,
-  },
-  backText: {
-    fontSize: font.body,
-    color: colors.primary,
-    fontWeight: '600',
-  },
   selectToggle: {
-    minHeight: touchMin - 8,
-    justifyContent: 'center',
-    paddingHorizontal: space.sm,
-  },
-  selectToggleText: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.primary,
+    alignSelf: 'center',
   },
   heading: {
     fontSize: font.title,
@@ -657,7 +622,7 @@ function makeStyles(colors: ThemeColors) {
     textAlign: 'center',
   },
   row: {
-    minHeight: touchMin + 8,
+    minHeight: touchMin + space.sm,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: space.lg,
@@ -668,7 +633,7 @@ function makeStyles(colors: ThemeColors) {
     gap: space.md,
   },
   rowPressed: {
-    opacity: 0.92,
+    opacity: opacity.pressed,
   },
   rowPress: {
     flex: 1,
@@ -678,6 +643,7 @@ function makeStyles(colors: ThemeColors) {
     alignItems: 'center',
   },
   rowGhost: {
+    // Drag placeholder is fainter than opacity.disabled so the floating row reads as the original.
     opacity: 0.28,
   },
   rowFloat: {
@@ -685,15 +651,15 @@ function makeStyles(colors: ThemeColors) {
     left: 0,
     right: 0,
     zIndex: 20,
-    elevation: 8,
-    shadowColor: '#000',
+    elevation: FLOAT_ELEVATION,
+    shadowColor: '#000', // design-exempt: elevation shadow has no theme token
     shadowOpacity: 0.18,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: FLOAT_SHADOW_RADIUS,
+    shadowOffset: { width: 0, height: FLOAT_SHADOW_OFFSET },
     borderBottomWidth: 0,
   },
   grip: {
-    minWidth: 36,
+    minWidth: GRIP_MIN_WIDTH,
     minHeight: touchMin,
     alignItems: 'center',
     justifyContent: 'center',
@@ -722,8 +688,8 @@ function makeStyles(colors: ThemeColors) {
     justifyContent: 'center',
   },
   checkbox: {
-    width: 24,
-    height: 24,
+    width: CHECKBOX_SIZE,
+    height: CHECKBOX_SIZE,
     borderRadius: radius.sm,
     borderWidth: 2,
     borderColor: colors.border,
@@ -741,40 +707,6 @@ function makeStyles(colors: ThemeColors) {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
-  },
-  addBtn: {
-    minHeight: touchMin + 4,
-    borderRadius: radius.lg,
-    backgroundColor: colors.primary,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.sm,
-  },
-  addBtnText: {
-    color: colors.onPrimary,
-    fontSize: font.body,
-    fontWeight: '700',
-  },
-  deleteBtn: {
-    minHeight: touchMin + 4,
-    borderRadius: radius.lg,
-    backgroundColor: colors.danger,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: space.sm,
-  },
-  deleteBtnText: {
-    color: colors.onDanger,
-    fontSize: font.body,
-    fontWeight: '700',
-  },
-  btnDisabled: {
-    opacity: 0.45,
-  },
-  pressed: {
-    opacity: 0.88,
   },
 })
 }

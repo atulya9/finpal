@@ -28,8 +28,9 @@ import {
   loadLabelRecords,
   loadTransactions,
 } from '../storage'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
+import { BackButton } from '../ui'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type MonthView = {
@@ -117,14 +118,7 @@ export function HistoryMonthScreen({
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <Pressable
-          onPress={onBack}
-          style={styles.back}
-          accessibilityRole="button"
-          accessibilityLabel={`Back to ${backLabel}`}
-        >
-          <Text style={styles.backText}>‹ {backLabel}</Text>
-        </Pressable>
+        <BackButton label={backLabel} onPress={onBack} />
         {summary == null || catalogs == null ? (
           <ActivityIndicator color={colors.primary} style={styles.spinner} />
         ) : (
@@ -295,19 +289,17 @@ function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
     scroll: { paddingHorizontal: space.lg, paddingBottom: space.xl },
-    back: { minHeight: touchMin, justifyContent: 'center', alignSelf: 'flex-start' },
-    backText: { color: colors.primary, fontSize: font.body, fontWeight: '700' },
     spinner: { marginTop: space.xl },
     title: {
       marginTop: space.sm,
-      fontSize: 28,
+      fontSize: font.display,
       fontWeight: '700',
       color: colors.text,
       letterSpacing: -0.4,
     },
-    hero: { marginTop: space.sm, fontSize: 40, fontWeight: '600', letterSpacing: -0.8 },
+    hero: { marginTop: space.sm, fontSize: font.hero, fontWeight: '600', letterSpacing: -0.8 },
     sub: { marginTop: space.sm, fontSize: font.small, fontWeight: '600' },
-    meta: { marginTop: 4, color: colors.textMuted, fontSize: font.small, fontWeight: '600' },
+    meta: { marginTop: space.xs, color: colors.textMuted, fontSize: font.small, fontWeight: '600' },
     credit: { color: colors.credit },
     debit: { color: colors.debit },
     kicker: {
@@ -323,19 +315,19 @@ function makeStyles(colors: ThemeColors) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: space.sm,
-      minHeight: 40,
+      minHeight: touchMin - space.xs,
     },
     pressable: { cursor: 'pointer' },
-    pressed: { opacity: 0.92 },
+    pressed: { opacity: opacity.pressed },
     barName: { width: 108, fontSize: font.small, fontWeight: '600', color: colors.text },
     track: {
       flex: 1,
       height: 6,
-      borderRadius: 99,
+      borderRadius: radius.pill,
       backgroundColor: colors.border,
       overflow: 'hidden',
     },
-    fill: { height: '100%', borderRadius: 99, backgroundColor: colors.primary },
+    fill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.primary },
     barAmt: { fontSize: font.small, fontWeight: '700', color: colors.text },
     acct: {
       flexDirection: 'row',
@@ -347,7 +339,7 @@ function makeStyles(colors: ThemeColors) {
     acctCopy: { flex: 1, minWidth: 0 },
     commit: {
       marginTop: space.lg,
-      minHeight: 52,
+      minHeight: touchMin + space.sm,
       borderRadius: radius.lg,
       backgroundColor: colors.text,
       alignItems: 'center',

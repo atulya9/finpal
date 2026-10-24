@@ -28,6 +28,7 @@ import {
 import type { SmsRule } from '../sms/smsRule'
 import type { TxInstrument } from '../db/types'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { BackButton, Button, Card, Chip, IconButton } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
@@ -65,7 +66,7 @@ function accountTitle(account: AccountRecord): string {
  * The first matching rule wins. Built-in merchant names run after this list.
  */
 export function SmsRulesScreen({ onBack }: Props) {
-  const { colors, styles } = useThemedStyles(makeStyles)
+  const { styles } = useThemedStyles(makeStyles)
   const [rules, setRules] = useState<SmsRule[] | null>(null)
   const [categories, setCategories] = useState<string[]>([])
   const [labels, setLabels] = useState<string[]>([])
@@ -182,15 +183,7 @@ export function SmsRulesScreen({ onBack }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Pressable
-          onPress={onBack}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Back to customize"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.primary} />
-          <Text style={styles.backText}>Customize</Text>
-        </Pressable>
+        <BackButton label="Customize" onPress={onBack} />
         <Text style={styles.heading}>SMS rules</Text>
         <Text style={styles.subheading}>
           The first matching rule wins. Built-in names still apply after your list. The amount stays
@@ -202,36 +195,34 @@ export function SmsRulesScreen({ onBack }: Props) {
           <Text style={styles.note}>No rules yet. A new bank text still uses the built-in names.</Text>
         ) : null}
         {rules?.map((rule, index) => (
-          <View key={rule.id} style={styles.card}>
+          <Card key={rule.id} style={styles.ruleCard}>
             <Text style={styles.cardTitle}>{summarizeRule(rule, accountNames)}</Text>
             <View style={styles.row}>
               <IconButton
-                label="Move rule up"
-                name="chevron-up"
+                icon="chevron-up"
+                accessibilityLabel="Move rule up"
                 disabled={index === 0}
-                color={index === 0 ? colors.border : colors.text}
                 onPress={() => move(index, -1)}
               />
               <IconButton
-                label="Move rule down"
-                name="chevron-down"
+                icon="chevron-down"
+                accessibilityLabel="Move rule down"
                 disabled={!rules || index === rules.length - 1}
-                color={!rules || index === rules.length - 1 ? colors.border : colors.text}
                 onPress={() => move(index, 1)}
               />
               <IconButton
-                label="Delete rule"
-                name="trash-outline"
-                disabled={false}
-                color={colors.danger}
+                icon="trash-outline"
+                tone="danger"
+                size={18}
+                accessibilityLabel="Delete rule"
                 onPress={() => remove(rule)}
               />
             </View>
-          </View>
+          </Card>
         ))}
 
         {formOpen ? (
-          <View style={styles.form}>
+          <Card style={styles.form}>
             <Dropdown
               label="If"
               value={ifLabel}
@@ -305,24 +296,19 @@ export function SmsRulesScreen({ onBack }: Props) {
               />
             </View>
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Pressable onPress={add} style={styles.primary} accessibilityRole="button" accessibilityLabel="Save rule">
-              <Text style={styles.primaryText}>Save rule</Text>
-            </Pressable>
-          </View>
+            <Button label="Save rule" onPress={add} accessibilityLabel="Save rule" />
+          </Card>
         ) : (
-          <Pressable
+          <Button
+            label="Add a rule"
             onPress={() => {
               setError(null)
               setClause(EMPTY_CLAUSE)
               setOpen(null)
               setFormOpen(true)
             }}
-            style={styles.primary}
-            accessibilityRole="button"
             accessibilityLabel="Add an SMS rule"
-          >
-            <Text style={styles.primaryText}>Add a rule</Text>
-          </Pressable>
+          />
         )}
       </ScrollView>
     </SafeAreaView>
@@ -437,24 +423,14 @@ function Suggestions({
   return (
     <View style={styles.suggestions}>
       {names.slice(0, 6).map((name) => (
-        <Pressable
+        <Chip
           key={name}
+          label={name}
+          selected={selected === name}
           onPress={() => onSelect(name)}
-          accessibilityRole="button"
           accessibilityLabel={`Use ${name}`}
-        >
-          <Suggestion name={name} selected={selected === name} />
-        </Pressable>
+        />
       ))}
-    </View>
-  )
-}
-
-function Suggestion({ name, selected }: { name: string; selected: boolean }) {
-  const { styles } = useThemedStyles(makeStyles)
-  return (
-    <View style={[styles.chip, selected && styles.chipOn]}>
-      <Text style={[styles.chipText, selected && styles.chipTextOn]}>{name}</Text>
     </View>
   )
 }
@@ -530,7 +506,7 @@ function Dropdown<T extends string>({
         </View>
       </Pressable>
       {open ? (
-        <View style={styles.menu}>
+        <Card padded={false} style={styles.menu}>
           {options.map((option) => (
             <Pressable
               key={option.id}
@@ -542,36 +518,9 @@ function Dropdown<T extends string>({
               <Text style={[styles.menuText, option.label === value && styles.menuTextOn]}>{option.label}</Text>
             </Pressable>
           ))}
-        </View>
+        </Card>
       ) : null}
     </View>
-  )
-}
-
-function IconButton({
-  label,
-  name,
-  disabled,
-  color,
-  onPress,
-}: {
-  label: string
-  name: 'chevron-up' | 'chevron-down' | 'trash-outline'
-  disabled: boolean
-  color: string
-  onPress: () => void
-}) {
-  const { styles } = useThemedStyles(makeStyles)
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      style={styles.iconBtn}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-    >
-      <Ionicons name={name} size={name === 'trash-outline' ? 18 : 20} color={color} />
-    </Pressable>
   )
 }
 
@@ -587,41 +536,17 @@ function makeStyles(colors: ThemeColors) {
       borderBottomColor: colors.border,
       gap: space.xs,
     },
-    backBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      minHeight: touchMin - 8,
-      marginLeft: -space.sm,
-      paddingRight: space.sm,
-    },
-    backText: { fontSize: font.body, color: colors.primary, fontWeight: '600' },
     heading: { fontSize: font.title, fontWeight: '700', color: colors.text },
     subheading: { fontSize: font.small, color: colors.textMuted, lineHeight: 18 },
     scroll: { padding: space.lg, gap: space.md, paddingBottom: space.xl },
     note: { fontSize: font.small, color: colors.textMuted, lineHeight: 20 },
-    card: {
-      padding: space.md,
-      borderRadius: radius.lg,
-      backgroundColor: colors.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      gap: space.sm,
-    },
+    ruleCard: { padding: space.md, gap: space.sm },
     cardTitle: { fontSize: font.body, color: colors.text, fontWeight: '600' },
     row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-    iconBtn: { minWidth: touchMin, minHeight: touchMin, alignItems: 'center', justifyContent: 'center' },
-    form: {
-      padding: space.md,
-      borderRadius: radius.lg,
-      backgroundColor: colors.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      gap: space.md,
-    },
+    form: { padding: space.md, gap: space.md },
     controls: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
     control: { flex: 1 },
-    suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+    suggestions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
     field: { gap: space.xs },
     label: { fontSize: font.small, fontWeight: '600', color: colors.text },
     input: {
@@ -630,7 +555,7 @@ function makeStyles(colors: ThemeColors) {
       borderColor: colors.border,
       borderRadius: radius.md,
       paddingHorizontal: space.md,
-      paddingVertical: 0,
+      paddingVertical: 0, // keep the field's text vertically centered
       color: colors.text,
       backgroundColor: colors.background,
       fontSize: font.body,
@@ -639,35 +564,10 @@ function makeStyles(colors: ThemeColors) {
     },
     dropdownRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
     dropdownValue: { flex: 1, fontSize: font.body, color: colors.text },
-    menu: {
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
-      borderRadius: radius.md,
-      backgroundColor: colors.surface,
-      overflow: 'hidden',
-    },
+    menu: { borderRadius: radius.md },
     menuItem: { minHeight: touchMin, justifyContent: 'center', paddingHorizontal: space.md },
     menuText: { fontSize: font.body, color: colors.text },
     menuTextOn: { color: colors.primary, fontWeight: '600' },
-    chip: {
-      paddingHorizontal: space.md,
-      paddingVertical: space.xs,
-      borderRadius: radius.md,
-      backgroundColor: colors.surfaceMuted,
-      minHeight: 32,
-      justifyContent: 'center',
-    },
-    chipOn: { backgroundColor: colors.primaryMuted },
-    chipText: { fontSize: font.small, color: colors.text },
-    chipTextOn: { color: colors.primary, fontWeight: '600' },
     error: { fontSize: font.small, color: colors.danger },
-    primary: {
-      minHeight: touchMin,
-      borderRadius: radius.lg,
-      backgroundColor: colors.primary,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    primaryText: { color: colors.onPrimary, fontSize: font.body, fontWeight: '600' },
   })
 }

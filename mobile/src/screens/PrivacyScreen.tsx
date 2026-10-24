@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AppState,
-  Pressable,
   ScrollView,
   StyleSheet,
   Switch,
@@ -10,7 +9,6 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
-import { Ionicons } from '@expo/vector-icons'
 import {
   debugLogSnapshot,
   debugReportsConfigured,
@@ -24,7 +22,8 @@ import {
   type SmsAccess,
 } from '../sms/permissions'
 import { loadSettings, updateSettings } from '../storage'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { font, space, type ThemeColors } from '../theme'
+import { BackButton, Card } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { useToast } from '../ToastContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
@@ -129,20 +128,12 @@ export function PrivacyScreen({ onBack }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Pressable
-          onPress={onBack}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Back to customize"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.primary} />
-          <Text style={styles.backText}>Customize</Text>
-        </Pressable>
+        <BackButton label="Customize" onPress={onBack} />
         <Text style={styles.heading}>Privacy</Text>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.card}>
+        <Card style={styles.card}>
           <View style={styles.copy}>
             <Text style={styles.cardTitle}>SMS</Text>
             <Text style={styles.cardBody}>Detects transactions from bank texts on this phone.</Text>
@@ -156,14 +147,14 @@ export function PrivacyScreen({ onBack }: Props) {
             ios_backgroundColor={colors.segmentTrack}
             accessibilityLabel={`SMS, ${enabled ? 'on' : 'off'}`}
           />
-        </View>
+        </Card>
         {listenerMissing ? (
           <Text style={styles.note}>
             Reinstall the Android app to start listening on this phone.
           </Text>
         ) : null}
 
-        <View style={styles.card}>
+        <Card style={styles.card}>
           <View style={styles.copy}>
             <Text style={styles.cardTitle}>Debug log</Text>
             <Text style={styles.cardBody}>{debugBody(reports)}</Text>
@@ -177,7 +168,7 @@ export function PrivacyScreen({ onBack }: Props) {
             ios_backgroundColor={colors.segmentTrack}
             accessibilityLabel={`Debug log, ${debugOn ? 'on' : 'off'}`}
           />
-        </View>
+        </Card>
       </ScrollView>
     </SafeAreaView>
   )
@@ -198,19 +189,6 @@ function makeStyles(colors: ThemeColors) {
       borderBottomColor: colors.border,
       gap: space.xs,
     },
-    backBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      minHeight: touchMin - 8,
-      marginLeft: -space.sm,
-      paddingRight: space.sm,
-    },
-    backText: {
-      fontSize: font.body,
-      color: colors.primary,
-      fontWeight: '600',
-    },
     heading: {
       fontSize: font.title,
       fontWeight: '700',
@@ -222,11 +200,6 @@ function makeStyles(colors: ThemeColors) {
     card: {
       marginHorizontal: space.lg,
       marginTop: space.lg,
-      padding: space.lg,
-      borderRadius: radius.lg,
-      backgroundColor: colors.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
       flexDirection: 'row',
       alignItems: 'center',
       gap: space.md,

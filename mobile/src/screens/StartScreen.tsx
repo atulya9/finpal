@@ -10,7 +10,7 @@ import {
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { font, space, type ThemeColors } from '../theme'
+import { font, opacity, radius, space, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 
 type Props = {
@@ -87,14 +87,14 @@ function makeStyles(colors: ThemeColors) {
     markWrap: {
       width: MARK,
       height: MARK,
-      borderRadius: 22,
+      borderRadius: 22, // design-exempt: app-icon squircle, no control radius matches
       overflow: 'hidden',
       backgroundColor: colors.primary,
     },
     mark: {
       width: MARK,
       height: MARK,
-      borderRadius: 22,
+      borderRadius: 22, // design-exempt: app-icon squircle, no control radius matches
     },
     copy: {
       alignItems: 'center',
@@ -102,7 +102,7 @@ function makeStyles(colors: ThemeColors) {
       maxWidth: 320,
     },
     title: {
-      fontSize: 32,
+      fontSize: 32, // design-exempt: matches lineHeight 38
       lineHeight: 38,
       fontWeight: '700',
       textAlign: 'center',
@@ -122,13 +122,13 @@ function makeStyles(colors: ThemeColors) {
     next: {
       width: 64,
       height: 64,
-      borderRadius: 32,
+      borderRadius: radius.pill,
       backgroundColor: colors.primary,
       alignItems: 'center',
       justifyContent: 'center',
     },
     pressed: {
-      opacity: 0.92,
+      opacity: opacity.pressed,
     },
   })
 }

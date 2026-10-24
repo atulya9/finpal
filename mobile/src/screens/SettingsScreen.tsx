@@ -32,23 +32,30 @@ import {
   DARK_PALETTES,
   LIGHT_PALETTES,
   accentTokensFor,
+  control,
   font,
   paletteById,
   radius,
   space,
   touchMin,
   type AccentId,
-  type AppearancePreference,
   type ColorScheme,
   type DarkPaletteId,
   type LightPaletteId,
   type PaletteId,
   type ThemeColors,
 } from '../theme'
+import { Button, Card, ListRow, Section, SegmentedControl } from '../ui'
 import type { StartupView } from '../types'
 import { describeSmsReload } from '../sms/reloadLedger'
 import { reloadSmsInbox } from '../sms/reloadInbox'
 import { useAndroidBackPress } from '../useAndroidBackPress'
+
+const PALETTE_PREVIEW_HEIGHT = 48
+const SWATCH_SIZE = 24
+const PROGRESS_HEIGHT = 8
+const PALETTE_BAR_HEIGHT = 4
+const PALETTE_DOT_SIZE = 8
 
 type Props = {
   onStartupViewChange?: () => void
@@ -88,7 +95,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   /** Success copy is cleared on a timer and on blur. A failure stays until the next reload. */
   const reloadSummaryKind = useRef<'success' | 'error' | null>(null)
   const mounted = useRef(true)
-  const { colors, styles } = useThemedStyles(makeStyles)
+  const { styles } = useThemedStyles(makeStyles)
   const {
     appearance,
     scheme,
@@ -295,17 +302,14 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
             Accounts, budgets, transfers, and how to log an expense.
           </Text>
           <View style={styles.promptActions}>
-            <Pressable
+            <Button
+              size="sm"
+              label="Show tutorial"
               onPress={() => void openTutorial()}
-              style={({ pressed }) => [
-                styles.promptPrimary,
-                pressed && styles.cardPressed,
-              ]}
-              accessibilityRole="button"
               accessibilityLabel="Show tutorial"
-            >
-              <Text style={styles.promptPrimaryText}>Show tutorial</Text>
-            </Pressable>
+              style={styles.promptPrimary}
+            />
+            {/* Body-colored dismiss. Button `text` is always primary. */}
             <Pressable
               onPress={() => void hideTutorialPrompt()}
               style={styles.promptQuiet}
@@ -323,167 +327,148 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
           The shape of this ledger. Nothing leaves this phone unless you back it up.
         </Text>
 
-        <Text style={styles.groupLabel}>Ledger</Text>
-        <View style={styles.group}>
-          <SettingsRow
-            title="Categories"
-            value={String(counts.categories)}
-            onPress={() => navigation.navigate('Categories')}
-          />
-          <SettingsRow
-            title="Accounts"
-            value={String(counts.accounts)}
-            onPress={() => navigation.navigate('Accounts')}
-          />
-          <SettingsRow
-            title="Budgets"
-            detail="Create budgets and choose which ones show on Activity"
-            value={String(counts.budgets)}
-            onPress={() => navigation.navigate('Budgets')}
-          />
-          <SettingsRow
-            title="Labels"
-            value={String(counts.labels)}
-            onPress={() => navigation.navigate('Labels')}
-          />
-          <SettingsRow
-            title="Backup & restore"
-            detail={backupDetail}
-            onPress={() => navigation.navigate('Backup')}
-          />
-        </View>
-
-        <Text style={styles.groupLabel}>Bank texts</Text>
-        <View style={styles.group}>
-          {bankTextRows(textPlatform).map((row) => (
-            <BankTextRowView
-              key={row}
-              row={row}
-              smsOn={smsOn}
-              rules={counts.rules}
-              notifyLabel={notifyLabel}
-              onShortcuts={() => navigation.navigate('Shortcuts')}
-              onPrivacy={() => navigation.navigate('Privacy')}
-              onRules={() => navigation.navigate('SmsRules')}
-              onNotifications={() => navigation.navigate('Notifications')}
-              onReload={startReload}
+        <Section title="Ledger" style={styles.groupSection}>
+          <Card padded={false}>
+            <ListRow
+              title="Categories"
+              value={String(counts.categories)}
+              onPress={() => navigation.navigate('Categories')}
+              accessibilityLabel="Categories"
+              divider
             />
-          ))}
-          {reload ? (
-            <View style={styles.reloadStatus} accessibilityRole="progressbar">
-              <View style={styles.progressTrack}>
-                <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
-              </View>
-              <Text style={styles.progressLabel}>{progressLabel}</Text>
-            </View>
-          ) : reloadLines ? (
-            <View style={styles.reloadStatus}>
-              {reloadLines.map((line) => (
-                <Text key={line} style={styles.reloadNote}>{line}</Text>
-              ))}
-            </View>
-          ) : null}
-        </View>
+            <ListRow
+              title="Accounts"
+              value={String(counts.accounts)}
+              onPress={() => navigation.navigate('Accounts')}
+              accessibilityLabel="Accounts"
+              divider
+            />
+            <ListRow
+              title="Budgets"
+              subtitle="Create budgets and choose which ones show on Activity"
+              value={String(counts.budgets)}
+              onPress={() => navigation.navigate('Budgets')}
+              accessibilityLabel="Budgets"
+              divider
+            />
+            <ListRow
+              title="Labels"
+              value={String(counts.labels)}
+              onPress={() => navigation.navigate('Labels')}
+              accessibilityLabel="Labels"
+              divider
+            />
+            <ListRow
+              title="Backup & restore"
+              subtitle={backupDetail}
+              onPress={() => navigation.navigate('Backup')}
+              accessibilityLabel="Backup & restore"
+            />
+          </Card>
+        </Section>
 
-        <Text style={styles.groupLabel}>App</Text>
-        <View style={styles.group}>
-          <SettingsRow
-            title="Opens to"
-            value={settings?.startupView === 'activity' ? 'Activity' : 'Add'}
-            onPress={() => setSheet('startup')}
-          />
-          <SettingsRow
-            title="Appearance"
-            detail={appearanceDetail(scheme, scheme === 'light' ? themeLight : themeDark)}
-            value={
-              appearance === 'system' ? 'System' : appearance === 'light' ? 'Light' : 'Dark'
-            }
-            onPress={() => setSheet('appearance')}
-          />
-          <SettingsRow
-            title="Privacy"
-            onPress={() => navigation.navigate('Privacy')}
-          />
-          <SettingsRow title="How Finpal works" onPress={() => void openTutorial()} />
-          <SettingsRow
-            title="Calculators"
-            detail="finpal.site"
-            onPress={() => void Linking.openURL('https://finpal.site')}
-          />
-        </View>
+        <Section title="Bank texts" style={styles.groupSection}>
+          <Card padded={false}>
+            {bankTextRows(textPlatform).map((row, index, rows) => (
+              <BankTextRowView
+                key={row}
+                row={row}
+                smsOn={smsOn}
+                rules={counts.rules}
+                notifyLabel={notifyLabel}
+                divider={index < rows.length - 1 || reload != null || reloadLines != null}
+                onShortcuts={() => navigation.navigate('Shortcuts')}
+                onPrivacy={() => navigation.navigate('Privacy')}
+                onRules={() => navigation.navigate('SmsRules')}
+                onNotifications={() => navigation.navigate('Notifications')}
+                onReload={startReload}
+              />
+            ))}
+            {reload ? (
+              <View style={styles.reloadStatus} accessibilityRole="progressbar">
+                <View style={styles.progressTrack}>
+                  <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
+                </View>
+                <Text style={styles.progressLabel}>{progressLabel}</Text>
+              </View>
+            ) : reloadLines ? (
+              <View style={styles.reloadStatus}>
+                {reloadLines.map((line) => (
+                  <Text key={line} style={styles.reloadNote}>{line}</Text>
+                ))}
+              </View>
+            ) : null}
+          </Card>
+        </Section>
+
+        <Section title="App" style={styles.groupSection}>
+          <Card padded={false}>
+            <ListRow
+              title="Opens to"
+              value={settings?.startupView === 'activity' ? 'Activity' : 'Add'}
+              onPress={() => setSheet('startup')}
+              accessibilityLabel="Opens to"
+              divider
+            />
+            <ListRow
+              title="Appearance"
+              subtitle={appearanceDetail(scheme, scheme === 'light' ? themeLight : themeDark)}
+              value={
+                appearance === 'system' ? 'System' : appearance === 'light' ? 'Light' : 'Dark'
+              }
+              onPress={() => setSheet('appearance')}
+              accessibilityLabel="Appearance"
+              divider
+            />
+            <ListRow
+              title="Privacy"
+              onPress={() => navigation.navigate('Privacy')}
+              accessibilityLabel="Privacy"
+              divider
+            />
+            <ListRow
+              title="How Finpal works"
+              onPress={() => void openTutorial()}
+              accessibilityLabel="How Finpal works"
+              divider
+            />
+            <ListRow
+              title="Calculators"
+              subtitle="finpal.site"
+              onPress={() => void Linking.openURL('https://finpal.site')}
+              accessibilityLabel="Calculators"
+            />
+          </Card>
+        </Section>
       </ScrollView>
 
       <BottomSheet visible={sheet != null} onClose={() => setSheet(null)} scroll inline>
             {sheet === 'startup' ? (
               <>
                 <Text style={styles.sheetTitle}>Opens to</Text>
-                <View style={styles.segment}>
-                  <Pressable
-                    onPress={() => void setStartup('entry')}
-                    style={[
-                      styles.segmentBtn,
-                      settings?.startupView === 'entry' && styles.segmentOn,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.segmentText,
-                        settings?.startupView === 'entry' && styles.segmentTextOn,
-                      ]}
-                    >
-                      Add
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => void setStartup('activity')}
-                    style={[
-                      styles.segmentBtn,
-                      settings?.startupView === 'activity' && styles.segmentOn,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.segmentText,
-                        settings?.startupView === 'activity' && styles.segmentTextOn,
-                      ]}
-                    >
-                      Activity
-                    </Text>
-                  </Pressable>
-                </View>
+                <SegmentedControl
+                  style={styles.sheetSegment}
+                  options={[
+                    { value: 'entry', label: 'Add' },
+                    { value: 'activity', label: 'Activity' },
+                  ]}
+                  value={settings?.startupView ?? 'entry'}
+                  onChange={(value) => void setStartup(value)}
+                />
               </>
             ) : (
               <>
                 <Text style={styles.sheetTitle}>Appearance</Text>
-                <View style={styles.segment}>
-                  {(
-                    [
-                      ['system', 'System'],
-                      ['light', 'Light'],
-                      ['dark', 'Dark'],
-                    ] as const satisfies ReadonlyArray<[AppearancePreference, string]>
-                  ).map(([value, label]) => (
-                    <Pressable
-                      key={value}
-                      onPress={() => setAppearance(value)}
-                      style={[
-                        styles.segmentBtn,
-                        appearance === value && styles.segmentOn,
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: appearance === value }}
-                    >
-                      <Text
-                        style={[
-                          styles.segmentText,
-                          appearance === value && styles.segmentTextOn,
-                        ]}
-                      >
-                        {label}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
+                <SegmentedControl
+                  style={styles.sheetSegment}
+                  options={[
+                    { value: 'system', label: 'System' },
+                    { value: 'light', label: 'Light' },
+                    { value: 'dark', label: 'Dark' },
+                  ]}
+                  value={appearance}
+                  onChange={setAppearance}
+                />
                 <ThemeChoices
                   scheme={scheme}
                   choice={scheme === 'light' ? themeLight : themeDark}
@@ -502,6 +487,7 @@ function BankTextRowView({
   smsOn,
   rules,
   notifyLabel,
+  divider,
   onShortcuts,
   onPrivacy,
   onRules,
@@ -512,57 +498,69 @@ function BankTextRowView({
   smsOn: boolean | null
   rules: number
   notifyLabel: string
+  divider: boolean
   onShortcuts: () => void
   onPrivacy: () => void
   onRules: () => void
   onNotifications: () => void
   onReload: () => void
 }) {
+  const { colors } = useTheme()
   if (row === 'shortcuts') {
     return (
-      <SettingsRow
+      <ListRow
         title="Shortcuts"
-        detail="When a new bank text arrives"
+        subtitle="When a new bank text arrives"
         onPress={onShortcuts}
+        accessibilityLabel="Shortcuts"
+        divider={divider}
       />
     )
   }
   if (row === 'sms-access') {
     return (
-      <SettingsRow
+      <ListRow
         title="SMS access"
-        detail="Read bank texts on this phone"
-        value={smsOn == null ? '' : smsOn ? 'On' : 'Off'}
+        subtitle="Read bank texts on this phone"
+        value={smsOn == null ? undefined : smsOn ? 'On' : 'Off'}
         onPress={onPrivacy}
+        accessibilityLabel="SMS access"
+        divider={divider}
       />
     )
   }
   if (row === 'rules') {
     return (
-      <SettingsRow
+      <ListRow
         title="Rules"
-        detail="If a text matches, set the category or name"
+        subtitle="If a text matches, set the category or name"
         value={String(rules)}
         onPress={onRules}
+        accessibilityLabel="Rules"
+        divider={divider}
       />
     )
   }
   if (row === 'notifications') {
     return (
-      <SettingsRow
+      <ListRow
         title="Notifications"
-        detail="Alerts for parsed bank texts"
+        subtitle="Alerts for parsed bank texts"
         value={notifyLabel}
         onPress={onNotifications}
+        accessibilityLabel="Notifications"
+        divider={divider}
       />
     )
   }
   return (
-    <SettingsRow
+    <ListRow
       title="Reload texts"
-      detail="Replaces SMS entries. Entries you typed stay."
-      icon="refresh"
+      subtitle="Replaces SMS entries. Entries you typed stay."
+      trailing={<Ionicons name="refresh" size={18} color={colors.textMuted} />}
       onPress={onReload}
+      accessibilityLabel="Reload texts"
+      divider={divider}
     />
   )
 }
@@ -682,38 +680,6 @@ function ThemeChoices({
   )
 }
 
-function SettingsRow({
-  title,
-  detail,
-  value,
-  icon = 'chevron-forward',
-  onPress,
-}: {
-  title: string
-  detail?: string
-  value?: string
-  /** Chevron opens a screen; an action that runs in place gets its own icon. */
-  icon?: 'chevron-forward' | 'refresh'
-  onPress: () => void
-}) {
-  const { colors, styles } = useThemedStyles(makeStyles)
-  return (
-    <Pressable
-      onPress={onPress}
-      style={styles.row}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-    >
-      <View style={styles.rowCopy}>
-        <Text style={styles.rowTitle}>{title}</Text>
-        {detail ? <Text style={styles.rowDetail}>{detail}</Text> : null}
-      </View>
-      {value ? <Text style={styles.rowValue}>{value}</Text> : null}
-      <Ionicons name={icon} size={18} color={colors.textMuted} />
-    </Pressable>
-  )
-}
-
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
   safe: {
@@ -734,36 +700,12 @@ function makeStyles(colors: ThemeColors) {
     fontSize: font.small,
     lineHeight: 20,
   },
-  groupLabel: {
-    marginTop: space.lg,
-    marginBottom: space.sm,
-    marginHorizontal: space.lg + 4,
-    color: colors.textMuted,
-    fontSize: font.small,
-    fontWeight: '700',
-  },
-  group: {
+  groupSection: {
     marginHorizontal: space.lg,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    overflow: 'hidden',
+    marginTop: space.lg,
   },
-  row: {
-    minHeight: 52,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  rowCopy: { flex: 1, minWidth: 0 },
-  rowTitle: { fontSize: font.body, fontWeight: '600', color: colors.text },
-  rowDetail: { marginTop: 2, fontSize: font.caption, color: colors.textMuted },
-  rowValue: { color: colors.textMuted, fontSize: font.small, fontWeight: '700' },
   reloadStatus: {
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.lg,
     paddingVertical: space.md,
     gap: space.sm,
   },
@@ -773,36 +715,16 @@ function makeStyles(colors: ThemeColors) {
     lineHeight: 20,
   },
   sheetTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
-  reloadAction: {
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    minHeight: touchMin,
-    marginTop: space.xs,
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-  },
-  reloadActionText: {
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.onPrimary,
-  },
-  reloadResult: {
-    fontSize: font.small,
-    lineHeight: 20,
-    color: colors.text,
-  },
+  sheetSegment: { marginTop: space.sm },
   progressTrack: {
-    height: 8,
-    borderRadius: 4,
+    height: PROGRESS_HEIGHT,
+    borderRadius: radius.xs,
     backgroundColor: colors.segmentTrack,
     overflow: 'hidden',
   },
   progressFill: {
-    height: 8,
-    borderRadius: 4,
+    height: PROGRESS_HEIGHT,
+    borderRadius: radius.xs,
     backgroundColor: colors.primary,
   },
   progressLabel: {
@@ -820,19 +742,6 @@ function makeStyles(colors: ThemeColors) {
   scroll: {
     paddingBottom: space.xl,
   },
-  card: {
-    marginHorizontal: space.lg,
-    marginTop: space.lg,
-    padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    gap: space.sm,
-  },
-  cardPressed: {
-    opacity: 0.92,
-  },
   prompt: {
     marginHorizontal: space.lg,
     marginTop: space.lg,
@@ -848,20 +757,10 @@ function makeStyles(colors: ThemeColors) {
     marginTop: space.xs,
   },
   promptPrimary: {
-    minHeight: touchMin - 8,
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  promptPrimaryText: {
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.onPrimary,
+    alignSelf: 'center',
   },
   promptQuiet: {
-    minHeight: touchMin - 8,
+    minHeight: control.back,
     paddingHorizontal: space.sm,
     alignItems: 'center',
     justifyContent: 'center',
@@ -881,36 +780,6 @@ function makeStyles(colors: ThemeColors) {
     lineHeight: 20,
     color: colors.textMuted,
   },
-  linkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-  },
-  segment: {
-    flexDirection: 'row',
-    marginTop: space.sm,
-    backgroundColor: colors.segmentTrack,
-    borderRadius: radius.lg,
-    padding: 3,
-  },
-  segmentBtn: {
-    flex: 1,
-    minHeight: touchMin - 4,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentOn: {
-    backgroundColor: colors.segmentFill,
-  },
-  segmentText: {
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  segmentTextOn: {
-    color: colors.text,
-  },
   themeSection: {
     marginTop: space.md,
     gap: space.md,
@@ -926,35 +795,36 @@ function makeStyles(colors: ThemeColors) {
     flex: 1,
     minWidth: 0,
     alignItems: 'center',
-    gap: 4,
+    gap: space.xs,
   },
   palettePreview: {
     alignSelf: 'stretch',
-    height: 48,
+    height: PALETTE_PREVIEW_HEIGHT,
     borderRadius: radius.md,
     borderWidth: 2,
-    paddingHorizontal: 5,
-    paddingVertical: 6,
+    paddingHorizontal: space.xs,
+    paddingVertical: space.sm,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: space.xs,
   },
   paletteChip: {
     flex: 1,
+    // Miniature card inside the theme preview. No token is 26.
     height: 26,
-    borderRadius: 5,
+    borderRadius: radius.xs,
     justifyContent: 'center',
-    paddingHorizontal: 5,
+    paddingHorizontal: space.xs,
   },
   paletteBar: {
-    height: 4,
+    height: PALETTE_BAR_HEIGHT,
     width: '72%',
-    borderRadius: 2,
+    borderRadius: radius.xs,
   },
   paletteDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: PALETTE_DOT_SIZE,
+    height: PALETTE_DOT_SIZE,
+    borderRadius: radius.xs,
   },
   paletteLabel: {
     fontSize: font.caption,
@@ -988,18 +858,19 @@ function makeStyles(colors: ThemeColors) {
     justifyContent: 'center',
   },
   swatchRing: {
+    // Accent ring. 32 keeps a 2pt gap around the 24pt swatch.
     width: 32,
     height: 32,
-    borderRadius: 16,
+    borderRadius: radius.xl,
     borderWidth: 2,
     borderColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
   swatch: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: SWATCH_SIZE,
+    height: SWATCH_SIZE,
+    borderRadius: radius.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },

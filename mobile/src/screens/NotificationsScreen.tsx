@@ -10,7 +10,6 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Ionicons } from '@expo/vector-icons'
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker'
 import { BottomSheet } from '../components/BottomSheet'
 import {
@@ -28,8 +27,11 @@ import {
 } from '../notifications/prefs'
 import { loadNotificationPrefs, saveNotificationPrefs } from '../notifications/store'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { BackButton, Button, Card } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
+
+const DAY_MIN_WIDTH = 36
 
 type Props = { onBack: () => void }
 
@@ -114,15 +116,7 @@ export function NotificationsScreen({ onBack }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Pressable
-          onPress={onBack}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Back to customize"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.primary} />
-          <Text style={styles.backText}>Customize</Text>
-        </Pressable>
+        <BackButton label="Customize" onPress={onBack} />
         <Text style={styles.heading}>Notifications</Text>
         <Text style={styles.subheading}>
           {android
@@ -162,7 +156,7 @@ export function NotificationsScreen({ onBack }: Props) {
 
         {prefs ? (
           <>
-            <View style={styles.card}>
+            <Card style={styles.card}>
               <View style={styles.top}>
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Each transaction</Text>
@@ -181,9 +175,9 @@ export function NotificationsScreen({ onBack }: Props) {
                   accessibilityLabel={`Each transaction, ${prefs.perTransaction ? 'on' : 'off'}`}
                 />
               </View>
-            </View>
+            </Card>
 
-            <View style={styles.card}>
+            <Card style={styles.card}>
               <View style={styles.top}>
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Daily</Text>
@@ -203,22 +197,21 @@ export function NotificationsScreen({ onBack }: Props) {
                 />
               </View>
               {prefs.daily.enabled ? (
-                <Pressable
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label={formatClock(prefs.daily.hour, prefs.daily.minute)}
                   onPress={() =>
                     pickTime(prefs.daily.hour, prefs.daily.minute, (hour, minute) => {
                       void commit({ ...prefs, daily: { ...prefs.daily, hour, minute } })
                     })
                   }
-                  style={styles.choice}
-                  accessibilityRole="button"
                   accessibilityLabel={`Daily time ${formatClock(prefs.daily.hour, prefs.daily.minute)}`}
-                >
-                  <Text style={styles.choiceText}>{formatClock(prefs.daily.hour, prefs.daily.minute)}</Text>
-                </Pressable>
+                />
               ) : null}
-            </View>
+            </Card>
 
-            <View style={styles.card}>
+            <Card style={styles.card}>
               <View style={styles.top}>
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Weekly</Text>
@@ -261,25 +254,22 @@ export function NotificationsScreen({ onBack }: Props) {
                       )
                     })}
                   </View>
-                  <Pressable
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label={`${weekdayLabel(prefs.weekly.weekday)} · ${formatClock(prefs.weekly.hour, prefs.weekly.minute)}`}
                     onPress={() =>
                       pickTime(prefs.weekly.hour, prefs.weekly.minute, (hour, minute) => {
                         void commit({ ...prefs, weekly: { ...prefs.weekly, hour, minute } })
                       })
                     }
-                    style={styles.choice}
-                    accessibilityRole="button"
                     accessibilityLabel={`${weekdayLabel(prefs.weekly.weekday)} at ${formatClock(prefs.weekly.hour, prefs.weekly.minute)}`}
-                  >
-                    <Text style={styles.choiceText}>
-                      {weekdayLabel(prefs.weekly.weekday)} · {formatClock(prefs.weekly.hour, prefs.weekly.minute)}
-                    </Text>
-                  </Pressable>
+                  />
                 </>
               ) : null}
-            </View>
+            </Card>
 
-            <View style={styles.card}>
+            <Card style={styles.card}>
               <View style={styles.top}>
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Monthly</Text>
@@ -300,31 +290,27 @@ export function NotificationsScreen({ onBack }: Props) {
               </View>
               {prefs.monthly.enabled ? (
                 <View style={styles.choices}>
-                  <Pressable
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label={`Day ${prefs.monthly.day}`}
                     onPress={() => setDayOpen(true)}
-                    style={styles.choice}
-                    accessibilityRole="button"
                     accessibilityLabel={`Day ${prefs.monthly.day}`}
-                  >
-                    <Text style={styles.choiceText}>Day {prefs.monthly.day}</Text>
-                  </Pressable>
-                  <Pressable
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label={formatClock(prefs.monthly.hour, prefs.monthly.minute)}
                     onPress={() =>
                       pickTime(prefs.monthly.hour, prefs.monthly.minute, (hour, minute) => {
                         void commit({ ...prefs, monthly: { ...prefs.monthly, hour, minute } })
                       })
                     }
-                    style={styles.choice}
-                    accessibilityRole="button"
                     accessibilityLabel={`Monthly time ${formatClock(prefs.monthly.hour, prefs.monthly.minute)}`}
-                  >
-                    <Text style={styles.choiceText}>
-                      {formatClock(prefs.monthly.hour, prefs.monthly.minute)}
-                    </Text>
-                  </Pressable>
+                  />
                 </View>
               ) : null}
-            </View>
+            </Card>
           </>
         ) : null}
       </ScrollView>
@@ -369,15 +355,6 @@ function makeStyles(colors: ThemeColors) {
       borderBottomColor: colors.border,
       gap: space.xs,
     },
-    backBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      alignSelf: 'flex-start',
-      minHeight: touchMin - 8,
-      marginLeft: -space.sm,
-      paddingRight: space.sm,
-    },
-    backText: { fontSize: font.body, color: colors.primary, fontWeight: '600' },
     heading: { fontSize: font.title, fontWeight: '700', color: colors.text },
     subheading: { fontSize: font.small, color: colors.textMuted, lineHeight: 18 },
     scroll: { paddingBottom: space.xl },
@@ -392,32 +369,18 @@ function makeStyles(colors: ThemeColors) {
     card: {
       marginHorizontal: space.lg,
       marginTop: space.lg,
-      padding: space.lg,
-      borderRadius: radius.lg,
-      backgroundColor: colors.surface,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
       gap: space.md,
     },
     top: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
     copy: { flex: 1, gap: space.xs },
     cardTitle: { fontSize: font.body, fontWeight: '600', color: colors.text },
     cardBody: { fontSize: font.small, lineHeight: 20, color: colors.textMuted },
-    choice: {
-      alignSelf: 'flex-start',
-      minHeight: touchMin,
-      justifyContent: 'center',
-      paddingHorizontal: space.md,
-      borderRadius: radius.md,
-      backgroundColor: colors.primaryMuted,
-    },
-    choiceText: { fontSize: font.small, fontWeight: '700', color: colors.primary },
     choices: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
     days: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
     day: {
       flexGrow: 1,
       flexBasis: 0,
-      minWidth: 36,
+      minWidth: DAY_MIN_WIDTH,
       height: touchMin,
       borderRadius: radius.md,
       alignItems: 'center',

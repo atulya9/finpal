@@ -2,9 +2,9 @@ import {
   differenceInHours,
   differenceInMinutes,
   format,
-  isThisYear,
-  isToday,
-  isYesterday,
+  isSameDay,
+  isSameYear,
+  subDays,
 } from 'date-fns'
 import { enIN } from 'date-fns/locale'
 import { findCatalogItem } from './accountCatalog'
@@ -312,22 +312,29 @@ export function formatWhen(iso: string): string {
   })
 }
 
-/** Relative time for Activity: Now, 5 minutes ago, yesterday at 4:30 pm, … */
+/** Relative hours stop here; older rows show a clock time or a date. */
+const RELATIVE_HOURS_MAX = 6
+
+/**
+ * Time label for Activity. Minutes and hours count elapsed time, so midnight
+ * does not change them: Now · 5 minutes ago · 3 hours ago (under 6h) ·
+ * Today at 9:14 AM · Yesterday at 11:48 PM · 2 Oct · 2 Oct 2025.
+ */
 export function formatWhenRelative(iso: string, now = new Date()): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  if (d.getTime() > now.getTime()) return formatWhen(iso)
 
-  const mins = differenceInMinutes(now, d)
-  if (mins < 1) return 'Now'
-  if (mins < 60) return mins === 1 ? '1 minute ago' : `${mins} minutes ago`
-  if (isToday(d)) {
+  if (d.getTime() <= now.getTime()) {
+    const mins = differenceInMinutes(now, d)
+    if (mins < 1) return 'Now'
+    if (mins < 60) return mins === 1 ? '1 minute ago' : `${mins} minutes ago`
     const hours = differenceInHours(now, d)
-    return hours <= 1 ? '1 hour ago' : `${hours} hours ago`
+    if (hours < RELATIVE_HOURS_MAX) return hours === 1 ? '1 hour ago' : `${hours} hours ago`
   }
 
   const time = format(d, 'h:mm a', { locale: enIN })
-  if (isYesterday(d)) return `Yesterday at ${time}`
-  if (isThisYear(d)) return format(d, "d MMM 'at' h:mm a", { locale: enIN })
-  return format(d, "d MMM yyyy 'at' h:mm a", { locale: enIN })
+  if (isSameDay(d, now)) return `Today at ${time}`
+  if (isSameDay(d, subDays(now, 1))) return `Yesterday at ${time}`
+  if (isSameYear(d, now)) return format(d, 'd MMM', { locale: enIN })
+  return format(d, 'd MMM yyyy', { locale: enIN })
 }

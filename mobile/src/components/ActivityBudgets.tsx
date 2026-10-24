@@ -5,7 +5,7 @@ import { budgetGlance } from '../activityFilters'
 import { formatBudgetTitle, formatPaiseAsInr } from '../format'
 import type { BudgetProgress, BudgetRecord } from '../storage'
 import { useTheme, useThemedStyles } from '../ThemeContext'
-import { displayAccent, font, space, touchMin, type ThemeColors } from '../theme'
+import { displayAccent, font, opacity, space, touchMin, type ThemeColors } from '../theme'
 
 type Props = {
   active: BudgetProgress[]
@@ -141,7 +141,7 @@ function makeStyles(colors: ThemeColors) {
   dot: {
     width: 10,
     height: 10,
-    borderRadius: 5,
+    borderRadius: 5, // design-exempt: circle, half of the 10px dot; radius.xs would square it
   },
   inactiveMain: {
     flex: 1,
@@ -153,7 +153,7 @@ function makeStyles(colors: ThemeColors) {
     color: colors.text,
   },
   inactiveMeta: {
-    marginTop: 2,
+    marginTop: space.xxs,
     fontSize: font.caption,
     color: colors.textMuted,
   },
@@ -176,7 +176,7 @@ function makeStyles(colors: ThemeColors) {
     color: colors.primary,
   },
   pressed: {
-    opacity: 0.88,
+    opacity: opacity.pressed,
   },
   })
 }

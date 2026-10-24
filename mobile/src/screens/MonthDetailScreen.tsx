@@ -9,7 +9,6 @@ import {
   View,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Ionicons } from '@expo/vector-icons'
 import { historyFacetResolves, type HistoryFacet } from '../activityFilters'
 import { activityTotals } from '../activityTotals'
 import { TotalsHeader } from '../components/TotalsHeader'
@@ -35,10 +34,11 @@ import {
   type CategoryRecord,
   type LabelRecord,
 } from '../storage'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { font, opacity, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 import { useToast } from '../ToastContext'
 import type { ManualTransaction } from '../types'
+import { BackButton, Button } from '../ui'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Loaded = {
@@ -213,22 +213,13 @@ export function MonthDetailScreen({
     })()
   }
 
-  const back = (
-    <Pressable
-      onPress={onBack}
-      style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={`Back to ${backLabel}`}
-    >
-      <Text style={styles.backText}>‹ {backLabel}</Text>
-    </Pressable>
-  )
+  const back = <BackButton label={backLabel} onPress={onBack} />
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       {ready == null || catalogs == null ? (
         <>
-          {back}
+          <View style={styles.pageHead}>{back}</View>
           <View style={styles.centered}>
             <ActivityIndicator color={colors.primary} />
           </View>
@@ -242,8 +233,10 @@ export function MonthDetailScreen({
             contentContainerStyle={styles.list}
             ListHeaderComponent={
               <View>
-                {back}
-                <Text style={styles.title}>{monthDetailTitle(name, month)}</Text>
+                <View style={styles.pageHead}>
+                  {back}
+                  <Text style={styles.title}>{monthDetailTitle(name, month)}</Text>
+                </View>
                 {available ? <TotalsHeader totals={totals} /> : null}
                 {available ? (
                   <Pressable
@@ -266,9 +259,10 @@ export function MonthDetailScreen({
                 </Text>
               </View>
             }
-            renderItem={({ item }) => (
+            renderItem={({ item, index }) => (
               <TransactionRow
                 item={item}
+                first={index === 0}
                 selecting={selecting}
                 selected={selected.has(item.id)}
                 onPress={() => {
@@ -285,37 +279,26 @@ export function MonthDetailScreen({
           {selecting ? (
             <View style={styles.bar}>
               <Text style={styles.count}>{selectedCount} selected</Text>
-              <Pressable
-                onPress={applySelectedIgnore}
+              <Button
+                variant="secondary"
+                icon={unignoreSelected ? 'eye-outline' : 'eye-off-outline'}
+                iconSize={18}
+                label={unignoreSelected ? 'Unignore' : 'Ignore'}
                 disabled={selectedCount === 0}
-                style={({ pressed }) => [
-                  styles.ignoreBtn,
-                  selectedCount === 0 && styles.btnDisabled,
-                  pressed && selectedCount > 0 && styles.pressed,
-                ]}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: selectedCount === 0 }}
                 accessibilityLabel={
                   unignoreSelected ? 'Unignore selected' : 'Ignore selected'
                 }
-              >
-                <Ionicons
-                  name={unignoreSelected ? 'eye-outline' : 'eye-off-outline'}
-                  size={18}
-                  color={colors.primary}
-                />
-                <Text style={styles.ignoreBtnText}>
-                  {unignoreSelected ? 'Unignore selected' : 'Ignore selected'}
-                </Text>
-              </Pressable>
-              <Pressable
-                onPress={exitSelectMode}
-                style={styles.cancel}
-                accessibilityRole="button"
+                onPress={applySelectedIgnore}
+                style={styles.barAction}
+              />
+              <Button
+                variant="text"
+                size="sm"
+                label="Cancel"
                 accessibilityLabel="Cancel selection"
-              >
-                <Text style={styles.cancelText}>Cancel</Text>
-              </Pressable>
+                onPress={exitSelectMode}
+                style={{ alignSelf: 'center' }}
+              />
             </View>
           ) : null}
         </>
@@ -343,17 +326,12 @@ function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
     centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    back: {
-      minHeight: touchMin,
-      justifyContent: 'center',
-      alignSelf: 'flex-start',
+    pageHead: {
       paddingHorizontal: space.lg,
     },
-    backText: { color: colors.primary, fontSize: font.body, fontWeight: '700' },
     title: {
       marginTop: space.sm,
-      paddingHorizontal: space.lg,
-      fontSize: 28,
+      fontSize: font.display,
       fontWeight: '700',
       color: colors.text,
       letterSpacing: -0.4,
@@ -395,37 +373,7 @@ function makeStyles(colors: ThemeColors) {
       fontWeight: '700',
       color: colors.text,
     },
-    ignoreBtn: {
-      flex: 1,
-      minHeight: touchMin + 4,
-      borderRadius: radius.lg,
-      backgroundColor: colors.surface,
-      borderWidth: 1,
-      borderColor: colors.primary,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: space.xs,
-      paddingHorizontal: space.sm,
-    },
-    ignoreBtnText: {
-      color: colors.primary,
-      fontSize: font.small,
-      fontWeight: '700',
-      textAlign: 'center',
-      flexShrink: 1,
-    },
-    btnDisabled: { opacity: 0.45 },
-    pressed: { opacity: 0.88 },
-    cancel: {
-      minHeight: touchMin,
-      justifyContent: 'center',
-      paddingLeft: space.xs,
-    },
-    cancelText: {
-      color: colors.primary,
-      fontSize: font.body,
-      fontWeight: '700',
-    },
+    barAction: { flex: 1 },
+    pressed: { opacity: opacity.pressed },
   })
 }

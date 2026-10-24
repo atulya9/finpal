@@ -17,7 +17,6 @@ import DateTimePicker, {
   type DateTimePickerChangeEvent,
 } from '@react-native-community/datetimepicker'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Ionicons } from '@expo/vector-icons'
 import {
   describeSchedule,
   inferEvery,
@@ -55,6 +54,7 @@ import {
   touchMin,
   type ThemeColors,
 } from '../theme'
+import { BackButton, Button, Chip } from '../ui'
 import { AccountIcon } from '../components/AccountIcon'
 import { TourAnchor } from '../components/TourAnchor'
 import { useTheme, useThemedStyles } from '../ThemeContext'
@@ -261,15 +261,7 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Pressable
-          onPress={onBack}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Back to budgets"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.primary} />
-          <Text style={styles.backText}>Budgets</Text>
-        </Pressable>
+        <BackButton label="Budgets" onPress={onBack} />
         <Text style={styles.heading}>
           {editing ? 'Edit budget' : 'New budget'}
         </Text>
@@ -332,46 +324,22 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
                 Optional. Counts spend in any of these.
               </Text>
               <View style={styles.chipCloud}>
-                <Pressable
+                <Chip
+                  label="All categories"
+                  selected={categoryIds.size === 0}
                   onPress={() => setCategoryIds(new Set())}
-                  style={({ pressed }) => [
-                    styles.chip,
-                    categoryIds.size === 0 && styles.chipOn,
-                    pressed && styles.pressed,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: categoryIds.size === 0 }}
-                  accessibilityLabel="All categories"
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      categoryIds.size === 0 && styles.chipTextOn,
-                    ]}
-                  >
-                    All categories
-                  </Text>
-                </Pressable>
+                />
                 {categories.map((item) => {
                   const on = categoryIds.has(item.id)
                   const label = formatCategoryLabel(item.name, item.emoji)
                   return (
-                    <Pressable
+                    <Chip
                       key={item.id}
+                      label={label}
+                      selected={on}
+                      multiple
                       onPress={() => setCategoryIds((prev) => toggleMember(prev, item.id))}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        on && styles.chipOn,
-                        pressed && styles.pressed,
-                      ]}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                      accessibilityLabel={label}
-                    >
-                      <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                        {label}
-                      </Text>
-                    </Pressable>
+                    />
                   )
                 })}
               </View>
@@ -385,47 +353,24 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
                 Optional. Counts spend paid from any of these.
               </Text>
               <View style={styles.chipCloud}>
-                <Pressable
+                <Chip
+                  label="All accounts"
+                  selected={accountIds.size === 0}
                   onPress={() => setAccountIds(new Set())}
-                  style={({ pressed }) => [
-                    styles.chip,
-                    accountIds.size === 0 && styles.chipOn,
-                    pressed && styles.pressed,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: accountIds.size === 0 }}
-                  accessibilityLabel="All accounts"
-                >
-                  <Text
-                    style={[
-                      styles.chipText,
-                      accountIds.size === 0 && styles.chipTextOn,
-                    ]}
-                  >
-                    All accounts
-                  </Text>
-                </Pressable>
+                />
                 {accountChoices.map((item) => {
                   const on = accountIds.has(item.id)
                   return (
-                    <Pressable
+                    <Chip
                       key={item.id}
+                      label={item.label}
+                      selected={on}
+                      multiple
+                      leading={
+                        <AccountIcon iconKey={item.iconKey} emoji={item.emoji} type={item.type} size={18} />
+                      }
                       onPress={() => setAccountIds((prev) => toggleMember(prev, item.id))}
-                      style={({ pressed }) => [
-                        styles.chip,
-                        styles.accountChip,
-                        on && styles.chipOn,
-                        pressed && styles.pressed,
-                      ]}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                      accessibilityLabel={item.label}
-                    >
-                      <AccountIcon iconKey={item.iconKey} emoji={item.emoji} type={item.type} size={18} />
-                      <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                        {item.label}
-                      </Text>
-                    </Pressable>
+                    />
                   )
                 })}
               </View>
@@ -446,27 +391,13 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
                 {catalog.map((item) => {
                   const on = labelIds.has(item.id)
                   return (
-                    <Pressable
+                    <Chip
                       key={item.id}
-                      onPress={() => {
-                        setLabelIds((prev) => {
-                          const next = new Set(prev)
-                          if (next.has(item.id)) next.delete(item.id)
-                          else next.add(item.id)
-                          return next
-                        })
-                      }}
-                      style={[styles.chip, on && styles.chipOn]}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                      accessibilityLabel={item.name}
-                    >
-                      <Text
-                        style={[styles.chipText, on && styles.chipTextOn]}
-                      >
-                        {item.name}
-                      </Text>
-                    </Pressable>
+                      label={item.name}
+                      selected={on}
+                      multiple
+                      onPress={() => setLabelIds((prev) => toggleMember(prev, item.id))}
+                    />
                   )
                 })}
               </View>
@@ -505,18 +436,12 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
                   && sameLocalDay(startsAt, range.startsAt)
                   && sameLocalDay(endsAt, range.endsAt)
                 return (
-                  <Pressable
+                  <Chip
                     key={opt.value}
+                    label={opt.label}
+                    selected={on}
                     onPress={() => applyPreset(opt.value)}
-                    style={[styles.chip, on && styles.chipOn]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    accessibilityLabel={opt.label}
-                  >
-                    <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                      {opt.label}
-                    </Text>
-                  </Pressable>
+                  />
                 )
               })}
             </View>
@@ -527,6 +452,7 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
             <Pressable
               onPress={() => openDate('start')}
               style={styles.dateBtn}
+              accessibilityRole="button"
             >
               <Text style={styles.dateBtnText}>{formatDay(startsAt)}</Text>
             </Pressable>
@@ -537,6 +463,7 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
             <Pressable
               onPress={() => openDate('end')}
               style={styles.dateBtn}
+              accessibilityRole="button"
             >
               <Text style={styles.dateBtnText}>{formatDay(endsAt)}</Text>
             </Pressable>
@@ -567,26 +494,20 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
                 accentColor={colors.primary}
                 onValueChange={onIosValueChange}
               />
-              <Pressable
+              <Button
+                variant="text"
+                size="sm"
+                label="Done"
                 onPress={() => setIosField(null)}
                 style={styles.dateDone}
-              >
-                <Text style={styles.dateDoneText}>Done</Text>
-              </Pressable>
+              />
             </View>
           ) : null}
         </ScrollView>
 
         <TourAnchor id="budget-save">
           <View style={styles.footer}>
-            <Pressable
-              onPress={() => void save()}
-              style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}
-            >
-              <Text style={styles.saveBtnText}>
-                {editing ? 'Save' : 'Add budget'}
-              </Text>
-            </Pressable>
+            <Button label={editing ? 'Save' : 'Add budget'} onPress={() => void save()} />
           </View>
         </TourAnchor>
       </KeyboardAvoidingView>
@@ -626,19 +547,6 @@ function makeStyles(colors: ThemeColors) {
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
     gap: space.xs,
-  },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    minHeight: touchMin - 8,
-    marginLeft: -space.sm,
-    paddingRight: space.sm,
-  },
-  backText: {
-    fontSize: font.body,
-    color: colors.primary,
-    fontWeight: '600',
   },
   heading: {
     fontSize: font.title,
@@ -682,36 +590,10 @@ function makeStyles(colors: ThemeColors) {
     color: colors.text,
     backgroundColor: colors.surface,
   },
-  accountChip: {
-    flexDirection: 'row',
-    gap: space.xs,
-  },
   chipCloud: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.sm,
-  },
-  chip: {
-    minHeight: touchMin - 4,
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipOn: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryMuted,
-  },
-  chipText: {
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  chipTextOn: {
-    color: colors.primary,
   },
   colorRow: {
     flexDirection: 'row',
@@ -721,7 +603,7 @@ function makeStyles(colors: ThemeColors) {
   colorDot: {
     width: 32,
     height: 32,
-    borderRadius: 16,
+    borderRadius: radius.xl,
     borderWidth: 2,
     borderColor: 'transparent',
   },
@@ -746,14 +628,7 @@ function makeStyles(colors: ThemeColors) {
     alignItems: 'center',
   },
   dateDone: {
-    minHeight: touchMin,
-    paddingHorizontal: space.sm,
-    justifyContent: 'center',
-  },
-  dateDoneText: {
-    color: colors.primary,
-    fontWeight: '600',
-    fontSize: font.body,
+    alignSelf: 'center',
   },
   footer: {
     paddingHorizontal: space.lg,
@@ -761,21 +636,6 @@ function makeStyles(colors: ThemeColors) {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
-  },
-  saveBtn: {
-    minHeight: touchMin + 4,
-    borderRadius: radius.lg,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.88,
-  },
-  saveBtnText: {
-    color: colors.onPrimary,
-    fontSize: font.body,
-    fontWeight: '700',
   },
 })
 }

@@ -1,14 +1,14 @@
 import { memo, useMemo } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import { Ionicons } from '@expo/vector-icons'
 import { ActivityBudgets } from './ActivityBudgets'
 import { TotalsHeader } from './TotalsHeader'
 import { TransactionRow } from './TransactionRow'
 import type { ActivityFilters } from '../activityFilters'
 import { shapeSortedMonthPreview } from '../monthPreview'
 import type { BudgetProgress, BudgetRecord } from '../db/budgets'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { control, font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
+import { IconButton } from '../ui'
 import type { ManualTransaction } from '../types'
 
 type Props = {
@@ -68,7 +68,7 @@ export const MonthPagePreview = memo(function MonthPagePreview({
   showHint,
   showTourLink,
 }: Props) {
-  const { colors, styles } = useThemedStyles(makeStyles)
+  const { styles } = useThemedStyles(makeStyles)
   const filterBudgets = useMemo(() => {
     if (!budgetActive || !budgetInactive) return []
     return [...budgetActive.map((item) => item.budget), ...budgetInactive]
@@ -127,9 +127,13 @@ export const MonthPagePreview = memo(function MonthPagePreview({
                   <Text style={styles.introText}>
                     Activity is this month. History is the whole year.
                   </Text>
-                  <View style={styles.introDismiss}>
-                    <Ionicons name="close" size={18} color={colors.textMuted} />
-                  </View>
+                  <IconButton
+                    icon="close"
+                    tone="muted"
+                    size={18}
+                    accessibilityLabel="Dismiss"
+                    onPress={noop}
+                  />
                 </View>
               ) : null}
               {showTourLink ? (
@@ -137,9 +141,13 @@ export const MonthPagePreview = memo(function MonthPagePreview({
                   <View style={styles.introLinkHit}>
                     <Text style={styles.introLink}>Explore the tutorial</Text>
                   </View>
-                  <View style={styles.introDismiss}>
-                    <Ionicons name="close" size={18} color={colors.textMuted} />
-                  </View>
+                  <IconButton
+                    icon="close"
+                    tone="muted"
+                    size={18}
+                    accessibilityLabel="Dismiss"
+                    onPress={noop}
+                  />
                 </View>
               ) : null}
             </View>
@@ -232,8 +240,8 @@ function makeStyles(colors: ThemeColors) {
       gap: space.xs,
     },
     chevronSpacer: {
-      width: 36,
-      height: 36,
+      width: control.back,
+      height: control.back,
     },
     monthName: {
       width: 148,
@@ -251,7 +259,7 @@ function makeStyles(colors: ThemeColors) {
     },
     monthAction: {
       flexShrink: 0,
-      minHeight: touchMin - 8,
+      minHeight: touchMin - space.sm,
       justifyContent: 'center',
       paddingLeft: space.sm,
     },
@@ -278,19 +286,13 @@ function makeStyles(colors: ThemeColors) {
     },
     introLinkHit: {
       flex: 1,
-      minHeight: touchMin - 8,
+      minHeight: touchMin - space.sm,
       justifyContent: 'center',
     },
     introLink: {
       fontSize: font.small,
       fontWeight: '600',
       color: colors.primary,
-    },
-    introDismiss: {
-      minWidth: touchMin,
-      minHeight: touchMin - 8,
-      alignItems: 'center',
-      justifyContent: 'center',
     },
     review: {
       marginTop: space.md,
@@ -305,8 +307,8 @@ function makeStyles(colors: ThemeColors) {
     },
     reviewCopy: { flex: 1 },
     reviewTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
-    reviewBody: { marginTop: 2, fontSize: font.caption, color: colors.textMuted },
-    reviewMore: { color: colors.textMuted, fontSize: 18, fontWeight: '600' },
+    reviewBody: { marginTop: space.xxs, fontSize: font.caption, color: colors.textMuted },
+    reviewMore: { color: colors.textMuted, fontSize: font.label, fontWeight: '600' },
     detailLink: {
       paddingHorizontal: space.lg,
       paddingTop: space.md,

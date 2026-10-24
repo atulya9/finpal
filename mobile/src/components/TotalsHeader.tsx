@@ -62,7 +62,7 @@ function makeStyles(colors: ThemeColors) {
     hero: {
       marginTop: space.sm,
       paddingHorizontal: space.lg,
-      fontSize: 40,
+      fontSize: font.hero,
       fontWeight: '600',
       letterSpacing: -0.8,
       color: colors.text,
@@ -75,7 +75,7 @@ function makeStyles(colors: ThemeColors) {
       color: colors.textMuted,
     },
     totalsNarrow: {
-      marginTop: 2,
+      marginTop: space.xxs,
       paddingHorizontal: space.lg,
       fontSize: font.caption,
       fontWeight: '600',

@@ -36,6 +36,7 @@ import {
   type AccountType,
 } from '../storage'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { BackButton, Button, Card, Chip } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
@@ -222,15 +223,7 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <Pressable
-          onPress={onBack}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Back to accounts"
-        >
-          <Ionicons name="chevron-back" size={22} color={colors.primary} />
-          <Text style={styles.backText}>Accounts</Text>
-        </Pressable>
+        <BackButton label="Accounts" onPress={onBack} />
         <Text style={styles.heading}>{title}</Text>
       </View>
 
@@ -250,7 +243,7 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.preview}>
+          <Card style={styles.preview}>
             <AccountIcon
               iconKey={picked?.icon_key}
               emoji={custom ? typeEmoji : null}
@@ -267,7 +260,7 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
                 {showLast4 && last4.length === 4 ? ` · ••••${last4}` : ''}
               </Text>
             </View>
-          </View>
+          </Card>
 
           <TourAnchor id="account-type">
             <View style={styles.field}>
@@ -276,18 +269,12 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
                 {TYPE_OPTIONS.map((opt) => {
                   const on = type === opt
                   return (
-                    <Pressable
+                    <Chip
                       key={opt}
+                      label={ACCOUNT_TYPE_LABELS[opt]}
+                      selected={on}
                       onPress={() => applyType(opt)}
-                      style={[styles.chip, on && styles.chipOn]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: on }}
-                      accessibilityLabel={ACCOUNT_TYPE_LABELS[opt]}
-                    >
-                      <Text style={[styles.chipText, on && styles.chipTextOn]}>
-                        {ACCOUNT_TYPE_LABELS[opt]}
-                      </Text>
-                    </Pressable>
+                    />
                   )
                 })}
               </View>
@@ -402,14 +389,7 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
 
         <TourAnchor id="account-save">
           <View style={styles.footer}>
-            <Pressable
-              onPress={() => void save()}
-              style={({ pressed }) => [styles.saveBtn, pressed && styles.pressed]}
-            >
-              <Text style={styles.saveBtnText}>
-                {editing ? 'Save' : 'Add account'}
-              </Text>
-            </Pressable>
+            <Button label={editing ? 'Save' : 'Add account'} onPress={() => void save()} />
           </View>
         </TourAnchor>
         </View>
@@ -420,7 +400,7 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
         onRequestClose={() => setPickerOpen(false)}
         accessibilityLabel="Close picker"
       >
-          <View style={styles.modalCard}>
+          <Card padded={false} style={styles.modalCard}>
             <Text style={styles.modalTitle}>{catalogPickerTitle(type)}</Text>
             <FlatList
               data={catalog}
@@ -498,7 +478,7 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
                 ) : null
               }
             />
-          </View>
+          </Card>
       </FadeScaleModal>
     </SafeAreaView>
   )
@@ -532,19 +512,6 @@ function makeStyles(colors: ThemeColors) {
     borderBottomColor: colors.border,
     gap: space.xs,
   },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    minHeight: touchMin - 8,
-    marginLeft: -space.sm,
-    paddingRight: space.sm,
-  },
-  backText: {
-    fontSize: font.body,
-    color: colors.primary,
-    fontWeight: '600',
-  },
   heading: {
     fontSize: font.title,
     fontWeight: '700',
@@ -560,14 +527,10 @@ function makeStyles(colors: ThemeColors) {
     alignItems: 'center',
     gap: space.md,
     padding: space.md,
-    borderRadius: radius.lg,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
   },
   previewCopy: {
     flex: 1,
-    gap: 2,
+    gap: space.xxs,
   },
   previewName: {
     fontSize: font.body,
@@ -606,28 +569,6 @@ function makeStyles(colors: ThemeColors) {
     flexWrap: 'wrap',
     gap: space.sm,
   },
-  chip: {
-    minHeight: touchMin - 4,
-    paddingHorizontal: space.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chipOn: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryMuted,
-  },
-  chipText: {
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  chipTextOn: {
-    color: colors.primary,
-  },
   dropdown: {
     minHeight: touchMin,
     flexDirection: 'row',
@@ -652,9 +593,7 @@ function makeStyles(colors: ThemeColors) {
   },
   modalCard: {
     maxHeight: '70%',
-    backgroundColor: colors.surface,
     borderRadius: radius.xl,
-    overflow: 'hidden',
     zIndex: 1,
   },
   modalTitle: {
@@ -669,7 +608,7 @@ function makeStyles(colors: ThemeColors) {
     flexGrow: 0,
   },
   catalogRow: {
-    minHeight: touchMin + 8,
+    minHeight: touchMin + space.sm,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: space.md,
@@ -700,21 +639,6 @@ function makeStyles(colors: ThemeColors) {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
-  },
-  saveBtn: {
-    minHeight: touchMin + 4,
-    borderRadius: radius.lg,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pressed: {
-    opacity: 0.88,
-  },
-  saveBtnText: {
-    color: colors.onPrimary,
-    fontSize: font.body,
-    fontWeight: '700',
   },
 })
 }

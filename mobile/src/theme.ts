@@ -543,6 +543,7 @@ function liftHex(hex: string): string {
 }
 
 export const space = {
+  xxs: 2,
   xs: 4,
   sm: 8,
   md: 12,
@@ -551,6 +552,7 @@ export const space = {
 } as const
 
 export const radius = {
+  xs: 4,
   sm: 6,
   md: 10,
   lg: 12,
@@ -559,7 +561,11 @@ export const radius = {
 } as const
 
 export const font = {
+  /** Hero totals at the top of Activity and History. */
+  hero: 40,
+  display: 28,
   title: 22,
+  label: 18,
   body: 16,
   small: 13,
   caption: 12,
@@ -567,3 +573,19 @@ export const font = {
 
 /** Minimum comfortable touch target. */
 export const touchMin = 44
+
+/** Heights of shared controls in `src/ui/`. */
+export const control = {
+  /** Full-width primary / danger action at the foot of a screen. */
+  button: touchMin + 4,
+  /** Selectable chip in a chip cloud. */
+  chip: touchMin - 4,
+  /** "‹ Customize" link above a screen title. */
+  back: touchMin - 8,
+} as const
+
+/** Opacity for pressed and disabled controls. */
+export const opacity = {
+  pressed: 0.88,
+  disabled: 0.45,
+} as const
