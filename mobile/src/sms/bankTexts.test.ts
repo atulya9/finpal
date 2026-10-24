@@ -30,9 +30,9 @@ it('documents the Shortcut setup and the ways a text is missed', () => {
   expect(text).toContain(SHORTCUT_ACTION_TITLE)
   expect(text).toContain('Shortcut Input')
   expect(text).toContain('Run Immediately')
-  expect(text).toContain('Ask Before Running')
+  expect(text).toContain('Run After Confirmation')
   expect(text).toContain(SHORTCUT_MESSAGE_CONTAINS)
-  expect(misses).toContain('Ask Before Running')
+  expect(misses).toContain('Run After Confirmation')
   expect(misses).toContain(SHORTCUT_MESSAGE_CONTAINS)
 })
 

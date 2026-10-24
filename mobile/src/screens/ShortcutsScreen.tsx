@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useFocusEffect } from '@react-navigation/native'
 import {
   AppState,
+  Image,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -31,6 +32,15 @@ import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = { onBack: () => void }
+
+/** Simulator captures of each setup step, in `shortcutSetupSteps()` order. */
+const STEP_IMAGES = [
+  require('../../assets/shortcuts/step-1.png'),
+  require('../../assets/shortcuts/step-2.png'),
+  require('../../assets/shortcuts/step-3.png'),
+  require('../../assets/shortcuts/step-4.png'),
+  require('../../assets/shortcuts/step-5.png'),
+] as const
 
 export function ShortcutsScreen({ onBack }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
@@ -132,6 +142,14 @@ export function ShortcutsScreen({ onBack }: Props) {
               {current.title}
             </Text>
             <Text style={styles.stepText}>{current.body}</Text>
+            {STEP_IMAGES[step] ? (
+              <Image
+                source={STEP_IMAGES[step]}
+                style={[styles.stepImage, { borderColor: colors.border }]}
+                resizeMode="contain"
+                accessibilityLabel={`Shortcuts app: ${current.title}`}
+              />
+            ) : null}
             <View style={styles.stepNav}>
               <Button
                 variant="secondary"
@@ -275,6 +293,13 @@ function makeStyles(colors: ThemeColors) {
       fontSize: font.body,
       fontWeight: '700',
       color: colors.text,
+    },
+    stepImage: {
+      alignSelf: 'center',
+      height: 360,
+      aspectRatio: 540 / 1174,
+      borderRadius: radius.lg,
+      borderWidth: StyleSheet.hairlineWidth,
     },
     stepNav: {
       flexDirection: 'row',

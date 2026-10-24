@@ -32,7 +32,7 @@ export function shortcutSetupSteps(): readonly ShortcutSetupStep[] {
     },
     {
       title: 'Match every text',
-      body: `In Message Contains, type ${SHORTCUT_MESSAGE_CONTAINS}. Choose Run Immediately, not Ask Before Running. Tap Next.`,
+      body: `In Message Contains, type ${SHORTCUT_MESSAGE_CONTAINS}. Choose Run Immediately, not Run After Confirmation. Tap Next.`,
     },
     {
       title: `Add ${SHORTCUT_ACTION_TITLE}`,
@@ -40,7 +40,7 @@ export function shortcutSetupSteps(): readonly ShortcutSetupStep[] {
     },
     {
       title: 'Pass the text in',
-      body: 'Set Text to Shortcut Input. If Sender offers the message Sender, choose it; otherwise leave Sender empty.',
+      body: 'Tap Text and choose Shortcut Input. Tap Sender, choose Shortcut Input, then tap it again and pick Sender.',
     },
     {
       title: 'Save',
@@ -52,7 +52,7 @@ export function shortcutSetupSteps(): readonly ShortcutSetupStep[] {
 export function shortcutMisses(): readonly string[] {
   return [
     `Message Contains is not ${SHORTCUT_MESSAGE_CONTAINS}, so some texts do not match.`,
-    'Ask Before Running is still on, so iPhone waits for a tap.',
+    'Run After Confirmation is still chosen, so iPhone waits for a tap.',
     'Open Finpal if the text is not in Activity yet. A Shortcut that did not finish is added when the app opens.',
   ]
 }
