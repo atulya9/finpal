@@ -57,6 +57,11 @@ export interface FinancialYearRules {
   ltcg112A: { rate: number; exemption: number }
   /** Simplified rate for other capital gains (STCG 111A / other LTCG). */
   otherCapitalGainsRate: number
+  /**
+   * Highest surcharge rate on tax from special-rate capital gains
+   * (§111A, §112A, §112), even when total income is in a higher band.
+   */
+  capitalGainsSurchargeCap: number
   sources: string[]
 }
 

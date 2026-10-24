@@ -269,7 +269,7 @@ export function TakeHomeInputsCard() {
             percentHint="% of basic · 80CCD(2)"
           />
           <div className="space-y-2">
-            <Label htmlFor="incomeAnnual">Income (annual)</Label>
+            <Label htmlFor="incomeAnnual">Other income, non-salary (annual)</Label>
             <MoneyField control={control} name="incomeAnnual" />
           </div>
           <div className="space-y-2">

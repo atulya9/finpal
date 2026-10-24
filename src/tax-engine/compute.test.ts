@@ -312,6 +312,73 @@ describe('surcharge', () => {
     // tax before surcharge should be significant
     expect(r.taxAfterRebate).toBeGreaterThan(1_000_000)
   })
+
+  it('caps surcharge on capital-gains tax at 15% in the 25% band (old regime)', () => {
+    // ₹2.5 Cr ordinary + ₹1 Cr §112A LTCG → total ₹3.5 Cr, 25% band.
+    const r = computeTax({
+      regime: 'old',
+      otherIncome: 25_000_000,
+      ltcg112A: 10_000_000,
+      applyStandardDeduction: false,
+    })
+    const cgTax = Math.round((10_000_000 - 125_000) * 0.125)
+    expect(r.taxOnCapitalGains).toBe(cgTax)
+    expect(r.surcharge).toBe(
+      Math.round(r.taxOnOrdinaryIncome * 0.25 + cgTax * 0.15),
+    )
+    expect(r.notes.some((n) => n.includes('capped at 15%'))).toBe(true)
+  })
+
+  it('caps surcharge on capital-gains tax at 15% above ₹5 Cr (new regime)', () => {
+    const r = computeTax({
+      regime: 'new',
+      otherIncome: 40_000_000,
+      otherCapitalGains: 20_000_000,
+      applyStandardDeduction: false,
+    })
+    const cgTax = Math.round(20_000_000 * 0.2)
+    expect(r.surcharge).toBe(
+      Math.round(r.taxOnOrdinaryIncome * 0.25 + cgTax * 0.15),
+    )
+  })
+
+  it('uses 15% when only capital gains push total income past ₹2 Cr', () => {
+    // ₹1.5 Cr ordinary + ₹1 Cr §112A: the 25% band is tested without CG,
+    // so ordinary tax stays at 15% too.
+    const r = computeTax({
+      regime: 'old',
+      otherIncome: 15_000_000,
+      ltcg112A: 10_000_000,
+      applyStandardDeduction: false,
+    })
+    expect(r.surcharge).toBe(Math.round(r.taxAfterRebate * 0.15))
+    expect(r.notes.some((n) => n.includes('other tax at 15%'))).toBe(true)
+  })
+
+  it('uses the band for income excluding capital gains above ₹5 Cr (old regime)', () => {
+    // ₹4 Cr ordinary + ₹2 Cr §112A: 25% on ordinary tax (not 37%), 15% on CG tax.
+    const r = computeTax({
+      regime: 'old',
+      otherIncome: 40_000_000,
+      ltcg112A: 20_000_000,
+      applyStandardDeduction: false,
+    })
+    expect(r.surcharge).toBe(
+      Math.round(r.taxOnOrdinaryIncome * 0.25 + r.taxOnCapitalGains * 0.15),
+    )
+  })
+
+  it('leaves surcharge unchanged when the band is at or below 15%', () => {
+    // Total ₹1.5 Cr → 15% band; the cap does not bite.
+    const r = computeTax({
+      regime: 'old',
+      otherIncome: 10_000_000,
+      ltcg112A: 5_000_000,
+      applyStandardDeduction: false,
+    })
+    expect(r.surcharge).toBe(Math.round(r.taxAfterRebate * 0.15))
+    expect(r.notes.some((n) => n.includes('capped at'))).toBe(false)
+  })
 })
 
 describe('house property and business net (including losses)', () => {

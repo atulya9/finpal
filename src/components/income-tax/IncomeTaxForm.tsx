@@ -440,7 +440,7 @@ export function AdditionalInfoSection() {
           control={control}
           name="otherCapitalGains"
           label="Other capital gains (STCG / other LTCG)"
-          hint="Simplified 20% special rate — actual rates may differ"
+          hint="Taxed at a flat 20% sketch. Short-term gains on property, unlisted shares or debt MFs are slab-rate income — enter those under Other taxable income instead."
           error={errors.otherCapitalGains?.message}
         />
       </div>

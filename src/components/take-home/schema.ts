@@ -21,7 +21,11 @@ export const takeHomeFormSchema = z.object({
   pfAnnual: moneyField,
   includeEmployerPf: z.boolean(),
 
-  /** Optional other annual income (cash; added to gross and tax). */
+  /**
+   * Optional non-salary annual income (interest, side work). Added to cash and
+   * taxed at slab rates, without the salary standard deduction. Bonus or
+   * variable pay belongs in CTC.
+   */
   incomeAnnual: moneyField,
   professionalTaxAnnual: moneyField,
 
