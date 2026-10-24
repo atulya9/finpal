@@ -338,7 +338,7 @@ function GrandfatheringHintBanner({
   compact?: boolean
 }) {
   return (
-    <p
+    <div
       role="status"
       className={cn(
         'flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs leading-snug text-sky-900 dark:text-sky-200/90',
@@ -350,7 +350,7 @@ function GrandfatheringHintBanner({
         <p className="font-medium text-foreground">Grandfathering cost</p>
         <p className="mt-1.5 text-muted-foreground">{GRANDFATHERING_COST_EXPLAINER}</p>
       </InfoTooltip>
-    </p>
+    </div>
   )
 }
 

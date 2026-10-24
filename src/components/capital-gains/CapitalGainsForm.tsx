@@ -5,6 +5,7 @@ import { Plus, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import {
   capitalGainsFormSchema,
   defaultCapitalGainsValues,
@@ -54,6 +55,9 @@ export function CapitalGainsFormProvider({
 export function CapitalGainsInputsCard() {
   const { control, register, reset, setValue } = useCapitalGainsForm()
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' })
+  // Only mount one field tree — dual mobile+desktop trees register the same
+  // paths twice (e.g. the debt MF checkbox then never updates its value).
+  const isLg = useMediaQuery('(min-width: 1024px)')
 
   return (
     <Card>
@@ -86,55 +90,57 @@ export function CapitalGainsInputsCard() {
           grandfathering cost in Cost.
         </div>
 
-        {/* Mobile: stacked cards */}
-        <div className="space-y-3 lg:hidden">
-          {fields.map((field, index) => (
-            <SaleCard
-              key={field.id}
-              index={index}
-              control={control}
-              register={register}
-              setValue={setValue}
-              canRemove={fields.length > 1}
-              onRemove={() => remove(index)}
-            />
-          ))}
-        </div>
-
-        {/* Desktop: full-width table */}
-        <div className="hidden rounded-lg border lg:block">
-          <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                <th className="px-2 py-2.5 pl-5 text-left font-medium">Label</th>
-                <th className="min-w-[9.5rem] px-2 py-2.5 pl-5 text-left font-medium">Asset</th>
-                <th className="min-w-[10.5rem] px-2 py-2.5 pl-5 text-left font-medium">
-                  Buy date
-                </th>
-                <th className="min-w-[10.5rem] px-2 py-2.5 pl-5 text-left font-medium">
-                  Sell date
-                </th>
-                <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 text-left font-medium">ST / LT</th>
-                <th className="min-w-[7rem] px-2 py-2.5 pl-5 text-left font-medium">Sale ₹</th>
-                <th className="min-w-[7rem] px-2 py-2.5 pl-5 text-left font-medium">Cost ₹</th>
-                <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 text-left font-medium">Exp ₹</th>
-              </tr>
-            </thead>
-            <tbody>
-              {fields.map((field, index) => (
-                <SaleTableRow
-                  key={field.id}
-                  index={index}
-                  control={control}
-                  register={register}
-                  setValue={setValue}
-                  canRemove={fields.length > 1}
-                  onRemove={() => remove(index)}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {isLg ? (
+          /* Desktop: full-width table */
+          <div className="rounded-lg border">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  <th className="px-2 py-2.5 pl-5 text-left font-medium">Label</th>
+                  <th className="min-w-[9.5rem] px-2 py-2.5 pl-5 text-left font-medium">Asset</th>
+                  <th className="min-w-[10.5rem] px-2 py-2.5 pl-5 text-left font-medium">
+                    Buy date
+                  </th>
+                  <th className="min-w-[10.5rem] px-2 py-2.5 pl-5 text-left font-medium">
+                    Sell date
+                  </th>
+                  <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 text-left font-medium">ST / LT</th>
+                  <th className="min-w-[7rem] px-2 py-2.5 pl-5 text-left font-medium">Sale ₹</th>
+                  <th className="min-w-[7rem] px-2 py-2.5 pl-5 text-left font-medium">Cost ₹</th>
+                  <th className="min-w-[6.5rem] px-2 py-2.5 pl-5 text-left font-medium">Exp ₹</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fields.map((field, index) => (
+                  <SaleTableRow
+                    key={field.id}
+                    index={index}
+                    control={control}
+                    register={register}
+                    setValue={setValue}
+                    canRemove={fields.length > 1}
+                    onRemove={() => remove(index)}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          /* Mobile: stacked cards */
+          <div className="space-y-3">
+            {fields.map((field, index) => (
+              <SaleCard
+                key={field.id}
+                index={index}
+                control={control}
+                register={register}
+                setValue={setValue}
+                canRemove={fields.length > 1}
+                onRemove={() => remove(index)}
+              />
+            ))}
+          </div>
+        )}
 
         <Button
           type="button"
