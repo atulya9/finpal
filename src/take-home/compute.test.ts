@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { computeTax } from '@/tax-engine'
 import { computeTakeHome, ESI_WAGE_CEILING, PF_RATE } from './compute'
 import type { TakeHomeInput } from './types'
 
@@ -63,6 +64,31 @@ describe('computeTakeHome', () => {
     )
     expect(withIncome.monthlyGross).toBe(without.monthlyGross + 10_000)
     expect(withIncome.otherIncomeMonthly).toBe(10_000)
+  })
+
+  it('taxes other income outside salary, so the standard deduction stays on CTC cash', () => {
+    // ₹60k salary cash + ₹15L other income: the ₹75k standard deduction
+    // must shrink to the ₹60k of salary, not shelter interest or side income.
+    const r = computeTakeHome(
+      base({
+        annualCtc: 60_000,
+        monthlyBasic: 5_000,
+        employeePfMonthly: 0,
+        employerPfMonthly: 0,
+        otherIncomeMonthly: 125_000,
+        esiEnabled: false,
+        professionalTaxAnnual: 0,
+      }),
+    )
+    const expected = computeTax({
+      regime: 'new',
+      residentialStatus: 'resident',
+      salaryIncome: 60_000,
+      otherIncome: 1_500_000,
+      salaryFor80Ccd2: 60_000,
+    })
+    expect(expected.standardDeductionApplied).toBe(60_000)
+    expect(r.annualIncomeTax).toBe(expected.totalTax)
   })
 
   it('allows new-regime 80CCD(2) up to 14% of basic, not 10% of cash gross', () => {

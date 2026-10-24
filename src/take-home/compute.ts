@@ -110,6 +110,7 @@ export function computeTakeHome(input: TakeHomeInput): TakeHomeBreakdown {
   const professionalTaxMonthly = roundRupee(professionalTaxAnnual / 12)
 
   const annualGross = roundRupee(monthlyGross * 12)
+  const annualSalary = roundRupee(monthlyGrossFromCtc * 12)
   const employerNpsAnnual =
     input.employerNpsAnnual ?? roundRupee(employerNpsMonthly * 12)
 
@@ -118,7 +119,9 @@ export function computeTakeHome(input: TakeHomeInput): TakeHomeBreakdown {
     regime: 'new',
     ageCategory: input.ageCategory,
     residentialStatus: 'resident',
-    salaryIncome: annualGross,
+    // Only CTC cash is salary. Other income is not eligible for the standard deduction.
+    salaryIncome: annualSalary,
+    otherIncome: roundRupee(otherIncomeMonthly * 12),
     applyStandardDeduction: input.applyStandardDeduction,
     professionalTax: 0,
     section80Ccd2: employerNpsAnnual,
@@ -146,7 +149,7 @@ export function computeTakeHome(input: TakeHomeInput): TakeHomeBreakdown {
     )
   }
   if (otherIncomeMonthly > 0) {
-    notes.push('Other income is included in cash earnings and the taxable base.')
+    notes.push('Other income is included in cash earnings and taxed at slab rates, without the salary standard deduction.')
   }
   notes.push(
     'Only the new tax regime is supported for TDS. Use the income tax calculator for old regime.',

@@ -11,6 +11,7 @@ import {
   computeCess,
   computeRebate87A,
   computeSurcharge,
+  surchargeRateForIncome,
   roundRupee,
   taxFromSlabs,
   taxLtcg112A,
@@ -207,7 +208,7 @@ export function computeTax(input: TaxInput): TaxResult {
   }
   if (otherCapitalGains > 0) {
     notes.push(
-      `Other capital gains: simplified ${rules.otherCapitalGainsRate * 100}% special rate (tax ₹${taxOnOtherCg.toLocaleString('en-IN')}) — actual STCG/LTCG rates may differ.`,
+      `Other capital gains: simplified ${rules.otherCapitalGainsRate * 100}% special rate (tax ₹${taxOnOtherCg.toLocaleString('en-IN')}). Non-equity STCG (property, unlisted shares, debt MFs) is slab-rate income in law; other LTCG is usually 12.5%.`,
     )
   }
 
@@ -260,7 +261,7 @@ export function computeTax(input: TaxInput): TaxResult {
   const taxAfterRebate = taxOrdinaryAfterRebate + taxOnCapitalGains
   const taxBeforeRebate = taxOnOrdinaryIncome + taxOnCapitalGains
 
-  const surcharge = computeSurcharge(
+  let surcharge = computeSurcharge(
     taxAfterRebate,
     totalIncomeForThresholds,
     rules.surcharge[regime],
@@ -272,6 +273,28 @@ export function computeTax(input: TaxInput): TaxResult {
       return Math.max(0, tax - r)
     },
   )
+
+  // Bands above 15% (25% / 37%) are tested on income excluding special-rate
+  // capital gains, and surcharge on capital-gains tax itself never exceeds 15%.
+  // Threshold relief above is an upper bound too, so keep whichever is lower.
+  const surchargeRate = surchargeRateForIncome(totalIncomeForThresholds, rules.surcharge[regime])
+  const cap = rules.capitalGainsSurchargeCap
+  const cgSurchargeRate = Math.min(surchargeRate, cap)
+  const ordinarySurchargeRate = Math.max(
+    cgSurchargeRate,
+    surchargeRateForIncome(ordinaryTaxableIncome, rules.surcharge[regime]),
+  )
+  if (taxOnCapitalGains > 0 && cgSurchargeRate < surchargeRate) {
+    const split = roundRupee(
+      taxOrdinaryAfterRebate * ordinarySurchargeRate + taxOnCapitalGains * cgSurchargeRate,
+    )
+    if (split < surcharge) {
+      surcharge = split
+      notes.push(
+        `Surcharge on capital-gains tax capped at ${cgSurchargeRate * 100}%; other tax at ${ordinarySurchargeRate * 100}% (bands above 15% exclude capital gains). Dividends are not capped here.`,
+      )
+    }
+  }
 
   if (surcharge > 0) {
     notes.push(`Surcharge of ₹${surcharge.toLocaleString('en-IN')} applied.`)
