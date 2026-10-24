@@ -54,7 +54,8 @@ export function buildHraToIncomeTaxTransfer(values: HraFormValues): IncomeTaxHan
 /**
  * Build capital-gains → income-tax transfer.
  * Equity LTCG after set-off (before §112A exemption) → ltcg112A;
- * remaining positive buckets → otherCapitalGains (simplified in the tax engine).
+ * non-equity STCG → slabCapitalGains (slab rates);
+ * equity STCG + non-equity LTCG → otherCapitalGains (simplified in the tax engine).
  */
 export function buildCapitalGainsToIncomeTaxTransfer(
   breakdown: CapitalGainsBreakdown,
@@ -62,17 +63,19 @@ export function buildCapitalGainsToIncomeTaxTransfer(
   const ltcg112A = Math.max(0, Math.round(breakdown.equityLtcg))
   const otherCapitalGains = Math.max(
     0,
-    Math.round(breakdown.equityStcg + breakdown.otherStcg + breakdown.otherLtcg),
+    Math.round(breakdown.equityStcg + breakdown.otherLtcg),
   )
+  const slabCapitalGains = Math.max(0, Math.round(breakdown.otherStcg))
   return {
     version: 1,
     source: 'capital-gains',
     target: 'income-tax',
     createdAt: new Date().toISOString(),
-    summary: `Equity LTCG ${formatInr(ltcg112A)}, other CG ${formatInr(otherCapitalGains)}`,
+    summary: `Equity LTCG ${formatInr(ltcg112A)}, other CG ${formatInr(otherCapitalGains)}, slab-rate STCG ${formatInr(slabCapitalGains)}`,
     fields: {
       ltcg112A,
       otherCapitalGains,
+      slabCapitalGains,
     },
   }
 }

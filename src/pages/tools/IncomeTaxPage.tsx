@@ -114,7 +114,7 @@ export function IncomeTaxPage() {
     businessIncome: values.businessIncome,
     housePropertyIncome: values.housePropertyIncome,
     ltcg112A: values.ltcg112A,
-    otherCapitalGains: values.otherCapitalGains,
+    otherCapitalGains: values.otherCapitalGains + values.slabCapitalGains,
   })
   const advancedFilled = hasAdvancedItrAnswers(values)
   const itrIsProvisional =
@@ -130,7 +130,7 @@ export function IncomeTaxPage() {
         businessIncome: values.businessIncome,
         usesPresumptiveTaxation: values.usesPresumptiveTaxation,
         ltcg112A: values.ltcg112A,
-        otherCapitalGains: values.otherCapitalGains,
+        otherCapitalGains: values.otherCapitalGains + values.slabCapitalGains,
         agriculturalIncomeAbove5k: values.agriculturalIncomeAbove5k,
         residency: values.residentialStatus,
         isCompanyDirector: values.isCompanyDirector,
@@ -149,7 +149,8 @@ export function IncomeTaxPage() {
     values.housePropertyIncome !== 0 ||
     values.businessIncome !== 0 ||
     values.ltcg112A > 0 ||
-    values.otherCapitalGains > 0
+    values.otherCapitalGains > 0 ||
+    values.slabCapitalGains > 0
 
   const usedDeductions =
     old.salaryExemptionsApplied > 0 ||

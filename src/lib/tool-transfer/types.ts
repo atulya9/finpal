@@ -71,6 +71,7 @@ export type IncomeTaxTransferFields = Partial<
     | 'isMetro'
     | 'ltcg112A'
     | 'otherCapitalGains'
+    | 'slabCapitalGains'
   >
 >
 

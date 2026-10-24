@@ -25,9 +25,16 @@ export function applyIncomeTaxTransfer(
   base: CalculatorFormValues,
   transfer: Extract<ToolTransfer, { target: 'income-tax' }>,
 ): CalculatorFormValues {
+  const fields = transfer.fields
+  // Payloads from before slabCapitalGains folded non-equity STCG into
+  // otherCapitalGains; clear the slab field so that gain is not counted twice.
+  const fromOldCgHandoff =
+    fields.slabCapitalGains === undefined &&
+    (fields.ltcg112A !== undefined || fields.otherCapitalGains !== undefined)
   return {
     ...base,
-    ...transfer.fields,
+    ...(fromOldCgHandoff ? { slabCapitalGains: 0 } : {}),
+    ...fields,
   }
 }
 

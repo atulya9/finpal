@@ -381,6 +381,41 @@ describe('surcharge', () => {
   })
 })
 
+describe('slab-rate capital gains', () => {
+  it('taxes non-equity STCG at slab rates, not the 20% special rate', () => {
+    const base = { regime: 'new' as const, salaryIncome: 2_000_000 }
+    const without = computeTax(base)
+    const withStcg = computeTax({ ...base, slabCapitalGains: 400_000 })
+    // ₹19.25L → ₹23.25L taxable spans the 20% and 25% slabs: 75k×20% + 325k×25%.
+    expect(withStcg.ordinaryTaxableIncome).toBe(without.ordinaryTaxableIncome + 400_000)
+    expect(withStcg.taxOnOrdinaryIncome - without.taxOnOrdinaryIncome).toBe(96_250)
+    expect(withStcg.taxOnCapitalGains).toBe(0)
+    expect(withStcg.grossOrdinaryIncome).toBe(2_400_000)
+  })
+
+  it('keeps slab-rate STCG eligible for the §87A rebate', () => {
+    // ₹10L salary + ₹1L STCG: ₹10.25L taxable, under the ₹12L rebate limit.
+    const r = computeTax({ regime: 'new', salaryIncome: 1_000_000, slabCapitalGains: 100_000 })
+    expect(r.totalTax).toBe(0)
+  })
+
+  it('counts toward the 25% band and does not get the special-rate cap', () => {
+    // ₹1.5 Cr other + ₹1 Cr slab STCG = ₹2.5 Cr ordinary → 25% band. If slab
+    // STCG were treated as special-rate, ordinary would be ₹1.5 Cr (15% band).
+    const r = computeTax({
+      regime: 'old',
+      otherIncome: 15_000_000,
+      slabCapitalGains: 10_000_000,
+      otherCapitalGains: 1_000_000,
+      applyStandardDeduction: false,
+    })
+    expect(r.ordinaryTaxableIncome).toBe(25_000_000)
+    expect(r.surcharge).toBe(
+      Math.round(r.taxOnOrdinaryIncome * 0.25 + r.taxOnCapitalGains * 0.15),
+    )
+  })
+})
+
 describe('house property and business net (including losses)', () => {
   it('reduces old-regime taxable income by a net house-property loss', () => {
     const r = computeTax({

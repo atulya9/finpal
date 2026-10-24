@@ -47,6 +47,8 @@ export const calculatorFormSchema = z.object({
   usesPresumptiveTaxation: z.boolean(),
   ltcg112A: moneyField,
   otherCapitalGains: moneyField,
+  /** Non-equity STCG (property, unlisted shares, debt MFs) — slab rates. */
+  slabCapitalGains: moneyField,
   agriculturalIncomeAbove5k: z.boolean(),
   isCompanyDirector: z.boolean(),
   heldUnlistedEquityShares: z.boolean(),
@@ -89,6 +91,7 @@ export const defaultCalculatorValues: CalculatorFormValues = {
   usesPresumptiveTaxation: false,
   ltcg112A: 0,
   otherCapitalGains: 0,
+  slabCapitalGains: 0,
   agriculturalIncomeAbove5k: false,
   isCompanyDirector: false,
   heldUnlistedEquityShares: false,
@@ -107,6 +110,7 @@ export function toTaxEngineInput(values: CalculatorFormValues): Omit<TaxInput, '
     businessIncome: values.businessIncome,
     ltcg112A: values.ltcg112A,
     otherCapitalGains: values.otherCapitalGains,
+    slabCapitalGains: values.slabCapitalGains,
     ageCategory: values.ageCategory,
     residentialStatus: values.residentialStatus as ResidentialStatus,
     applyStandardDeduction: values.applyStandardDeduction,
@@ -143,6 +147,7 @@ export function hasAdvancedItrAnswers(values: CalculatorFormValues): boolean {
     values.usesPresumptiveTaxation ||
     values.ltcg112A > 0 ||
     values.otherCapitalGains > 0 ||
+    values.slabCapitalGains > 0 ||
     values.agriculturalIncomeAbove5k ||
     values.isCompanyDirector ||
     values.heldUnlistedEquityShares ||

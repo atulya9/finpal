@@ -88,6 +88,11 @@ export interface TaxInput {
   ltcg112A?: number
   /** Other capital gains (STCG u/s 111A / other LTCG) — simplified special rate. */
   otherCapitalGains?: number
+  /**
+   * Short-term gains on non-equity assets (property, unlisted shares, debt MFs
+   * bought after 1 Apr 2023). Ordinary income at slab rates, not a special rate.
+   */
+  slabCapitalGains?: number
   /** @deprecated Extra Chapter VI-A lumped into section80Other. */
   deductions?: number
   hra?: HraFields
@@ -130,7 +135,7 @@ export interface TaxResult {
   regime: TaxRegime
   ageCategory: AgeCategory
   residentialStatus: ResidentialStatus
-  /** Salary + ordinary other + HP + business (before exemptions). */
+  /** Salary + ordinary other + HP + business + slab-rate STCG (before exemptions). */
   grossOrdinaryIncome: number
   /** Capital gains heads (special rates). */
   capitalGainsIncome: number

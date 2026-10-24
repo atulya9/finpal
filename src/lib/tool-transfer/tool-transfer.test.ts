@@ -196,6 +196,21 @@ describe('tool-transfer', () => {
   })
 
   describe('#applyIncomeTaxTransfer', () => {
+    it('clears slab STCG when an older capital-gains payload lacks it', () => {
+      const base = { ...defaultCalculatorValues, slabCapitalGains: 40_000 }
+      const transfer = buildCapitalGainsToIncomeTaxTransfer(sampleCgBreakdown())
+      const { slabCapitalGains: _omit, ...oldFields } = transfer.fields
+      const next = applyIncomeTaxTransfer(base, { ...transfer, fields: oldFields })
+      expect(next.slabCapitalGains).toBe(0)
+      expect(applyIncomeTaxTransfer(base, transfer).slabCapitalGains).toBe(40_000)
+    })
+
+    it('leaves slab STCG alone for handoffs without capital gains', () => {
+      const base = { ...defaultCalculatorValues, slabCapitalGains: 40_000 }
+      const transfer = buildHraToIncomeTaxTransfer(defaultHraValues)
+      expect(applyIncomeTaxTransfer(base, transfer).slabCapitalGains).toBe(40_000)
+    })
+
     it('merges partial fields into base values', () => {
       const transfer = buildHraToIncomeTaxTransfer({
         ...defaultHraValues,
@@ -235,7 +250,8 @@ describe('tool-transfer', () => {
       expect(transfer.target).toBe('income-tax')
       expect(transfer.fields).toEqual({
         ltcg112A: 180_000,
-        otherCapitalGains: 55_000, // 10k + 40k + 5k
+        otherCapitalGains: 15_000, // equity STCG 10k + other LTCG 5k
+        slabCapitalGains: 40_000, // non-equity STCG
       })
     })
 
