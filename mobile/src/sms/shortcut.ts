@@ -1,6 +1,6 @@
 import type { IncomingSms } from './capture'
 import { smsIdentity } from './identity'
-import { classifySender } from './sender'
+import { classifySender, isPhoneNumber } from './sender'
 
 /** Shown as the Shortcuts action. Keep this equal to the App Intent title. */
 export const SHORTCUT_ACTION_TITLE = 'Log bank text'
@@ -118,9 +118,21 @@ export function shortcutIncoming(
 }
 
 /**
+ * Sender from the automation, which passes every text. A phone number or a
+ * promotional header is kept so the parser ignores it. Anything else it does
+ * not trust, such as a saved contact name, is blanked so the text can be
+ * reviewed instead of dropped.
+ */
+export function automationSender(sender: string): string {
+  const trimmed = sender.trim().slice(0, SENDER_LIMIT)
+  const sent = classifySender(trimmed)
+  if (sent.trust !== 'untrusted') return trimmed
+  return isPhoneNumber(trimmed) || sent.header != null ? trimmed : ''
+}
+
+/**
  * Normalize a queued Shortcut delivery. The queue id is kept so it can be
- * acknowledged. The automation passes every text, so an untrusted sender is
- * kept and the parser ignores it. Only a paste blanks it.
+ * acknowledged.
  */
 export function normalizeShortcutDelivery(message: IncomingSms): IncomingSms | null {
   const text = shortcutBody(message.body)
@@ -128,7 +140,7 @@ export function normalizeShortcutDelivery(message: IncomingSms): IncomingSms | n
   return {
     ...message,
     body: text,
-    sender: message.sender.trim().slice(0, SENDER_LIMIT),
+    sender: automationSender(message.sender),
     source: 'shortcut',
   }
 }

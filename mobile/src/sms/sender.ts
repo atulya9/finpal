@@ -151,6 +151,11 @@ export function senderMatchesPrefix(sender: SenderClass, prefix: string): boolea
   return false
 }
 
+/** A phone number rather than a bank header or a contact name. */
+export function isPhoneNumber(sender: string): boolean {
+  return BARE_NUMBER.test(sender.trim())
+}
+
 export function classifySender(sender?: string | null): SenderClass {
   const raw = sender?.trim() ?? ''
   if (!raw) return ABSENT

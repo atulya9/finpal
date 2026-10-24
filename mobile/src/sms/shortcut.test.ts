@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest'
 import { parseSms } from './parseSms'
-import { describeShortcutAdd, normalizeShortcutDelivery, shortcutIncoming } from './shortcut'
+import {
+  automationSender,
+  describeShortcutAdd,
+  normalizeShortcutDelivery,
+  shortcutIncoming,
+} from './shortcut'
 import { smsIdentity } from './identity'
 
 const DEBIT = 'Rs.420.50 debited from A/c XX1111 at CAFE.'
@@ -63,4 +68,24 @@ it('describes a paste result', () => {
   expect(describeShortcutAdd('added')).toContain('Activity')
   expect(describeShortcutAdd('unchanged')).toContain('Nothing new')
   expect(describeShortcutAdd('failed')).toContain('could not be added')
+})
+
+it('keeps a bank header, phone number or promo header from the automation and blanks a contact name', () => {
+  expect(automationSender(' AX-HDFCBK-S ')).toBe('AX-HDFCBK-S')
+  expect(automationSender('+91 98765 43210')).toBe('+91 98765 43210')
+  expect(automationSender('VM-OFFERS-P')).toBe('VM-OFFERS-P')
+  expect(automationSender('HDFC Bank')).toBe('')
+  expect(automationSender('')).toBe('')
+})
+
+it('reviews a bank text when the automation sends a contact name', () => {
+  const normalized = normalizeShortcutDelivery({
+    id: 'sms:contact',
+    sender: 'HDFC Bank',
+    body: DEBIT,
+    receivedAt: 5,
+    source: 'live',
+  })
+  expect(normalized?.sender).toBe('')
+  expect(parseSms(normalized!).outcome).toBe('review')
 })
