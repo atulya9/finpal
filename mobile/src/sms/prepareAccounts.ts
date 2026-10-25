@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { loadAccountLinkRows } from '../db/accounts'
-import type { AccountIconKey } from '../db/types'
+import type { AccountIconKey, TxInstrument } from '../db/types'
 import type { IncomingSms } from './capture'
 import { messageEnrichment } from '../db/smsEnrichment'
 import { blockedSenderPrefixes } from './enrich'
@@ -9,6 +9,9 @@ import { linkBookAccounts } from './linkAccounts'
 import { SMS_UNREFERENCED_PAIR_WINDOW_MS } from './matchWindow'
 import { parseSms } from './parseSms'
 import type { SmsRule } from './smsRule'
+
+/** How often the scan gives the JS thread back to the UI. */
+const YIELD_EVERY_MS = 100
 
 /**
  * Save the account each bank text names before a replay books any of them.
@@ -32,18 +35,27 @@ export async function prepareSmsAccounts(
   const shortEnds: Leg[] = []
   /** Bank texts that print the other end of a payment in full. */
   const otherEnds: Leg[] = []
+  let yieldedAt = Date.now()
   for (const message of messages) {
+    // Sync queries never give the JS thread back; let the screen draw.
+    if (Date.now() - yieldedAt >= YIELD_EVERY_MS) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+      yieldedAt = Date.now()
+    }
     const parsed = parseSms(message, { blockedSenderPrefixes: blocked })
     if (parsed.outcome === 'ignore' || !parsed.accountLast4) continue
-    // Reviews and reversals only save an account when the bank is known.
-    if (parsed.outcome !== 'movement' && !parsed.institution) continue
-    // A text the user's rules ignore never books, so it never saves an account.
+    // Booking only drafts a movement with an amount.
+    if (parsed.outcome === 'movement' && parsed.amountPaise <= 0) continue
     const facts = enrichmentFacts(parsed, message.sender, message.body)
-    if (facts && (await messageEnrichment(db, message.id, facts, rules)).action === 'ignore') continue
+    const action = facts ? (await messageEnrichment(db, message.id, facts, rules)).action : 'keep'
+    // A text the user's rules ignore never books, so it never saves an account.
+    if (action === 'ignore') continue
+    // A review saves its account only when the bank is known (storeReview).
+    if ((parsed.outcome !== 'movement' || action === 'review') && !parsed.institution) continue
     const creditCard = parsed.outcome === 'reversal' ? false : parsed.creditCard
-    if (parsed.outcome === 'movement') {
+    if (parsed.outcome === 'movement' && action !== 'review') {
       const leg = {
-        institution: parsed.institution, creditCard, direction: parsed.direction,
+        institution: parsed.institution, creditCard, direction: parsed.direction, instrument: parsed.instrument,
         amountPaise: parsed.amountPaise, upiRef: parsed.upiRef, receivedAt: message.receivedAt,
       }
       if (parsed.accountLast4.length < 4 && parsed.institution) shortEnds.push({ ...leg, last4: parsed.accountLast4 })
@@ -54,12 +66,11 @@ export async function prepareSmsAccounts(
   // Booking pairs a debit naming "XX6790" with the bank's own "XX790" credit for
   // the same payment and saves 6790 at that bank. Do the same for the same pairs,
   // so pairing finds the account already saved.
+  // More than one possible partner cannot say which payment this is, so pairing
+  // would not merge them either.
   for (const other of otherEnds) {
-    for (const end of shortEnds) {
-      if (other.last4.endsWith(end.last4) && samePayment(other, end)) {
-        await saveAccount(db, other.last4, end.institution, end.creditCard)
-      }
-    }
+    const partners = shortEnds.filter((end) => other.last4.endsWith(end.last4) && samePayment(other, end))
+    if (partners.length === 1) await saveAccount(db, other.last4, partners[0]!.institution, partners[0]!.creditCard)
   }
   const created = new Set<string>()
   for (const row of await loadAccountLinkRows(db)) if (!before.has(row.id)) created.add(row.id)
@@ -71,6 +82,7 @@ type Leg = {
   institution: AccountIconKey | null
   creditCard: boolean
   direction: 'debit' | 'credit'
+  instrument: TxInstrument
   amountPaise: number
   upiRef: string | null
   receivedAt: number
@@ -80,6 +92,8 @@ type Leg = {
 function samePayment(left: Leg, right: Leg): boolean {
   if (left.direction === right.direction || left.amountPaise !== right.amountPaise) return false
   if (left.upiRef && right.upiRef) return left.upiRef === right.upiRef
+  // Without a shared reference, legs pair only close in time and on the same rail.
+  if (left.instrument !== 'other' && right.instrument !== 'other' && left.instrument !== right.instrument) return false
   return Math.abs(left.receivedAt - right.receivedAt) <= SMS_UNREFERENCED_PAIR_WINDOW_MS
 }
 

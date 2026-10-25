@@ -80,8 +80,14 @@ it('counts texts the native reader skipped as read, so the summary does not say 
   native.readInboxAfter.mockImplementationOnce(async () => [{ ...state.inbox[0]!, scanned: 120 }])
     .mockImplementationOnce(async () => [])
   const result = await reloadSmsInbox(() => {})
-  // 120 inbox rows passed plus the one saved text; 119 were left behind natively.
-  expect(result.counts.messages).toBe(121)
+  // All 450 inbox rows were passed (449 left behind natively) plus the one saved text.
+  expect(result.counts.messages).toBe(451)
+})
+
+it('reports an inbox with no bookable sender as read, not empty', async () => {
+  native.readInboxAfter.mockImplementationOnce(async () => [])
+  const result = await reloadSmsInbox(() => {})
+  expect(result.counts.messages).toBe(451)
 })
 
 it('retains saved texts after the phone inbox is emptied', async () => {

@@ -30,14 +30,24 @@ export const FOREIGN_KEY_DEPENDENTS: Readonly<Record<string, readonly string[]>>
   transactions: ['transaction_labels', 'sms_messages', 'sms_reversal_links'],
 }
 
-const READ_TABLE = /\b(?:FROM|JOIN)\s+([A-Za-z_][A-Za-z0-9_]*)/gi
+/** The token after FROM or JOIN, and whether a comma follows it or its alias. */
+const READ_TABLE = /\b(?:FROM|JOIN)\s+([^\s,()]+)(?:\s+(?:AS\s+)?([A-Za-z_][A-Za-z0-9_]*))?\s*(,)?/gi
+const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+const WRITE_WORD = /\b(?:INSERT|UPDATE|DELETE|REPLACE)\b/i
 const WRITE_TABLE = /^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+([A-Za-z_][A-Za-z0-9_]*)/i
 
-/** Tables a read depends on. Null when the statement is not a plain read. */
+/**
+ * Tables a read depends on. Null, so the read is never cached, when the statement
+ * may write (`WITH … INSERT … RETURNING`) or names a table in a form this does not
+ * parse: a comma join, a quoted name, or a schema-qualified one.
+ */
 export function readTables(source: string): string[] | null {
-  if (!/^\s*(SELECT|WITH)\b/i.test(source)) return null
+  if (!/^\s*(SELECT|WITH)\b/i.test(source) || WRITE_WORD.test(source)) return null
   const tables = new Set<string>()
-  for (const match of source.matchAll(READ_TABLE)) tables.add(match[1].toLowerCase())
+  for (const match of source.matchAll(READ_TABLE)) {
+    if (!PLAIN_NAME.test(match[1]!) || match[3]) return null
+    tables.add(match[1]!.toLowerCase())
+  }
   return tables.size ? [...tables] : null
 }
 
@@ -92,15 +102,28 @@ export function syncQueries(
   }
 
   const reads = new Map<string, CachedRead>()
+  /** Cached read keys by table, so a write only visits reads of what it changed. */
+  const byTable = new Map<string, Set<string>>()
+  const forget = (key: string) => {
+    const entry = reads.get(key)
+    if (!entry) return
+    reads.delete(key)
+    for (const table of entry.tables) byTable.get(table)?.delete(key)
+  }
+  const clearReads = () => {
+    reads.clear()
+    byTable.clear()
+  }
   const invalidate = (source: string) => {
     if (reads.size === 0) return
     const tables = writtenTables(source)
     if (!tables) {
-      reads.clear()
+      clearReads()
       return
     }
-    for (const [key, entry] of reads) {
-      if (entry.tables.some((table) => tables.includes(table))) reads.delete(key)
+    for (const table of tables) {
+      const keys = byTable.get(table)
+      if (keys) for (const key of [...keys]) forget(key)
     }
   }
   const read = <T>(kind: 'all' | 'first', source: string, params: unknown[], run: () => T): T => {
@@ -114,6 +137,11 @@ export function syncQueries(
     if (hit) return copyRows(hit.value) as T
     const value = run()
     reads.set(key, { tables, value: copyRows(value) })
+    for (const table of tables) {
+      let keys = byTable.get(table)
+      if (!keys) byTable.set(table, (keys = new Set()))
+      keys.add(key)
+    }
     return value
   }
 
@@ -129,14 +157,14 @@ export function syncQueries(
       return { lastInsertRowId: result.lastInsertRowId, changes: result.changes }
     },
     execAsync: async (source: string) => {
-      reads.clear()
+      clearReads()
       connection.execSync(source)
     },
   })
   return {
     db: view,
     close: () => {
-      reads.clear()
+      clearReads()
       for (const prepared of statements.values()) {
         try {
           prepared.finalizeSync()

@@ -94,6 +94,9 @@ async function deviceInbox(
     if (native.readInboxAfter && (!Array.isArray(page) || page.length === 0)) break
     onProgress({ phase: 'reading', done: Math.min(total, done), total })
   }
+  // The last page cannot report rows native skipped after its last kept text, and
+  // an all-skipped tail returns nothing. Reading ran to the end, so every row passed.
+  done = Math.max(done, total)
   onProgress({ phase: 'reading', done: total, total })
   // Texts native left behind still count as read; the summary reports them as skipped.
   return { messages, skipped: Math.max(0, done - messages.length) }

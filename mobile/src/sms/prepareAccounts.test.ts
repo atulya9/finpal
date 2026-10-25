@@ -91,6 +91,12 @@ describe('prepareSmsAccounts', () => {
     expect(accounts()).toEqual([{ type: 'bank', last4: '9212', icon_key: 'hdfc' }])
   })
 
+  it('does not pick a partner when two short-suffix texts could be the same payment', async () => {
+    const twin: IncomingSms = { ...iciciCredit, id: 'icici-credit-2', receivedAt: at + 120_000 }
+    await prepareSmsAccounts([hdfcToIcici, iciciCredit, twin], [], adapter())
+    expect(accounts()).toEqual([{ type: 'bank', last4: '9212', icon_key: 'hdfc' }])
+  })
+
   it("skips texts the user's rules ignore", async () => {
     const optics: IncomingSms = {
       id: 'optics',

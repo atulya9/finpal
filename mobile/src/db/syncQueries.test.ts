@@ -141,6 +141,15 @@ describe('table detection', () => {
     expect(readTables("UPDATE accounts SET name = 'x'")).toBeNull()
   })
 
+  it('refuses to cache reads it cannot fully parse, or that may write', () => {
+    expect(readTables('WITH gone AS (DELETE FROM labels RETURNING id) SELECT id FROM gone')).toBeNull()
+    expect(readTables('SELECT a.id FROM accounts a, transactions t WHERE t.account_id = a.id')).toBeNull()
+    expect(readTables('SELECT id FROM "accounts"')).toBeNull()
+    expect(readTables('SELECT id FROM main.accounts')).toBeNull()
+    expect(readTables('SELECT id, updated_at FROM accounts WHERE id IN (SELECT account_id FROM transactions)')?.sort())
+      .toEqual(['accounts', 'transactions'])
+  })
+
   it('follows foreign keys from a written table', () => {
     expect(writtenTables("DELETE FROM transactions WHERE origin = 'sms'")?.sort())
       .toEqual(['sms_messages', 'sms_reversal_links', 'transaction_labels', 'transactions'])
