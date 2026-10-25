@@ -1,4 +1,3 @@
-import { useId } from 'react'
 import { cn } from '@/lib/utils'
 
 interface LogoProps {
@@ -7,12 +6,9 @@ interface LogoProps {
   markClassName?: string
 }
 
-/** Inline brand mark: rising bars + ₹ coin. Keep in sync with public/logo.svg.
- *  The ₹ path is outlined from Noto Sans SemiBold (SIL OFL 1.1). */
+/** Inline brand mark: ledger rows + ₹ coin. Keep in sync with public/logo.svg.
+ *  The ₹ is drawn to ITF Devanagari Semibold proportions. */
 function LogoMark({ className }: { className?: string }) {
-  const uid = useId().replace(/:/g, '')
-  const gradientId = `finpal-grad-${uid}`
-
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -21,48 +17,26 @@ function LogoMark({ className }: { className?: string }) {
       className={cn('size-8 shrink-0', className)}
       aria-hidden
     >
-      <defs>
-        <linearGradient
-          id={gradientId}
-          x1="0"
-          y1="0"
-          x2="64"
-          y2="64"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop stopColor="#1C2430" />
-          <stop offset="1" stopColor="#1C2430" />
-        </linearGradient>
-      </defs>
-      <rect x="2" y="2" width="60" height="60" rx="16" fill={`url(#${gradientId})`} />
-      <path
-        d="M11 50.5h27"
-        stroke="#F4F0E6"
-        strokeOpacity="0.35"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-      <rect x="12" y="36.5" width="7.5" height="14" rx="2" fill="#F4F0E6" fillOpacity="0.45" />
-      <rect x="22.5" y="28" width="7.5" height="22.5" rx="2" fill="#F4F0E6" fillOpacity="0.75" />
-      <rect x="33" y="18.5" width="7.5" height="32" rx="2" fill="#F4F0E6" />
-      <path
-        d="M15.8 37.2l10.2-8.8 10.4-8.6"
-        stroke="#8FE0D4"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      <circle cx="48.4" cy="19.6" r="12.6" fill="#C6A15A" />
-      <path
-        fill="#1C2430"
-        d="M47.70 26.95L43.99 20.50L43.99 19.23L44.92 19.23Q46.19 19.23 46.97 18.76Q47.74 18.30 47.93 17.31L43.99 17.31L43.99 15.90L47.91 15.90Q47.70 14.99 47.03 14.48Q46.35 13.96 45.16 13.96L43.99 13.96L43.99 12.55L52.81 12.55L52.81 13.96L49.40 13.96Q50.21 14.75 50.39 15.90L52.81 15.90L52.81 17.31L50.43 17.31Q50.25 18.80 49.29 19.63Q48.33 20.46 46.80 20.72L50.71 26.95Z"
-      />
+      <g transform="translate(2 2) scale(0.83333) translate(-18 -18)">
+        <rect x="18" y="18" width="72" height="72" rx="16" fill="#1C2430" />
+        <g transform="translate(54 54) scale(0.92) translate(-54.32 -55.09)">
+          <rect x="31" y="38" width="21" height="9" rx="4.5" fill="#F4F0E6" />
+          <rect x="31" y="53" width="46" height="9" rx="4.5" fill="#F4F0E6" />
+          <rect x="31" y="68" width="30" height="9" rx="4.5" fill="#8FE0D4" />
+          <circle cx="68" cy="38" r="11.5" fill="#C6A15A" />
+          <path
+            fill="#1C2430"
+            transform="translate(68 38.5) scale(0.14) translate(-35.5 -50)"
+            d="M8.5 0 H71 L62.5 12.5 H0 Z M8.5 24 H71 L62.5 36.5 H0 Z M15 12.5 H42 C46 14 50 18.5 51 23 L52.7 37 C52.5 43 50 48 45 52 C40 56.5 32 59.5 20.5 60.8 L58.5 100 H37 L1.5 61 L8.5 50 H19 C27 49 33 45 34.2 37 L34 24 C33.5 18 28 13.5 17 12.5 Z"
+          />
+        </g>
+      </g>
     </svg>
   )
 }
 
 /**
- * Finpal brand mark: rising chart bars with rupee badge.
+ * Finpal brand mark: ledger rows with a rupee coin.
  */
 export function Logo({ className, withWordmark = true, markClassName }: LogoProps) {
   return (
