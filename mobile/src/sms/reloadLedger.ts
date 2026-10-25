@@ -1,17 +1,29 @@
 import { getDb, trackDbWork } from '../db/client'
 import { applySmsInTransaction } from './applySms'
 import { loadSmsRules } from '../db/smsRules'
+import { syncQueries } from '../db/syncQueries'
+import { dropUnusedAccounts, prepareSmsAccounts } from './prepareAccounts'
 import type { SQLiteDatabase } from 'expo-sqlite'
 import type { IncomingSms } from './capture'
 
 export type SmsReloadProgress = {
-  /** `reading` is the phone inbox. `booking` is the parser writing entries. */
-  phase?: 'reading' | 'booking'
+  /**
+   * `reading` is the phone inbox. `booking` is the parser writing entries.
+   * `linking` reads the texts again after booking saved new accounts.
+   */
+  phase?: 'reading' | 'booking' | 'linking'
   done: number
   total: number
 }
 
 export type SmsReloadSource = 'inbox' | 'saved' | 'combined'
+
+export type SmsReloadTiming = {
+  readingMs: number
+  bookingMs: number
+  /** Second and later reads, after booking saved new accounts. */
+  linkingMs: number
+}
 
 export type SmsReloadCounts = {
   messages: number
@@ -64,6 +76,9 @@ async function clearSmsTransactions(txn: SQLiteDatabase): Promise<void> {
 /** Accounts only grow during a replay, so this settles; the cap guards a bug. */
 const MAX_REPLAY_PASSES = 4
 
+/** How often a replay reports progress and yields to the UI. */
+const PROGRESS_EVERY_MS = 100
+
 /** What a replay can match a text against. Names and timestamps do not change matching. */
 async function accountsSignature(txn: SQLiteDatabase): Promise<string> {
   const rows = await txn.getAllAsync(
@@ -87,26 +102,43 @@ async function rebuildSmsLedger(
   const ordered = messages.slice().sort((a, b) => a.receivedAt - b.receivedAt || a.id.localeCompare(b.id))
   const db = await getDb()
   let booked = 0
-  await db.withExclusiveTransactionAsync(async (txn) => {
-    const rules = await loadSmsRules(txn)
-    // Booking a text can save an account that an earlier text names as its other
-    // end. Read the texts again until the accounts settle, so the next rebuild,
-    // which starts with those accounts, books the same entries.
-    let before = await accountsSignature(txn)
-    for (let pass = 0; pass < MAX_REPLAY_PASSES; pass++) {
-      await clearSmsTransactions(txn)
-      booked = 0
-      // Progress covers the first read; a settling pass must not move the bar back.
-      const report = pass === 0 ? onProgress : () => {}
-      report({ done: 0, total: ordered.length })
-      for (let index = 0; index < ordered.length; index++) {
-        const message = ordered[index]
-        if (message && await applySmsInTransaction(message, txn, { replay: true, rules })) booked += 1
-        report({ done: index + 1, total: ordered.length })
+  await db.withExclusiveTransactionAsync(async (connection) => {
+    // This transaction is the only writer, so repeated reads can come from memory.
+    const sync = syncQueries(connection, { cacheReads: true })
+    const txn = sync.db
+    try {
+      const rules = await loadSmsRules(txn)
+      const prepared = await prepareSmsAccounts(ordered, rules, txn)
+      // Booking a text can still save an account that an earlier text names as its
+      // other end. Read the texts again until the accounts settle, so the next
+      // rebuild, which starts with those accounts, books the same entries.
+      let before = await accountsSignature(txn)
+      for (let pass = 0; pass < MAX_REPLAY_PASSES; pass++) {
+        await clearSmsTransactions(txn)
+        booked = 0
+        const phase = pass === 0 ? 'booking' : 'linking'
+        onProgress({ phase, done: 0, total: ordered.length })
+        let shownAt = Date.now()
+        for (let index = 0; index < ordered.length; index++) {
+          const message = ordered[index]
+          if (message && await applySmsInTransaction(message, txn, { replay: true, rules })) booked += 1
+          // Sync queries never give the JS thread back; let the screen draw progress.
+          if (Date.now() - shownAt >= PROGRESS_EVERY_MS) {
+            onProgress({ phase, done: index + 1, total: ordered.length })
+            await new Promise<void>((resolve) => setTimeout(resolve, 0))
+            shownAt = Date.now()
+          }
+        }
+        onProgress({ phase, done: ordered.length, total: ordered.length })
+        // An account saved up front that nothing booked against was never needed.
+        // Dropping it changes the accounts, so the texts are read again without it.
+        if (pass === 0) await dropUnusedAccounts(prepared, txn)
+        const after = await accountsSignature(txn)
+        if (after === before) break
+        before = after
       }
-      const after = await accountsSignature(txn)
-      if (after === before) break
-      before = after
+    } finally {
+      sync.close()
     }
   })
   notifyLedgerRefresh()
@@ -152,6 +184,25 @@ export async function countSmsLedger(messages: number): Promise<SmsReloadCounts>
     review: asCount(row?.review),
     ignored: asCount(row?.ignored),
   }
+}
+
+function formatDuration(ms: number): string {
+  const seconds = Math.round(ms / 1000)
+  if (seconds < 1) return 'under 1 s'
+  if (seconds < 60) return `${seconds} s`
+  const rest = seconds % 60
+  return rest ? `${Math.floor(seconds / 60)} min ${rest} s` : `${seconds / 60} min`
+}
+
+/** One line on how long a reload took, so slow phones can be measured. */
+export function describeReloadTiming(timing: SmsReloadTiming): string {
+  const total = timing.readingMs + timing.bookingMs + timing.linkingMs
+  const parts = [
+    `${formatDuration(timing.readingMs)} reading`,
+    `${formatDuration(timing.bookingMs)} adding entries`,
+    timing.linkingMs > 0 ? `${formatDuration(timing.linkingMs)} linking accounts` : '',
+  ].filter(Boolean)
+  return `Took ${formatDuration(total)}: ${joinAnd(parts)}.`
 }
 
 function formatCount(value: number): string {

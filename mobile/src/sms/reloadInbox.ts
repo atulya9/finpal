@@ -3,12 +3,14 @@ import type { IncomingSms } from './capture'
 import { readSmsAccess, requestSmsAccess } from './permissions'
 import {
   countSmsLedger,
+  describeReloadTiming,
   markSmsReload,
   replaceSmsLedger,
   smsReloadInProgress,
   type SmsReloadCounts,
   type SmsReloadProgress,
   type SmsReloadSource,
+  type SmsReloadTiming,
 } from './reloadLedger'
 
 type InboxNative = {
@@ -17,7 +19,8 @@ type InboxNative = {
   readInboxAfter?: (date: number, id: string, limit: number) => Promise<unknown>
 }
 
-const PAGE = 40
+/** The native reader's own cap. Fewer, larger pages mean fewer bridge round trips. */
+const PAGE = 200
 
 function readBatch(value: unknown): IncomingSms[] {
   if (!Array.isArray(value)) return []
@@ -76,23 +79,30 @@ async function deviceInbox(
   const messages: IncomingSms[] = []
   let cursorDate = 0
   let cursorId = '0'
+  // Inbox rows passed so far. The native reader skips senders that can never book,
+  // so a page can cover more rows than it returns.
+  let done = 0
   for (let offset = 0; offset < total; offset += PAGE) {
     const page = native.readInboxAfter ? await native.readInboxAfter(cursorDate, cursorId, PAGE) : await native.readInboxPage!(offset, PAGE)
     messages.push(...readBatch(page))
     if (Array.isArray(page) && page.length) {
-      const last = page[page.length - 1] as { cursorDate?: number; cursorId?: string }
+      const last = page[page.length - 1] as { cursorDate?: number; cursorId?: string; scanned?: number }
       cursorDate = last.cursorDate ?? cursorDate
       cursorId = last.cursorId ?? cursorId
+      done += typeof last.scanned === 'number' ? last.scanned : page.length
     }
     if (native.readInboxAfter && (!Array.isArray(page) || page.length === 0)) break
-    onProgress({ phase: 'reading', done: Math.min(total, offset + PAGE), total })
+    onProgress({ phase: 'reading', done: Math.min(total, done), total })
   }
+  onProgress({ phase: 'reading', done: total, total })
   return messages
 }
 
 export type SmsReloadOutcome = {
   source: SmsReloadSource
   counts: SmsReloadCounts
+  /** Time spent in each phase, for the summary. Absent when another reload was running. */
+  timing?: SmsReloadTiming
 }
 
 /**
@@ -111,16 +121,30 @@ export async function reloadSmsInbox(
   try {
     let access = await readSmsAccess()
     if (access.platform === 'android' && !access.read) access = await requestSmsAccess()
+    const timing: SmsReloadTiming = { readingMs: 0, bookingMs: 0, linkingMs: 0 }
+    let phaseStarted = Date.now()
     const native = requireOptionalNativeModule<InboxNative>('FinpalSms')
     const inbox = native && access.platform === 'android' && access.read
       ? await deviceInbox(native, onProgress) : null
     const saved = await storedMessages()
     const source: SmsReloadSource = inbox ? (saved.length ? 'combined' : 'inbox') : 'saved'
     const messages = inbox ? mergeSmsSources(saved, inbox) : saved
+    timing.readingMs = Date.now() - phaseStarted
+    phaseStarted = Date.now()
+    let phase = 'booking' as 'booking' | 'linking'
     await replaceSmsLedger(messages, (progress) => {
-      onProgress({ phase: 'booking', done: progress.done, total: progress.total })
+      const next = progress.phase === 'linking' ? 'linking' : 'booking'
+      if (next !== phase) {
+        timing.bookingMs += Date.now() - phaseStarted
+        phaseStarted = Date.now()
+        phase = next
+      }
+      onProgress({ phase: next, done: progress.done, total: progress.total })
     })
-    return { source, counts: await countSmsLedger(messages.length) }
+    if (phase === 'linking') timing.linkingMs += Date.now() - phaseStarted
+    else timing.bookingMs += Date.now() - phaseStarted
+    console.info(`[finpal] SMS reload of ${messages.length} texts: ${describeReloadTiming(timing)}`, timing)
+    return { source, counts: await countSmsLedger(messages.length), timing }
   } finally {
     markSmsReload(false)
   }

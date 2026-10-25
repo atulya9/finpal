@@ -72,7 +72,7 @@ class FinpalSmsModule : Module() {
     }
 
     AsyncFunction("readInboxAfter") { date: Double, id: String, limit: Int ->
-      inboxPage(date.toLong().coerceAtLeast(0L), id, limit)
+      inboxPage(date.toLong().coerceAtLeast(0L), id, limit, skipUnbookable = true)
     }
 
     AsyncFunction("readPrefs") {
@@ -153,7 +153,18 @@ class FinpalSmsModule : Module() {
     }
   }
 
-  private fun inboxPage(afterDate: Long, afterId: String, limit: Int, offset: Int = 0): List<Map<String, Any>> {
+  /**
+   * With [skipUnbookable], texts from senders the parser always rejects are left
+   * in the inbox, so they never cross into JS. Each kept text carries `scanned`:
+   * inbox rows this call has passed, up to and including it.
+   */
+  private fun inboxPage(
+    afterDate: Long,
+    afterId: String,
+    limit: Int,
+    offset: Int = 0,
+    skipUnbookable: Boolean = false,
+  ): List<Map<String, Any>> {
     val context = appContext.reactContext ?: return emptyList()
     val safeLimit = limit.coerceIn(1, 200)
     val cursor = context.contentResolver.query(
@@ -166,9 +177,12 @@ class FinpalSmsModule : Module() {
     cursor.use {
       val out = mutableListOf<Map<String, Any>>()
       var skipped = 0
+      var scanned = 0
       while (out.size < safeLimit && cursor.moveToNext()) {
         if (skipped++ < offset) continue
+        scanned += 1
         val sender = cursor.getString(1) ?: ""
+        if (skipUnbookable && isUnbookableSender(sender)) continue
         val body = (cursor.getString(2) ?: "").take(SmsQueue.MAX_BODY).trim()
         val receivedAt = cursor.getLong(3)
         val sentAt = cursor.getLong(4).takeIf { it > 0L } ?: receivedAt
@@ -179,6 +193,7 @@ class FinpalSmsModule : Module() {
           "receivedAt" to sentAt.toDouble(),
           "cursorDate" to receivedAt.toDouble(),
           "cursorId" to cursor.getLong(0).toString(),
+          "scanned" to scanned.toDouble(),
         ))
       }
       return out
@@ -202,6 +217,18 @@ class FinpalSmsModule : Module() {
   }
 
   companion object {
+    // Mirrors the `untrusted` cases of classifySender in src/sms/sender.ts: a phone
+    // number, or a DLT header with the promotional -P suffix. parseSms ignores
+    // both whatever the body says. Keep this a subset of what sender.ts rejects.
+    private val BARE_NUMBER = Regex("^\\+?[\\d\\s-]{7,}$")
+    private val PROMO_HEADER = Regex("^(?:[A-Z]{2}-)?[A-Z0-9]{3,9}-P$", RegexOption.IGNORE_CASE)
+
+    fun isUnbookableSender(sender: String): Boolean {
+      val raw = sender.trim()
+      if (raw.isEmpty()) return false
+      return BARE_NUMBER.matches(raw) || PROMO_HEADER.matches(raw)
+    }
+
     @Volatile
     var shared: FinpalSmsModule? = null
 

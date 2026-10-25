@@ -27,6 +27,7 @@ vi.mock('./reloadLedger', () => ({
   markSmsReload: (active: boolean) => { state.reloading = active },
   replaceSmsLedger: vi.fn(async (_messages: readonly IncomingSms[], _onProgress: unknown) => 0),
   countSmsLedger: async (messages: number) => ({ messages }),
+  describeReloadTiming: () => '',
 }))
 import { mergeSmsSources, reloadSmsInbox } from './reloadInbox'
 import { replaceSmsLedger } from './reloadLedger'
@@ -37,7 +38,7 @@ beforeEach(() => {
   state.reloading = false
   state.failRead = false
   state.saved = [{ message_id: 'archived', sender: 'VM-HDFCBK-S', body: 'Bank text', received_at: 1 }]
-  state.inbox = Array.from({ length: 85 }, (_, index) => ({
+  state.inbox = Array.from({ length: 450 }, (_, index) => ({
     id: `inbox:${index}`, sender: 'VM-HDFCBK-S', body: `Bank text ${index}`, receivedAt: index + 100,
     cursorDate: Math.floor(index / 3) + 100, cursorId: String(index + 1),
   }))
@@ -55,12 +56,24 @@ it('uses stable keyset cursors across pages and retains archived source texts', 
   await reloadSmsInbox(() => {})
   expect(native.readInboxPage).not.toHaveBeenCalled()
   expect(native.readInboxAfter.mock.calls).toEqual([
-    [0, '0', 40], [113, '40', 40], [126, '80', 40],
+    [0, '0', 200], [166, '200', 200], [233, '400', 200],
   ])
   const messages = vi.mocked(replaceSmsLedger).mock.calls[0]![0]
-  expect(messages).toHaveLength(86)
+  expect(messages).toHaveLength(451)
   expect(messages[0]!.id).toBe('archived')
   expect(state.reloading).toBe(false)
+})
+
+it('counts inbox rows the native reader skipped toward reading progress', async () => {
+  // Native leaves unbookable senders behind and reports how many rows each page passed.
+  native.readInboxAfter.mockImplementationOnce(async () => [
+    { ...state.inbox[0]!, scanned: 150 },
+    { ...state.inbox[1]!, scanned: 400 },
+  ]).mockImplementationOnce(async () => [])
+  const reading: number[] = []
+  await reloadSmsInbox((progress) => { if (progress.phase === 'reading') reading.push(progress.done) })
+  expect(reading).toEqual([0, 400, 450])
+  expect(vi.mocked(replaceSmsLedger).mock.calls[0]![0]).toHaveLength(3)
 })
 
 it('retains saved texts after the phone inbox is emptied', async () => {
