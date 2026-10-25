@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { canBook, classifySender } from './sender'
 
@@ -71,5 +73,40 @@ describe('classifySender', () => {
     expect(classifySender('  ').trust).toBe('absent')
     expect(canBook('absent')).toBe(false)
     expect(canBook('commercial')).toBe(false)
+  })
+})
+
+describe('native inbox sender filter', () => {
+  // FinpalSmsModule.kt skips these senders before texts reach JS. It must only
+  // skip senders this file already rejects, or a bank text would vanish.
+  const kotlin = readFileSync(
+    new URL('../../modules/finpal-sms/android/src/main/java/site/finpal/sms/FinpalSmsModule.kt', import.meta.url),
+    'utf8',
+  )
+  const pattern = (name: string, flags = '') => {
+    const match = new RegExp(`${name} = Regex\\("((?:[^"\\\\]|\\\\.)*)"`).exec(kotlin)
+    if (!match) throw new Error(`${name} not found in FinpalSmsModule.kt`)
+    return new RegExp(match[1]!.replace(/\\\\/g, '\\'), flags)
+  }
+  const bareNumber = pattern('BARE_NUMBER')
+  const promoHeader = pattern('PROMO_HEADER', 'i')
+  const skipped = (sender: string) => {
+    const raw = sender.trim()
+    return raw !== '' && (bareNumber.test(raw) || promoHeader.test(raw))
+  }
+
+  it.each([
+    '+919876543210', '9876543210', '98765 43210', '1800-123-4567', ' +91 98765-43210 ',
+    'AX-SWIGGY-P', 'SWIGGY-P', 'vm-myntra-p',
+  ])('skips %s, which the parser never books', (sender) => {
+    expect(skipped(sender)).toBe(true)
+    expect(classifySender(sender).trust).toBe('untrusted')
+  })
+
+  it.each([
+    'VM-HDFCBK-S', 'AD-ICICIT-S', 'AX-SBIUPI-T', 'HDFCBK', 'JM-ICICIT', 'AXISBK-S', 'SBI', '',
+    '57575', '12345-S', 'AX-HDFCBK-G',
+  ])('keeps %s', (sender) => {
+    expect(skipped(sender)).toBe(false)
   })
 })

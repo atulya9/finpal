@@ -52,9 +52,15 @@ function isUnique(err: unknown): boolean {
   return /unique/i.test(message)
 }
 
+/**
+ * Open SMS rows a bank text can pair with: the newest 300 in its window, then
+ * only those with its amount or reference. `decideSmsCapture` ignores the rest,
+ * so filtering in SQLite keeps them from crossing into JS.
+ */
 async function loadRecentSms(
   sinceIso: string,
   reference: string | null,
+  amountPaise: number,
   db: SQLiteDatabase,
 ): Promise<OpenSms[]> {
   const rows = await db.getAllAsync<{
@@ -73,7 +79,8 @@ async function loadRecentSms(
     confirmed_at: string | null
     counterparty_last4: string | null
   }>(
-    `SELECT t.id, t.origin_ref, t.kind, t.direction, t.amount_paise,
+    `SELECT * FROM (
+     SELECT t.id, t.origin_ref, t.kind, t.direction, t.amount_paise,
             COALESCE(t.account_last4, a.last4) AS account_last4,
             CASE
               WHEN a.last4 IS NOT NULL AND a.last4 = COALESCE(t.account_last4, a.last4) THEN a.icon_key
@@ -103,8 +110,14 @@ async function loadRecentSms(
      LEFT JOIN accounts cp ON cp.id = t.counterparty_account_id
      WHERE t.origin = 'sms' AND (t.received_at >= ? OR t.upi_ref = ?)
      ORDER BY CASE WHEN t.upi_ref = ? THEN 0 ELSE 1 END, t.received_at DESC
-     LIMIT 300`,
+     LIMIT 300
+     )
+     WHERE amount_paise = ? OR upi_ref = ?
+     ORDER BY CASE WHEN upi_ref = ? THEN 0 ELSE 1 END, received_at DESC`,
     sinceIso,
+    reference,
+    reference,
+    amountPaise,
     reference,
     reference,
   )
@@ -487,15 +500,16 @@ export async function applySmsInTransaction(
 ): Promise<boolean> {
   if (!message.id) return false
   if (!options.replay && await seenSmsEvent(db, message)) return false
+  const rules = options.rules ?? await loadSmsRules(db)
+  // Most inbox texts are not bank texts. Parsing is pure, so drop them before any query.
+  const parsed = parseSms(message, { blockedSenderPrefixes: blockedSenderPrefixes(rules) })
+  if (parsed.outcome === 'ignore') return false
   const seen = await db.getFirstAsync<{ id: string }>(
     `SELECT message_id AS id FROM sms_messages WHERE message_id = ?
      UNION ALL SELECT id FROM transactions WHERE origin = 'sms' AND origin_ref = ? LIMIT 1`,
     message.id, message.id,
   )
   if (seen) return false
-  const rules = options.rules ?? await loadSmsRules(db)
-  const parsed = parseSms(message, { blockedSenderPrefixes: blockedSenderPrefixes(rules) })
-  if (parsed.outcome === 'ignore') return false
   await saveSmsEvent(db, message, parsed)
   const enrichment = await messageEnrichment(db, message.id, enrichmentFacts(parsed, message.sender, message.body)!, rules)
   if (enrichment.action === 'ignore') {
@@ -516,7 +530,7 @@ export async function applySmsInTransaction(
     return storeReview(db, message, asStoredReview(parsed), enrichment)
   }
   const [linkRows, open] = await Promise.all([
-    loadAccountLinkRows(db), loadRecentSms(smsMatchSince(message.receivedAt), parsed.upiRef, db),
+    loadAccountLinkRows(db), loadRecentSms(smsMatchSince(message.receivedAt), parsed.upiRef, parsed.amountPaise, db),
   ])
   const decision = decideSmsCapture(message, matchableIdentities(linkRows), open)
   if (decision.type === 'skip') return false
