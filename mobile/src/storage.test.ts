@@ -11,10 +11,11 @@ describe('parseAppSettings', () => {
       startSheetSeen: false,
       hasSavedTransaction: false,
       activityHintPending: false,
-      exploreTutorialOffered: false,
-      exploreTutorialDismissed: false,
-      tutorialSeen: false,
-      tutorialPromptDismissed: false,
+      exploreToursOffered: false,
+      exploreToursDismissed: false,
+      tourSeen: false,
+      tourPromptDismissed: false,
+      gettingStartedPending: null,
       debugLog: false,
     })
   })
@@ -102,12 +103,50 @@ describe('parseAppSettings', () => {
   })
 
   it('keeps onboarding flags only when they are true', () => {
-    expect(parseAppSettings({ tutorialSeen: true }).tutorialSeen).toBe(true)
-    expect(parseAppSettings({ tutorialSeen: 'yes' }).tutorialSeen).toBe(false)
+    expect(parseAppSettings({ tourSeen: true }).tourSeen).toBe(true)
+    expect(parseAppSettings({ tourSeen: 'yes' }).tourSeen).toBe(false)
+    expect(parseAppSettings({ tourPromptDismissed: true }).tourPromptDismissed).toBe(true)
+    expect(parseAppSettings({}).tourSeen).toBe(false)
+    expect(parseAppSettings({}).tourPromptDismissed).toBe(false)
+    expect(parseAppSettings({}).exploreToursOffered).toBe(false)
+    expect(parseAppSettings({}).exploreToursDismissed).toBe(false)
+  })
+
+  it('maps tutorialSeen, tutorialPromptDismissed, exploreTutorialOffered, and exploreTutorialDismissed', () => {
+    expect(parseAppSettings({ tutorialSeen: true }).tourSeen).toBe(true)
+    expect(parseAppSettings({ tutorialSeen: 'yes' }).tourSeen).toBe(false)
     expect(
-      parseAppSettings({ tutorialPromptDismissed: true })
-        .tutorialPromptDismissed,
-    ).toBe(true)
+      parseAppSettings({
+        tutorialPromptDismissed: true,
+        exploreTutorialDismissed: true,
+        exploreTutorialOffered: true,
+      }),
+    ).toMatchObject({
+      tourPromptDismissed: true,
+      exploreToursDismissed: true,
+      exploreToursOffered: true,
+      tourSeen: false,
+    })
+  })
+
+  it('lets the new tour keys win on their own', () => {
+    expect(
+      parseAppSettings({
+        tourSeen: true,
+        tourPromptDismissed: true,
+        exploreToursOffered: true,
+        exploreToursDismissed: true,
+        tutorialSeen: false,
+        tutorialPromptDismissed: false,
+        exploreTutorialOffered: false,
+        exploreTutorialDismissed: false,
+      }),
+    ).toMatchObject({
+      tourSeen: true,
+      tourPromptDismissed: true,
+      exploreToursOffered: true,
+      exploreToursDismissed: true,
+    })
   })
 
   it('turns the debug log on only for a boolean true', () => {
@@ -139,5 +178,15 @@ describe('applySettingsPatch', () => {
       accent: 'rose',
       accentChosen: true,
     })
+  })
+})
+
+describe('gettingStartedPending', () => {
+  it('keeps a pending choice and drops anything else', () => {
+    expect(parseAppSettings({ gettingStartedPending: 'manual' }).gettingStartedPending).toBe('manual')
+    expect(parseAppSettings({ gettingStartedPending: 'sms' }).gettingStartedPending).toBe('sms')
+    expect(parseAppSettings({ gettingStartedPending: 'other' }).gettingStartedPending).toBeNull()
+    // Existing users have no flag, so Getting started never runs for them.
+    expect(parseAppSettings({ tutorialSeen: true }).gettingStartedPending).toBeNull()
   })
 })

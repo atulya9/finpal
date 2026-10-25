@@ -2,17 +2,21 @@ import { describe, expect, it } from 'vitest'
 import {
   TOUR_ORDER,
   TOURS,
+  advancesOn,
+  indexAfterEvent,
+  isGettingStarted,
+  stepBlocksScreen,
   currentPlaceKey,
   stepAfter,
   tourIndexForRoute,
   tourPlaceKey,
 } from './tour'
 
-describe('tutorial tours', () => {
-  it('lists every topic in the tutorial order', () => {
+describe('tours', () => {
+  it('lists every topic in the tour order', () => {
     expect(TOUR_ORDER.map((id) => TOURS[id].title)).toEqual([
+      'Getting started',
       'Logging',
-      'Activity',
       'Accounts',
       'Budgets',
       'Transfers',
@@ -21,8 +25,7 @@ describe('tutorial tours', () => {
   })
 
   it('gives every step a place and an instruction', () => {
-    for (const id of TOUR_ORDER) {
-      const tour = TOURS[id]
+    for (const tour of Object.values(TOURS)) {
       expect(tour.steps.length).toBeGreaterThan(0)
       for (const step of tour.steps) {
         expect(step.body.trim().length).toBeGreaterThan(10)
@@ -116,5 +119,55 @@ describe('tutorial tours', () => {
     expect(stepAfter(2, 3, 'next')).toEqual({ end: true })
     expect(stepAfter(2, 3, 'back')).toEqual({ index: 1 })
     expect(stepAfter(0, 3, 'back')).toEqual({ exit: true })
+  })
+
+  it('keys every tour by its own id', () => {
+    for (const [id, tour] of Object.entries(TOURS)) expect(tour.id).toBe(id)
+  })
+
+  it('keeps Getting started short and ending on Customize → Tours', () => {
+    for (const id of ['getting-started', 'getting-started-sms'] as const) {
+      const steps = TOURS[id].steps
+      expect(isGettingStarted(id)).toBe(true)
+      expect(steps.length).toBeGreaterThanOrEqual(3)
+      expect(steps.length).toBeLessThanOrEqual(5)
+      expect(steps[steps.length - 1].anchor).toBe('settings-tours')
+    }
+    expect(isGettingStarted('budgets')).toBe(false)
+  })
+
+  it('ends Getting started with something the user did', () => {
+    const manual = TOURS['getting-started'].steps
+    const save = manual.findIndex((step) => step.advanceOn === 'transaction-saved')
+    expect(manual[save].anchor).toBe('entry-save')
+    expect(tourPlaceKey(manual[save + 1].place)).toBe('Activity:ActivityHome')
+    const sms = TOURS['getting-started-sms'].steps
+    expect(sms.some((step) => step.advanceOn === 'review-confirmed')).toBe(true)
+  })
+
+  it('advances a waiting step only on its own event', () => {
+    const save = TOURS['getting-started'].steps[1]
+    expect(advancesOn(save, 'transaction-saved')).toBe(true)
+    expect(advancesOn(save, 'review-confirmed')).toBe(false)
+    expect(advancesOn(TOURS['getting-started'].steps[0], 'transaction-saved')).toBe(false)
+    expect(advancesOn(null, 'transaction-saved')).toBe(false)
+  })
+
+  it('leaves the list usable while waiting for a review', () => {
+    const wait = TOURS['getting-started-sms'].steps.find((step) => step.advanceOn === 'review-confirmed')
+    expect(wait && stepBlocksScreen(wait)).toBe(false)
+    expect(stepBlocksScreen(TOURS['getting-started'].steps[1])).toBe(true)
+  })
+
+  it('has no Activity tour; Getting started covers it', () => {
+    expect(Object.keys(TOURS)).not.toContain('activity')
+  })
+
+  it('lands after the save even when the user saves on the typing step', () => {
+    const steps = TOURS['getting-started'].steps
+    expect(indexAfterEvent(steps, 0, 'transaction-saved')).toEqual({ index: 2 })
+    expect(indexAfterEvent(steps, 1, 'transaction-saved')).toEqual({ index: 2 })
+    expect(indexAfterEvent(steps, 2, 'transaction-saved')).toBeNull()
+    expect(indexAfterEvent(steps, 0, 'review-confirmed')).toBeNull()
   })
 })

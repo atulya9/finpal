@@ -224,7 +224,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const navigation = useNavigation<NavigationProp<TabParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
   const { scheme } = useTheme()
-  const { step: tourStep } = useTour()
+  const { step: tourStep, notify: notifyTour } = useTour()
   const touringAdd = tourStep?.place.tab === 'Add'
   const touringAddRef = useRef(false)
   touringAddRef.current = touringAdd
@@ -525,6 +525,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       const isFirst = before === 0 && !settings.hasSavedTransaction
       if (isFirst) savedThisSession.current = true
       await insertTransaction(row)
+      notifyTour('transaction-saved')
       if (category) {
         setAllCategories(await loadCategoryRecords())
       }
@@ -544,12 +545,17 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             startSheetSeen: true,
             hasSavedTransaction: true,
             activityHintPending: true,
-            exploreTutorialOffered: true,
+            exploreToursOffered: true,
           })
         } catch {
           // The row is saved. Still show it on Activity if the flag write fails.
         }
         navigation.navigate('Activity', { screen: 'ActivityHome' })
+      } else if (!settings.hasSavedTransaction) {
+        // Texts booked during onboarding filled the ledger first. This is still
+        // the first entry typed here, so the legend goes and stays gone.
+        setShowLegend(false)
+        void updateSettings({ hasSavedTransaction: true }).catch(() => {})
       }
       onSaved?.()
     } finally {

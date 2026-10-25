@@ -14,9 +14,11 @@ import type { TabParamList } from './navigation'
 import {
   TOURS,
   currentPlaceKey,
+  indexAfterEvent,
   stepAfter,
   tourIndexForRoute,
   tourPlaceKey,
+  type TourEvent,
   type TourId,
   type TourStep,
 } from './tour'
@@ -33,20 +35,26 @@ type AnchoredRect = TourRect & { id: string }
 type ActiveTour = {
   id: TourId
   index: number
+  /** Started from Customize → Tours, so closing goes back there. */
+  fromList: boolean
 }
 
 type TourContextValue = {
   step: TourStep | null
+  tourId: TourId | null
   title: string
   index: number
   count: number
   anchorRect: TourRect | null
   onPlace: boolean
-  start: (id: TourId) => void
+  fromList: boolean
+  start: (id: TourId, options?: { fromList?: boolean }) => void
   next: () => void
   back: () => void
-  /** Close the tour. `home` returns to the tutorial list. */
+  /** Close the tour. `home` returns to the tours list. */
   finish: (home: boolean) => void
+  /** The user did something a waiting step listens for. */
+  notify: (event: TourEvent) => void
   reportAnchor: (id: string, rect: TourRect) => void
   clearAnchor: (id: string) => void
 }
@@ -137,25 +145,26 @@ export function TourProvider({
     const jump = tourIndexForRoute(TOURS[cur.id].steps, cur.index, routeKey)
     if (jump == null) return
     setRect(null)
-    setActive({ id: cur.id, index: jump })
+    setActive({ ...cur, index: jump })
   }, [routeKey, placeKey])
 
   const finish = useCallback(
     (home: boolean) => {
+      const cur = activeRef.current
       suppressFollow.current = false
       setRect(null)
       setActive(null)
-      if (home && navigationRef.isReady()) {
-        navigationRef.navigate('Settings', { screen: 'Tutorial' })
+      if (home && cur?.fromList && navigationRef.isReady()) {
+        navigationRef.navigate('Settings', { screen: 'Tours' })
       }
     },
     [navigationRef],
   )
 
-  const start = useCallback((id: TourId) => {
+  const start = useCallback((id: TourId, options?: { fromList?: boolean }) => {
     suppressFollow.current = false
     setRect(null)
-    setActive({ id, index: 0 })
+    setActive({ id, index: 0, fromList: options?.fromList ?? false })
   }, [])
 
   const holdFollow = useCallback((id: TourId, index: number) => {
@@ -175,7 +184,7 @@ export function TourProvider({
       return
     }
     holdFollow(cur.id, moved.index)
-    setActive({ id: cur.id, index: moved.index })
+    setActive({ ...cur, index: moved.index })
   }, [holdFollow])
 
   const back = useCallback(() => {
@@ -186,14 +195,32 @@ export function TourProvider({
     if (!('index' in moved)) {
       suppressFollow.current = false
       setActive(null)
-      if (navigationRef.isReady()) {
-        navigationRef.navigate('Settings', { screen: 'Tutorial' })
+      if (cur.fromList && navigationRef.isReady()) {
+        navigationRef.navigate('Settings', { screen: 'Tours' })
       }
       return
     }
     holdFollow(cur.id, moved.index)
-    setActive({ id: cur.id, index: moved.index })
+    setActive({ ...cur, index: moved.index })
   }, [holdFollow, navigationRef])
+
+  const notify = useCallback(
+    (event: TourEvent) => {
+      const cur = activeRef.current
+      if (!cur) return
+      const moved = indexAfterEvent(TOURS[cur.id].steps, cur.index, event)
+      if (!moved) return
+      setRect(null)
+      if (!('index' in moved)) {
+        suppressFollow.current = false
+        setActive(null)
+        return
+      }
+      holdFollow(cur.id, moved.index)
+      setActive({ ...cur, index: moved.index })
+    },
+    [holdFollow],
+  )
 
   const reportAnchor = useCallback((id: string, nextRect: TourRect) => {
     if (anchorIdRef.current !== id) return
@@ -210,15 +237,18 @@ export function TourProvider({
   const value = useMemo<TourContextValue>(
     () => ({
       step,
+      tourId: active?.id ?? null,
       title: active ? TOURS[active.id].title : '',
       index: active?.index ?? 0,
       count: active ? TOURS[active.id].steps.length : 0,
       anchorRect: rect,
       onPlace: routeKey === placeKey && placeKey !== '',
+      fromList: active?.fromList ?? false,
       start,
       next,
       back,
       finish,
+      notify,
       reportAnchor,
       clearAnchor,
     }),
@@ -232,6 +262,7 @@ export function TourProvider({
       next,
       back,
       finish,
+      notify,
       reportAnchor,
       clearAnchor,
     ],

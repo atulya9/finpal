@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useTour, type TourRect } from '../TourContext'
+import { stepBlocksScreen } from '../tour'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 
@@ -20,7 +21,7 @@ const CARD_GAP = 12
 
 /** Dims the screen around the current step and lets taps through the highlighted control. */
 export function TourOverlay() {
-  const { step, title, index, count, anchorRect, onPlace, next, back, finish } =
+  const { step, title, index, count, anchorRect, onPlace, fromList, next, back, finish } =
     useTour()
   const { colors, styles } = useThemedStyles(makeStyles)
   const insets = useSafeAreaInsets()
@@ -53,7 +54,11 @@ export function TourOverlay() {
   if (!step || !onPlace) return null
 
   const hole = anchorRect ? clampHole(anchorRect, windowW, windowH) : null
-  const cardPosition = placeCard(hole, windowH, Math.max(insets.bottom, keyboard))
+  const blocks = stepBlocksScreen(step)
+  const waiting = step.advanceOn != null
+  const cardPosition = !hole && !stepBlocksScreen(step)
+    ? { left: space.lg, right: space.lg, top: insets.top + space.lg }
+    : placeCard(hole, windowH, Math.max(insets.bottom, keyboard))
 
   return (
     <View style={styles.root} pointerEvents="box-none">
@@ -109,9 +114,9 @@ export function TourOverlay() {
             ]}
           />
         </>
-      ) : (
+      ) : blocks ? (
         <View style={[styles.dim, { top: 0, left: 0, right: 0, bottom: 0 }]} />
-      )}
+      ) : null}
       <View style={[styles.card, cardPosition]}>
         <View style={styles.cardTop}>
           <Text style={styles.kicker}>{title}</Text>
@@ -119,7 +124,7 @@ export function TourOverlay() {
             onPress={() => finish(true)}
             style={styles.close}
             accessibilityRole="button"
-            accessibilityLabel="Close tour"
+            accessibilityLabel={fromList ? 'Close tour' : 'Skip tour'}
           >
             <Ionicons name="close" size={20} color={colors.textMuted} />
           </Pressable>
@@ -143,16 +148,20 @@ export function TourOverlay() {
           ) : (
             <View />
           )}
-          <Pressable
-            onPress={next}
-            style={styles.next}
-            accessibilityRole="button"
-            accessibilityLabel={index + 1 === count ? 'Done' : 'Next'}
-          >
-            <Text style={[styles.nextText, { color: colors.onPrimary }]}>
-              {index + 1 === count ? 'Done' : 'Next'}
-            </Text>
-          </Pressable>
+          {waiting ? (
+            <Text style={styles.waitText}>Do it to continue</Text>
+          ) : (
+            <Pressable
+              onPress={next}
+              style={styles.next}
+              accessibilityRole="button"
+              accessibilityLabel={index + 1 === count ? 'Done' : 'Next'}
+            >
+              <Text style={[styles.nextText, { color: colors.onPrimary }]}>
+                {index + 1 === count ? 'Done' : 'Next'}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
     </View>
@@ -279,6 +288,10 @@ function makeStyles(colors: ThemeColors) {
     nextText: {
       fontSize: font.body,
       fontWeight: '700',
+    },
+    waitText: {
+      fontSize: font.small,
+      color: colors.textMuted,
     },
   })
 }

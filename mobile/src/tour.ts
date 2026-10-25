@@ -1,8 +1,9 @@
-/** Spotlight tours opened from Customize → Tutorial. */
+/** Spotlight tours opened from Customize → Tours. */
 
 export type TourId =
+  | 'getting-started'
+  | 'getting-started-sms'
   | 'logging'
-  | 'activity'
   | 'accounts'
   | 'budgets'
   | 'transfers'
@@ -14,10 +15,11 @@ export type TourPlace =
   | {
       tab: 'Settings'
       screen:
+        | 'SettingsHome'
         | 'Accounts'
         | 'Budgets'
         | 'Labels'
-        | 'Tutorial'
+        | 'Tours'
         | 'AccountEditor'
         | 'BudgetEditor'
     }
@@ -29,17 +31,78 @@ export type TourStep = {
   anchor?: string
   /** Entry switches to this purpose while the step is showing. */
   ensure?: 'spend' | 'income' | 'transfer'
+  /** Next waits for the user to do this. The step has no Next button. */
+  advanceOn?: TourEvent
 }
+
+/** Things a user does that a waiting step listens for. */
+export type TourEvent = 'transaction-saved' | 'review-opened' | 'review-confirmed'
 
 export type Tour = {
   id: TourId
   title: string
-  /** One line on the tutorial list. */
+  /** One line on the tours list. */
   summary: string
   steps: TourStep[]
 }
 
 export const TOURS: Record<TourId, Tour> = {
+  'getting-started': {
+    id: 'getting-started',
+    title: 'Getting started',
+    summary: 'Log your first spend, then find it on Activity.',
+    steps: [
+      {
+        place: { tab: 'Add' },
+        anchor: 'entry-amount',
+        body: 'Type 500 coffee .food. That is the amount, a note, and a category after the dot.',
+      },
+      {
+        place: { tab: 'Add' },
+        anchor: 'entry-save',
+        advanceOn: 'transaction-saved',
+        body: 'Tap the button to save it.',
+      },
+      {
+        place: { tab: 'Activity' },
+        anchor: 'activity-month',
+        body: 'Saved. It is on Activity now and counts in this month\'s spending.',
+      },
+      {
+        place: { tab: 'Settings', screen: 'SettingsHome' },
+        anchor: 'settings-tours',
+        body: 'More short tours are in Customize → Tours: budgets, accounts, labels, and more.',
+      },
+    ],
+  },
+  'getting-started-sms': {
+    id: 'getting-started-sms',
+    title: 'Getting started',
+    summary: 'Check one bank text, then find it on Activity.',
+    steps: [
+      {
+        place: { tab: 'Activity' },
+        anchor: 'activity-review',
+        advanceOn: 'review-opened',
+        body: 'Your bank texts are in. Tap here to see the ones that need a quick check.',
+      },
+      {
+        place: { tab: 'Activity' },
+        advanceOn: 'review-confirmed',
+        body: 'Open one, fix the name or category if needed, and confirm it.',
+      },
+      {
+        place: { tab: 'Activity' },
+        anchor: 'activity-month',
+        body: 'Nice. Confirmed texts count in this month\'s totals, like anything you type.',
+      },
+      {
+        place: { tab: 'Settings', screen: 'SettingsHome' },
+        anchor: 'settings-tours',
+        body: 'More short tours are in Customize → Tours: budgets, accounts, labels, and more.',
+      },
+    ],
+  },
   logging: {
     id: 'logging',
     title: 'Logging',
@@ -65,24 +128,6 @@ export const TOURS: Record<TourId, Tour> = {
         place: { tab: 'Add' },
         anchor: 'entry-save',
         body: 'Tap the button at the bottom when it looks right.',
-      },
-    ],
-  },
-  activity: {
-    id: 'activity',
-    title: 'Activity',
-    summary:
-      'This month\'s net, income, and spends. The arrows move to another month.',
-    steps: [
-      {
-        place: { tab: 'Activity' },
-        anchor: 'activity-month',
-        body: 'This is the open month. The arrows move backward, and the forward arrow waits on the current month.',
-      },
-      {
-        place: { tab: 'Activity' },
-        anchor: 'activity-search',
-        body: 'Search the list, or open filters, from here.',
       },
     ],
   },
@@ -207,9 +252,10 @@ export const TOURS: Record<TourId, Tour> = {
   },
 }
 
+/** Tours list order. The SMS Getting started runs only after the first inbox read. */
 export const TOUR_ORDER: TourId[] = [
+  'getting-started',
   'logging',
-  'activity',
   'accounts',
   'budgets',
   'transfers',
@@ -273,4 +319,36 @@ export function stepAfter(
   }
   if (index <= 0) return { exit: true }
   return { index: index - 1 }
+}
+
+/** The user did `event`. True when the showing step was waiting for it. */
+export function advancesOn(step: TourStep | null | undefined, event: TourEvent): boolean {
+  return step?.advanceOn != null && step.advanceOn === event
+}
+
+/**
+ * Where `event` moves the tour: past the first step from `index` on that waits
+ * for it, so saving early (the keyboard's go key on the typing step) still lands
+ * on the step after the save. Null when no step from here waits for it.
+ */
+export function indexAfterEvent(
+  steps: readonly TourStep[],
+  index: number,
+  event: TourEvent,
+): { index: number } | { end: true } | null {
+  for (let i = index; i < steps.length; i++) {
+    if (!advancesOn(steps[i], event)) continue
+    return i + 1 < steps.length ? { index: i + 1 } : { end: true }
+  }
+  return null
+}
+
+/** Auto-run once after onboarding. Closing one stays where the user is. */
+export function isGettingStarted(id: TourId): boolean {
+  return id === 'getting-started' || id === 'getting-started-sms'
+}
+
+/** A waiting step with no spotlight leaves the screen usable under the card. */
+export function stepBlocksScreen(step: TourStep): boolean {
+  return !(step.advanceOn && !step.anchor)
 }
