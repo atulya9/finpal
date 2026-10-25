@@ -76,6 +76,14 @@ it('counts inbox rows the native reader skipped toward reading progress', async 
   expect(vi.mocked(replaceSmsLedger).mock.calls[0]![0]).toHaveLength(3)
 })
 
+it('counts texts the native reader skipped as read, so the summary does not say the inbox was empty', async () => {
+  native.readInboxAfter.mockImplementationOnce(async () => [{ ...state.inbox[0]!, scanned: 120 }])
+    .mockImplementationOnce(async () => [])
+  const result = await reloadSmsInbox(() => {})
+  // 120 inbox rows passed plus the one saved text; 119 were left behind natively.
+  expect(result.counts.messages).toBe(121)
+})
+
 it('retains saved texts after the phone inbox is emptied', async () => {
   state.inbox = []
   const result = await reloadSmsInbox(() => {})

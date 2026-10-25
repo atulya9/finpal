@@ -72,7 +72,7 @@ export function mergeSmsSources(saved: readonly IncomingSms[], inbox: readonly I
 async function deviceInbox(
   native: InboxNative,
   onProgress: (progress: SmsReloadProgress) => void,
-): Promise<IncomingSms[] | null> {
+): Promise<{ messages: IncomingSms[]; skipped: number } | null> {
   if (typeof native.countInbox !== 'function' || (typeof native.readInboxPage !== 'function' && typeof native.readInboxAfter !== 'function')) return null
   const total = await native.countInbox()
   onProgress({ phase: 'reading', done: 0, total })
@@ -95,7 +95,8 @@ async function deviceInbox(
     onProgress({ phase: 'reading', done: Math.min(total, done), total })
   }
   onProgress({ phase: 'reading', done: total, total })
-  return messages
+  // Texts native left behind still count as read; the summary reports them as skipped.
+  return { messages, skipped: Math.max(0, done - messages.length) }
 }
 
 export type SmsReloadOutcome = {
@@ -128,7 +129,8 @@ export async function reloadSmsInbox(
       ? await deviceInbox(native, onProgress) : null
     const saved = await storedMessages()
     const source: SmsReloadSource = inbox ? (saved.length ? 'combined' : 'inbox') : 'saved'
-    const messages = inbox ? mergeSmsSources(saved, inbox) : saved
+    const messages = inbox ? mergeSmsSources(saved, inbox.messages) : saved
+    const read = messages.length + (inbox?.skipped ?? 0)
     timing.readingMs = Date.now() - phaseStarted
     phaseStarted = Date.now()
     let phase = 'booking' as 'booking' | 'linking'
@@ -143,8 +145,8 @@ export async function reloadSmsInbox(
     })
     if (phase === 'linking') timing.linkingMs += Date.now() - phaseStarted
     else timing.bookingMs += Date.now() - phaseStarted
-    console.info(`[finpal] SMS reload of ${messages.length} texts: ${describeReloadTiming(timing)}`, timing)
-    return { source, counts: await countSmsLedger(messages.length), timing }
+    console.info(`[finpal] SMS reload of ${read} texts: ${describeReloadTiming(timing)}`, timing)
+    return { source, counts: await countSmsLedger(read), timing }
   } finally {
     markSmsReload(false)
   }

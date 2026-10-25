@@ -2,8 +2,11 @@ import type { SQLiteDatabase } from 'expo-sqlite'
 import { loadAccountLinkRows } from '../db/accounts'
 import type { AccountIconKey } from '../db/types'
 import type { IncomingSms } from './capture'
+import { messageEnrichment } from '../db/smsEnrichment'
 import { blockedSenderPrefixes } from './enrich'
+import { enrichmentFacts } from './enrichmentFacts'
 import { linkBookAccounts } from './linkAccounts'
+import { SMS_UNREFERENCED_PAIR_WINDOW_MS } from './matchWindow'
 import { parseSms } from './parseSms'
 import type { SmsRule } from './smsRule'
 
@@ -25,33 +28,59 @@ export async function prepareSmsAccounts(
 ): Promise<Set<string>> {
   const before = new Set((await loadAccountLinkRows(db)).map((row) => row.id))
   const blocked = blockedSenderPrefixes(rules)
-  /** Short suffixes a bank prints for its own account, e.g. ICICI's "XX790". */
-  const shortEnds: { suffix: string; institution: AccountIconKey; creditCard: boolean }[] = []
-  /** Full numbers other banks print for the other end of a payment. */
-  const otherEnds = new Set<string>()
+  /** Bank texts that print only a short suffix for their own account, e.g. ICICI's "XX790". */
+  const shortEnds: Leg[] = []
+  /** Bank texts that print the other end of a payment in full. */
+  const otherEnds: Leg[] = []
   for (const message of messages) {
     const parsed = parseSms(message, { blockedSenderPrefixes: blocked })
-    if (parsed.outcome === 'ignore') continue
-    if (parsed.outcome !== 'reversal' && parsed.counterpartyLast4?.length === 4) otherEnds.add(parsed.counterpartyLast4)
-    if (!parsed.accountLast4) continue
+    if (parsed.outcome === 'ignore' || !parsed.accountLast4) continue
     // Reviews and reversals only save an account when the bank is known.
     if (parsed.outcome !== 'movement' && !parsed.institution) continue
+    // A text the user's rules ignore never books, so it never saves an account.
+    const facts = enrichmentFacts(parsed, message.sender, message.body)
+    if (facts && (await messageEnrichment(db, message.id, facts, rules)).action === 'ignore') continue
     const creditCard = parsed.outcome === 'reversal' ? false : parsed.creditCard
-    if (parsed.accountLast4.length < 4 && parsed.institution) {
-      shortEnds.push({ suffix: parsed.accountLast4, institution: parsed.institution, creditCard })
+    if (parsed.outcome === 'movement') {
+      const leg = {
+        institution: parsed.institution, creditCard, direction: parsed.direction,
+        amountPaise: parsed.amountPaise, upiRef: parsed.upiRef, receivedAt: message.receivedAt,
+      }
+      if (parsed.accountLast4.length < 4 && parsed.institution) shortEnds.push({ ...leg, last4: parsed.accountLast4 })
+      if (parsed.counterpartyLast4?.length === 4) otherEnds.push({ ...leg, last4: parsed.counterpartyLast4 })
     }
     await saveAccount(db, parsed.accountLast4, parsed.institution, creditCard)
   }
-  // Booking pairs a debit naming "XX6790" with the bank's own "XX790" credit and
-  // saves 6790 at that bank. Do the same here, so pairing finds it already saved.
-  for (const last4 of otherEnds) {
+  // Booking pairs a debit naming "XX6790" with the bank's own "XX790" credit for
+  // the same payment and saves 6790 at that bank. Do the same for the same pairs,
+  // so pairing finds the account already saved.
+  for (const other of otherEnds) {
     for (const end of shortEnds) {
-      if (last4.endsWith(end.suffix)) await saveAccount(db, last4, end.institution, end.creditCard)
+      if (other.last4.endsWith(end.last4) && samePayment(other, end)) {
+        await saveAccount(db, other.last4, end.institution, end.creditCard)
+      }
     }
   }
   const created = new Set<string>()
   for (const row of await loadAccountLinkRows(db)) if (!before.has(row.id)) created.add(row.id)
   return created
+}
+
+type Leg = {
+  last4: string
+  institution: AccountIconKey | null
+  creditCard: boolean
+  direction: 'debit' | 'credit'
+  amountPaise: number
+  upiRef: string | null
+  receivedAt: number
+}
+
+/** The two legs `decideSmsCapture` would pair: one payment seen from both banks. */
+function samePayment(left: Leg, right: Leg): boolean {
+  if (left.direction === right.direction || left.amountPaise !== right.amountPaise) return false
+  if (left.upiRef && right.upiRef) return left.upiRef === right.upiRef
+  return Math.abs(left.receivedAt - right.receivedAt) <= SMS_UNREFERENCED_PAIR_WINDOW_MS
 }
 
 async function saveAccount(

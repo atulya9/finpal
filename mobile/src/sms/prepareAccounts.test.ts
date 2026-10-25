@@ -80,6 +80,32 @@ describe('prepareSmsAccounts', () => {
     expect(accounts()).toEqual([])
   })
 
+  it('does not pair a full number with a short suffix unless the texts are one payment', async () => {
+    // Same suffix, but a different amount days later: someone else's account ending 6790.
+    const unrelated: IncomingSms = {
+      ...iciciCredit,
+      receivedAt: at + 3 * 86_400_000,
+      body: 'Dear Customer, Acct XX790 is credited with Rs 500.00 on 04-Jun-26 from ATULYA TIBREWAL. UPI:618240094815-ICICI Bank.',
+    }
+    await prepareSmsAccounts([hdfcToIcici, unrelated], [], adapter())
+    expect(accounts()).toEqual([{ type: 'bank', last4: '9212', icon_key: 'hdfc' }])
+  })
+
+  it("skips texts the user's rules ignore", async () => {
+    const optics: IncomingSms = {
+      id: 'optics',
+      sender: 'AD-ICICIT-S',
+      source: 'inbox',
+      receivedAt: at,
+      body: 'ICICI Bank Acct XX1111 debited for Rs 15.00 on 27-Sep-26; Sunrise Optics credited. UPI:345678901234.',
+    }
+    const ignore = { id: 'r', source: 'user' as const, when: { merchantContains: ['sunrise'] }, then: { action: 'ignore' as const } }
+    await prepareSmsAccounts([optics], [ignore], adapter())
+    expect(accounts()).toEqual([])
+    await prepareSmsAccounts([optics], [], adapter())
+    expect(accounts()).toEqual([{ type: 'bank', last4: '1111', icon_key: 'icici' }])
+  })
+
   it('returns nothing it did not create', async () => {
     await prepareSmsAccounts([hdfcToIcici], [], adapter())
     expect((await prepareSmsAccounts([hdfcToIcici], [], adapter())).size).toBe(0)
