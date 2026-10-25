@@ -47,7 +47,7 @@ import {
 } from '../theme'
 import { Button, Card, ListRow, Section, SegmentedControl } from '../ui'
 import type { StartupView } from '../types'
-import { describeSmsReload } from '../sms/reloadLedger'
+import { describeReloadTiming, describeSmsReload } from '../sms/reloadLedger'
 import { reloadSmsInbox } from '../sms/reloadInbox'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
@@ -62,7 +62,7 @@ type Props = {
 }
 
 type ReloadProgress = {
-  phase: 'reading' | 'booking'
+  phase: 'reading' | 'booking' | 'linking'
   done: number
   total: number
 }
@@ -257,7 +257,8 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
             })
               .then((outcome) => {
                 if (generation !== reloadGeneration.current) return
-                presentReloadSummary(describeSmsReload(outcome.source, outcome.counts), true)
+                const lines = describeSmsReload(outcome.source, outcome.counts)
+                presentReloadSummary(outcome.timing ? [...lines, describeReloadTiming(outcome.timing)] : lines, true)
               })
               .catch(() => {
                 if (generation !== reloadGeneration.current) return
@@ -277,7 +278,9 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
       ? 'Opening the inbox…'
       : reload.phase === 'reading'
         ? `Reading message ${reload.done.toLocaleString('en-IN')} of ${reload.total.toLocaleString('en-IN')}`
-        : `Processed ${reload.done.toLocaleString('en-IN')} of ${reload.total.toLocaleString('en-IN')} messages`
+        : reload.phase === 'linking'
+          ? `Linking accounts: ${reload.done.toLocaleString('en-IN')} of ${reload.total.toLocaleString('en-IN')} messages`
+          : `Processed ${reload.done.toLocaleString('en-IN')} of ${reload.total.toLocaleString('en-IN')} messages`
   const textPlatform = Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'other'
   const autoBackupTime = autoBackup.lastSuccessAt
     ? `last ${new Date(autoBackup.lastSuccessAt).toLocaleString('en-IN', {

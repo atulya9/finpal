@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SCHEMA_SQL } from '../db/schema'
 import { applyIncomingSms } from './applySms'
-import { countSmsLedger, describeSmsReload, replaceSmsLedger } from './reloadLedger'
+import { countSmsLedger, describeReloadTiming, describeSmsReload, replaceSmsLedger } from './reloadLedger'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock('../db/client', () => ({ getDb: async () => state.db, trackDbWork: <T>(fn: () => Promise<T>) => fn() }))
@@ -70,7 +70,11 @@ describe('replaceSmsLedger', () => {
     )
 
     expect(booked).toBe(1)
-    expect(seen.map((step) => step.done)).toEqual([0, 1])
+    // The ICICI account is saved before booking, so one read is enough.
+    expect(seen).toEqual([
+      { phase: 'booking', done: 0, total: 1 },
+      { phase: 'booking', done: 1, total: 1 },
+    ])
     expect(sqlite.prepare("SELECT origin_ref FROM transactions WHERE origin = 'sms'").all()).toEqual([
       { origin_ref: 'fresh' },
     ])
@@ -87,6 +91,17 @@ describe('replaceSmsLedger', () => {
       transfer: 0,
       review: 0,
     })
+  })
+})
+
+describe('describeReloadTiming', () => {
+  it('names each phase and leaves out linking when it did not run', () => {
+    expect(describeReloadTiming({ readingMs: 8_200, bookingMs: 64_400, linkingMs: 0 }))
+      .toBe('Took 1 min 13 s: 8 s reading and 1 min 4 s adding entries.')
+    expect(describeReloadTiming({ readingMs: 300, bookingMs: 4_000, linkingMs: 2_000 }))
+      .toBe('Took 6 s: under 1 s reading, 4 s adding entries, and 2 s linking accounts.')
+    expect(describeReloadTiming({ readingMs: 0, bookingMs: 120_000, linkingMs: 0 }))
+      .toBe('Took 2 min: under 1 s reading and 2 min adding entries.')
   })
 })
 
