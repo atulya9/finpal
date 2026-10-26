@@ -18,6 +18,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons, MaterialIcons } from '@expo/vector-icons'
 import { TourAnchor } from '../components/TourAnchor'
+import { TourHint } from '../components/TourHint'
 import { formatBudgetWhen } from '../budgetSchedule'
 import { formatBudgetScope, formatBudgetTitle, formatPaiseAsInr } from '../format'
 import { animateLayout } from '../layoutAnim'
@@ -312,6 +313,8 @@ export function BudgetsScreen({ onBack }: Props) {
           Hold the six dots and drag to show a budget on Activity. Tap to edit.
         </Text>
       </View>
+
+      <TourHint place="Settings:Budgets" />
 
       <TourAnchor id="budgets-list" style={styles.listWrap}>
       {budgets && budgets.length === 0 ? (

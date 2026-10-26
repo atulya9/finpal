@@ -5,6 +5,7 @@ import {
   showEntryLegend,
   showExploreTours,
   showStartSheet,
+  showTourHint,
   showToursPrompt,
 } from './onboarding'
 
@@ -80,5 +81,20 @@ describe('first-run visibility', () => {
     expect(showToursPrompt(seen)).toBe(false)
     expect(showExploreTours(seen)).toBe(false)
     expect(showActivityHint(seen)).toBe(true)
+  })
+
+  it('offers a screen hint once, until that tour has been started', () => {
+    const fresh = settings()
+    expect(showTourHint(fresh, 'Settings:Budgets', false)).toBe(true)
+    expect(showTourHint(fresh, 'Settings:Backup', false)).toBe(true)
+    expect(showTourHint(fresh, 'Settings:Budgets', true)).toBe(false)
+    expect(showTourHint(fresh, 'Settings:Notifications', false)).toBe(false)
+    expect(showTourHint(
+      settings({ hintsSeen: { 'Settings:Budgets': true } }),
+      'Settings:Budgets',
+      false,
+    )).toBe(false)
+    expect(showTourHint(settings({ toursSeen: { budgets: 1 } }), 'Settings:Budgets', false)).toBe(false)
+    expect(showTourHint(settings({ toursSeen: { logging: 1 } }), 'Settings:Budgets', false)).toBe(true)
   })
 })

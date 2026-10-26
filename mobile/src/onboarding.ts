@@ -1,4 +1,5 @@
 import type { AppSettings } from './appSettings'
+import { hintTourFor } from './tour'
 
 /** When to show first-run chrome. The flags themselves live on AppSettings. */
 
@@ -33,4 +34,19 @@ export function showExploreTours(settings: AppSettings): boolean {
 /** Top-of-Customize prompt. The Tours row itself always stays. */
 export function showToursPrompt(settings: AppSettings): boolean {
   return !settings.tourSeen && !settings.tourPromptDismissed
+}
+
+/**
+ * First-visit banner for the tour that hints at `place`.
+ * Hidden once that hint has been shown, once the tour has been started, or while a tour is running.
+ */
+export function showTourHint(
+  settings: AppSettings,
+  place: string,
+  tourRunning: boolean,
+): boolean {
+  if (tourRunning || settings.hintsSeen[place]) return false
+  const id = hintTourFor(place)
+  if (!id) return false
+  return !Object.prototype.hasOwnProperty.call(settings.toursSeen, id)
 }

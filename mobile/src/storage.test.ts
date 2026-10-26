@@ -14,6 +14,8 @@ describe('parseAppSettings', () => {
       exploreToursOffered: false,
       exploreToursDismissed: false,
       tourSeen: false,
+      toursSeen: {},
+      hintsSeen: {},
       tourPromptDismissed: false,
       gettingStartedPending: null,
       debugLog: false,
@@ -107,9 +109,37 @@ describe('parseAppSettings', () => {
     expect(parseAppSettings({ tourSeen: 'yes' }).tourSeen).toBe(false)
     expect(parseAppSettings({ tourPromptDismissed: true }).tourPromptDismissed).toBe(true)
     expect(parseAppSettings({}).tourSeen).toBe(false)
+    expect(parseAppSettings({}).toursSeen).toEqual({})
+    expect(parseAppSettings({}).hintsSeen).toEqual({})
     expect(parseAppSettings({}).tourPromptDismissed).toBe(false)
     expect(parseAppSettings({}).exploreToursOffered).toBe(false)
     expect(parseAppSettings({}).exploreToursDismissed).toBe(false)
+  })
+
+  const legacyToursSeen = {
+    'getting-started': 1,
+    logging: 0,
+    accounts: 1,
+    budgets: 1,
+    totals: 0,
+    labels: 1,
+  }
+
+  it('seeds the old tours when toursSeen is absent and the legacy flag is set', () => {
+    expect(parseAppSettings({ tourSeen: true }).toursSeen).toEqual(legacyToursSeen)
+    expect(parseAppSettings({ tutorialSeen: true }).toursSeen).toEqual(legacyToursSeen)
+    expect(parseAppSettings({ tutorialSeen: true }).toursSeen.categories).toBeUndefined()
+    expect(parseAppSettings({ tutorialSeen: true }).toursSeen.backup).toBeUndefined()
+    expect(parseAppSettings({ tourSeen: 'yes' }).toursSeen).toEqual({})
+    expect(parseAppSettings({ tutorialSeen: 'yes' }).toursSeen).toEqual({})
+    expect(parseAppSettings({ tourSeen: true, toursSeen: null }).toursSeen).toEqual({})
+    expect(parseAppSettings({
+      tutorialSeen: true,
+      toursSeen: { categories: 1, logging: 'nope', budgets: 2, backup: true },
+    }).toursSeen).toEqual({ categories: 1, budgets: 2 })
+    expect(parseAppSettings({
+      hintsSeen: { 'Settings:Budgets': true, 'Settings:Labels': false, n: 1 },
+    }).hintsSeen).toEqual({ 'Settings:Budgets': true })
   })
 
   it('maps tutorialSeen, tutorialPromptDismissed, exploreTutorialOffered, and exploreTutorialDismissed', () => {
@@ -178,6 +208,21 @@ describe('applySettingsPatch', () => {
       accent: 'rose',
       accentChosen: true,
     })
+  })
+
+  it('merges one tour or hint without dropping the others', () => {
+    const current = parseAppSettings({ toursSeen: { accounts: 1 }, hintsSeen: { 'Settings:Accounts': true } })
+    const next = applySettingsPatch(current, {
+      toursSeen: { logging: 1 },
+      hintsSeen: { 'Settings:Budgets': true },
+    })
+    expect(next.toursSeen).toEqual({ accounts: 1, logging: 1 })
+    expect(next.hintsSeen).toEqual({
+      'Settings:Accounts': true,
+      'Settings:Budgets': true,
+    })
+    expect(next.toursSeen).not.toBe(current.toursSeen)
+    expect(current.toursSeen).toEqual({ accounts: 1 })
   })
 })
 

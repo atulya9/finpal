@@ -26,6 +26,7 @@ import { font, opacity, radius, space, touchMin, type ThemeColors } from '../the
 import { BackButton, Button, Card, IconButton } from '../ui'
 import { FadeScaleModal } from '../components/FadeScaleModal'
 import { TourAnchor } from '../components/TourAnchor'
+import { TourHint } from '../components/TourHint'
 import { animateLayout } from '../layoutAnim'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
@@ -339,6 +340,8 @@ export function LabelsScreen({ onBack }: Props) {
           to multi-select.
         </Text>
       </View>
+
+      <TourHint place="Settings:Labels" />
 
       <FlatList
         data={labels ?? []}
