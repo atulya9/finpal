@@ -40,6 +40,8 @@ import { backupStatus, newestBackup, rememberedBackup, type BackupStatus, type L
 import { isMigrating, isRestoring } from '../db/client'
 import { BASELINE_SCHEMA_VERSION, SCHEMA_VERSION } from '../db/schema'
 import { control, font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
+import { TourAnchor } from '../components/TourAnchor'
+import { TourHint } from '../components/TourHint'
 import { BackButton, Button, Card, Section } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
@@ -604,6 +606,8 @@ export function BackupScreen({ onBack }: Props) {
         </Text>
       </View>
 
+      {onMain ? <TourHint place="Settings:Backup" /> : null}
+
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           {onMain ? (
@@ -620,17 +624,19 @@ export function BackupScreen({ onBack }: Props) {
                 {settings.turnedOffByRestore ? (
                   <Text style={styles.body}>Scheduled backups were turned off after restoring. Choose Daily or Weekly to turn them on again.</Text>
                 ) : null}
-                <Pressable
-                  onPress={backUpNow}
-                  disabled={backupDisabled}
-                  style={({ pressed }) => [styles.button, backupDisabled && styles.disabled, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Back up now"
-                  accessibilityState={{ disabled: backupDisabled, busy: backupBusy }}
-                >
-                  {backupBusy ? <ActivityIndicator color={colors.onPrimary} /> : null}
-                  <Text style={styles.buttonText}>Back up now</Text>
-                </Pressable>
+                <TourAnchor id="backup-now">
+                  <Pressable
+                    onPress={backUpNow}
+                    disabled={backupDisabled}
+                    style={({ pressed }) => [styles.button, backupDisabled && styles.disabled, pressed && styles.pressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Back up now"
+                    accessibilityState={{ disabled: backupDisabled, busy: backupBusy }}
+                  >
+                    {backupBusy ? <ActivityIndicator color={colors.onPrimary} /> : null}
+                    <Text style={styles.buttonText}>Back up now</Text>
+                  </Pressable>
+                </TourAnchor>
                 {backupBusy ? (
                   <Text style={styles.body} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}>
                     {settings.encrypt && progress > 0 && progress < 1
@@ -643,15 +649,17 @@ export function BackupScreen({ onBack }: Props) {
               <Card padded={false}>
                 <View style={styles.settingRow}>
                   <Text style={styles.rowTitle}>Location</Text>
-                  <Segmented
-                    label="Backup location"
-                    value={location}
-                    options={LOCAL_SUPPORTED
-                      ? [['drive', 'Google Drive'], ['local', 'This phone']]
-                      : [['drive', 'Google Drive']]}
-                    onChange={chooseLocation}
-                    disabled={disabled}
-                  />
+                  <TourAnchor id="backup-location" style={styles.locationAnchor}>
+                    <Segmented
+                      label="Backup location"
+                      value={location}
+                      options={LOCAL_SUPPORTED
+                        ? [['drive', 'Google Drive'], ['local', 'This phone']]
+                        : [['drive', 'Google Drive']]}
+                      onChange={chooseLocation}
+                      disabled={disabled}
+                    />
+                  </TourAnchor>
                 </View>
                 {location === 'drive' && driveLinked ? (
                   <View style={styles.subRow}>
@@ -1163,6 +1171,7 @@ function makeStyles(colors: ThemeColors) {
       marginTop: -space.sm,
     },
     inlineBtn: { minHeight: control.back, justifyContent: 'center', paddingLeft: space.sm },
+    locationAnchor: { flexShrink: 1 },
     segment: {
       flexDirection: 'row',
       flexShrink: 1,

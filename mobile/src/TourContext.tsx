@@ -15,6 +15,7 @@ import {
   type NavigationState,
 } from '@react-navigation/native'
 import type { TabParamList } from './navigation'
+import { updateSettings } from './storage'
 import {
   TOURS,
   currentPlaceKey,
@@ -142,6 +143,7 @@ export function TourProvider({
       })
       return
     }
+    // Categories and Backup take no params. The screen name is enough.
     if (!popToExisting(navigationRef, 'Settings', place.screen)) {
       navigationRef.navigate('Settings', { screen: place.screen })
     }
@@ -176,9 +178,15 @@ export function TourProvider({
 
   const start = useCallback(
     (id: TourId, options?: { fromList?: boolean; index?: number }) => {
-      suppressFollow.current = false
+      const index = options?.index ?? 0
+      // A chained tour can start on a screen one of its later steps uses (Add).
+      // Following the route there would skip the first steps.
+      const first = TOURS[id].steps[index]
+      suppressFollow.current = first != null && tourPlaceKey(first.place) !== (routeKeyRef.current ?? '')
       setRect(null)
-      setActive({ id, index: options?.index ?? 0, fromList: options?.fromList ?? false })
+      setActive({ id, index, fromList: options?.fromList ?? false })
+      // The list compares this version with the registry to show New or Updated.
+      void updateSettings({ toursSeen: { [id]: TOURS[id].version } }).catch(() => {})
     },
     [],
   )

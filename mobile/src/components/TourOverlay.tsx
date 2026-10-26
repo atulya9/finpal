@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useTour, type TourRect } from '../TourContext'
 import { useToast } from '../ToastContext'
-import { stepBlocksScreen } from '../tour'
+import { TOURS, stepBlocksScreen } from '../tour'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 
@@ -22,7 +22,7 @@ const CARD_GAP = 12
 
 /** Dims the screen around the current step and lets taps through the highlighted control. */
 export function TourOverlay() {
-  const { step, title, index, count, anchorRect, onPlace, fromList, next, back, skip } =
+  const { step, tourId, title, index, count, anchorRect, onPlace, fromList, start, next, back, skip } =
     useTour()
   const { colors, styles } = useThemedStyles(makeStyles)
   const insets = useSafeAreaInsets()
@@ -82,6 +82,8 @@ export function TourOverlay() {
   const frame = Math.max(windowW, windowH) * 2
   const blocks = stepBlocksScreen(step)
   const waiting = step.advanceOn != null
+  const nextId = !waiting && tourId != null && index + 1 === count ? TOURS[tourId].next : undefined
+  const nextTitle = nextId ? TOURS[nextId].title : null
   const cardPosition = !hole && !stepBlocksScreen(step)
     ? { left: space.lg, right: space.lg, top: insets.top + space.lg }
     : placeCard(hole, windowH, Math.max(insets.bottom, keyboard))
@@ -193,16 +195,32 @@ export function TourOverlay() {
           {waiting ? (
             <Text style={styles.waitText}>Do it to continue</Text>
           ) : (
-            <Pressable
-              onPress={next}
-              style={styles.next}
-              accessibilityRole="button"
-              accessibilityLabel={index + 1 === count ? 'Done' : 'Next'}
-            >
-              <Text style={[styles.nextText, { color: colors.onPrimary }]}>
-                {index + 1 === count ? 'Done' : 'Next'}
-              </Text>
-            </Pressable>
+            <View style={styles.trailing}>
+              {nextTitle && nextId ? (
+                <Pressable
+                  onPress={() => {
+                    if (nextId) start(nextId, { fromList })
+                  }}
+                  style={styles.chain}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Next: ${nextTitle}`}
+                >
+                  <Text style={styles.chainText} numberOfLines={1}>
+                    Next: {nextTitle} →
+                  </Text>
+                </Pressable>
+              ) : null}
+              <Pressable
+                onPress={next}
+                style={styles.next}
+                accessibilityRole="button"
+                accessibilityLabel={index + 1 === count ? 'Done' : 'Next'}
+              >
+                <Text style={[styles.nextText, { color: colors.onPrimary }]}>
+                  {index + 1 === count ? 'Done' : 'Next'}
+                </Text>
+              </Pressable>
+            </View>
           )}
         </View>
       </View>
@@ -314,7 +332,28 @@ function makeStyles(colors: ThemeColors) {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      gap: space.sm,
       marginTop: space.sm,
+    },
+    trailing: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      flexWrap: 'wrap',
+      gap: space.sm,
+      marginLeft: 'auto',
+    },
+    chain: {
+      minHeight: touchMin,
+      justifyContent: 'center',
+      paddingHorizontal: space.xs,
+      flexShrink: 1,
+    },
+    chainText: {
+      fontSize: font.small,
+      fontWeight: '700',
+      color: colors.primary,
     },
     back: {
       minHeight: touchMin,
