@@ -18,12 +18,12 @@ import { pumpSmsCapture, smsListenerInstalled } from '../sms/inbox'
 import {
   openSmsSettings,
   readSmsAccess,
-  requestSmsAccess,
   type SmsAccess,
 } from '../sms/permissions'
 import { loadSettings, updateSettings } from '../storage'
 import { font, space, type ThemeColors } from '../theme'
 import { BackButton, Card } from '../ui'
+import { useSmsConsent } from '../SmsConsentContext'
 import { useThemedStyles } from '../ThemeContext'
 import { useToast } from '../ToastContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
@@ -40,6 +40,7 @@ function debugBody(reports: boolean): string {
 export function PrivacyScreen({ onBack }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
   const toast = useToast()
+  const { requestSmsWithDisclosure } = useSmsConsent()
   const [access, setAccess] = useState<SmsAccess | null>(null)
   const [busy, setBusy] = useState(false)
   const [debugOn, setDebugOn] = useState<boolean | null>(null)
@@ -109,15 +110,18 @@ export function PrivacyScreen({ onBack }: Props) {
       }
       setBusy(true)
       try {
-        const result = await requestSmsAccess()
-        if (result.receive && result.read) pumpSmsCapture()
-        else if (result.blocked) openSmsSettings()
-        setAccess(result)
+        const result = await requestSmsWithDisclosure()
+        if (result.kind !== 'granted' && result.kind !== 'denied') return
+        if (result.kind === 'granted') pumpSmsCapture()
+        else if (result.access.blocked) openSmsSettings()
+        setAccess(result.access)
+      } catch {
+        toast.show({ message: 'Could not ask for SMS access. Try again.', durationMs: 2000 })
       } finally {
         setBusy(false)
       }
     },
-    [access?.platform, busy],
+    [access?.platform, busy, requestSmsWithDisclosure, toast],
   )
 
   const android = access?.platform === 'android'

@@ -139,7 +139,7 @@ export const MonthPagePreview = memo(function MonthPagePreview({
               {showTourLink ? (
                 <View style={styles.introRow}>
                   <View style={styles.introLinkHit}>
-                    <Text style={styles.introLink}>Explore the tutorial</Text>
+                    <Text style={styles.introLink}>Take a short tour</Text>
                   </View>
                   <IconButton
                     icon="close"

@@ -21,6 +21,7 @@ import { MonthPagePreview } from '../components/MonthPagePreview'
 import { MonthPager, type MonthPagerHandle } from '../components/MonthPager'
 import { StepChevron } from '../components/StepChevron'
 import { TourAnchor } from '../components/TourAnchor'
+import { useTour } from '../TourContext'
 import { ActivityBudgets } from '../components/ActivityBudgets'
 import { ActivityFilterSheet } from '../components/ActivityFilterSheet'
 import {
@@ -60,7 +61,7 @@ import {
 } from '../notifications/destination'
 import { filtersCoveringWindow } from '../notifications/schedule'
 import type { ActivityReturnTrip, ActivityStackParamList, TabParamList } from '../navigation'
-import { showActivityHint, showExploreTutorial } from '../onboarding'
+import { showActivityHint, showExploreTours } from '../onboarding'
 import { soleChoice } from '../filter/types'
 import {
   formatAccountShort,
@@ -102,6 +103,8 @@ type Props = {
   facet?: HistoryFacet
   /** Set by "Open in Activity": how to get back to the drill-down. Taken once. */
   returnTo?: ActivityReturnTrip
+  /** Show only texts to review, after `month` lands. Taken once. */
+  review?: boolean
 }
 
 /** Activity's own view before "Open in Activity" replaced it. */
@@ -128,6 +131,7 @@ export function ActivityScreen({
   month,
   facet,
   returnTo,
+  review,
 }: Props) {
   const navigation =
     useNavigation<NativeStackNavigationProp<ActivityStackParamList>>()
@@ -181,6 +185,13 @@ export function ActivityScreen({
     setReturnTrip(null)
     navigation.setParams({ month: undefined })
   }, [month, navigation])
+
+  // After the month effect above, which clears the review toggle.
+  useEffect(() => {
+    if (!review) return
+    setReviewOnly(true)
+    navigation.setParams({ review: undefined })
+  }, [review, navigation])
 
   // Activity's view as of the last render, i.e. before any param effect below
   // changes it in this commit.
@@ -472,6 +483,20 @@ export function ActivityScreen({
   // Other range changes (filter sheet, presets) keep the old rows until the reload.
   const rowsReady = !monthMode || loaded?.rangeKey === rangeFrom
 
+  // A Getting started step waits for one review to leave the queue. Counts
+  // from another month or filter are not a confirm.
+  const { notify: notifyTour, step: tourStep } = useTour()
+  const reviewCount = useRef<{ key: string; n: number } | null>(null)
+  const reviewKey = `${loaded?.rangeKey ?? ''}|${rangeFrom}|${filtersKey(filters)}`
+  useEffect(() => {
+    if (!rowsReady) return
+    const before = reviewCount.current
+    reviewCount.current = { key: reviewKey, n: reviewRows.length }
+    if (before?.key === reviewKey && reviewRows.length < before.n) notifyTour('review-confirmed')
+    // The toggle banner goes with the last review. Don't leave an empty list behind it.
+    if (reviewRows.length === 0) setReviewOnly(false)
+  }, [notifyTour, reviewKey, reviewRows.length, rowsReady])
+
   const selectedCount = selected.size
   const unignoreSelected = useMemo(() => {
     if (selectedCount === 0 || !rows) return false
@@ -698,22 +723,22 @@ export function ActivityScreen({
     setHints(await updateSettings({ activityHintPending: false }))
   }
 
-  async function dismissExploreTutorial() {
+  async function dismissExploreTours() {
     animateLayout(200)
-    setHints(await updateSettings({ exploreTutorialDismissed: true }))
+    setHints(await updateSettings({ exploreToursDismissed: true }))
   }
 
-  async function openTutorial() {
-    const next = await updateSettings({ tutorialSeen: true })
+  async function openTours() {
+    const next = await updateSettings({ tourSeen: true })
     setHints(next)
     navigation
       .getParent<NavigationProp<TabParamList>>()
-      ?.navigate('Settings', { screen: 'Tutorial' })
+      ?.navigate('Settings', { screen: 'Tours' })
   }
 
   const showHint = hints != null && showActivityHint(hints) && !selecting
   const showTourLink =
-    hints != null && showExploreTutorial(hints) && !selecting
+    hints != null && showExploreTours(hints) && !selecting
 
   const neighbourKeys = neighbourMonthRangeKeys(monthCursor)
   const previousKey = neighbourKeys.previous
@@ -890,27 +915,36 @@ export function ActivityScreen({
                 {showTourLink ? (
                   <View style={styles.introRow}>
                     <Pressable
-                      onPress={() => void openTutorial()}
+                      onPress={() => void openTours()}
                       style={styles.introLinkHit}
                       accessibilityRole="button"
-                      accessibilityLabel="Explore the tutorial"
+                      accessibilityLabel="Take a short tour"
                     >
-                      <Text style={styles.introLink}>Explore the tutorial</Text>
+                      <Text style={styles.introLink}>Take a short tour</Text>
                     </Pressable>
                     <IconButton
                       icon="close"
                       tone="muted"
                       size={18}
-                      accessibilityLabel="Dismiss tutorial link"
-                      onPress={() => void dismissExploreTutorial()}
+                      accessibilityLabel="Dismiss tour link"
+                      onPress={() => void dismissExploreTours()}
                     />
                   </View>
                 ) : null}
               </View>
             ) : null}
             {rowsReady && reviewRows.length > 0 ? (
+              <TourAnchor id="activity-review">
               <Pressable
-                onPress={() => setReviewOnly((on) => !on)}
+                onPress={() => {
+                  // The tour asked to show them: never toggle them away.
+                  if (tourStep?.advanceOn === 'review-opened') {
+                    setReviewOnly(true)
+                    notifyTour('review-opened')
+                    return
+                  }
+                  setReviewOnly(!reviewOnly)
+                }}
                 style={styles.review}
                 accessibilityRole="button"
                 accessibilityState={{ selected: reviewOnly }}
@@ -932,6 +966,7 @@ export function ActivityScreen({
                 </View>
                 <Text style={styles.reviewMore}>{reviewOnly ? 'All' : '›'}</Text>
               </Pressable>
+              </TourAnchor>
             ) : null}
             <ActivityBudgets
               active={rowsReady && budgetsReady ? shownBudgetActive : []}

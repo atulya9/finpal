@@ -31,6 +31,8 @@ export type ActivityStackParamList = {
         month?: string
         facet?: HistoryFacet
         returnTo?: ActivityReturnTrip
+        /** Only texts to review. */
+        review?: boolean
       }
     | undefined
   History: { year?: number } | undefined
@@ -60,5 +62,5 @@ export type SettingsStackParamList = {
   Privacy: undefined
   Shortcuts: undefined
   Notifications: undefined
-  Tutorial: undefined
+  Tours: undefined
 }

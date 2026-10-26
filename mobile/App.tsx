@@ -31,7 +31,14 @@ import { ToastProvider } from './src/ToastContext'
 import { EntryScreen } from './src/screens/EntryScreen'
 import { useNotifications } from './src/notifications/useNotifications'
 import { useSmsCapture } from './src/sms/useSmsCapture'
-import { StartScreen } from './src/screens/StartScreen'
+import { WelcomeScreen } from './src/screens/WelcomeScreen'
+import { SmsConsentProvider, useSmsConsent } from './src/SmsConsentContext'
+import { OnboardingScanProvider } from './src/OnboardingScanContext'
+import { ScanStripFrame } from './src/components/OnboardingScanStrip'
+import { GettingStartedHost } from './src/components/GettingStartedHost'
+import { useToast } from './src/ToastContext'
+import { pumpSmsCapture } from './src/sms/inbox'
+import type { TrackingChoice } from './src/gettingStarted'
 import { ThemeProvider, useTheme } from './src/ThemeContext'
 import { SchemaError } from './src/db/client'
 import { startAutoBackupCatchUp } from './src/backup/autoBackupDevice'
@@ -62,6 +69,9 @@ export default function App() {
   const [activityRefresh, setActivityRefresh] = useState(0)
   const [entryFocus, setEntryFocus] = useState(0)
   const [welcomeDismissed, setWelcomeDismissed] = useState(false)
+  /** Picked bank texts, then Not now or a denial. Told once where to turn it on. */
+  const [smsSkipped, setSmsSkipped] = useState(false)
+  const [welcomeChoice, setWelcomeChoice] = useState<TrackingChoice | null>(null)
   const welcomeLock = useRef(false)
 
   useEffect(() => startAutoBackupCatchUp(), [])
@@ -97,14 +107,22 @@ export default function App() {
     })
   }, [])
 
-  const finishWelcome = useCallback(async () => {
+  const finishWelcome = useCallback(async (choice: TrackingChoice, skipped: boolean) => {
     if (welcomeLock.current) return
     welcomeLock.current = true
     try {
-      await updateSettings({ startSheetSeen: true })
+      // Bank-text users live on Activity, so it is where the app opens from now on.
+      await updateSettings({
+        startSheetSeen: true,
+        gettingStartedPending: choice,
+        ...(choice === 'sms' ? { startupView: 'activity' as const } : {}),
+      })
     } catch {
       // Still enter the app. The flag can be written on a later launch.
     }
+    if (choice === 'sms') setInitialRoute('Activity')
+    setWelcomeChoice(choice)
+    setSmsSkipped(skipped)
     setWelcomeDismissed(true)
   }, [])
 
@@ -146,32 +164,85 @@ export default function App() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider initial={boot}>
-          {showWelcome ? (
-            <WelcomeHost onDone={() => void finishWelcome()} />
-          ) : (
-            <ThemedApp
-              initialRoute={initialRoute}
-              activityRefresh={activityRefresh}
-              setActivityRefresh={setActivityRefresh}
-              entryFocus={entryFocus}
-              setEntryFocus={setEntryFocus}
-              onStartupViewChange={onStartupViewChange}
-            />
-          )}
+          <SmsConsentProvider>
+            {showWelcome ? (
+              <WelcomeHost onDone={(choice, skipped) => void finishWelcome(choice, skipped)} />
+            ) : (
+              <ThemedApp
+                initialRoute={initialRoute}
+                activityRefresh={activityRefresh}
+                setActivityRefresh={setActivityRefresh}
+                entryFocus={entryFocus}
+                setEntryFocus={setEntryFocus}
+                onStartupViewChange={onStartupViewChange}
+                gettingStarted={welcomeChoice ?? boot.gettingStartedPending}
+                scanNow={welcomeChoice === 'sms'}
+                smsSkipped={smsSkipped}
+              />
+            )}
+          </SmsConsentProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   )
 }
 
-function WelcomeHost({ onDone }: { onDone: () => void }) {
+function WelcomeHost({
+  onDone,
+}: {
+  onDone: (choice: TrackingChoice, smsSkipped: boolean) => void
+}) {
   const { scheme } = useTheme()
+  const { requestSmsWithDisclosure } = useSmsConsent()
+  const [busy, setBusy] = useState(false)
+
+  const onChoose = useCallback(
+    async (choice: TrackingChoice) => {
+      if (busy) return
+      if (choice === 'manual') {
+        onDone('manual', false)
+        return
+      }
+      setBusy(true)
+      try {
+        // Disclosure, then the system dialog. Not now or a denial carries on as manual.
+        const consent = await requestSmsWithDisclosure()
+        if (consent.kind === 'granted') {
+          pumpSmsCapture()
+          onDone('sms', false)
+        } else {
+          onDone('manual', true)
+        }
+      } catch {
+        onDone('manual', true)
+      } finally {
+        setBusy(false)
+      }
+    },
+    [busy, onDone, requestSmsWithDisclosure],
+  )
+
   return (
     <>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <StartScreen onDone={onDone} />
+      <WelcomeScreen onChoose={(choice) => void onChoose(choice)} busy={busy} />
     </>
   )
+}
+
+/** One line after bank texts were skipped during onboarding. */
+function SmsSkippedNotice({ show }: { show: boolean }) {
+  const toast = useToast()
+  const shown = useRef(false)
+  useEffect(() => {
+    if (!show || shown.current) return
+    shown.current = true
+    toast.show({
+      message: 'Tracking manually. Turn on bank texts any time in Customize → Privacy.',
+      durationMs: 5000,
+    })
+  }, [show, toast])
+  return null
 }
 
 function ThemedApp({
@@ -181,6 +252,9 @@ function ThemedApp({
   entryFocus,
   setEntryFocus,
   onStartupViewChange,
+  gettingStarted,
+  scanNow,
+  smsSkipped,
 }: {
   initialRoute: 'Add' | 'Activity'
   activityRefresh: number
@@ -188,8 +262,13 @@ function ThemedApp({
   entryFocus: number
   setEntryFocus: Dispatch<SetStateAction<number>>
   onStartupViewChange: () => void
+  gettingStarted: TrackingChoice | null
+  /** Bank texts were just allowed on the welcome screen. */
+  scanNow: boolean
+  smsSkipped: boolean
 }) {
   const { colors, scheme } = useTheme()
+  const [navReady, setNavReady] = useState(false)
   const onSmsBooked = useCallback(() => {
     setActivityRefresh((count) => count + 1)
   }, [setActivityRefresh])
@@ -218,11 +297,22 @@ function ThemedApp({
   )
 
   return (
+    <OnboardingScanProvider
+      run={scanNow}
+      resume={gettingStarted === 'sms' && !scanNow}
+      onBooked={onSmsBooked}
+    >
     <TourProvider navigationRef={navigationRef}>
       <ToastProvider>
-      <NavigationContainer ref={navigationRef} theme={navTheme}>
+      <NavigationContainer ref={navigationRef} theme={navTheme} onReady={() => setNavReady(true)}>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
         <View style={{ flex: 1 }}>
+        <ScanStripFrame
+          onReview={(month) => navigationRef.navigate('Activity', {
+            screen: 'ActivityHome',
+            params: { review: true, month: month ?? undefined },
+          })}
+        >
         <Tab.Navigator
           key={initialRoute}
           initialRouteName={initialRoute}
@@ -298,11 +388,20 @@ function ThemedApp({
             )}
           </Tab.Screen>
         </Tab.Navigator>
+        </ScanStripFrame>
         <Toast />
         <TourOverlay />
+        <GettingStartedHost
+          navigationRef={navigationRef}
+          ready={navReady}
+          pending={gettingStarted}
+          intro={scanNow}
+        />
+        <SmsSkippedNotice show={smsSkipped} />
         </View>
       </NavigationContainer>
       </ToastProvider>
     </TourProvider>
+    </OnboardingScanProvider>
   )
 }

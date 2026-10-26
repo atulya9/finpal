@@ -14,12 +14,12 @@ type Props = {
   onBack: () => void
 }
 
-export function TutorialScreen({ onBack }: Props) {
+export function ToursScreen({ onBack }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
   const { start } = useTour()
 
   useEffect(() => {
-    void updateSettings({ tutorialSeen: true })
+    void updateSettings({ tourSeen: true })
   }, [])
 
   useAndroidBackPress(
@@ -33,9 +33,9 @@ export function TutorialScreen({ onBack }: Props) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <BackButton label="Customize" onPress={onBack} />
-        <Text style={styles.heading}>Tutorial</Text>
+        <Text style={styles.heading}>Tours</Text>
         <Text style={styles.subheading}>
-          Tap a topic and follow it on the real screen.
+          Short tours on the real screen. Tap one to start.
         </Text>
       </View>
       <ScrollView contentContainerStyle={styles.scroll}>
@@ -44,16 +44,16 @@ export function TutorialScreen({ onBack }: Props) {
           return (
             <Pressable
               key={id}
-              onPress={() => start(id)}
+              onPress={() => start(id, { fromList: true })}
               style={({ pressed }) => [styles.tourPress, pressed && styles.pressed]}
               accessibilityRole="button"
-              accessibilityLabel={`Show me ${tour.title}`}
+              accessibilityLabel={`Start ${tour.title} tour`}
             >
               <Card style={styles.tourCard}>
                 <Text style={styles.cardTitle}>{tour.title}</Text>
                 <Text style={styles.cardBody}>{tour.summary}</Text>
                 <View style={styles.showRow}>
-                  <Text style={styles.showText}>Show me</Text>
+                  <Text style={styles.showText}>Start</Text>
                   <Ionicons name="arrow-forward" size={16} color={colors.primary} />
                 </View>
               </Card>
