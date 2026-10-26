@@ -34,7 +34,7 @@ import { useSmsCapture } from './src/sms/useSmsCapture'
 import { WelcomeScreen } from './src/screens/WelcomeScreen'
 import { SmsConsentProvider, useSmsConsent } from './src/SmsConsentContext'
 import { OnboardingScanProvider } from './src/OnboardingScanContext'
-import { OnboardingScanStrip } from './src/components/OnboardingScanStrip'
+import { ScanStripFrame } from './src/components/OnboardingScanStrip'
 import { GettingStartedHost } from './src/components/GettingStartedHost'
 import { useToast } from './src/ToastContext'
 import { pumpSmsCapture } from './src/sms/inbox'
@@ -111,10 +111,16 @@ export default function App() {
     if (welcomeLock.current) return
     welcomeLock.current = true
     try {
-      await updateSettings({ startSheetSeen: true, gettingStartedPending: choice })
+      // Bank-text users live on Activity, so it is where the app opens from now on.
+      await updateSettings({
+        startSheetSeen: true,
+        gettingStartedPending: choice,
+        ...(choice === 'sms' ? { startupView: 'activity' as const } : {}),
+      })
     } catch {
       // Still enter the app. The flag can be written on a later launch.
     }
+    if (choice === 'sms') setInitialRoute('Activity')
     setWelcomeChoice(choice)
     setSmsSkipped(skipped)
     setWelcomeDismissed(true)
@@ -301,20 +307,16 @@ function ThemedApp({
       <NavigationContainer ref={navigationRef} theme={navTheme} onReady={() => setNavReady(true)}>
         <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
         <View style={{ flex: 1 }}>
+        <ScanStripFrame
+          onReview={(month) => navigationRef.navigate('Activity', {
+            screen: 'ActivityHome',
+            params: { review: true, month: month ?? undefined },
+          })}
+        >
         <Tab.Navigator
           key={initialRoute}
           initialRouteName={initialRoute}
-          tabBar={(props) => (
-            <>
-              <OnboardingScanStrip
-                onReview={(month) => props.navigation.navigate('Activity', {
-                  screen: 'ActivityHome',
-                  params: { review: true, month: month ?? undefined },
-                })}
-              />
-              <ScrollableTabBar {...props} />
-            </>
-          )}
+          tabBar={(props) => <ScrollableTabBar {...props} />}
           backBehavior="none"
           screenOptions={{
             headerShown: false,
@@ -386,12 +388,14 @@ function ThemedApp({
             )}
           </Tab.Screen>
         </Tab.Navigator>
+        </ScanStripFrame>
         <Toast />
         <TourOverlay />
         <GettingStartedHost
           navigationRef={navigationRef}
           ready={navReady}
           pending={gettingStarted}
+          intro={scanNow}
         />
         <SmsSkippedNotice show={smsSkipped} />
         </View>

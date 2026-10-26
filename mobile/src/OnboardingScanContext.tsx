@@ -20,6 +20,9 @@ type Value = {
   /** Completion card closed. */
   dismissed: boolean
   dismiss: () => void
+  /** Review on the strip opened the list, so Getting started skips that step. */
+  reviewOpened: boolean
+  openReview: () => void
 }
 
 const ScanContext = createContext<Value | null>(null)
@@ -107,8 +110,16 @@ export function OnboardingScanProvider({
     }
   }, [])
 
+  const [reviewOpened, setReviewOpened] = useState(false)
   const dismiss = useCallback(() => setDismissed(true), [])
-  const value = useMemo(() => ({ scan, dismissed, dismiss }), [scan, dismissed, dismiss])
+  const openReview = useCallback(() => {
+    setDismissed(true)
+    setReviewOpened(true)
+  }, [])
+  const value = useMemo(
+    () => ({ scan, dismissed, dismiss, reviewOpened, openReview }),
+    [scan, dismissed, dismiss, reviewOpened, openReview],
+  )
   return <ScanContext.Provider value={value}>{children}</ScanContext.Provider>
 }
 

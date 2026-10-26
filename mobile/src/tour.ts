@@ -3,6 +3,8 @@
 export type TourId =
   | 'getting-started'
   | 'getting-started-sms'
+  | 'getting-started-sms-intro'
+  | 'getting-started-sms-done'
   | 'logging'
   | 'accounts'
   | 'budgets'
@@ -67,6 +69,45 @@ export const TOURS: Record<TourId, Tour> = {
         place: { tab: 'Activity' },
         anchor: 'activity-month',
         body: 'Saved. It is on Activity now and counts in this month\'s spending.',
+      },
+      {
+        place: { tab: 'Settings', screen: 'SettingsHome' },
+        anchor: 'settings-tours',
+        body: 'More short tours are in Customize → Tours: budgets, accounts, labels, and more.',
+      },
+    ],
+  },
+  'getting-started-sms-intro': {
+    id: 'getting-started-sms-intro',
+    title: 'Getting started',
+    summary: 'Find your way around Activity while your bank texts are read.',
+    steps: [
+      {
+        place: { tab: 'Activity' },
+        anchor: 'scan-strip',
+        body: 'Your bank texts are read here, at the top. It can take a minute, and the app stays usable. When it finishes, this shows what was added.',
+      },
+      {
+        place: { tab: 'Activity' },
+        anchor: 'activity-month',
+        body: 'Activity shows one month at a time: what came in and what went out. The arrows move between months.',
+      },
+      {
+        place: { tab: 'Activity' },
+        anchor: 'activity-search',
+        body: 'Search here, or open filters for a category, account, or label.',
+      },
+    ],
+  },
+  'getting-started-sms-done': {
+    id: 'getting-started-sms-done',
+    title: 'Getting started',
+    summary: 'Your bank texts are in, with nothing to check.',
+    steps: [
+      {
+        place: { tab: 'Activity' },
+        anchor: 'activity-month',
+        body: 'Your bank texts are in, and none need a check. They already count in this month\'s totals.',
       },
       {
         place: { tab: 'Settings', screen: 'SettingsHome' },
@@ -345,7 +386,7 @@ export function indexAfterEvent(
 
 /** Auto-run once after onboarding. Closing one stays where the user is. */
 export function isGettingStarted(id: TourId): boolean {
-  return id === 'getting-started' || id === 'getting-started-sms'
+  return id.startsWith('getting-started')
 }
 
 /** A waiting step with no spotlight leaves the screen usable under the card. */

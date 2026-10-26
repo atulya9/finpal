@@ -46,16 +46,27 @@ export function scanDoneLabel(result: { added: number; review: number }): string
   return `${added} · ${count(result.review)} need${result.review === 1 ? 's' : ''} review`
 }
 
+/** Tours Getting started can run, in order of preference. */
+export type GettingStartedId =
+  | 'getting-started'
+  | 'getting-started-sms-intro'
+  | 'getting-started-sms'
+  | 'getting-started-sms-done'
+
 /**
- * Which Getting started variant to run. The SMS one confirms a review, so it
- * needs at least one; otherwise the user logs an entry by hand.
+ * The next Getting started tour, or null to wait, or 'none' when there is
+ * nothing left to show. Bank-text users first get a short Activity tour while
+ * the inbox is read (`introDone` false), then a finish that depends on the
+ * result: confirm a review, or an all-clear when nothing needs a check.
  */
 export function gettingStartedTour(
   choice: TrackingChoice,
   scan: OnboardingScan,
-): 'getting-started' | 'getting-started-sms' | null {
+  introDone = true,
+): GettingStartedId | 'none' | null {
   if (choice === 'manual') return 'getting-started'
+  if (!introDone) return 'getting-started-sms-intro'
   if (scan.status === 'running' || scan.status === 'idle') return null
-  if (scan.status === 'done' && scan.review > 0) return 'getting-started-sms'
-  return 'getting-started'
+  if (scan.status === 'failed') return 'none'
+  return scan.review > 0 ? 'getting-started-sms' : 'getting-started-sms-done'
 }

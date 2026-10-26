@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   BackHandler,
   Keyboard,
@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useTour, type TourRect } from '../TourContext'
+import { useToast } from '../ToastContext'
 import { stepBlocksScreen } from '../tour'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
@@ -21,12 +22,32 @@ const CARD_GAP = 12
 
 /** Dims the screen around the current step and lets taps through the highlighted control. */
 export function TourOverlay() {
-  const { step, title, index, count, anchorRect, onPlace, fromList, next, back, finish } =
+  const { step, title, index, count, anchorRect, onPlace, fromList, next, back, skip } =
     useTour()
   const { colors, styles } = useThemedStyles(makeStyles)
   const insets = useSafeAreaInsets()
   const { width: windowW, height: windowH } = useWindowDimensions()
   const [keyboard, setKeyboard] = useState(0)
+  const toast = useToast()
+  // From the list, closing returns there. Otherwise say where tours live.
+  const skipTour = () => {
+    skip()
+    if (!fromList) {
+      toast.show({
+        message: 'You can take tours anytime in Customize → Tours.',
+        durationMs: 4000,
+      })
+    }
+  }
+  // Anchors report window coordinates. The overlay is positioned inside its
+  // parent, so subtract wherever that parent starts in the window.
+  const rootRef = useRef<View>(null)
+  const [origin, setOrigin] = useState({ x: 0, y: 0 })
+  const measureRoot = () => {
+    rootRef.current?.measureInWindow((x, y) => {
+      setOrigin((prev) => (prev.x === x && prev.y === y ? prev : { x, y }))
+    })
+  }
 
   useEffect(() => {
     if (!step) return
@@ -45,15 +66,18 @@ export function TourOverlay() {
   useEffect(() => {
     if (!step || !onPlace) return
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      back()
+      if (index === 0) skipTour()
+      else back()
       return true
     })
     return () => sub.remove()
-  }, [back, onPlace, step])
+  })
 
   if (!step || !onPlace) return null
 
-  const hole = anchorRect ? clampHole(anchorRect, windowW, windowH) : null
+  const hole = anchorRect
+    ? clampHole({ ...anchorRect, x: anchorRect.x - origin.x, y: anchorRect.y - origin.y }, windowW, windowH)
+    : null
   const blocks = stepBlocksScreen(step)
   const waiting = step.advanceOn != null
   const cardPosition = !hole && !stepBlocksScreen(step)
@@ -61,7 +85,7 @@ export function TourOverlay() {
     : placeCard(hole, windowH, Math.max(insets.bottom, keyboard))
 
   return (
-    <View style={styles.root} pointerEvents="box-none">
+    <View ref={rootRef} onLayout={measureRoot} style={styles.root} pointerEvents="box-none">
       {hole ? (
         <>
           <View
@@ -121,7 +145,7 @@ export function TourOverlay() {
         <View style={styles.cardTop}>
           <Text style={styles.kicker}>{title}</Text>
           <Pressable
-            onPress={() => finish(true)}
+            onPress={skipTour}
             style={styles.close}
             accessibilityRole="button"
             accessibilityLabel={fromList ? 'Close tour' : 'Skip tour'}

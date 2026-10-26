@@ -36,7 +36,15 @@ describe('onboarding scan', () => {
     expect(gettingStartedTour('manual', { status: 'idle' })).toBe('getting-started')
     expect(gettingStartedTour('sms', { status: 'running', done: 1, total: 2 })).toBeNull()
     expect(gettingStartedTour('sms', { status: 'done', added: 3, review: 2, reviewMonth: '2026-10' })).toBe('getting-started-sms')
-    expect(gettingStartedTour('sms', { status: 'done', added: 3, review: 0, reviewMonth: null })).toBe('getting-started')
-    expect(gettingStartedTour('sms', { status: 'failed' })).toBe('getting-started')
+    expect(gettingStartedTour('sms', { status: 'done', added: 3, review: 0, reviewMonth: null })).toBe('getting-started-sms-done')
+    expect(gettingStartedTour('sms', { status: 'failed' })).toBe('none')
+  })
+
+  it('shows Activity while the scan runs, before the result', () => {
+    const running = { status: 'running', done: 1, total: 2 } as const
+    expect(gettingStartedTour('sms', running, false)).toBe('getting-started-sms-intro')
+    expect(gettingStartedTour('sms', { status: 'idle' }, false)).toBe('getting-started-sms-intro')
+    expect(gettingStartedTour('sms', running, true)).toBeNull()
+    expect(gettingStartedTour('manual', running, false)).toBe('getting-started')
   })
 })

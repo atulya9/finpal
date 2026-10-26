@@ -48,11 +48,16 @@ type TourContextValue = {
   anchorRect: TourRect | null
   onPlace: boolean
   fromList: boolean
-  start: (id: TourId, options?: { fromList?: boolean }) => void
+  /** `index` starts part way, when the user already did what a first step asks. */
+  start: (id: TourId, options?: { fromList?: boolean; index?: number }) => void
   next: () => void
   back: () => void
   /** Close the tour. `home` returns to the tours list. */
   finish: (home: boolean) => void
+  /** Close with X or back on the first step. */
+  skip: () => void
+  /** The last tour the user skipped, for follow-ups that should not run then. */
+  skipped: TourId | null
   /** The user did something a waiting step listens for. */
   notify: (event: TourEvent) => void
   reportAnchor: (id: string, rect: TourRect) => void
@@ -161,11 +166,21 @@ export function TourProvider({
     [navigationRef],
   )
 
-  const start = useCallback((id: TourId, options?: { fromList?: boolean }) => {
-    suppressFollow.current = false
-    setRect(null)
-    setActive({ id, index: 0, fromList: options?.fromList ?? false })
-  }, [])
+  const start = useCallback(
+    (id: TourId, options?: { fromList?: boolean; index?: number }) => {
+      suppressFollow.current = false
+      setRect(null)
+      setActive({ id, index: options?.index ?? 0, fromList: options?.fromList ?? false })
+    },
+    [],
+  )
+
+  const [skipped, setSkipped] = useState<TourId | null>(null)
+  const skip = useCallback(() => {
+    const cur = activeRef.current
+    if (cur) setSkipped(cur.id)
+    finish(true)
+  }, [finish])
 
   const holdFollow = useCallback((id: TourId, index: number) => {
     const dest = TOURS[id].steps[index]
@@ -248,6 +263,8 @@ export function TourProvider({
       next,
       back,
       finish,
+      skip,
+      skipped,
       notify,
       reportAnchor,
       clearAnchor,
@@ -262,6 +279,8 @@ export function TourProvider({
       next,
       back,
       finish,
+      skip,
+      skipped,
       notify,
       reportAnchor,
       clearAnchor,

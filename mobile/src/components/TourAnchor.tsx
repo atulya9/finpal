@@ -25,17 +25,25 @@ export function useReportTourAnchor(
 
   const measure = useCallback(() => {
     ref.current?.measureInWindow((x, y, width, height) => {
-      if (width < 1 || height < 1) return
+      // Gone (a banner closed): drop the hole rather than leave it behind.
+      if (width < 1 || height < 1) {
+        clearAnchor(id)
+        return
+      }
       reportAnchor(id, { x, y, width, height })
     })
-  }, [id, ref, reportAnchor])
+  }, [clearAnchor, id, ref, reportAnchor])
 
   useEffect(() => {
     if (!active) return
     measure()
     const timers = [50, 300, 700].map((ms) => setTimeout(measure, ms))
+    // Lists load, banners come and go, and scroll views move after the first
+    // measure. Keep following while the step shows; equal rects are ignored.
+    const follow = setInterval(measure, 500)
     return () => {
       timers.forEach(clearTimeout)
+      clearInterval(follow)
     }
   }, [active, measure, watch])
 
