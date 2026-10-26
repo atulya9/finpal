@@ -1,15 +1,13 @@
 /** Spotlight tours opened from Customize → Tours. */
 
-export type TourId =
-  | 'getting-started'
-  | 'getting-started-sms'
-  | 'getting-started-sms-intro'
-  | 'getting-started-sms-done'
-  | 'logging'
-  | 'accounts'
-  | 'budgets'
-  | 'transfers'
-  | 'labels'
+export type TourSectionId = 'start' | 'track' | 'organize' | 'data'
+
+export const TOUR_SECTIONS: { id: TourSectionId; title: string }[] = [
+  { id: 'start', title: 'Getting started' },
+  { id: 'track', title: 'Track spending' },
+  { id: 'organize', title: 'Organize your money' },
+  { id: 'data', title: 'Your data' },
+]
 
 export type TourPlace =
   | { tab: 'Add' }
@@ -21,6 +19,8 @@ export type TourPlace =
         | 'Accounts'
         | 'Budgets'
         | 'Labels'
+        | 'Categories'
+        | 'Backup'
         | 'Tours'
         | 'AccountEditor'
         | 'BudgetEditor'
@@ -42,19 +42,32 @@ export type TourStep = {
 /** Things a user does that a waiting step listens for. */
 export type TourEvent = 'transaction-saved' | 'review-opened' | 'review-confirmed'
 
-export type Tour = {
-  id: TourId
+type TourDef = {
   title: string
-  /** One line on the tours list. */
   summary: string
-  steps: TourStep[]
+  section: TourSectionId
+  /** Order within the section. */
+  order: number
+  /** Bump when the steps change enough that someone who finished it should see Updated. */
+  version: number
+  /** False hides it from Customize → Tours. The SMS Getting started runs on its own. */
+  listed?: boolean
+  /** `sms: true` only with SMS access on. `sms: false` only with it off. */
+  requires?: { sms?: boolean }
+  /** Next tour in the same section. */
+  next?: string
+  /** Place key (`tourPlaceKey`) where a first-visit hint offers this tour. */
+  hint?: string
+  steps: readonly TourStep[]
 }
 
-export const TOURS: Record<TourId, Tour> = {
+const TOUR_DEFS = {
   'getting-started': {
-    id: 'getting-started',
     title: 'Getting started',
     summary: 'Log your first spend, then find it on Activity.',
+    section: 'start',
+    order: 1,
+    version: 1,
     steps: [
       {
         place: { tab: 'Add' },
@@ -81,9 +94,14 @@ export const TOURS: Record<TourId, Tour> = {
     ],
   },
   'getting-started-sms-intro': {
-    id: 'getting-started-sms-intro',
     title: 'Getting started',
     summary: 'Find your way around Activity while your bank texts are read.',
+    section: 'start',
+    order: 3,
+    version: 1,
+    // Bank-text onboarding runs these on its own.
+    listed: false,
+    requires: { sms: true },
     steps: [
       {
         place: { tab: 'Activity' },
@@ -103,9 +121,14 @@ export const TOURS: Record<TourId, Tour> = {
     ],
   },
   'getting-started-sms-done': {
-    id: 'getting-started-sms-done',
     title: 'Getting started',
     summary: 'Your bank texts are in, with nothing to check.',
+    section: 'start',
+    order: 4,
+    version: 1,
+    // Bank-text onboarding runs these on its own.
+    listed: false,
+    requires: { sms: true },
     steps: [
       {
         place: { tab: 'Activity' },
@@ -120,9 +143,14 @@ export const TOURS: Record<TourId, Tour> = {
     ],
   },
   'getting-started-sms': {
-    id: 'getting-started-sms',
     title: 'Getting started',
     summary: 'Check one bank text, then find it on Activity.',
+    section: 'start',
+    order: 2,
+    version: 1,
+    // The list shows the manual Getting started once. This one auto-runs after the inbox read.
+    listed: false,
+    requires: { sms: true },
     steps: [
       {
         place: { tab: 'Activity' },
@@ -148,38 +176,78 @@ export const TOURS: Record<TourId, Tour> = {
     ],
   },
   logging: {
-    id: 'logging',
-    title: 'Logging',
-    summary:
-      'Type an amount and a note, like 500 coffee. Tap a category, or type .food.',
+    title: 'Log cash fast',
+    summary: 'Type an amount and a note, pick Cash, and save.',
+    section: 'track',
+    order: 1,
+    version: 1,
     steps: [
       {
         place: { tab: 'Add' },
-        anchor: 'entry-purpose',
-        body: 'Choose Expense, Income, or Transfer.',
-      },
-      {
-        place: { tab: 'Add' },
         anchor: 'entry-amount',
-        example: '500 coffee',
-        body: 'Type an amount, then a note. For example, 500 coffee.',
+        example: '80 tea',
+        body: 'Type an amount and a note, like 80 tea.',
       },
       {
         place: { tab: 'Add' },
-        anchor: 'entry-category',
-        body: 'Tap a category, or type .food in the field.',
+        anchor: 'entry-accounts',
+        ensure: 'spend',
+        body: 'Pick Cash. It is already in the list.',
       },
       {
         place: { tab: 'Add' },
         anchor: 'entry-save',
-        body: 'Tap the button at the bottom when it looks right.',
+        ensure: 'spend',
+        advanceOn: 'transaction-saved',
+        body: 'Tap the button to save it.',
+      },
+    ],
+  },
+  // TODO(#132): Review your bank texts. It needs the transaction editor.
+  totals: {
+    title: 'Keep totals right',
+    summary: 'Move money between two accounts. Ignored rows stay out of the totals.',
+    section: 'track',
+    order: 2,
+    version: 1,
+    steps: [
+      {
+        place: { tab: 'Add' },
+        anchor: 'entry-purpose',
+        body: 'Tap Transfer. This moves money between two accounts.',
+      },
+      {
+        place: { tab: 'Add' },
+        anchor: 'entry-amount',
+        ensure: 'transfer',
+        body: 'Type the amount to move. A note is optional.',
+      },
+      {
+        place: { tab: 'Add' },
+        anchor: 'entry-accounts',
+        ensure: 'transfer',
+        body: 'Choose the account it leaves, then the account it enters.',
+      },
+      {
+        place: { tab: 'Add' },
+        anchor: 'entry-save',
+        ensure: 'transfer',
+        body: 'Save. A transfer is not a spend, income, or part of a budget.',
+      },
+      {
+        place: { tab: 'Activity' },
+        body: 'Ignored rows stay muted in this list. They are left out of the totals, and so is a transfer.',
       },
     ],
   },
   accounts: {
-    id: 'accounts',
     title: 'Accounts',
     summary: 'Cash is already there. Add a bank, card, or UPI app, then pick it when you log.',
+    section: 'organize',
+    order: 1,
+    version: 1,
+    next: 'categories',
+    hint: 'Settings:Accounts',
     steps: [
       {
         place: { tab: 'Settings', screen: 'Accounts' },
@@ -213,10 +281,65 @@ export const TOURS: Record<TourId, Tour> = {
       },
     ],
   },
+  categories: {
+    title: 'Categories',
+    summary: 'Group spends, like Food or Rent. Pick one when you log.',
+    section: 'organize',
+    order: 2,
+    version: 1,
+    next: 'labels',
+    hint: 'Settings:Categories',
+    steps: [
+      {
+        place: { tab: 'Settings', screen: 'Categories' },
+        anchor: 'categories-add',
+        body: 'Tap New category to add one, like Food or Rent. Come back here, then tap Next.',
+      },
+      {
+        place: { tab: 'Settings', screen: 'Categories' },
+        body: 'New categories show up in this list. Drag a row to change the order when you pick.',
+      },
+      {
+        place: { tab: 'Add' },
+        anchor: 'entry-category',
+        ensure: 'spend',
+        body: 'Tap a category when you log, or type .food in the amount. A transaction has one.',
+      },
+    ],
+  },
+  labels: {
+    title: 'Labels',
+    summary: 'An extra tag, such as reimbursable. One category, any number of labels.',
+    section: 'organize',
+    order: 3,
+    version: 1,
+    next: 'budgets',
+    hint: 'Settings:Labels',
+    steps: [
+      {
+        place: { tab: 'Settings', screen: 'Labels' },
+        anchor: 'labels-add',
+        body: 'Tap New label. A label is an extra tag, such as reimbursable.',
+      },
+      {
+        place: { tab: 'Settings', screen: 'Labels' },
+        body: 'New labels show up in this list. Rename or delete them here.',
+      },
+      {
+        place: { tab: 'Add' },
+        anchor: 'entry-labels',
+        ensure: 'spend',
+        body: 'Tap a label when you log. A transaction has one category and any number of labels.',
+      },
+    ],
+  },
   budgets: {
-    id: 'budgets',
     title: 'Budgets',
     summary: 'A cap for categories, accounts or labels over a date range. Pin budgets to show them on Activity.',
+    section: 'organize',
+    order: 4,
+    version: 1,
+    hint: 'Settings:Budgets',
     steps: [
       {
         place: { tab: 'Settings', screen: 'Budgets' },
@@ -245,67 +368,135 @@ export const TOURS: Record<TourId, Tour> = {
       },
     ],
   },
-  transfers: {
-    id: 'transfers',
-    title: 'Transfers',
-    summary:
-      'Moves money between two accounts. Not a spend, income, or part of a budget.',
+  backup: {
+    title: 'Backup',
+    summary: 'Save a copy on Google Drive or this phone. Nothing else leaves.',
+    section: 'data',
+    order: 1,
+    version: 1,
+    hint: 'Settings:Backup',
     steps: [
       {
-        place: { tab: 'Add' },
-        anchor: 'entry-purpose',
-        body: 'Tap Transfer. This moves money between two accounts.',
+        place: { tab: 'Settings', screen: 'Backup' },
+        anchor: 'backup-location',
+        body: 'Choose Google Drive or this phone. That is where the copy is saved.',
       },
       {
-        place: { tab: 'Add' },
-        anchor: 'entry-amount',
-        ensure: 'transfer',
-        body: 'Type the amount to move. A note is optional.',
+        place: { tab: 'Settings', screen: 'Backup' },
+        anchor: 'backup-now',
+        body: 'Tap Back up now. It copies the whole ledger.',
       },
       {
-        place: { tab: 'Add' },
-        anchor: 'entry-accounts',
-        ensure: 'transfer',
-        body: 'Choose the account it leaves, then the account it enters.',
-      },
-      {
-        place: { tab: 'Add' },
-        anchor: 'entry-save',
-        ensure: 'transfer',
-        body: 'Save. A transfer is not a spend, income, or part of a budget.',
+        place: { tab: 'Settings', screen: 'Backup' },
+        body: 'Backups stay where you choose. Nothing else leaves the phone.',
       },
     ],
   },
-  labels: {
-    id: 'labels',
-    title: 'Labels',
-    summary:
-      'An extra tag, such as reimbursable. One category, any number of labels.',
-    steps: [
-      {
-        place: { tab: 'Settings', screen: 'Labels' },
-        anchor: 'labels-add',
-        body: 'Tap New label. A label is an extra tag, such as reimbursable.',
-      },
-      {
-        place: { tab: 'Add' },
-        anchor: 'entry-labels',
-        ensure: 'spend',
-        body: 'Tap a label when you log. A transaction has one category and any number of labels.',
-      },
-    ],
-  },
+} as const satisfies Record<string, TourDef>
+
+export type TourId = keyof typeof TOUR_DEFS
+
+export type Tour = {
+  id: TourId
+  title: string
+  summary: string
+  section: TourSectionId
+  order: number
+  version: number
+  listed: boolean
+  requires?: { sms?: boolean }
+  next?: TourId
+  hint?: string
+  steps: readonly TourStep[]
 }
 
-/** Tours list order. The SMS Getting started runs only after the first inbox read. */
-export const TOUR_ORDER: TourId[] = [
-  'getting-started',
-  'logging',
-  'accounts',
-  'budgets',
-  'transfers',
-  'labels',
-]
+function isTourId(value: string | undefined): value is TourId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(TOUR_DEFS, value)
+}
+
+function defineTours(): Record<TourId, Tour> {
+  const tours = {} as Record<TourId, Tour>
+  for (const id of Object.keys(TOUR_DEFS) as TourId[]) {
+    // Optional fields are missing on the tours that don't set them, so the union hides them.
+    const def = TOUR_DEFS[id]
+    const listed = 'listed' in def ? def.listed : undefined
+    const requires = 'requires' in def ? def.requires : undefined
+    const next = 'next' in def ? def.next : undefined
+    const hint = 'hint' in def ? def.hint : undefined
+    tours[id] = {
+      id,
+      title: def.title,
+      summary: def.summary,
+      section: def.section,
+      order: def.order,
+      version: def.version,
+      listed: listed !== false,
+      requires: requires && { sms: requires.sms },
+      next: isTourId(next) ? next : undefined,
+      hint,
+      steps: def.steps,
+    }
+  }
+  return tours
+}
+
+/** Id filled in. Callers keep using this instead of the raw defs. */
+export const TOURS: Record<TourId, Tour> = defineTours()
+
+export type TourSectionGroup = {
+  id: TourSectionId
+  title: string
+  tours: Tour[]
+}
+
+/** Listed tours whose SMS requirement matches, grouped and ordered. */
+export function toursBySection(sms: boolean): TourSectionGroup[] {
+  const groups: TourSectionGroup[] = []
+  for (const section of TOUR_SECTIONS) {
+    const tours = (Object.keys(TOURS) as TourId[])
+      .map((id) => TOURS[id])
+      .filter((tour) => tour.section === section.id && tourShown(tour, sms))
+      .sort((a, b) => a.order - b.order)
+    if (tours.length > 0) groups.push({ id: section.id, title: section.title, tours })
+  }
+  return groups
+}
+
+/** Whether Customize → Tours should show this tour for the current SMS access. */
+export function tourShown(
+  tour: { listed: boolean; requires?: { sms?: boolean } },
+  sms: boolean,
+): boolean {
+  if (!tour.listed) return false
+  if (tour.requires?.sms === true) return sms
+  if (tour.requires?.sms === false) return !sms
+  return true
+}
+
+/** `new` when never started, `updated` when the stored version is behind. */
+export function tourBadge(
+  id: TourId,
+  toursSeen: Record<string, number>,
+): 'new' | 'updated' | null {
+  // Any Getting started variant counts: the bank-text ones are never listed.
+  const seen = isGettingStarted(id)
+    ? toursSeen[id] ??
+      toursSeen['getting-started-sms'] ??
+      toursSeen['getting-started-sms-intro'] ??
+      toursSeen['getting-started-sms-done']
+    : toursSeen[id]
+  if (seen == null) return 'new'
+  if (seen < TOURS[id].version) return 'updated'
+  return null
+}
+
+/** The tour whose first-visit hint belongs on this place, if any. */
+export function hintTourFor(placeKey: string): TourId | null {
+  for (const id of Object.keys(TOURS) as TourId[]) {
+    if (TOURS[id].hint === placeKey) return id
+  }
+  return null
+}
 
 export function tourPlaceKey(place: TourPlace): string {
   if (place.tab === 'Settings') return `Settings:${place.screen}`

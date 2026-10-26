@@ -16,6 +16,8 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons, MaterialIcons } from '@expo/vector-icons'
+import { TourAnchor } from '../components/TourAnchor'
+import { TourHint } from '../components/TourHint'
 import { formatCategoryLabel } from '../format'
 import { animateLayout } from '../layoutAnim'
 import type { SettingsStackParamList } from '../navigation'
@@ -290,6 +292,8 @@ export function CategoriesScreen({ onBack }: Props) {
         </Text>
       </View>
 
+      <TourHint place="Settings:Categories" />
+
       <View
         ref={listWrapRef}
         style={styles.listWrap}
@@ -361,12 +365,14 @@ export function CategoriesScreen({ onBack }: Props) {
             onPress={() => void confirmDeleteSelected()}
           />
         ) : (
-          <Button
-            label="New category"
-            icon="add"
-            iconSize={22}
-            onPress={() => navigation.navigate('CategoryEditor', { kind: 'create' })}
-          />
+          <TourAnchor id="categories-add">
+            <Button
+              label="New category"
+              icon="add"
+              iconSize={22}
+              onPress={() => navigation.navigate('CategoryEditor', { kind: 'create' })}
+            />
+          </TourAnchor>
         )}
       </View>
       {floatItem ? (

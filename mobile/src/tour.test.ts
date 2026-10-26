@@ -1,27 +1,72 @@
+/// <reference types="node" />
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { parseAppSettings } from './appSettings'
 import {
-  TOUR_ORDER,
   TOURS,
   advancesOn,
+  hintTourFor,
   indexAfterEvent,
   isGettingStarted,
   stepBlocksScreen,
   currentPlaceKey,
   stepAfter,
+  tourBadge,
   tourIndexForRoute,
   tourPlaceKey,
+  tourShown,
+  toursBySection,
+  type TourId,
 } from './tour'
 
+const SRC = fileURLToPath(new URL('./', import.meta.url))
+
+function walk(dir: string): string[] {
+  const out: string[] = []
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) {
+      if (entry.name === 'node_modules') continue
+      out.push(...walk(path))
+    } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) {
+      out.push(path)
+    }
+  }
+  return out
+}
+
+/** Anchors registered with TourAnchor or useReportTourAnchor. */
+function registeredAnchors(): Set<string> {
+  const ids = new Set<string>()
+  const anchor = /TourAnchor\s+id=["']([^"']+)["']/g
+  const report = /useReportTourAnchor\(\s*['"]([^'"]+)['"]/g
+  for (const file of walk(SRC)) {
+    const text = readFileSync(file, 'utf8')
+    for (const re of [anchor, report]) {
+      re.lastIndex = 0
+      let match: RegExpExecArray | null
+      while ((match = re.exec(text))) ids.add(match[1]!)
+    }
+  }
+  return ids
+}
+
+function listedIds(sms: boolean): string[] {
+  return toursBySection(sms).flatMap((section) => section.tours.map((tour) => tour.id))
+}
+
 describe('tours', () => {
-  it('lists every topic in the tour order', () => {
-    expect(TOUR_ORDER.map((id) => TOURS[id].title)).toEqual([
-      'Getting started',
-      'Logging',
-      'Accounts',
-      'Budgets',
-      'Transfers',
-      'Labels',
+  it('groups listed tours by section', () => {
+    expect(toursBySection(false).map((section) => [section.title, section.tours.map((tour) => tour.title)])).toEqual([
+      ['Getting started', ['Getting started']],
+      ['Track spending', ['Log cash fast', 'Keep totals right']],
+      ['Organize your money', ['Accounts', 'Categories', 'Labels', 'Budgets']],
+      ['Your data', ['Backup']],
     ])
+    expect(listedIds(false)).toEqual(listedIds(true))
+    expect(listedIds(false)).not.toContain('getting-started-sms')
   })
 
   it('gives every step a place and an instruction', () => {
@@ -70,12 +115,20 @@ describe('tours', () => {
     ).toBe('Activity:ActivityHome')
   })
 
-  it('logging does not force a type after the user picks one', () => {
-    expect(TOURS.logging.steps.every((step) => step.ensure == null)).toBe(true)
+  it('logs cash without forcing a type until the account step', () => {
+    const steps = TOURS.logging.steps
+    expect(steps.map((step) => step.anchor)).toEqual([
+      'entry-amount',
+      'entry-accounts',
+      'entry-save',
+    ])
+    expect(steps[0]?.ensure).toBeUndefined()
+    expect(steps[1]?.ensure).toBe('spend')
+    expect(steps[2]?.advanceOn).toBe('transaction-saved')
   })
 
-  it('asks for an amount during the transfer tour', () => {
-    const anchors = TOURS.transfers.steps.map((step) => step.anchor)
+  it('asks for an amount during the totals tour', () => {
+    const anchors = TOURS.totals.steps.map((step) => step.anchor)
     expect(anchors.indexOf('entry-amount')).toBeGreaterThan(
       anchors.indexOf('entry-purpose'),
     )
@@ -163,11 +216,117 @@ describe('tours', () => {
     expect(Object.keys(TOURS)).not.toContain('activity')
   })
 
+  it('explains ignored rows on Activity and stays off the editor', () => {
+    const steps = TOURS.totals.steps
+    const last = steps[steps.length - 1]
+    expect(last && tourPlaceKey(last.place)).toBe('Activity:ActivityHome')
+    expect(last?.body.toLowerCase()).toContain('ignored')
+    expect(steps.every((step) => step.place.tab !== 'Settings' || step.place.screen !== 'AccountEditor')).toBe(true)
+    expect(steps.some((step) => step.anchor === 'entry-save')).toBe(true)
+  })
+
+  it('registers every anchor a step points at', () => {
+    const registered = registeredAnchors()
+    const missing: string[] = []
+    for (const tour of Object.values(TOURS)) {
+      for (const step of tour.steps) {
+        if (step.anchor && !registered.has(step.anchor)) missing.push(`${tour.id}:${step.anchor}`)
+      }
+    }
+    expect(missing).toEqual([])
+  })
+
+  it('gives every tour a section and a unique order within it', () => {
+    const orders = new Set<string>()
+    for (const tour of Object.values(TOURS)) {
+      expect(['start', 'track', 'organize', 'data']).toContain(tour.section)
+      const key = `${tour.section}:${tour.order}`
+      expect(orders.has(key)).toBe(false)
+      orders.add(key)
+    }
+  })
+
+  it('chains only to a tour in the same section', () => {
+    expect(TOURS.accounts.next).toBe('categories')
+    expect(TOURS.categories.next).toBe('labels')
+    expect(TOURS.labels.next).toBe('budgets')
+    expect(TOURS.budgets.next).toBeUndefined()
+    for (const tour of Object.values(TOURS)) {
+      if (!tour.next) continue
+      expect(TOURS[tour.next].section).toBe(tour.section)
+    }
+  })
+
+  it('points each hint at a place that tour actually visits', () => {
+    const hints = Object.values(TOURS).flatMap((tour) => (tour.hint ? [tour.hint] : []))
+    expect(new Set(hints).size).toBe(hints.length)
+    for (const tour of Object.values(TOURS)) {
+      if (!tour.hint) continue
+      expect(tour.steps.map((step) => tourPlaceKey(step.place))).toContain(tour.hint)
+      expect(hintTourFor(tour.hint)).toBe(tour.id)
+    }
+    expect(hintTourFor('Add')).toBeNull()
+    expect(hintTourFor('Settings:Notifications')).toBeNull()
+  })
+
+  it('keeps each tour to a short task', () => {
+    // Accounts walks the create form, returns to the list, then shows the log picker.
+    const longer: Partial<Record<TourId, number>> = { accounts: 6 }
+    // The all-clear after a bank-text read only points at the totals and the list.
+    const shorter: Partial<Record<TourId, number>> = { 'getting-started-sms-done': 2 }
+    for (const tour of Object.values(TOURS)) {
+      expect(tour.steps.length).toBeGreaterThanOrEqual(shorter[tour.id] ?? 3)
+      expect(tour.steps.length).toBeLessThanOrEqual(longer[tour.id] ?? 5)
+    }
+  })
+
+  it('badges a tour new, updated, or current', () => {
+    const legacy = { logging: 1, accounts: 1, budgets: 1, totals: 1, labels: 1 }
+    expect(tourBadge('categories', {})).toBe('new')
+    expect(tourBadge('categories', legacy)).toBe('new')
+    expect(tourBadge('backup', legacy)).toBe('new')
+    expect(tourBadge('logging', legacy)).toBeNull()
+    expect(tourBadge('totals', legacy)).toBeNull()
+    expect(tourBadge('accounts', { accounts: TOURS.accounts.version })).toBeNull()
+    expect(tourBadge('accounts', { accounts: TOURS.accounts.version - 1 })).toBe('updated')
+  })
+
+  it('shows a listed tour only when its SMS requirement matches', () => {
+    expect(TOURS['getting-started-sms'].requires).toEqual({ sms: true })
+    expect(tourShown(TOURS['getting-started-sms'], true)).toBe(false)
+    expect(tourShown(TOURS['getting-started-sms'], false)).toBe(false)
+    expect(tourShown({ listed: true, requires: { sms: true } }, true)).toBe(true)
+    expect(tourShown({ listed: true, requires: { sms: true } }, false)).toBe(false)
+    expect(tourShown({ listed: true, requires: { sms: false } }, true)).toBe(false)
+    expect(tourShown({ listed: true, requires: { sms: false } }, false)).toBe(true)
+    expect(tourShown({ listed: true }, true)).toBe(true)
+    for (const sms of [true, false]) {
+      for (const tour of toursBySection(sms).flatMap((section) => section.tours)) {
+        expect(tourShown(tour, sms)).toBe(true)
+        if (tour.requires?.sms === true) expect(sms).toBe(true)
+        if (tour.requires?.sms === false) expect(sms).toBe(false)
+      }
+    }
+  })
+
   it('lands after the save even when the user saves on the typing step', () => {
     const steps = TOURS['getting-started'].steps
     expect(indexAfterEvent(steps, 0, 'transaction-saved')).toEqual({ index: 2 })
     expect(indexAfterEvent(steps, 1, 'transaction-saved')).toEqual({ index: 2 })
     expect(indexAfterEvent(steps, 2, 'transaction-saved')).toBeNull()
     expect(indexAfterEvent(steps, 0, 'review-confirmed')).toBeNull()
+  })
+
+  it('counts the SMS Getting started for the listed one', () => {
+    expect(tourBadge('getting-started', { 'getting-started-sms': 1 })).toBeNull()
+    expect(tourBadge('getting-started', {})).toBe('new')
+  })
+
+  it('shows Updated on rewritten tours for installs that saw the old list', () => {
+    const seen = parseAppSettings({ tutorialSeen: true }).toursSeen
+    expect(tourBadge('logging', seen)).toBe('updated')
+    expect(tourBadge('totals', seen)).toBe('updated')
+    expect(tourBadge('accounts', seen)).toBeNull()
+    expect(tourBadge('categories', seen)).toBe('new')
   })
 })

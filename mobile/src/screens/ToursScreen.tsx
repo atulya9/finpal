@@ -1,13 +1,15 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import { font, opacity, space, type ThemeColors } from '../theme'
+import { useFocusEffect } from '@react-navigation/native'
+import { font, opacity, radius, space, type ThemeColors } from '../theme'
 import { BackButton, Card } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
-import { TOUR_ORDER, TOURS } from '../tour'
+import { tourBadge, toursBySection, type TourSectionGroup } from '../tour'
 import { useTour } from '../TourContext'
 import { updateSettings } from '../storage'
+import { readSmsAccess } from '../sms/permissions'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
@@ -17,10 +19,28 @@ type Props = {
 export function ToursScreen({ onBack }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
   const { start } = useTour()
+  // Without SMS until access is read, so the list never opens empty.
+  const [groups, setGroups] = useState<TourSectionGroup[]>(() => toursBySection(false))
+  const [seen, setSeen] = useState<Record<string, number> | null>(null)
 
-  useEffect(() => {
-    void updateSettings({ tourSeen: true })
-  }, [])
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true
+      void updateSettings({ tourSeen: true })
+        .then((settings) => {
+          if (alive) setSeen(settings.toursSeen)
+        })
+        .catch(() => {})
+      void readSmsAccess()
+        .then((access) => {
+          if (alive) setGroups(toursBySection(access.receive && access.read))
+        })
+        .catch(() => {})
+      return () => {
+        alive = false
+      }
+    }, []),
+  )
 
   useAndroidBackPress(
     useCallback(() => {
@@ -39,27 +59,45 @@ export function ToursScreen({ onBack }: Props) {
         </Text>
       </View>
       <ScrollView contentContainerStyle={styles.scroll}>
-        {TOUR_ORDER.map((id) => {
-          const tour = TOURS[id]
-          return (
-            <Pressable
-              key={id}
-              onPress={() => start(id, { fromList: true })}
-              style={({ pressed }) => [styles.tourPress, pressed && styles.pressed]}
-              accessibilityRole="button"
-              accessibilityLabel={`Start ${tour.title} tour`}
-            >
-              <Card style={styles.tourCard}>
-                <Text style={styles.cardTitle}>{tour.title}</Text>
-                <Text style={styles.cardBody}>{tour.summary}</Text>
-                <View style={styles.showRow}>
-                  <Text style={styles.showText}>Start</Text>
-                  <Ionicons name="arrow-forward" size={16} color={colors.primary} />
-                </View>
-              </Card>
-            </Pressable>
-          )
-        })}
+        {groups.map((section) => (
+          <View key={section.id} style={styles.section}>
+            <Text style={styles.sectionTitle}>{section.title}</Text>
+            {section.tours.map((tour) => {
+              // No pills until settings load, so returning users don't see a flash of New.
+              const badge = seen ? tourBadge(tour.id, seen) : null
+              const badgeLabel = badge === 'new' ? 'New' : badge === 'updated' ? 'Updated' : null
+              return (
+                <Pressable
+                  key={tour.id}
+                  onPress={() => start(tour.id, { fromList: true })}
+                  style={({ pressed }) => [pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    badgeLabel
+                      ? `Start ${tour.title} tour, ${badgeLabel}`
+                      : `Start ${tour.title} tour`
+                  }
+                >
+                  <Card style={styles.tourCard}>
+                    <View style={styles.titleRow}>
+                      <Text style={styles.cardTitle}>{tour.title}</Text>
+                      {badgeLabel ? (
+                        <View style={styles.pill}>
+                          <Text style={styles.pillText}>{badgeLabel}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={styles.cardBody}>{tour.summary}</Text>
+                    <View style={styles.showRow}>
+                      <Text style={styles.showText}>Start</Text>
+                      <Ionicons name="arrow-forward" size={16} color={colors.primary} />
+                    </View>
+                  </Card>
+                </Pressable>
+              )
+            })}
+          </View>
+        ))}
       </ScrollView>
     </SafeAreaView>
   )
@@ -93,17 +131,43 @@ function makeStyles(colors: ThemeColors) {
     scroll: {
       paddingBottom: space.xl,
     },
-    tourPress: {
-      marginHorizontal: space.lg,
+    section: {
       marginTop: space.lg,
+      marginHorizontal: space.lg,
+      gap: space.sm,
+    },
+    sectionTitle: {
+      fontSize: font.small,
+      fontWeight: '600',
+      color: colors.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.4,
+      marginHorizontal: space.xs,
     },
     tourCard: {
       gap: space.sm,
     },
+    titleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+    },
     cardTitle: {
+      flex: 1,
       fontSize: font.body,
       fontWeight: '600',
       color: colors.text,
+    },
+    pill: {
+      borderRadius: radius.pill,
+      backgroundColor: colors.primaryMuted,
+      paddingHorizontal: space.sm,
+      paddingVertical: space.xxs,
+    },
+    pillText: {
+      fontSize: font.caption,
+      fontWeight: '700',
+      color: colors.primary,
     },
     cardBody: {
       fontSize: font.small,

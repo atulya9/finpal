@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { AccountIcon } from '../components/AccountIcon'
 import { FadeScaleModal } from '../components/FadeScaleModal'
 import { TourAnchor } from '../components/TourAnchor'
+import { TourHint } from '../components/TourHint'
 import { animateLayout } from '../layoutAnim'
 import type { SettingsStackParamList } from '../navigation'
 import { formatAccountLabel, formatAccountSubtitle } from '../format'
@@ -194,6 +195,8 @@ export function AccountsScreen({ onBack }: Props) {
           Long-press to multi-select.
         </Text>
       </View>
+
+      <TourHint place="Settings:Accounts" />
 
       <FlatList
         data={accounts ?? []}
