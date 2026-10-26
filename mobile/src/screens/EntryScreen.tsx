@@ -27,6 +27,7 @@ import { AccountIcon } from '../components/AccountIcon'
 import { EditorChipSheet } from '../components/EditorChipSheet'
 import { TourAnchor } from '../components/TourAnchor'
 import { useTour } from '../TourContext'
+import type { TourStep } from '../tour'
 import {
   formatCategoryLabel,
   formatPaiseAsInr,
@@ -297,11 +298,31 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
     if (tourStep?.ensure) setPurpose(tourStep.ensure)
   }, [tourStep])
 
+  // Leaving a "type …" step with nothing typed fills in its example, so the
+  // save step after it has something to save.
+  const exampleStep = useRef<TourStep | null>(null)
+  const textRef = useRef('')
+  textRef.current = text
+  useEffect(() => {
+    const left = exampleStep.current
+    exampleStep.current = tourStep?.anchor === 'entry-amount' && tourStep.example ? tourStep : null
+    // Only on to the next step: closing the tour leaves the field as it was.
+    if (left?.example && tourStep && left !== tourStep && textRef.current.trim() === '') {
+      setText(`${left.example} `)
+    }
+  }, [tourStep])
+
   useEffect(() => {
     if (tourStep?.place.tab !== 'Add') return
-    Keyboard.dismiss()
     const anchor = tourStep.anchor
-    if (anchor === 'entry-purpose' || anchor === 'entry-amount') {
+    if (anchor === 'entry-amount') {
+      // Ready to type: the keyboard opens with the step.
+      scrollRef.current?.scrollTo({ y: 0, animated: true })
+      const t = setTimeout(() => inputRef.current?.focus(), 300)
+      return () => clearTimeout(t)
+    }
+    Keyboard.dismiss()
+    if (anchor === 'entry-purpose') {
       scrollRef.current?.scrollTo({ y: 0, animated: true })
     } else if (
       anchor === 'entry-category' ||

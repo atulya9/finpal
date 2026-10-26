@@ -78,6 +78,8 @@ export function TourOverlay() {
   const hole = anchorRect
     ? clampHole({ ...anchorRect, x: anchorRect.x - origin.x, y: anchorRect.y - origin.y }, windowW, windowH)
     : null
+  // Wide enough that the frame's border covers the screen from any hole.
+  const frame = Math.max(windowW, windowH) * 2
   const blocks = stepBlocksScreen(step)
   const waiting = step.advanceOn != null
   const cardPosition = !hole && !stepBlocksScreen(step)
@@ -89,11 +91,11 @@ export function TourOverlay() {
       {hole ? (
         <>
           <View
-            style={[styles.dim, { top: 0, left: 0, right: 0, height: hole.y }]}
+            style={[styles.block, { top: 0, left: 0, right: 0, height: hole.y }]}
           />
           <View
             style={[
-              styles.dim,
+              styles.block,
               {
                 top: hole.y,
                 left: 0,
@@ -104,7 +106,7 @@ export function TourOverlay() {
           />
           <View
             style={[
-              styles.dim,
+              styles.block,
               {
                 top: hole.y,
                 left: hole.x + hole.width,
@@ -115,12 +117,28 @@ export function TourOverlay() {
           />
           <View
             style={[
-              styles.dim,
+              styles.block,
               {
                 top: hole.y + hole.height,
                 left: 0,
                 right: 0,
                 bottom: 0,
+              },
+            ]}
+          />
+          {/* One frame with a rounded opening, so the dim follows the ring's corners. */}
+          <View
+            pointerEvents="none"
+            style={[
+              styles.frame,
+              {
+                top: hole.y - frame,
+                left: hole.x - frame,
+                width: hole.width + frame * 2,
+                height: hole.height + frame * 2,
+                borderWidth: frame,
+                borderRadius: frame + radius.lg,
+                borderColor: colors.overlay,
               },
             ]}
           />
@@ -242,6 +260,13 @@ function makeStyles(colors: ThemeColors) {
     dim: {
       position: 'absolute',
       backgroundColor: colors.overlay,
+    },
+    // Around the hole: catch taps; the frame draws the dim.
+    block: {
+      position: 'absolute',
+    },
+    frame: {
+      position: 'absolute',
     },
     ring: {
       position: 'absolute',

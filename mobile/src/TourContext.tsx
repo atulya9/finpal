@@ -9,7 +9,11 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { NavigationContainerRefWithCurrent } from '@react-navigation/native'
+import {
+  StackActions,
+  type NavigationContainerRefWithCurrent,
+  type NavigationState,
+} from '@react-navigation/native'
 import type { TabParamList } from './navigation'
 import {
   TOURS,
@@ -119,7 +123,9 @@ export function TourProvider({
       return
     }
     if (place.tab === 'Activity') {
-      navigationRef.navigate('Activity', { screen: 'ActivityHome' })
+      if (!popToExisting(navigationRef, 'Activity', 'ActivityHome')) {
+        navigationRef.navigate('Activity', { screen: 'ActivityHome' })
+      }
       return
     }
     if (place.screen === 'AccountEditor') {
@@ -136,7 +142,9 @@ export function TourProvider({
       })
       return
     }
-    navigationRef.navigate('Settings', { screen: place.screen })
+    if (!popToExisting(navigationRef, 'Settings', place.screen)) {
+      navigationRef.navigate('Settings', { screen: place.screen })
+    }
   }, [placeKey, navigationRef])
 
   useLayoutEffect(() => {
@@ -294,4 +302,24 @@ export function useTour(): TourContextValue {
   const ctx = useContext(TourContext)
   if (!ctx) throw new Error('useTour must be used within TourProvider')
   return ctx
+}
+
+/**
+ * Go back to `screen` when it is already in the tab's stack. Navigating would
+ * push a second copy, and both copies would report the same anchors.
+ */
+function popToExisting(
+  navigationRef: NavigationContainerRefWithCurrent<TabParamList>,
+  tab: 'Activity' | 'Settings',
+  screen: string,
+): boolean {
+  const root = navigationRef.getRootState()
+  const nested = root?.routes.find((route) => route.name === tab)?.state as
+    | NavigationState
+    | undefined
+  if (!nested || nested.type !== 'stack') return false
+  if (!nested.routes.some((route) => route.name === screen)) return false
+  navigationRef.dispatch({ ...StackActions.popTo(screen), target: nested.key })
+  navigationRef.navigate(tab)
+  return true
 }

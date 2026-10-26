@@ -35,6 +35,8 @@ export type TourStep = {
   ensure?: 'spend' | 'income' | 'transfer'
   /** Next waits for the user to do this. The step has no Next button. */
   advanceOn?: TourEvent
+  /** On `entry-amount`: what Add fills in when Next leaves the field empty. */
+  example?: string
 }
 
 /** Things a user does that a waiting step listens for. */
@@ -57,6 +59,7 @@ export const TOURS: Record<TourId, Tour> = {
       {
         place: { tab: 'Add' },
         anchor: 'entry-amount',
+        example: '500 coffee .food',
         body: 'Type 500 coffee .food. That is the amount, a note, and a category after the dot.',
       },
       {
@@ -158,6 +161,7 @@ export const TOURS: Record<TourId, Tour> = {
       {
         place: { tab: 'Add' },
         anchor: 'entry-amount',
+        example: '500 coffee',
         body: 'Type an amount, then a note. For example, 500 coffee.',
       },
       {
