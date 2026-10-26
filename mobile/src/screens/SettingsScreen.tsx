@@ -11,11 +11,17 @@ import { loadLastBackup } from '../backup/lastBackup'
 import { backupAgeTitle, type LastBackup } from '../backup/status'
 import type { SettingsStackParamList } from '../navigation'
 import type { ThemeChoice } from '../appSettings'
+import { useSmsConsent } from '../SmsConsentContext'
 import { useTheme, useThemedStyles } from '../ThemeContext'
-import { showTutorialPrompt } from '../onboarding'
+import { showToursPrompt } from '../onboarding'
+import { TourAnchor } from '../components/TourAnchor'
+import { useTour } from '../TourContext'
 import { notificationPrefsLabel } from '../notifications/prefs'
 import { loadNotificationPrefs } from '../notifications/store'
 import { bankTextRows, type BankTextRow } from '../sms/bankTexts'
+import { needsSmsDisclosure } from '../sms/disclosure'
+import { pumpSmsCapture } from '../sms/inbox'
+import { recordDebugError } from '../debug/capture'
 import { readSmsAccess } from '../sms/permissions'
 import {
   loadAccountRecords,
@@ -92,6 +98,8 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reloadOnScreen = useRef(false)
   const reloadGeneration = useRef(0)
+  /** True while startReload is waiting on the disclosure, so a second tap does not start another. */
+  const reloadGate = useRef(false)
   /** Success copy is cleared on a timer and on blur. A failure stays until the next reload. */
   const reloadSummaryKind = useRef<'success' | 'error' | null>(null)
   const mounted = useRef(true)
@@ -105,6 +113,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
     setPalette,
     setAccent,
   } = useTheme()
+  const { requestSmsWithDisclosure } = useSmsConsent()
 
   useFocusEffect(
     useCallback(() => {
@@ -197,14 +206,22 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
     }
   }, [clearReloadTimer])
 
-  const hideTutorialPrompt = useCallback(async () => {
-    setSettings(await updateSettings({ tutorialPromptDismissed: true }))
+  // Getting started ends on the Tours row near the bottom of the list.
+  const scrollRef = useRef<ScrollView>(null)
+  const { step: tourStep } = useTour()
+  const showToursRow = tourStep?.anchor === 'settings-tours'
+  useEffect(() => {
+    if (showToursRow) scrollRef.current?.scrollToEnd({ animated: false })
+  }, [showToursRow])
+
+  const hideToursPrompt = useCallback(async () => {
+    setSettings(await updateSettings({ tourPromptDismissed: true }))
   }, [])
 
-  const openTutorial = useCallback(async () => {
-    const next = await updateSettings({ tutorialSeen: true })
+  const openTours = useCallback(async () => {
+    const next = await updateSettings({ tourSeen: true })
     setSettings(next)
-    navigation.navigate('Tutorial')
+    navigation.navigate('Tours')
   }, [navigation])
 
   useAndroidBackPress(
@@ -230,8 +247,34 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   const reloading = reload != null
   const progress = reload && reload.total > 0 ? Math.min(1, reload.done / reload.total) : 0
 
-  const startReload = useCallback(() => {
+  const startReload = useCallback(async () => {
     if (reload && reload.done < reload.total) return
+    if (reloadGate.current) return
+    reloadGate.current = true
+    try {
+      // reloadSmsInbox calls requestSmsAccess itself when read access is missing.
+      if (Platform.OS === 'android') {
+        const access = await readSmsAccess()
+        if (needsSmsDisclosure(access)) {
+          const consent = await requestSmsWithDisclosure()
+          if (consent.kind !== 'granted') {
+            Alert.alert(
+              'Bank texts were not read',
+              'Allow SMS access in Customize → Privacy to reload.',
+            )
+            return
+          }
+          pumpSmsCapture()
+          setSmsOn(true)
+        }
+      }
+    } catch (error) {
+      recordDebugError(error, 'js')
+      Alert.alert('Could not ask for SMS access', 'Try again, or allow it in Customize → Privacy.')
+      return
+    } finally {
+      reloadGate.current = false
+    }
     Alert.alert(
       'Reload messages?',
       'Bank texts on this phone are read again. Entries that came from SMS are replaced. Entries you typed stay.\n\nCodes, offers, wallet alerts, and summaries are skipped. A review stays in Activity until you confirm it. Nothing is uploaded.',
@@ -270,7 +313,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
         },
       ],
     )
-  }, [clearReloadTimer, presentReloadSummary, reload])
+  }, [clearReloadTimer, presentReloadSummary, reload, requestSmsWithDisclosure])
 
   const progressLabel = !reload
     ? ''
@@ -298,7 +341,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
         <Text style={styles.heading}>Customize</Text>
       </View>
 
-      {settings && showTutorialPrompt(settings) ? (
+      {settings && showToursPrompt(settings) ? (
         <View style={styles.prompt}>
           <Text style={styles.cardTitle}>Take a short tour</Text>
           <Text style={styles.cardBody}>
@@ -307,14 +350,14 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
           <View style={styles.promptActions}>
             <Button
               size="sm"
-              label="Show tutorial"
-              onPress={() => void openTutorial()}
-              accessibilityLabel="Show tutorial"
+              label="Show tours"
+              onPress={() => void openTours()}
+              accessibilityLabel="Show tours"
               style={styles.promptPrimary}
             />
             {/* Body-colored dismiss. Button `text` is always primary. */}
             <Pressable
-              onPress={() => void hideTutorialPrompt()}
+              onPress={() => void hideToursPrompt()}
               style={styles.promptQuiet}
               accessibilityRole="button"
               accessibilityLabel="Don't show again"
@@ -325,7 +368,14 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
         </View>
       ) : null}
 
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scroll}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scrollView}
+        contentContainerStyle={styles.scroll}
+        onContentSizeChange={() => {
+          if (showToursRow) scrollRef.current?.scrollToEnd({ animated: false })
+        }}
+      >
         <Text style={styles.lead}>
           The shape of this ledger. Nothing leaves this phone unless you back it up.
         </Text>
@@ -384,7 +434,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
                 onPrivacy={() => navigation.navigate('Privacy')}
                 onRules={() => navigation.navigate('SmsRules')}
                 onNotifications={() => navigation.navigate('Notifications')}
-                onReload={startReload}
+                onReload={() => void startReload()}
               />
             ))}
             {reload ? (
@@ -429,12 +479,14 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
               accessibilityLabel="Privacy"
               divider
             />
-            <ListRow
-              title="How Finpal works"
-              onPress={() => void openTutorial()}
-              accessibilityLabel="How Finpal works"
-              divider
-            />
+            <TourAnchor id="settings-tours">
+              <ListRow
+                title="Tours"
+                onPress={() => void openTours()}
+                accessibilityLabel="Tours"
+                divider
+              />
+            </TourAnchor>
             <ListRow
               title="Calculators"
               subtitle="finpal.site"

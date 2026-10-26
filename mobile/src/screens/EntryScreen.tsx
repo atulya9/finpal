@@ -27,6 +27,7 @@ import { AccountIcon } from '../components/AccountIcon'
 import { EditorChipSheet } from '../components/EditorChipSheet'
 import { TourAnchor } from '../components/TourAnchor'
 import { useTour } from '../TourContext'
+import type { TourStep } from '../tour'
 import {
   formatCategoryLabel,
   formatPaiseAsInr,
@@ -224,7 +225,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const navigation = useNavigation<NavigationProp<TabParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
   const { scheme } = useTheme()
-  const { step: tourStep } = useTour()
+  const { step: tourStep, notify: notifyTour } = useTour()
   const touringAdd = tourStep?.place.tab === 'Add'
   const touringAddRef = useRef(false)
   touringAddRef.current = touringAdd
@@ -297,11 +298,31 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
     if (tourStep?.ensure) setPurpose(tourStep.ensure)
   }, [tourStep])
 
+  // Leaving a "type …" step with nothing typed fills in its example, so the
+  // save step after it has something to save.
+  const exampleStep = useRef<TourStep | null>(null)
+  const textRef = useRef('')
+  textRef.current = text
+  useEffect(() => {
+    const left = exampleStep.current
+    exampleStep.current = tourStep?.anchor === 'entry-amount' && tourStep.example ? tourStep : null
+    // Only on to the next step: closing the tour leaves the field as it was.
+    if (left?.example && tourStep && left !== tourStep && textRef.current.trim() === '') {
+      setText(`${left.example} `)
+    }
+  }, [tourStep])
+
   useEffect(() => {
     if (tourStep?.place.tab !== 'Add') return
-    Keyboard.dismiss()
     const anchor = tourStep.anchor
-    if (anchor === 'entry-purpose' || anchor === 'entry-amount') {
+    if (anchor === 'entry-amount') {
+      // Ready to type: the keyboard opens with the step.
+      scrollRef.current?.scrollTo({ y: 0, animated: true })
+      const t = setTimeout(() => inputRef.current?.focus(), 300)
+      return () => clearTimeout(t)
+    }
+    Keyboard.dismiss()
+    if (anchor === 'entry-purpose') {
       scrollRef.current?.scrollTo({ y: 0, animated: true })
     } else if (
       anchor === 'entry-category' ||
@@ -525,6 +546,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       const isFirst = before === 0 && !settings.hasSavedTransaction
       if (isFirst) savedThisSession.current = true
       await insertTransaction(row)
+      notifyTour('transaction-saved')
       if (category) {
         setAllCategories(await loadCategoryRecords())
       }
@@ -544,12 +566,17 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             startSheetSeen: true,
             hasSavedTransaction: true,
             activityHintPending: true,
-            exploreTutorialOffered: true,
+            exploreToursOffered: true,
           })
         } catch {
           // The row is saved. Still show it on Activity if the flag write fails.
         }
         navigation.navigate('Activity', { screen: 'ActivityHome' })
+      } else if (!settings.hasSavedTransaction) {
+        // Texts booked during onboarding filled the ledger first. This is still
+        // the first entry typed here, so the legend goes and stays gone.
+        setShowLegend(false)
+        void updateSettings({ hasSavedTransaction: true }).catch(() => {})
       }
       onSaved?.()
     } finally {

@@ -107,7 +107,7 @@ it.each([
     expect(existsSync(`${sourcePath}-wal`)).toBe(false)
 
     const dbBytes = new Uint8Array(readFileSync(sourcePath))
-    const settings = { startupView: 'activity', appearance: 'dark', amoled: true, tutorialSeen: true }
+    const settings = { startupView: 'activity', appearance: 'dark', amoled: true, tourSeen: true }
     const file = await createBackup({
       dbBytes,
       settings,

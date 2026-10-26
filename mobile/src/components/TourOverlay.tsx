@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   BackHandler,
   Keyboard,
@@ -12,6 +12,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useTour, type TourRect } from '../TourContext'
+import { useToast } from '../ToastContext'
+import { stepBlocksScreen } from '../tour'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 
@@ -20,12 +22,32 @@ const CARD_GAP = 12
 
 /** Dims the screen around the current step and lets taps through the highlighted control. */
 export function TourOverlay() {
-  const { step, title, index, count, anchorRect, onPlace, next, back, finish } =
+  const { step, title, index, count, anchorRect, onPlace, fromList, next, back, skip } =
     useTour()
   const { colors, styles } = useThemedStyles(makeStyles)
   const insets = useSafeAreaInsets()
   const { width: windowW, height: windowH } = useWindowDimensions()
   const [keyboard, setKeyboard] = useState(0)
+  const toast = useToast()
+  // From the list, closing returns there. Otherwise say where tours live.
+  const skipTour = () => {
+    skip()
+    if (!fromList) {
+      toast.show({
+        message: 'You can take tours anytime in Customize → Tours.',
+        durationMs: 4000,
+      })
+    }
+  }
+  // Anchors report window coordinates. The overlay is positioned inside its
+  // parent, so subtract wherever that parent starts in the window.
+  const rootRef = useRef<View>(null)
+  const [origin, setOrigin] = useState({ x: 0, y: 0 })
+  const measureRoot = () => {
+    rootRef.current?.measureInWindow((x, y) => {
+      setOrigin((prev) => (prev.x === x && prev.y === y ? prev : { x, y }))
+    })
+  }
 
   useEffect(() => {
     if (!step) return
@@ -44,27 +66,36 @@ export function TourOverlay() {
   useEffect(() => {
     if (!step || !onPlace) return
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      back()
+      if (index === 0) skipTour()
+      else back()
       return true
     })
     return () => sub.remove()
-  }, [back, onPlace, step])
+  })
 
   if (!step || !onPlace) return null
 
-  const hole = anchorRect ? clampHole(anchorRect, windowW, windowH) : null
-  const cardPosition = placeCard(hole, windowH, Math.max(insets.bottom, keyboard))
+  const hole = anchorRect
+    ? clampHole({ ...anchorRect, x: anchorRect.x - origin.x, y: anchorRect.y - origin.y }, windowW, windowH)
+    : null
+  // Wide enough that the frame's border covers the screen from any hole.
+  const frame = Math.max(windowW, windowH) * 2
+  const blocks = stepBlocksScreen(step)
+  const waiting = step.advanceOn != null
+  const cardPosition = !hole && !stepBlocksScreen(step)
+    ? { left: space.lg, right: space.lg, top: insets.top + space.lg }
+    : placeCard(hole, windowH, Math.max(insets.bottom, keyboard))
 
   return (
-    <View style={styles.root} pointerEvents="box-none">
+    <View ref={rootRef} onLayout={measureRoot} style={styles.root} pointerEvents="box-none">
       {hole ? (
         <>
           <View
-            style={[styles.dim, { top: 0, left: 0, right: 0, height: hole.y }]}
+            style={[styles.block, { top: 0, left: 0, right: 0, height: hole.y }]}
           />
           <View
             style={[
-              styles.dim,
+              styles.block,
               {
                 top: hole.y,
                 left: 0,
@@ -75,7 +106,7 @@ export function TourOverlay() {
           />
           <View
             style={[
-              styles.dim,
+              styles.block,
               {
                 top: hole.y,
                 left: hole.x + hole.width,
@@ -86,12 +117,28 @@ export function TourOverlay() {
           />
           <View
             style={[
-              styles.dim,
+              styles.block,
               {
                 top: hole.y + hole.height,
                 left: 0,
                 right: 0,
                 bottom: 0,
+              },
+            ]}
+          />
+          {/* One frame with a rounded opening, so the dim follows the ring's corners. */}
+          <View
+            pointerEvents="none"
+            style={[
+              styles.frame,
+              {
+                top: hole.y - frame,
+                left: hole.x - frame,
+                width: hole.width + frame * 2,
+                height: hole.height + frame * 2,
+                borderWidth: frame,
+                borderRadius: frame + radius.lg,
+                borderColor: colors.overlay,
               },
             ]}
           />
@@ -109,17 +156,17 @@ export function TourOverlay() {
             ]}
           />
         </>
-      ) : (
+      ) : blocks ? (
         <View style={[styles.dim, { top: 0, left: 0, right: 0, bottom: 0 }]} />
-      )}
+      ) : null}
       <View style={[styles.card, cardPosition]}>
         <View style={styles.cardTop}>
           <Text style={styles.kicker}>{title}</Text>
           <Pressable
-            onPress={() => finish(true)}
+            onPress={skipTour}
             style={styles.close}
             accessibilityRole="button"
-            accessibilityLabel="Close tour"
+            accessibilityLabel={fromList ? 'Close tour' : 'Skip tour'}
           >
             <Ionicons name="close" size={20} color={colors.textMuted} />
           </Pressable>
@@ -143,16 +190,20 @@ export function TourOverlay() {
           ) : (
             <View />
           )}
-          <Pressable
-            onPress={next}
-            style={styles.next}
-            accessibilityRole="button"
-            accessibilityLabel={index + 1 === count ? 'Done' : 'Next'}
-          >
-            <Text style={[styles.nextText, { color: colors.onPrimary }]}>
-              {index + 1 === count ? 'Done' : 'Next'}
-            </Text>
-          </Pressable>
+          {waiting ? (
+            <Text style={styles.waitText}>Do it to continue</Text>
+          ) : (
+            <Pressable
+              onPress={next}
+              style={styles.next}
+              accessibilityRole="button"
+              accessibilityLabel={index + 1 === count ? 'Done' : 'Next'}
+            >
+              <Text style={[styles.nextText, { color: colors.onPrimary }]}>
+                {index + 1 === count ? 'Done' : 'Next'}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
     </View>
@@ -209,6 +260,13 @@ function makeStyles(colors: ThemeColors) {
     dim: {
       position: 'absolute',
       backgroundColor: colors.overlay,
+    },
+    // Around the hole: catch taps; the frame draws the dim.
+    block: {
+      position: 'absolute',
+    },
+    frame: {
+      position: 'absolute',
     },
     ring: {
       position: 'absolute',
@@ -279,6 +337,10 @@ function makeStyles(colors: ThemeColors) {
     nextText: {
       fontSize: font.body,
       fontWeight: '700',
+    },
+    waitText: {
+      fontSize: font.small,
+      color: colors.textMuted,
     },
   })
 }

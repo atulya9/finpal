@@ -22,15 +22,15 @@ export function showActivityHint(settings: AppSettings): boolean {
   return settings.activityHintPending
 }
 
-export function showExploreTutorial(settings: AppSettings): boolean {
+export function showExploreTours(settings: AppSettings): boolean {
   return (
-    settings.exploreTutorialOffered &&
-    !settings.exploreTutorialDismissed &&
-    !settings.tutorialSeen
+    settings.exploreToursOffered &&
+    !settings.exploreToursDismissed &&
+    !settings.tourSeen
   )
 }
 
-/** Top-of-Customize prompt. The Tutorial row itself always stays. */
-export function showTutorialPrompt(settings: AppSettings): boolean {
-  return !settings.tutorialSeen && !settings.tutorialPromptDismissed
+/** Top-of-Customize prompt. The Tours row itself always stays. */
+export function showToursPrompt(settings: AppSettings): boolean {
+  return !settings.tourSeen && !settings.tourPromptDismissed
 }

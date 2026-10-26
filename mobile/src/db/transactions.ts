@@ -361,3 +361,14 @@ export async function deleteTransactions(ids: string[]): Promise<void> {
     }
   })
 }
+
+/** When the newest text still waiting for review arrived, or null when none wait. */
+export async function latestReviewAt(): Promise<string | null> {
+  const db = await getDb()
+  const row = await db.getFirstAsync<{ received_at: string }>(
+    `SELECT received_at FROM transactions
+     WHERE confirmed_at IS NULL AND ignored_at IS NULL
+     ORDER BY received_at DESC LIMIT 1`,
+  )
+  return row?.received_at ?? null
+}

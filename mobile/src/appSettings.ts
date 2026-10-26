@@ -31,13 +31,15 @@ export type AppSettings = {
   hasSavedTransaction: boolean
   /** First save landed on Activity; the month hint is still up. */
   activityHintPending: boolean
-  /** First save should offer the Activity tutorial link once. */
-  exploreTutorialOffered: boolean
-  exploreTutorialDismissed: boolean
-  /** Opened Customize → Tutorial. */
-  tutorialSeen: boolean
+  /** First save should offer the Activity tour link once. */
+  exploreToursOffered: boolean
+  exploreToursDismissed: boolean
+  /** Opened Customize → Tours. */
+  tourSeen: boolean
   /** Customize prompt: Don't show again. */
-  tutorialPromptDismissed: boolean
+  tourPromptDismissed: boolean
+  /** Getting started still to run once, for the way the user chose to track. */
+  gettingStartedPending: 'manual' | 'sms' | null
   /** On-device error log. Off until the user opts in. */
   debugLog: boolean
 }
@@ -62,10 +64,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   startSheetSeen: false,
   hasSavedTransaction: false,
   activityHintPending: false,
-  exploreTutorialOffered: false,
-  exploreTutorialDismissed: false,
-  tutorialSeen: false,
-  tutorialPromptDismissed: false,
+  exploreToursOffered: false,
+  exploreToursDismissed: false,
+  tourSeen: false,
+  tourPromptDismissed: false,
+  gettingStartedPending: null,
   debugLog: false,
 }
 
@@ -100,10 +103,17 @@ export function parseAppSettings(raw: unknown): AppSettings {
     startSheetSeen: record.startSheetSeen === true,
     hasSavedTransaction: record.hasSavedTransaction === true,
     activityHintPending: record.activityHintPending === true,
-    exploreTutorialOffered: record.exploreTutorialOffered === true,
-    exploreTutorialDismissed: record.exploreTutorialDismissed === true,
-    tutorialSeen: record.tutorialSeen === true,
-    tutorialPromptDismissed: record.tutorialPromptDismissed === true,
+    exploreToursOffered:
+      record.exploreToursOffered === true || record.exploreTutorialOffered === true,
+    exploreToursDismissed:
+      record.exploreToursDismissed === true || record.exploreTutorialDismissed === true,
+    tourSeen: record.tourSeen === true || record.tutorialSeen === true,
+    tourPromptDismissed:
+      record.tourPromptDismissed === true || record.tutorialPromptDismissed === true,
+    gettingStartedPending:
+      record.gettingStartedPending === 'manual' || record.gettingStartedPending === 'sms'
+        ? record.gettingStartedPending
+        : null,
     debugLog: record.debugLog === true,
   }
 }

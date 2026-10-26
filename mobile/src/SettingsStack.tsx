@@ -14,7 +14,7 @@ import { PrivacyScreen } from './screens/PrivacyScreen'
 import { ShortcutsScreen } from './screens/ShortcutsScreen'
 import { SmsRulesScreen } from './screens/SmsRulesScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
-import { TutorialScreen } from './screens/TutorialScreen'
+import { ToursScreen } from './screens/ToursScreen'
 import type { SettingsStackParamList } from './navigation'
 import { loadCategoryRecords, type CategoryRecord } from './storage'
 
@@ -102,9 +102,9 @@ export function SettingsStack({
           <NotificationsScreen onBack={() => navigation.goBack()} />
         )}
       </Stack.Screen>
-      <Stack.Screen name="Tutorial">
+      <Stack.Screen name="Tours">
         {({ navigation }) => (
-          <TutorialScreen onBack={() => navigation.goBack()} />
+          <ToursScreen onBack={() => navigation.goBack()} />
         )}
       </Stack.Screen>
     </Stack.Navigator>

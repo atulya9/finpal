@@ -74,6 +74,7 @@ export function ActivityStack({
             month={route.params?.month}
             facet={route.params?.facet}
             returnTo={route.params?.returnTo}
+            review={route.params?.review}
           />
         )}
       </Stack.Screen>

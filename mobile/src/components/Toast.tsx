@@ -134,6 +134,9 @@ function makeStyles(colors: ThemeColors) {
       position: 'absolute',
       left: 0,
       right: 0,
+      // Above the screens and the tour overlay (20 / 24) on Android too.
+      zIndex: 30,
+      elevation: 30,
     },
     pill: {
       marginHorizontal: space.lg,

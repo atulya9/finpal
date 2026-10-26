@@ -6,7 +6,7 @@ import type { IncomingSms } from '../sms/capture'
 import { applyIncomingSms } from '../sms/applySms'
 import { SCHEMA_SQL, SEED_CATEGORIES } from './schema'
 import { refreshSmsEnrichment } from './smsEnrichment'
-import { loadTransactionById, setTransactionsIgnored, updateTransaction } from './transactions'
+import { latestReviewAt, loadTransactionById, setTransactionsIgnored, updateTransaction } from './transactions'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock('./client', () => ({
@@ -247,5 +247,22 @@ describe('setTransactionsIgnored', () => {
     await refreshSmsEnrichment()
     expect(await entry(first)).toMatchObject({ ignored: false })
     expect(await entry(past)).toMatchObject({ ignored: true })
+  })
+})
+
+describe('latestReviewAt', () => {
+  it('is null when nothing waits for review', async () => {
+    insertManual('m1', null, '2026-10-08T01:00:00.000Z')
+    insertManual('m2', '2026-10-08T02:00:00.000Z', null)
+    expect(await latestReviewAt()).toBeNull()
+  })
+
+  it('returns the newest unconfirmed, unignored row', async () => {
+    insertManual('old', null, null)
+    sqlite.prepare(`UPDATE transactions SET received_at='2026-09-01T00:00:00.000Z' WHERE id='old'`).run()
+    insertManual('new', null, null)
+    insertManual('ignored', '2026-10-09T00:00:00.000Z', null)
+    sqlite.prepare(`UPDATE transactions SET received_at='2026-10-20T00:00:00.000Z' WHERE id='ignored'`).run()
+    expect(await latestReviewAt()).toBe('2026-10-08T01:00:00.000Z')
   })
 })

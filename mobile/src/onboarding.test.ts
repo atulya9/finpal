@@ -3,9 +3,9 @@ import { DEFAULT_SETTINGS, type AppSettings } from './appSettings'
 import {
   showActivityHint,
   showEntryLegend,
-  showExploreTutorial,
+  showExploreTours,
   showStartSheet,
-  showTutorialPrompt,
+  showToursPrompt,
 } from './onboarding'
 
 function settings(patch: Partial<AppSettings> = {}): AppSettings {
@@ -18,8 +18,8 @@ describe('first-run visibility', () => {
     expect(showStartSheet(0, fresh)).toBe(true)
     expect(showEntryLegend(0, fresh)).toBe(true)
     expect(showActivityHint(fresh)).toBe(false)
-    expect(showExploreTutorial(fresh)).toBe(false)
-    expect(showTutorialPrompt(fresh)).toBe(true)
+    expect(showExploreTours(fresh)).toBe(false)
+    expect(showToursPrompt(fresh)).toBe(true)
   })
 
   it('hides the sheet after skip, and keeps the legend until a save', () => {
@@ -40,45 +40,45 @@ describe('first-run visibility', () => {
     expect(showStartSheet(0, saved)).toBe(false)
   })
 
-  it('offers the Activity hint and tutorial link only after the first save', () => {
+  it('offers the Activity hint and tour link only after the first save', () => {
     const landed = settings({
       hasSavedTransaction: true,
       activityHintPending: true,
-      exploreTutorialOffered: true,
+      exploreToursOffered: true,
     })
     expect(showActivityHint(landed)).toBe(true)
-    expect(showExploreTutorial(landed)).toBe(true)
-    expect(showTutorialPrompt(landed)).toBe(true)
+    expect(showExploreTours(landed)).toBe(true)
+    expect(showToursPrompt(landed)).toBe(true)
   })
 
   it('hides the link when dismissed, and the prompt only when asked', () => {
     const dismissedLink = settings({
-      exploreTutorialOffered: true,
-      exploreTutorialDismissed: true,
+      exploreToursOffered: true,
+      exploreToursDismissed: true,
       activityHintPending: true,
     })
-    expect(showExploreTutorial(dismissedLink)).toBe(false)
+    expect(showExploreTours(dismissedLink)).toBe(false)
     expect(showActivityHint(dismissedLink)).toBe(true)
-    expect(showTutorialPrompt(dismissedLink)).toBe(true)
+    expect(showToursPrompt(dismissedLink)).toBe(true)
 
     const promptOff = settings({
-      tutorialPromptDismissed: true,
-      exploreTutorialOffered: true,
+      tourPromptDismissed: true,
+      exploreToursOffered: true,
       activityHintPending: true,
     })
-    expect(showTutorialPrompt(promptOff)).toBe(false)
-    expect(showExploreTutorial(promptOff)).toBe(true)
+    expect(showToursPrompt(promptOff)).toBe(false)
+    expect(showExploreTours(promptOff)).toBe(true)
     expect(showActivityHint(promptOff)).toBe(true)
   })
 
-  it('hides the prompt and the link once the tutorial has been opened', () => {
+  it('hides the prompt and the link once the tours have been opened', () => {
     const seen = settings({
-      tutorialSeen: true,
-      exploreTutorialOffered: true,
+      tourSeen: true,
+      exploreToursOffered: true,
       activityHintPending: true,
     })
-    expect(showTutorialPrompt(seen)).toBe(false)
-    expect(showExploreTutorial(seen)).toBe(false)
+    expect(showToursPrompt(seen)).toBe(false)
+    expect(showExploreTours(seen)).toBe(false)
     expect(showActivityHint(seen)).toBe(true)
   })
 })
