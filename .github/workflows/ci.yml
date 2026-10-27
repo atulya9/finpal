@@ -16,6 +16,8 @@ on:
       - 'tsconfig.node.json'
       - 'components.json'
       - '.oxlintrc.json'
+      - '.prettierrc.json'
+      - '.prettierignore'
       - 'scripts/**'
       - '.github/workflows/ci.yml'
   pull_request:
@@ -33,6 +35,8 @@ on:
       - 'tsconfig.node.json'
       - 'components.json'
       - '.oxlintrc.json'
+      - '.prettierrc.json'
+      - '.prettierignore'
       - 'scripts/**'
       - '.github/workflows/ci.yml'
 
@@ -58,7 +62,10 @@ jobs:
         run: npm ci
 
       - name: Lint
-        run: npm run lint
+        run: npx oxlint --ignore-pattern 'mobile/**'
+
+      - name: Check formatting
+        run: npx prettier --check . '!mobile/**'
 
       - name: Test
         run: npm run test

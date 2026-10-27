@@ -6,12 +6,18 @@ on:
     paths:
       - 'mobile/**'
       - 'vitest.mobile.config.ts'
+      - '.oxlintrc.json'
+      - '.prettierrc.json'
+      - '.prettierignore'
       - '.github/workflows/ci-mobile.yml'
   pull_request:
     branches: [main]
     paths:
       - 'mobile/**'
       - 'vitest.mobile.config.ts'
+      - '.oxlintrc.json'
+      - '.prettierrc.json'
+      - '.prettierignore'
       - '.github/workflows/ci-mobile.yml'
 
 concurrency:
@@ -38,6 +44,12 @@ jobs:
       - name: Install mobile dependencies
         working-directory: mobile
         run: npm ci
+
+      - name: Lint
+        run: npx oxlint mobile
+
+      - name: Check formatting
+        run: npx prettier --check mobile
 
       - name: Test
         run: npm run test -- --config vitest.mobile.config.ts
