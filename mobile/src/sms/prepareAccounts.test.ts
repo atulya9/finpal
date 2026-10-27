@@ -8,7 +8,10 @@ import { dropUnusedAccounts, prepareSmsAccounts } from './prepareAccounts'
 import { replaceSmsLedger } from './reloadLedger'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
-vi.mock('../db/client', () => ({ getDb: async () => state.db, trackDbWork: <T>(fn: () => Promise<T>) => fn() }))
+vi.mock('../db/client', () => ({
+  getDb: async () => state.db,
+  trackDbWork: <T>(fn: () => Promise<T>) => fn(),
+}))
 
 let sqlite: DatabaseSync
 
@@ -55,7 +58,11 @@ const iciciCredit: IncomingSms = {
 }
 
 function accounts(): { type: string; last4: string | null; icon_key: string | null }[] {
-  return sqlite.prepare("SELECT type, last4, icon_key FROM accounts WHERE type <> 'cash' ORDER BY last4, icon_key").all() as never
+  return sqlite
+    .prepare(
+      "SELECT type, last4, icon_key FROM accounts WHERE type <> 'cash' ORDER BY last4, icon_key",
+    )
+    .all() as never
 }
 
 beforeEach(() => {
@@ -105,7 +112,12 @@ describe('prepareSmsAccounts', () => {
       receivedAt: at,
       body: 'ICICI Bank Acct XX1111 debited for Rs 15.00 on 27-Sep-26; Sunrise Optics credited. UPI:345678901234.',
     }
-    const ignore = { id: 'r', source: 'user' as const, when: { merchantContains: ['sunrise'] }, then: { action: 'ignore' as const } }
+    const ignore = {
+      id: 'r',
+      source: 'user' as const,
+      when: { merchantContains: ['sunrise'] },
+      then: { action: 'ignore' as const },
+    }
     await prepareSmsAccounts([optics], [ignore], adapter())
     expect(accounts()).toEqual([])
     await prepareSmsAccounts([optics], [], adapter())
@@ -121,11 +133,15 @@ describe('prepareSmsAccounts', () => {
 describe('dropUnusedAccounts', () => {
   it('deletes only the listed accounts that no transaction uses', async () => {
     const created = await prepareSmsAccounts([hdfcToIcici, iciciCredit], [], adapter())
-    const hdfc = sqlite.prepare("SELECT id FROM accounts WHERE last4 = '1111'").get() as { id: string }
-    sqlite.prepare(
-      `INSERT INTO transactions (id, amount_paise, direction, kind, origin, received_at, created_at, updated_at, account_id)
+    const hdfc = sqlite.prepare("SELECT id FROM accounts WHERE last4 = '1111'").get() as {
+      id: string
+    }
+    sqlite
+      .prepare(
+        `INSERT INTO transactions (id, amount_paise, direction, kind, origin, received_at, created_at, updated_at, account_id)
        VALUES ('t', 100, 'debit', 'spend', 'manual', '2026-06-01', '2026-06-01', '2026-06-01', ?)`,
-    ).run(hdfc.id)
+      )
+      .run(hdfc.id)
     expect(await dropUnusedAccounts(created, adapter())).toBe(1)
     expect(accounts()).toEqual([{ type: 'bank', last4: '1111', icon_key: 'hdfc' }])
   })
@@ -136,10 +152,14 @@ describe('replaceSmsLedger', () => {
     const phases = new Set<string | undefined>()
     await replaceSmsLedger([hdfcToIcici, iciciCredit], (progress) => phases.add(progress.phase))
     expect([...phases]).toEqual(['booking'])
-    expect(sqlite.prepare(
-      `SELECT t.kind, a.last4 AS account, c.last4 AS counterparty FROM transactions t
+    expect(
+      sqlite
+        .prepare(
+          `SELECT t.kind, a.last4 AS account, c.last4 AS counterparty FROM transactions t
        LEFT JOIN accounts a ON a.id = t.account_id
        LEFT JOIN accounts c ON c.id = t.counterparty_account_id`,
-    ).all()).toEqual([{ kind: 'transfer', account: '1111', counterparty: '2222' }])
+        )
+        .all(),
+    ).toEqual([{ kind: 'transfer', account: '1111', counterparty: '2222' }])
   })
 })

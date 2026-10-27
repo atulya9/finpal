@@ -46,14 +46,7 @@ import {
   type CategoryRecord,
   type LabelRecord,
 } from '../storage'
-import {
-  displayAccent,
-  font,
-  radius,
-  space,
-  touchMin,
-  type ThemeColors,
-} from '../theme'
+import { displayAccent, font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { BackButton, Button, Chip } from '../ui'
 import { AccountIcon } from '../components/AccountIcon'
 import { TourAnchor } from '../components/TourAnchor'
@@ -136,15 +129,13 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
   )
 
   useEffect(() => {
-    void Promise.all([
-      loadCategoryRecords(),
-      loadLabelRecords(),
-      loadAccountRecords(),
-    ]).then(([nextCategories, nextLabels, nextAccounts]) => {
-      setCategories(nextCategories)
-      setCatalog(nextLabels)
-      setAccounts(nextAccounts)
-    })
+    void Promise.all([loadCategoryRecords(), loadLabelRecords(), loadAccountRecords()]).then(
+      ([nextCategories, nextLabels, nextAccounts]) => {
+        setCategories(nextCategories)
+        setCatalog(nextLabels)
+        setAccounts(nextAccounts)
+      },
+    )
     if (!editing) {
       void loadBudgetRecords().then((rows) => {
         setColor(pickUnusedBudgetColor(rows.map((b) => b.color)))
@@ -186,14 +177,14 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
   }
 
   const scheduleUnchanged = Boolean(
-    editing
-    && repeats === editing.repeats
-    && sameLocalDay(startsAt, editing.startsAt)
-    && sameLocalDay(endsAt, editing.endsAt),
+    editing &&
+    repeats === editing.repeats &&
+    sameLocalDay(startsAt, editing.startsAt) &&
+    sameLocalDay(endsAt, editing.endsAt),
   )
   const scheduleHint = describeSchedule(startsAt, endsAt, repeats, {
-    activeFrom: scheduleUnchanged ? editing?.activeFrom ?? null : null,
-    untilAt: scheduleUnchanged ? editing?.untilAt ?? null : null,
+    activeFrom: scheduleUnchanged ? (editing?.activeFrom ?? null) : null,
+    untilAt: scheduleUnchanged ? (editing?.untilAt ?? null) : null,
   })
 
   const openAndroidDate = useCallback(
@@ -252,9 +243,7 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
       color,
     }
 
-    const next = editing
-      ? await updateBudget(editing.id, input)
-      : await createBudget(input)
+    const next = editing ? await updateBudget(editing.id, input) : await createBudget(input)
     onSaved(next)
   }
 
@@ -262,9 +251,7 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
         <BackButton label="Budgets" onPress={onBack} />
-        <Text style={styles.heading}>
-          {editing ? 'Edit budget' : 'New budget'}
-        </Text>
+        <Text style={styles.heading}>{editing ? 'Edit budget' : 'New budget'}</Text>
       </View>
 
       <KeyboardAvoidingView
@@ -302,17 +289,13 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
                 onChangeText={setAmountText}
                 placeholder="10000"
                 placeholderTextColor={colors.textMuted}
-                keyboardType={
-                  Platform.OS === 'ios' ? 'decimal-pad' : 'numeric'
-                }
+                keyboardType={Platform.OS === 'ios' ? 'decimal-pad' : 'numeric'}
                 style={styles.input}
                 autoCorrect={false}
                 autoFocus={!editing}
               />
               {parseRupeesToPaise(amountText) ? (
-                <Text style={styles.hint}>
-                  {formatPaiseAsInr(parseRupeesToPaise(amountText)!)}
-                </Text>
+                <Text style={styles.hint}>{formatPaiseAsInr(parseRupeesToPaise(amountText)!)}</Text>
               ) : null}
             </View>
           </TourAnchor>
@@ -320,9 +303,7 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
           <TourAnchor id="budget-category">
             <View ref={categoryRef} collapsable={false} style={styles.field}>
               <Text style={styles.label}>Categories</Text>
-              <Text style={styles.hint}>
-                Optional. Counts spend in any of these.
-              </Text>
+              <Text style={styles.hint}>Optional. Counts spend in any of these.</Text>
               <View style={styles.chipCloud}>
                 <Chip
                   label="All categories"
@@ -349,9 +330,7 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
           {accounts.length > 1 || accountIds.size > 0 ? (
             <View style={styles.field}>
               <Text style={styles.label}>Accounts</Text>
-              <Text style={styles.hint}>
-                Optional. Counts spend paid from any of these.
-              </Text>
+              <Text style={styles.hint}>Optional. Counts spend paid from any of these.</Text>
               <View style={styles.chipCloud}>
                 <Chip
                   label="All accounts"
@@ -367,7 +346,12 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
                       selected={on}
                       multiple
                       leading={
-                        <AccountIcon iconKey={item.iconKey} emoji={item.emoji} type={item.type} size={18} />
+                        <AccountIcon
+                          iconKey={item.iconKey}
+                          emoji={item.emoji}
+                          type={item.type}
+                          size={18}
+                        />
                       }
                       onPress={() => setAccountIds((prev) => toggleMember(prev, item.id))}
                     />
@@ -379,13 +363,9 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
 
           <View style={styles.field}>
             <Text style={styles.label}>Labels</Text>
-            <Text style={styles.hint}>
-              Optional. Counts spend tagged with any of these.
-            </Text>
+            <Text style={styles.hint}>Optional. Counts spend tagged with any of these.</Text>
             {catalog.length === 0 ? (
-              <Text style={styles.hint}>
-                No labels yet. Create them in Customize.
-              </Text>
+              <Text style={styles.hint}>No labels yet. Create them in Customize.</Text>
             ) : (
               <View style={styles.chipCloud}>
                 {catalog.map((item) => {
@@ -432,9 +412,10 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
             <View style={styles.chipCloud}>
               {PRESETS.map((opt) => {
                 const range = presetRange(opt.value, new Date())
-                const on = repeats
-                  && sameLocalDay(startsAt, range.startsAt)
-                  && sameLocalDay(endsAt, range.endsAt)
+                const on =
+                  repeats &&
+                  sameLocalDay(startsAt, range.startsAt) &&
+                  sameLocalDay(endsAt, range.endsAt)
                 return (
                   <Chip
                     key={opt.value}
@@ -532,110 +513,110 @@ function formatDay(d: Date): string {
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  flex: {
-    flex: 1,
-  },
-  header: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    paddingBottom: space.lg,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    gap: space.xs,
-  },
-  heading: {
-    fontSize: font.title,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  scroll: {
-    padding: space.lg,
-    paddingBottom: space.xl,
-    gap: space.lg,
-  },
-  field: {
-    gap: space.sm,
-  },
-  label: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  hint: {
-    fontSize: font.small,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-  },
-  switchCopy: {
-    flex: 1,
-    gap: space.xs,
-  },
-  input: {
-    minHeight: touchMin,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: space.md,
-    fontSize: font.body,
-    color: colors.text,
-    backgroundColor: colors.surface,
-  },
-  chipCloud: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.sm,
-  },
-  colorRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.sm,
-  },
-  colorDot: {
-    width: 32,
-    height: 32,
-    borderRadius: radius.xl,
-    borderWidth: 2,
-    borderColor: 'transparent',
-  },
-  colorDotOn: {
-    borderColor: colors.text,
-  },
-  dateBtn: {
-    minHeight: touchMin,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: space.md,
-    backgroundColor: colors.surface,
-    justifyContent: 'center',
-  },
-  dateBtnText: {
-    fontSize: font.body,
-    color: colors.text,
-    fontWeight: '500',
-  },
-  iosPickerWrap: {
-    alignItems: 'center',
-  },
-  dateDone: {
-    alignSelf: 'center',
-  },
-  footer: {
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-})
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    flex: {
+      flex: 1,
+    },
+    header: {
+      paddingHorizontal: space.lg,
+      paddingTop: space.sm,
+      paddingBottom: space.lg,
+      backgroundColor: colors.surface,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+      gap: space.xs,
+    },
+    heading: {
+      fontSize: font.title,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    scroll: {
+      padding: space.lg,
+      paddingBottom: space.xl,
+      gap: space.lg,
+    },
+    field: {
+      gap: space.sm,
+    },
+    label: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    hint: {
+      fontSize: font.small,
+      color: colors.textMuted,
+      lineHeight: 18,
+    },
+    switchRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.md,
+    },
+    switchCopy: {
+      flex: 1,
+      gap: space.xs,
+    },
+    input: {
+      minHeight: touchMin,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: space.md,
+      fontSize: font.body,
+      color: colors.text,
+      backgroundColor: colors.surface,
+    },
+    chipCloud: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: space.sm,
+    },
+    colorRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: space.sm,
+    },
+    colorDot: {
+      width: 32,
+      height: 32,
+      borderRadius: radius.xl,
+      borderWidth: 2,
+      borderColor: 'transparent',
+    },
+    colorDotOn: {
+      borderColor: colors.text,
+    },
+    dateBtn: {
+      minHeight: touchMin,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: space.md,
+      backgroundColor: colors.surface,
+      justifyContent: 'center',
+    },
+    dateBtnText: {
+      fontSize: font.body,
+      color: colors.text,
+      fontWeight: '500',
+    },
+    iosPickerWrap: {
+      alignItems: 'center',
+    },
+    dateDone: {
+      alignSelf: 'center',
+    },
+    footer: {
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+  })
 }

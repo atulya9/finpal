@@ -14,9 +14,7 @@ export type ActivityTotals = {
  * are applied by the caller, and review rows are never passed in. The
  * `countsAs*` helpers already drop review and ignored rows wherever they are.
  */
-export function activityTotals(
-  rows: readonly ManualTransaction[],
-): ActivityTotals {
+export function activityTotals(rows: readonly ManualTransaction[]): ActivityTotals {
   let spend = 0
   let income = 0
   let transferred = 0

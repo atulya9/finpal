@@ -28,9 +28,7 @@ export function fireNumberForRate(annualExpensesToday: number, swrDecimal: numbe
 }
 
 /** Normalize open-ended vs a positive month count. */
-export function normalizeDurationMonths(
-  durationMonths: number | null | undefined,
-): number | null {
+export function normalizeDurationMonths(durationMonths: number | null | undefined): number | null {
   if (durationMonths == null || !Number.isFinite(durationMonths)) return null
   const d = Math.floor(durationMonths)
   return d > 0 ? d : null
@@ -98,13 +96,10 @@ export function annualizeEveryAmount(amount: number, everyMonths: number): numbe
 }
 
 /** True when absolute month index (0-based from now) is a payment month. */
-export function isPaymentMonth(
-  year: number,
-  monthInYear: number,
-  everyMonths: number,
-): boolean {
+export function isPaymentMonth(year: number, monthInYear: number, everyMonths: number): boolean {
   const n = Math.max(1, Math.floor(everyMonths))
-  const abs = Math.max(0, Math.floor(year)) * 12 + Math.min(11, Math.max(0, Math.floor(monthInYear)))
+  const abs =
+    Math.max(0, Math.floor(year)) * 12 + Math.min(11, Math.max(0, Math.floor(monthInYear)))
   return abs % n === 0
 }
 
@@ -154,10 +149,7 @@ export function annualizeRecurringExpenses(
  * Recurring annual spend at a future year: each still-due payment grown by
  * that line’s inflation: amount × (1+eInf)^year × payment count in year.
  */
-export function recurringSpendRealAtYear(
-  expenses: FireExpenseLine[],
-  year: number,
-): number {
+export function recurringSpendRealAtYear(expenses: FireExpenseLine[], year: number): number {
   const y = Math.max(0, Math.floor(year))
   let annual = 0
   for (const e of expenses) {
@@ -228,9 +220,7 @@ export function computeFire(input: FireInput): FireBreakdown {
       ? Math.max(fireAge, Math.floor(clampNonNeg(input.expectedLife)))
       : null
   const lifeHorizon =
-    expectedLife != null
-      ? Math.max(1, expectedLife - currentAge)
-      : FIRE_MAX_YEARS_DEFAULT
+    expectedLife != null ? Math.max(1, expectedLife - currentAge) : FIRE_MAX_YEARS_DEFAULT
   const maxYears = Math.min(
     100,
     Math.max(1, Math.floor(input.maxYears ?? Math.min(FIRE_MAX_YEARS_DEFAULT, lifeHorizon))),
@@ -243,12 +233,10 @@ export function computeFire(input: FireInput): FireBreakdown {
   const oneTimeExpenses = expenses.filter((e) => e.frequency === 'once')
   const hasHorizon =
     expenses.some(
-      (e) =>
-        e.frequency === 'every' && normalizeDurationMonths(e.durationMonths) != null,
+      (e) => e.frequency === 'every' && normalizeDurationMonths(e.durationMonths) != null,
     ) ||
     investments.some(
-      (i) =>
-        i.frequency === 'every' && normalizeDurationMonths(i.durationMonths) != null,
+      (i) => i.frequency === 'every' && normalizeDurationMonths(i.durationMonths) != null,
     )
 
   notes.push(
@@ -303,29 +291,19 @@ export function computeFire(input: FireInput): FireBreakdown {
     .map((t) => t.yearsToReach as number)
     .sort((a, b) => a - b)[0]
 
-  if (
-    targets.length > 0 &&
-    annualExpensesToday > 0 &&
-    earliest == null &&
-    investments.length > 0
-  ) {
+  if (targets.length > 0 && annualExpensesToday > 0 && earliest == null && investments.length > 0) {
     notes.push(
       `No withdrawal-rate target was reached within ${maxYears} years under these assumptions.`,
     )
   }
 
   const earliestYearsToFire = earliest ?? null
-  const earliestFireAge =
-    earliestYearsToFire != null ? currentAge + earliestYearsToFire : null
+  const earliestFireAge = earliestYearsToFire != null ? currentAge + earliestYearsToFire : null
 
   // Lowest withdrawal rate = smallest % (hardest / largest corpus target)
-  const lowestRateTarget = sim.targets
-    .slice()
-    .sort((a, b) => a.ratePercent - b.ratePercent)[0]
+  const lowestRateTarget = sim.targets.slice().sort((a, b) => a.ratePercent - b.ratePercent)[0]
   const lowestRateFireAge =
-    lowestRateTarget?.yearsToReach != null
-      ? currentAge + lowestRateTarget.yearsToReach
-      : null
+    lowestRateTarget?.yearsToReach != null ? currentAge + lowestRateTarget.yearsToReach : null
 
   const chartEndAge = resolveChartEndAge({
     currentAge,
@@ -385,9 +363,7 @@ function simulate(input: {
 }): { projection: FireYearPoint[]; targets: FireTargetResult[] } {
   const { investments, expenses, oneTimeExpenses, maxYears } = input
   const targets = input.targets.map((t) => ({ ...t }))
-  const rateById = new Map(
-    targets.map((t) => [t.id, clampNonNeg(t.ratePercent) / 100] as const),
-  )
+  const rateById = new Map(targets.map((t) => [t.id, clampNonNeg(t.ratePercent) / 100] as const))
 
   const buckets = investments.map((line) => ({
     line,
@@ -439,11 +415,7 @@ function simulate(input: {
   const payDueAt = (yearKey: number): number => {
     let goalsPaid = 0
     for (const e of expensesByYearEnd.get(yearKey) ?? []) {
-      const cost = expenseCostReal(
-        e.amount,
-        e.yearsFromNow,
-        clampNonNeg(e.inflationPercent) / 100,
-      )
+      const cost = expenseCostReal(e.amount, e.yearsFromNow, clampNonNeg(e.inflationPercent) / 100)
       goalsPaid += cost
       withdrawProRata(buckets, cost)
     }

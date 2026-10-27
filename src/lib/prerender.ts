@@ -9,12 +9,7 @@
 
 // Relative imports: also loaded from vite.config (no `@/*` alias).
 import { getToolContent } from '../tools/content'
-import {
-  TOOL_META,
-  TOOL_ORDER,
-  getToolMetaByPath,
-  type ToolId,
-} from '../tools/registry'
+import { TOOL_META, TOOL_ORDER, getToolMetaByPath, type ToolId } from '../tools/registry'
 import { routeSeoForPath, type RouteSeo } from './seo-route'
 import { publicSitemapPaths } from './sitemap'
 import {
@@ -53,30 +48,16 @@ function escapeRegExp(value: string): string {
  * Replace a single `<meta name="…">` tag.
  * Use `[^>]` so the match cannot span multiple tags.
  */
-export function replaceMetaByName(
-  html: string,
-  name: string,
-  content: string,
-): string {
-  const re = new RegExp(
-    `<meta\\b[^>]*\\bname=["']${escapeRegExp(name)}["'][^>]*>`,
-    'i',
-  )
+export function replaceMetaByName(html: string, name: string, content: string): string {
+  const re = new RegExp(`<meta\\b[^>]*\\bname=["']${escapeRegExp(name)}["'][^>]*>`, 'i')
   const tag = `<meta name="${name}" content="${escapeAttr(content)}" />`
   if (re.test(html)) return html.replace(re, tag)
   return html.replace(/<\/head>/i, `    ${tag}\n  </head>`)
 }
 
 /** Replace a single `<meta property="…">` tag. */
-export function replaceMetaByProperty(
-  html: string,
-  property: string,
-  content: string,
-): string {
-  const re = new RegExp(
-    `<meta\\b[^>]*\\bproperty=["']${escapeRegExp(property)}["'][^>]*>`,
-    'i',
-  )
+export function replaceMetaByProperty(html: string, property: string, content: string): string {
+  const re = new RegExp(`<meta\\b[^>]*\\bproperty=["']${escapeRegExp(property)}["'][^>]*>`, 'i')
   const tag = `<meta property="${property}" content="${escapeAttr(content)}" />`
   if (re.test(html)) return html.replace(re, tag)
   return html.replace(/<\/head>/i, `    ${tag}\n  </head>`)
@@ -85,16 +66,9 @@ export function replaceMetaByProperty(
 export function applySeoToHead(html: string, seo: RouteSeo): string {
   let out = html
 
-  out = out.replace(
-    /<title>[^<]*<\/title>/i,
-    `<title>${escapeHtml(seo.title)}</title>`,
-  )
+  out = out.replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtml(seo.title)}</title>`)
   out = replaceMetaByName(out, 'description', seo.description)
-  out = replaceMetaByName(
-    out,
-    'robots',
-    seo.noindex ? 'noindex, nofollow' : 'index, follow',
-  )
+  out = replaceMetaByName(out, 'robots', seo.noindex ? 'noindex, nofollow' : 'index, follow')
 
   const canonical = `<link rel="canonical" href="${escapeAttr(seo.canonicalUrl)}" />`
   if (/<link\s+[^>]*rel=["']canonical["'][^>]*>/i.test(out)) {
@@ -184,9 +158,7 @@ function renderToolsIndexBody(): string {
 
 function renderPrivacyBody(): string {
   const sectionsHtml = PRIVACY_SECTIONS.map((section) => {
-    const paragraphs = section.paragraphs
-      .map((p) => `<p>${escapeHtml(p)}</p>`)
-      .join('')
+    const paragraphs = section.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')
     return `<section><h2>${escapeHtml(section.title)}</h2>${paragraphs}</section>`
   }).join('\n  ')
 
@@ -216,15 +188,9 @@ export function prerenderBodyHtml(pathname: string): string {
 export function applyBodyPrerender(html: string, pathname: string): string {
   const body = prerenderBodyHtml(pathname)
   if (/<div id="root"><\/div>/.test(html)) {
-    return html.replace(
-      '<div id="root"></div>',
-      `<div id="root">${body}</div>`,
-    )
+    return html.replace('<div id="root"></div>', `<div id="root">${body}</div>`)
   }
-  return html.replace(
-    /<div id="root">[\s\S]*?<\/div>/,
-    `<div id="root">${body}</div>`,
-  )
+  return html.replace(/<div id="root">[\s\S]*?<\/div>/, `<div id="root">${body}</div>`)
 }
 
 /** Full SPA shell with route-specific head + crawlable body. */

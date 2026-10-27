@@ -32,13 +32,19 @@ export async function validateLedger(db: SQLiteDatabase): Promise<number> {
     "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('transactions', 'accounts', 'categories')",
   )
   if (!version || coreTables?.n !== 3) {
-    throw new BackupError('wrong-passphrase-or-corrupt', 'This backup does not contain a Finpal ledger.')
+    throw new BackupError(
+      'wrong-passphrase-or-corrupt',
+      'This backup does not contain a Finpal ledger.',
+    )
   }
   if (version.user_version < BASELINE_SCHEMA_VERSION) {
     throw new BackupError('pre-release', PRE_RELEASE_BACKUP_MESSAGE)
   }
   if (version.user_version > SCHEMA_VERSION) {
-    throw new BackupError('wrong-passphrase-or-corrupt', 'This backup does not contain a Finpal ledger.')
+    throw new BackupError(
+      'wrong-passphrase-or-corrupt',
+      'This backup does not contain a Finpal ledger.',
+    )
   }
   return version.user_version
 }

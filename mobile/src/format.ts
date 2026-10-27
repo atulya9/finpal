@@ -99,10 +99,7 @@ export function groupIndian(intDigits: string): string {
 }
 
 /** Display name with optional emoji, e.g. "🛒  groceries". */
-export function formatCategoryLabel(
-  name: string,
-  emoji?: string | null,
-): string {
+export function formatCategoryLabel(name: string, emoji?: string | null): string {
   const trimmed = name.trim()
   if (!trimmed) return ''
   return emoji ? `${emoji}  ${trimmed}` : trimmed
@@ -148,10 +145,7 @@ export function accountDisplayEmoji(account: {
 }
 
 /** Display name with emoji, e.g. "💵  Cash". */
-export function formatAccountLabel(
-  name: string,
-  emoji?: string | null,
-): string {
+export function formatAccountLabel(name: string, emoji?: string | null): string {
   return formatCategoryLabel(name, emoji)
 }
 
@@ -229,10 +223,7 @@ function bankDisplayName(item: {
   type?: AccountType | null
   iconKey?: string | null
 }): string | null {
-  const catalog =
-    item.type && item.iconKey
-      ? findCatalogItem(item.type, item.iconKey)
-      : null
+  const catalog = item.type && item.iconKey ? findCatalogItem(item.type, item.iconKey) : null
   const fromCatalog = catalog?.institution?.trim() || catalog?.name.trim()
   if (fromCatalog) return fromCatalog
   const institution = item.institution?.trim()
@@ -249,10 +240,7 @@ function isDistinctAccountLabel(item: {
 }): boolean {
   const name = item.name.trim()
   if (!name) return false
-  const catalog =
-    item.type && item.iconKey
-      ? findCatalogItem(item.type, item.iconKey)
-      : null
+  const catalog = item.type && item.iconKey ? findCatalogItem(item.type, item.iconKey) : null
   if (catalog) {
     if (labelsMatch(name, catalog.name)) return false
     if (labelsMatch(name, catalog.institution)) return false
@@ -281,15 +269,25 @@ function nameIncludesInstitution(name: string, institution: string): boolean {
 export function formatBudgetScope(budget: {
   categories: { name: string; emoji?: string | null }[]
   labels: { name: string }[]
-  accounts: { name: string; institution: string | null; last4: string | null; type?: AccountType | null; iconKey?: string | null }[]
+  accounts: {
+    name: string
+    institution: string | null
+    last4: string | null
+    type?: AccountType | null
+    iconKey?: string | null
+  }[]
 }): string {
   const categoryLabels = budget.categories
     .map((category) => formatCategoryLabel(category.name, category.emoji))
     .filter((label) => label.length > 0)
-  const categories = categoryLabels.length > 2
-    ? `${categoryLabels.slice(0, 2).join(', ')} +${categoryLabels.length - 2}`
-    : categoryLabels.join(', ')
-  const tags = budget.labels.map((label) => label.name).filter(Boolean).join(', ')
+  const categories =
+    categoryLabels.length > 2
+      ? `${categoryLabels.slice(0, 2).join(', ')} +${categoryLabels.length - 2}`
+      : categoryLabels.join(', ')
+  const tags = budget.labels
+    .map((label) => label.name)
+    .filter(Boolean)
+    .join(', ')
   const accounts = budget.accounts.map(formatAccountShort).filter(Boolean).join(', ')
   const parts = [categories, tags, accounts].filter((part) => part.length > 0)
   if (parts.length === 0) return 'Overall'
@@ -297,7 +295,9 @@ export function formatBudgetScope(budget: {
 }
 
 /** The budget's own name, or its scope when unnamed. */
-export function formatBudgetTitle(budget: Parameters<typeof formatBudgetScope>[0] & { name?: string | null }): string {
+export function formatBudgetTitle(
+  budget: Parameters<typeof formatBudgetScope>[0] & { name?: string | null },
+): string {
   return budget.name?.trim() || formatBudgetScope(budget)
 }
 

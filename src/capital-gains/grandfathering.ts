@@ -27,9 +27,7 @@ export const GRANDFATHERING_COST_EXPLAINER =
   'For listed shares and equity mutual funds bought before 1 February 2018, long-term tax often uses a special cost based on the market value on 31 January 2018—not only what you originally paid. Your broker’s capital gains report usually shows this amount. Enter that figure in Cost.'
 
 /** True when buy ISO date is strictly before 1 Feb 2018. */
-export function isAcquiredBeforeGrandfatheringCutoff(
-  buyDate: string | null | undefined,
-): boolean {
+export function isAcquiredBeforeGrandfatheringCutoff(buyDate: string | null | undefined): boolean {
   if (!buyDate || !/^\d{4}-\d{2}-\d{2}$/.test(buyDate)) return false
   return buyDate < GRANDFATHERING_ACQUIRED_BEFORE
 }

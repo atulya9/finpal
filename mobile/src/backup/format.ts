@@ -14,15 +14,18 @@ export type BackupHeader = {
   app: 'finpal'
   schemaVersion: number
   createdAt: string
-} & ({
-  encryption: 'scrypt-aes-256-gcm'
-  kdf: { name: 'scrypt'; N: number; r: number; p: number; dkLen: 32 }
-  salt: string
-  nonce: string
-} | {
-  encryption: 'none'
-  sha256: string
-})
+} & (
+  | {
+      encryption: 'scrypt-aes-256-gcm'
+      kdf: { name: 'scrypt'; N: number; r: number; p: number; dkLen: 32 }
+      salt: string
+      nonce: string
+    }
+  | {
+      encryption: 'none'
+      sha256: string
+    }
+)
 
 export type BackupContents = {
   dbBytes: Uint8Array
@@ -35,7 +38,15 @@ export const PRE_RELEASE_BACKUP_MESSAGE =
 
 export class BackupError extends Error {
   constructor(
-    readonly code: 'not-a-backup' | 'unsupported-format' | 'newer-schema' | 'pre-release' | 'migration-failed' | 'wrong-passphrase-or-corrupt' | 'weak-passphrase' | 'passphrase-required',
+    readonly code:
+      | 'not-a-backup'
+      | 'unsupported-format'
+      | 'newer-schema'
+      | 'pre-release'
+      | 'migration-failed'
+      | 'wrong-passphrase-or-corrupt'
+      | 'weak-passphrase'
+      | 'passphrase-required',
     message: string,
   ) {
     super(message)
@@ -59,7 +70,10 @@ function unsupportedBackup(): BackupError {
 }
 
 function corruptBackup(encrypted = true): BackupError {
-  return new BackupError('wrong-passphrase-or-corrupt', encrypted ? 'Incorrect passphrase or damaged backup.' : 'This backup is damaged.')
+  return new BackupError(
+    'wrong-passphrase-or-corrupt',
+    encrypted ? 'Incorrect passphrase or damaged backup.' : 'This backup is damaged.',
+  )
 }
 
 function encodeBase64(bytes: Uint8Array): string {
@@ -74,16 +88,21 @@ function encodeBase64(bytes: Uint8Array): string {
 }
 
 function decodeBase64(value: string, length: number): Uint8Array {
-  if (value.length !== Math.ceil(length / 3) * 4 ||
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+  if (
+    value.length !== Math.ceil(length / 3) * 4 ||
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)
+  ) {
     throw invalidBackup()
   }
   const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0
-  if (value.length / 4 * 3 - padding !== length) throw invalidBackup()
+  if ((value.length / 4) * 3 - padding !== length) throw invalidBackup()
   const bytes = new Uint8Array(length)
   for (let i = 0, j = 0; i < value.length; i += 4) {
-    const word = (BASE64.indexOf(value[i]) << 18) | (BASE64.indexOf(value[i + 1]) << 12) |
-      ((BASE64.indexOf(value[i + 2]) & 63) << 6) | (BASE64.indexOf(value[i + 3]) & 63)
+    const word =
+      (BASE64.indexOf(value[i]) << 18) |
+      (BASE64.indexOf(value[i + 1]) << 12) |
+      ((BASE64.indexOf(value[i + 2]) & 63) << 6) |
+      (BASE64.indexOf(value[i + 3]) & 63)
     bytes[j++] = word >>> 16
     if (j < length) bytes[j++] = word >>> 8
     if (j < length) bytes[j++] = word
@@ -93,8 +112,13 @@ function decodeBase64(value: string, length: number): Uint8Array {
 }
 
 function hasKeys(value: unknown, keys: string[]): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) &&
-    Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key))
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === keys.length &&
+    keys.every((key) => Object.hasOwn(value, key))
+  )
 }
 
 function isValidCreatedAt(value: unknown): value is string {
@@ -102,30 +126,56 @@ function isValidCreatedAt(value: unknown): value is string {
 }
 
 function isValidKdfParams({ N, r, p }: { N: number; r: number; p: number }): boolean {
-  return Number.isSafeInteger(N) && N >= 2 ** 10 && N <= 2 ** 16 && (N & (N - 1)) === 0 &&
-    Number.isSafeInteger(r) && r >= 1 && r <= 8 &&
-    Number.isSafeInteger(p) && p >= 1 && p <= 2 && 128 * N * r <= MAX_KDF_MEMORY
+  return (
+    Number.isSafeInteger(N) &&
+    N >= 2 ** 10 &&
+    N <= 2 ** 16 &&
+    (N & (N - 1)) === 0 &&
+    Number.isSafeInteger(r) &&
+    r >= 1 &&
+    r <= 8 &&
+    Number.isSafeInteger(p) &&
+    p >= 1 &&
+    p <= 2 &&
+    128 * N * r <= MAX_KDF_MEMORY
+  )
 }
 
 function validateHeader(input: unknown): BackupHeader {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) throw invalidBackup()
   const value = input as Record<string, unknown>
   if (typeof value.encryption !== 'string') throw invalidBackup()
-  if (value.encryption !== 'none' && value.encryption !== 'scrypt-aes-256-gcm') throw unsupportedBackup()
+  if (value.encryption !== 'none' && value.encryption !== 'scrypt-aes-256-gcm')
+    throw unsupportedBackup()
   const keys = ['format', 'app', 'encryption', 'schemaVersion', 'createdAt']
-  if (!hasKeys(value, [...keys, ...(value.encryption === 'none' ? ['sha256'] : ['kdf', 'salt', 'nonce'])]) ||
-      typeof value.format !== 'number' || typeof value.app !== 'string' ||
-      typeof value.schemaVersion !== 'number' || !Number.isSafeInteger(value.schemaVersion) || value.schemaVersion < 0 ||
-      !isValidCreatedAt(value.createdAt)) throw invalidBackup()
+  if (
+    !hasKeys(value, [
+      ...keys,
+      ...(value.encryption === 'none' ? ['sha256'] : ['kdf', 'salt', 'nonce']),
+    ]) ||
+    typeof value.format !== 'number' ||
+    typeof value.app !== 'string' ||
+    typeof value.schemaVersion !== 'number' ||
+    !Number.isSafeInteger(value.schemaVersion) ||
+    value.schemaVersion < 0 ||
+    !isValidCreatedAt(value.createdAt)
+  )
+    throw invalidBackup()
   if (value.format !== BACKUP_FORMAT_VERSION || value.app !== 'finpal') throw unsupportedBackup()
   if (value.encryption === 'none') {
     if (typeof value.sha256 !== 'string') throw invalidBackup()
     return value as BackupHeader
   }
-  if (typeof value.salt !== 'string' || typeof value.nonce !== 'string' ||
-      !hasKeys(value.kdf, ['name', 'N', 'r', 'p', 'dkLen']) ||
-      typeof value.kdf.name !== 'string' || typeof value.kdf.N !== 'number' ||
-      typeof value.kdf.r !== 'number' || typeof value.kdf.p !== 'number' || typeof value.kdf.dkLen !== 'number') {
+  if (
+    typeof value.salt !== 'string' ||
+    typeof value.nonce !== 'string' ||
+    !hasKeys(value.kdf, ['name', 'N', 'r', 'p', 'dkLen']) ||
+    typeof value.kdf.name !== 'string' ||
+    typeof value.kdf.N !== 'number' ||
+    typeof value.kdf.r !== 'number' ||
+    typeof value.kdf.p !== 'number' ||
+    typeof value.kdf.dkLen !== 'number'
+  ) {
     throw invalidBackup()
   }
   const { name, N, r, p, dkLen } = value.kdf
@@ -154,7 +204,10 @@ async function deriveKey(
   const password = new TextEncoder().encode(passphrase.normalize('NFKC'))
   try {
     return await scryptAsync(password, salt, {
-      N: kdf.N, r: kdf.r, p: kdf.p, dkLen: 32,
+      N: kdf.N,
+      r: kdf.r,
+      p: kdf.p,
+      dkLen: 32,
       // Cover all validated parameters, including noble's scratch/workspace allocation.
       maxmem: 128 * kdf.r * (kdf.N + kdf.p + 1),
       onProgress,
@@ -185,8 +238,14 @@ export async function createBackup(input: {
   onProgress?: (fraction: number) => void
 }): Promise<Uint8Array> {
   const passphrase = input.passphrase?.normalize('NFKC')
-  if (passphrase !== undefined && (!passphrase.trim() || Array.from(passphrase).length < MIN_PASSPHRASE_LENGTH)) {
-    throw new BackupError('weak-passphrase', `Use a passphrase with at least ${MIN_PASSPHRASE_LENGTH} characters.`)
+  if (
+    passphrase !== undefined &&
+    (!passphrase.trim() || Array.from(passphrase).length < MIN_PASSPHRASE_LENGTH)
+  ) {
+    throw new BackupError(
+      'weak-passphrase',
+      `Use a passphrase with at least ${MIN_PASSPHRASE_LENGTH} characters.`,
+    )
   }
   if (!Number.isSafeInteger(input.schemaVersion) || input.schemaVersion < 0) {
     throw new Error('Backup schema version is invalid.')
@@ -218,7 +277,8 @@ export async function createBackup(input: {
       // Copy injected bytes: the caller may reuse its random-byte buffer.
       const salt = new Uint8Array(input.randomBytes(16))
       const nonce = new Uint8Array(input.randomBytes(12))
-      if (salt.length !== 16 || nonce.length !== 12) throw new Error('Could not generate backup randomness.')
+      if (salt.length !== 16 || nonce.length !== 12)
+        throw new Error('Could not generate backup randomness.')
       header = {
         ...metadata,
         encryption: 'scrypt-aes-256-gcm',
@@ -233,7 +293,10 @@ export async function createBackup(input: {
     aad.set(MAGIC)
     uint32(aad).setUint32(MAGIC.length, headerBytes.length, false)
     aad.set(headerBytes, PREFIX_LENGTH)
-    const body = header.encryption === 'none' ? payload : gcm(key!, decodeBase64(header.nonce, 12), aad).encrypt(payload)
+    const body =
+      header.encryption === 'none'
+        ? payload
+        : gcm(key!, decodeBase64(header.nonce, 12), aad).encrypt(payload)
     const file = new Uint8Array(aad.length + body.length)
     file.set(aad)
     file.set(body, aad.length)
@@ -246,7 +309,8 @@ export async function createBackup(input: {
 
 /** Parses untrusted metadata only; openBackup authenticates encrypted headers. */
 export function readBackupHeader(file: Uint8Array): BackupHeader {
-  if (file.length < PREFIX_LENGTH || !MAGIC.every((byte, index) => file[index] === byte)) throw invalidBackup()
+  if (file.length < PREFIX_LENGTH || !MAGIC.every((byte, index) => file[index] === byte))
+    throw invalidBackup()
   const end = headerEnd(file)
   if (end - PREFIX_LENGTH > MAX_HEADER_LENGTH || end > file.length) throw invalidBackup()
   let value: unknown
@@ -281,15 +345,25 @@ export async function openBackup(input: {
       throw new BackupError('passphrase-required', 'Enter the passphrase for this backup.')
     }
     if (file.length - end < gcm.tagLength) throw invalidBackup()
-    key = await deriveKey(input.passphrase, decodeBase64(header.salt, 16), header.kdf, input.onProgress)
+    key = await deriveKey(
+      input.passphrase,
+      decodeBase64(header.salt, 16),
+      header.kdf,
+      input.onProgress,
+    )
   }
   let payload: Uint8Array | undefined
   try {
-    payload = header.encryption === 'none'
-      ? new Uint8Array(file.subarray(end))
-      : gcm(key!, decodeBase64(header.nonce, 12), file.subarray(0, end)).decrypt(file.subarray(end))
-    if (header.encryption === 'none' &&
-        (!/^[0-9a-f]{64}$/.test(header.sha256) || bytesToHex(sha256(payload)) !== header.sha256)) {
+    payload =
+      header.encryption === 'none'
+        ? new Uint8Array(file.subarray(end))
+        : gcm(key!, decodeBase64(header.nonce, 12), file.subarray(0, end)).decrypt(
+            file.subarray(end),
+          )
+    if (
+      header.encryption === 'none' &&
+      (!/^[0-9a-f]{64}$/.test(header.sha256) || bytesToHex(sha256(payload)) !== header.sha256)
+    ) {
       throw corruptBackup(false)
     }
     if (payload.length < 4) throw corruptBackup()

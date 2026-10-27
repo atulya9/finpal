@@ -15,8 +15,7 @@ export interface Section80Info {
 export const SECTION_80_INFO = {
   section80C: {
     title: 'Section 80C',
-    summary:
-      'Deduction for specified investments and payments by individuals and HUFs.',
+    summary: 'Deduction for specified investments and payments by individuals and HUFs.',
     limit: 'Maximum ₹1,50,000 per financial year combined with Section 80CCC and Section 80CCD(1).',
     eligible: [
       'Employee Provident Fund (EPF) / Voluntary PF',
@@ -89,7 +88,8 @@ export const SECTION_80_INFO = {
   },
   section80DParentsSenior: {
     title: 'Senior citizen parents (80D)',
-    summary: 'Raises the parents’ 80D cap from ₹25,000 to ₹50,000 when parents are 60 years or older.',
+    summary:
+      'Raises the parents’ 80D cap from ₹25,000 to ₹50,000 when parents are 60 years or older.',
     limit: '₹50,000 for parents’ premium bucket when this is checked.',
     notes: ['Matches the higher 80D limit for senior citizen insured persons.'],
   },
@@ -146,9 +146,7 @@ export const SECTION_80_INFO = {
       'Resident individuals aged 60 years or more',
       'Interest from savings, fixed, and other eligible deposits',
     ],
-    notes: [
-      'Cannot claim both 80TTA and 80TTB for the same year — seniors use 80TTB.',
-    ],
+    notes: ['Cannot claim both 80TTA and 80TTB for the same year — seniors use 80TTB.'],
   },
   section80Other: {
     title: 'Other Chapter VI-A deductions',

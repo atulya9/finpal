@@ -12,7 +12,10 @@ import { loadMerchantPreferenceStatus } from './merchantPreferences'
 import { refreshSmsEnrichment, undoMerchantPreference } from './smsEnrichment'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
-vi.mock('./client', () => ({ getDb: async () => state.db, trackDbWork: <T>(fn: () => Promise<T>) => fn() }))
+vi.mock('./client', () => ({
+  getDb: async () => state.db,
+  trackDbWork: <T>(fn: () => Promise<T>) => fn(),
+}))
 
 let sqlite: DatabaseSync
 let db: SQLiteDatabase
@@ -20,40 +23,70 @@ beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys=ON')
   sqlite.exec(SCHEMA_SQL)
-  for (const category of SEED_CATEGORIES) sqlite.prepare(`INSERT INTO categories
-    (id,name,emoji,kind,created_at,updated_at) VALUES (?,?,?,'spend','2026-10-01','2026-10-01')`).run(category.id, category.name, category.emoji)
+  for (const category of SEED_CATEGORIES)
+    sqlite
+      .prepare(
+        `INSERT INTO categories
+    (id,name,emoji,kind,created_at,updated_at) VALUES (?,?,?,'spend','2026-10-01','2026-10-01')`,
+      )
+      .run(category.id, category.name, category.emoji)
   sqlite.exec(`INSERT INTO accounts (id,name,type,last4,created_at,updated_at) VALUES
     ('from','Bank','bank','1234','2026-10-01','2026-10-01'),
     ('to','Wallet','wallet','5678','2026-10-01','2026-10-01');`)
   const adapter = {
-    getFirstAsync: async (sql: string, ...params: (string | number | null)[]) => sqlite.prepare(sql).get(...params) ?? null,
-    getAllAsync: async (sql: string, ...params: (string | number | null)[]) => sqlite.prepare(sql).all(...params),
-    runAsync: async (sql: string, ...params: (string | number | null)[]) => sqlite.prepare(sql).run(...params),
+    getFirstAsync: async (sql: string, ...params: (string | number | null)[]) =>
+      sqlite.prepare(sql).get(...params) ?? null,
+    getAllAsync: async (sql: string, ...params: (string | number | null)[]) =>
+      sqlite.prepare(sql).all(...params),
+    runAsync: async (sql: string, ...params: (string | number | null)[]) =>
+      sqlite.prepare(sql).run(...params),
     withExclusiveTransactionAsync: async (task: (txn: SQLiteDatabase) => Promise<void>) => {
       sqlite.exec('BEGIN')
-      try { await task(db); sqlite.exec('COMMIT') }
-      catch (error) { sqlite.exec('ROLLBACK'); throw error }
+      try {
+        await task(db)
+        sqlite.exec('COMMIT')
+      } catch (error) {
+        sqlite.exec('ROLLBACK')
+        throw error
+      }
     },
   }
   db = adapter as unknown as SQLiteDatabase
   state.db = db
 })
-afterEach(() => { sqlite.close(); vi.useRealTimers() })
+afterEach(() => {
+  sqlite.close()
+  vi.useRealTimers()
+})
 
 function spend(id: string, merchant = 'ZOMATO LIMITED'): IncomingSms {
-  return { id, sender: 'VM-HDFCBK-S', source: 'live', receivedAt: Date.parse('2026-10-06T05:00:00Z') + Number(id.replace(/\D/g, '') || 0) * 1000,
-    body: `Rs.500.00 spent on HDFC Bank Credit Card XX1111 at ${merchant}.` }
+  return {
+    id,
+    sender: 'VM-HDFCBK-S',
+    source: 'live',
+    receivedAt: Date.parse('2026-10-06T05:00:00Z') + Number(id.replace(/\D/g, '') || 0) * 1000,
+    body: `Rs.500.00 spent on HDFC Bank Credit Card XX1111 at ${merchant}.`,
+  }
 }
 function incoming(id: string): IncomingSms {
-  return { ...spend(id), body: `Rs.500.00 credited to A/c XX1111 from ZOMATO LIMITED. UPI Ref 11112222333${id}.` }
+  return {
+    ...spend(id),
+    body: `Rs.500.00 credited to A/c XX1111 from ZOMATO LIMITED. UPI Ref 11112222333${id}.`,
+  }
 }
 async function entry(message: IncomingSms) {
-  const id = sqlite.prepare('SELECT transaction_id FROM sms_messages WHERE message_id=?').get(message.id)!.transaction_id as string
+  const id = sqlite
+    .prepare('SELECT transaction_id FROM sms_messages WHERE message_id=?')
+    .get(message.id)!.transaction_id as string
   return (await loadTransactionById(id))!
 }
 function pins() {
-  return sqlite.prepare(`SELECT message_id,override_name,name_set,override_category_id,category_set,
-    override_labels_json,override_kind,override_ignored FROM sms_enrichments ORDER BY message_id`).all()
+  return sqlite
+    .prepare(
+      `SELECT message_id,override_name,name_set,override_category_id,category_set,
+    override_labels_json,override_kind,override_ignored FROM sms_enrichments ORDER BY message_id`,
+    )
+    .all()
 }
 function manual() {
   sqlite.exec(`INSERT INTO transactions (id,amount_paise,direction,kind,origin,received_at,created_at,updated_at,
@@ -70,104 +103,208 @@ describe('transaction edit snapshots', () => {
 
   it('round-trips a manual row, all columns and label links through JSON', async () => {
     manual()
-    await createLabel('original'); await createLabel('edited')
+    await createLabel('original')
+    await createLabel('edited')
     await addTransactionLabel(db, 'manual', 'original')
     const before = await loadTransactionById('manual')
     const snapshot = (await loadTransactionEditSnapshot('manual'))!
     expect(snapshot.enrichments).toEqual([])
-    expect(await updateTransaction({ ...before!, amountPaise: 99999, direction: 'debit', kind: 'transfer',
-      note: 'Changed', category: 'shopping', labels: ['edited'], accountId: 'to', counterpartyAccountId: null,
-      ignored: false, createdAt: '2026-10-20T00:00:00Z' }, { pinSelections: true, rememberMerchant: true }))
-      .toEqual({ preferenceRevisionId: null })
+    expect(
+      await updateTransaction(
+        {
+          ...before!,
+          amountPaise: 99999,
+          direction: 'debit',
+          kind: 'transfer',
+          note: 'Changed',
+          category: 'shopping',
+          labels: ['edited'],
+          accountId: 'to',
+          counterpartyAccountId: null,
+          ignored: false,
+          createdAt: '2026-10-20T00:00:00Z',
+        },
+        { pinSelections: true, rememberMerchant: true },
+      ),
+    ).toEqual({ preferenceRevisionId: null })
     await restoreTransactionEditSnapshot(JSON.parse(JSON.stringify(snapshot)))
     expect(await loadTransactionById('manual')).toEqual(before)
     expect(await loadTransactionEditSnapshot('manual')).toEqual(snapshot)
   })
 
-  it.each([false, true])('restores an SMS row and removes autosave pins (review: %s)', async review => {
-    const message = review ? { ...spend('1'), sender: 'VM-ICICIT-S', body: 'Transaction of Rs.500.00 on ICICI Bank A/c XX321. UPI Ref 123456789012.' } : spend('1')
-    await applyIncomingSms(message)
-    const row = await entry(message)
-    if (review) expect(row).toMatchObject({ kind: 'unknown', confirmed: false })
-    await createLabel('edited')
-    const before = await entry(message)
-    const snapshot = (await loadTransactionEditSnapshot(row.id))!
-    const beforePins = pins()
-    expect(beforePins).toMatchObject([{ name_set: 0, category_set: 0, override_kind: null, override_ignored: null }])
-    await updateTransaction({ ...before, amountPaise: 54321, direction: 'credit', kind: 'income', note: 'Changed',
-      category: 'shopping', labels: ['edited'], accountId: 'to', counterpartyAccountId: null,
-      ignored: true, createdAt: '2026-10-20T00:00:00Z' }, { pinSelections: true })
-    await updateTransaction({ ...await entry(message), kind: 'transfer', note: 'Changed again' }, { pinSelections: true })
-    expect(pins()).toMatchObject([{ name_set: 1, category_set: 1, override_kind: 'transfer', override_ignored: 1 }])
-    await restoreTransactionEditSnapshot(JSON.parse(JSON.stringify(snapshot)))
-    expect(await entry(message)).toEqual(before)
-    expect(pins()).toEqual(beforePins)
-    expect(sqlite.prepare('SELECT * FROM transactions WHERE id=?').get(row.id)).toEqual(snapshot.transaction)
-    sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
-    await refreshSmsEnrichment()
-    expect(await entry(message)).toEqual(before)
-  })
+  it.each([false, true])(
+    'restores an SMS row and removes autosave pins (review: %s)',
+    async (review) => {
+      const message = review
+        ? {
+            ...spend('1'),
+            sender: 'VM-ICICIT-S',
+            body: 'Transaction of Rs.500.00 on ICICI Bank A/c XX321. UPI Ref 123456789012.',
+          }
+        : spend('1')
+      await applyIncomingSms(message)
+      const row = await entry(message)
+      if (review) expect(row).toMatchObject({ kind: 'unknown', confirmed: false })
+      await createLabel('edited')
+      const before = await entry(message)
+      const snapshot = (await loadTransactionEditSnapshot(row.id))!
+      const beforePins = pins()
+      expect(beforePins).toMatchObject([
+        { name_set: 0, category_set: 0, override_kind: null, override_ignored: null },
+      ])
+      await updateTransaction(
+        {
+          ...before,
+          amountPaise: 54321,
+          direction: 'credit',
+          kind: 'income',
+          note: 'Changed',
+          category: 'shopping',
+          labels: ['edited'],
+          accountId: 'to',
+          counterpartyAccountId: null,
+          ignored: true,
+          createdAt: '2026-10-20T00:00:00Z',
+        },
+        { pinSelections: true },
+      )
+      await updateTransaction(
+        { ...(await entry(message)), kind: 'transfer', note: 'Changed again' },
+        { pinSelections: true },
+      )
+      expect(pins()).toMatchObject([
+        { name_set: 1, category_set: 1, override_kind: 'transfer', override_ignored: 1 },
+      ])
+      await restoreTransactionEditSnapshot(JSON.parse(JSON.stringify(snapshot)))
+      expect(await entry(message)).toEqual(before)
+      expect(pins()).toEqual(beforePins)
+      expect(sqlite.prepare('SELECT * FROM transactions WHERE id=?').get(row.id)).toEqual(
+        snapshot.transaction,
+      )
+      sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
+      await refreshSmsEnrichment()
+      expect(await entry(message)).toEqual(before)
+    },
+  )
 
   it('restores existing explicit clears, labels, kind and ignored pins', async () => {
     const message = spend('1')
-    await applyIncomingSms(message); await createLabel('original')
-    await updateTransaction({ ...await entry(message), note: '', category: '', labels: ['original'], kind: 'transfer', ignored: true }, { pinSelections: true })
+    await applyIncomingSms(message)
+    await createLabel('original')
+    await updateTransaction(
+      {
+        ...(await entry(message)),
+        note: '',
+        category: '',
+        labels: ['original'],
+        kind: 'transfer',
+        ignored: true,
+      },
+      { pinSelections: true },
+    )
     const before = await entry(message)
     const snapshot = (await loadTransactionEditSnapshot(before.id))!
     const beforePins = pins()
-    await updateTransaction({ ...before, note: 'Changed', category: 'food', labels: [], kind: 'spend', ignored: false }, { pinSelections: true })
+    await updateTransaction(
+      { ...before, note: 'Changed', category: 'food', labels: [], kind: 'spend', ignored: false },
+      { pinSelections: true },
+    )
     await restoreTransactionEditSnapshot(snapshot)
     expect(await entry(message)).toEqual(before)
     expect(pins()).toEqual(beforePins)
-    expect(sqlite.prepare('SELECT * FROM transactions WHERE id=?').get(before.id)).toEqual(snapshot.transaction)
+    expect(sqlite.prepare('SELECT * FROM transactions WHERE id=?').get(before.id)).toEqual(
+      snapshot.transaction,
+    )
   })
 
   it('restores pins on every leg of a paired SMS transaction', async () => {
-    const debit = { ...spend('1'), body: 'Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS. Ref 987654321012.' }
-    const credit = { ...spend('2'), sender: 'JD-ICICIB-T', body: 'Rs.5,000.00 credited to A/c XX2222 from A/c XX1111. IMPS. Ref 987654321012.' }
-    await applyIncomingSms(debit); await applyIncomingSms(credit)
-    sqlite.prepare("UPDATE sms_enrichments SET override_name='Other leg',name_set=1,override_kind='income',override_ignored=1 WHERE message_id=?").run(credit.id)
+    const debit = {
+      ...spend('1'),
+      body: 'Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS. Ref 987654321012.',
+    }
+    const credit = {
+      ...spend('2'),
+      sender: 'JD-ICICIB-T',
+      body: 'Rs.5,000.00 credited to A/c XX2222 from A/c XX1111. IMPS. Ref 987654321012.',
+    }
+    await applyIncomingSms(debit)
+    await applyIncomingSms(credit)
+    sqlite
+      .prepare(
+        "UPDATE sms_enrichments SET override_name='Other leg',name_set=1,override_kind='income',override_ignored=1 WHERE message_id=?",
+      )
+      .run(credit.id)
     const before = await entry(debit)
     const snapshot = (await loadTransactionEditSnapshot(before.id))!
     const beforePins = pins()
     expect(snapshot.enrichments).toHaveLength(2)
-    await updateTransaction({ ...before, note: 'New transfer', category: 'shopping', ignored: true }, { pinSelections: true })
+    await updateTransaction(
+      { ...before, note: 'New transfer', category: 'shopping', ignored: true },
+      { pinSelections: true },
+    )
     await restoreTransactionEditSnapshot(snapshot)
     expect(await entry(debit)).toEqual(before)
     expect(pins()).toEqual(beforePins)
   })
 
   it('keeps the original enrichment baseline when undoing an edit of a remembered row', async () => {
-    const first = spend('1'), past = spend('2')
-    await applyIncomingSms(first); await applyIncomingSms(past)
-    const { preferenceRevisionId } = await updateTransaction({ ...await entry(first), kind: 'transfer', ignored: true }, { rememberMerchant: true, applyToPast: true })
+    const first = spend('1'),
+      past = spend('2')
+    await applyIncomingSms(first)
+    await applyIncomingSms(past)
+    const { preferenceRevisionId } = await updateTransaction(
+      { ...(await entry(first)), kind: 'transfer', ignored: true },
+      { rememberMerchant: true, applyToPast: true },
+    )
     const before = await entry(past)
     const snapshot = (await loadTransactionEditSnapshot(before.id))!
-    await updateTransaction({ ...before, kind: 'income', direction: 'credit', ignored: false }, { pinSelections: true })
+    await updateTransaction(
+      { ...before, kind: 'income', direction: 'credit', ignored: false },
+      { pinSelections: true },
+    )
     await restoreTransactionEditSnapshot(snapshot)
     expect(await entry(past)).toEqual(before)
     await undoMerchantPreference(preferenceRevisionId!)
-    expect(await entry(past)).toMatchObject({ note: 'Zomato', category: 'food', kind: 'spend', direction: 'debit', ignored: false })
+    expect(await entry(past)).toMatchObject({
+      note: 'Zomato',
+      category: 'food',
+      kind: 'spend',
+      direction: 'debit',
+      ignored: false,
+    })
   })
 
   it('drops preferences remembered in the session so applyToPast cannot re-apply them', async () => {
-    const first = spend('1'), past = spend('2')
-    await applyIncomingSms(first); await applyIncomingSms(past)
-    const before = await entry(first), beforePast = await entry(past)
+    const first = spend('1'),
+      past = spend('2')
+    await applyIncomingSms(first)
+    await applyIncomingSms(past)
+    const before = await entry(first),
+      beforePast = await entry(past)
     const snapshot = (await loadTransactionEditSnapshot(before.id))!
-    const { preferenceRevisionId } = await updateTransaction({ ...before, note: 'Dinner', category: 'shopping' },
-      { pinSelections: true, rememberMerchant: true, applyToPast: true })
+    const { preferenceRevisionId } = await updateTransaction(
+      { ...before, note: 'Dinner', category: 'shopping' },
+      { pinSelections: true, rememberMerchant: true, applyToPast: true },
+    )
     expect(await entry(past)).toMatchObject({ note: 'Dinner', category: 'shopping' })
-    await restoreTransactionEditSnapshot(snapshot, { preferenceRevisionIds: [preferenceRevisionId!] })
+    await restoreTransactionEditSnapshot(snapshot, {
+      preferenceRevisionIds: [preferenceRevisionId!],
+    })
     expect(await entry(first)).toEqual(before)
     expect(await entry(past)).toEqual(beforePast)
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()!.n).toBe(0)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()!.n).toBe(
+      0,
+    )
   })
 
   it('skips labels deleted since the snapshot instead of failing', async () => {
     const message = spend('1')
-    await applyIncomingSms(message); await createLabel('gone')
-    await updateTransaction({ ...await entry(message), labels: ['gone'] }, { pinSelections: true })
+    await applyIncomingSms(message)
+    await createLabel('gone')
+    await updateTransaction(
+      { ...(await entry(message)), labels: ['gone'] },
+      { pinSelections: true },
+    )
     const snapshot = (await loadTransactionEditSnapshot((await entry(message)).id))!
     sqlite.exec("DELETE FROM transaction_labels; DELETE FROM labels WHERE name='gone'")
     await restoreTransactionEditSnapshot(snapshot)
@@ -176,12 +313,21 @@ describe('transaction edit snapshots', () => {
 
   it('rolls back the entire restore if restoring labels fails', async () => {
     const message = spend('1')
-    await applyIncomingSms(message); await createLabel('original')
-    await updateTransaction({ ...await entry(message), labels: ['original'] }, { pinSelections: true })
+    await applyIncomingSms(message)
+    await createLabel('original')
+    await updateTransaction(
+      { ...(await entry(message)), labels: ['original'] },
+      { pinSelections: true },
+    )
     const snapshot = (await loadTransactionEditSnapshot((await entry(message)).id))!
-    await updateTransaction({ ...await entry(message), note: 'Changed', labels: [] }, { pinSelections: true })
+    await updateTransaction(
+      { ...(await entry(message)), note: 'Changed', labels: [] },
+      { pinSelections: true },
+    )
     const edited = await loadTransactionEditSnapshot(snapshot.transaction.id)
-    sqlite.exec("CREATE TRIGGER reject_label BEFORE INSERT ON transaction_labels BEGIN SELECT RAISE(ABORT,'label restore failed'); END;")
+    sqlite.exec(
+      "CREATE TRIGGER reject_label BEFORE INSERT ON transaction_labels BEGIN SELECT RAISE(ABORT,'label restore failed'); END;",
+    )
     await expect(restoreTransactionEditSnapshot(snapshot)).rejects.toThrow('label restore failed')
     expect(await loadTransactionEditSnapshot(snapshot.transaction.id)).toEqual(edited)
   })
@@ -190,31 +336,71 @@ describe('transaction edit snapshots', () => {
 describe('remember revisions and undo', () => {
   it('returns an id only when saving a preference', async () => {
     const message = spend('1')
-    await applyIncomingSms(message); await createLabel('work')
-    expect(await updateTransaction(await entry(message), { pinSelections: true })).toEqual({ preferenceRevisionId: null })
-    const result = await updateTransaction({ ...await entry(message), labels: ['work'] }, { rememberMerchant: true })
+    await applyIncomingSms(message)
+    await createLabel('work')
+    expect(await updateTransaction(await entry(message), { pinSelections: true })).toEqual({
+      preferenceRevisionId: null,
+    })
+    const result = await updateTransaction(
+      { ...(await entry(message)), labels: ['work'] },
+      { rememberMerchant: true },
+    )
     expect(result.preferenceRevisionId).toEqual(expect.any(Number))
-    expect(sqlite.prepare('SELECT id FROM merchant_preference_revisions').get()!.id).toBe(result.preferenceRevisionId)
-    expect(sqlite.prepare('SELECT revision_id FROM merchant_preference_revision_labels').get()!.revision_id).toBe(result.preferenceRevisionId)
-    expect(await updateTransaction(await entry(message), { rememberMerchant: false })).toEqual({ preferenceRevisionId: null })
+    expect(sqlite.prepare('SELECT id FROM merchant_preference_revisions').get()!.id).toBe(
+      result.preferenceRevisionId,
+    )
+    expect(
+      sqlite.prepare('SELECT revision_id FROM merchant_preference_revision_labels').get()!
+        .revision_id,
+    ).toBe(result.preferenceRevisionId)
+    expect(await updateTransaction(await entry(message), { rememberMerchant: false })).toEqual({
+      preferenceRevisionId: null,
+    })
   })
 
   it('undoes applyToPast on unedited rows, retaining personal edits and unrelated labels', async () => {
-    const first = spend('1'), past = spend('2'), edited = spend('3'), credit = incoming('4')
+    const first = spend('1'),
+      past = spend('2'),
+      edited = spend('3'),
+      credit = incoming('4')
     for (const label of ['work', 'personal']) await createLabel(label)
     for (const message of [first, past, edited, credit]) await applyIncomingSms(message)
     await addTransactionLabel(db, (await entry(past)).id, 'personal')
-    await updateTransaction({ ...await entry(edited), note: 'Personal payment', category: 'shopping' }, { pinSelections: true })
-    const beforePast = await entry(past), beforeEdited = await entry(edited), beforeCredit = await entry(credit)
-    const { preferenceRevisionId } = await updateTransaction({ ...await entry(first), note: 'Investing', category: 'investments',
-      labels: ['work'], kind: 'transfer', ignored: true }, { pinSelections: true, rememberMerchant: true, applyToPast: true })
-    expect(await entry(past)).toMatchObject({ note: 'Investing', category: 'investments', kind: 'transfer', ignored: true })
+    await updateTransaction(
+      { ...(await entry(edited)), note: 'Personal payment', category: 'shopping' },
+      { pinSelections: true },
+    )
+    const beforePast = await entry(past),
+      beforeEdited = await entry(edited),
+      beforeCredit = await entry(credit)
+    const { preferenceRevisionId } = await updateTransaction(
+      {
+        ...(await entry(first)),
+        note: 'Investing',
+        category: 'investments',
+        labels: ['work'],
+        kind: 'transfer',
+        ignored: true,
+      },
+      { pinSelections: true, rememberMerchant: true, applyToPast: true },
+    )
+    expect(await entry(past)).toMatchObject({
+      note: 'Investing',
+      category: 'investments',
+      kind: 'transfer',
+      ignored: true,
+    })
     expect((await entry(past)).labels.sort()).toEqual(['personal', 'work'])
     await undoMerchantPreference(preferenceRevisionId!)
     expect(await entry(past)).toEqual(beforePast)
     expect(await entry(edited)).toEqual(beforeEdited)
     expect(await entry(credit)).toEqual(beforeCredit)
-    expect(await entry(first)).toMatchObject({ note: 'Investing', kind: 'transfer', ignored: true, labels: ['work'] })
+    expect(await entry(first)).toMatchObject({
+      note: 'Investing',
+      kind: 'transfer',
+      ignored: true,
+      labels: ['work'],
+    })
     expect(sqlite.prepare('SELECT * FROM merchant_preference_revisions').all()).toEqual([])
     expect(sqlite.prepare('SELECT * FROM merchant_preference_revision_labels').all()).toEqual([])
     await undoMerchantPreference(preferenceRevisionId!)
@@ -222,34 +408,67 @@ describe('remember revisions and undo', () => {
   })
 
   it('restores the preceding revision without removing it', async () => {
-    vi.useFakeTimers(); vi.setSystemTime(new Date('2026-10-06T06:00:00Z'))
-    const first = spend('1'), past = spend('2')
-    await applyIncomingSms(first); await applyIncomingSms(past)
-    const previous = await updateTransaction({ ...await entry(first), note: 'Previous' }, { rememberMerchant: true, applyToPast: true })
-    const latest = await updateTransaction({ ...await entry(first), note: 'Latest', kind: 'transfer', ignored: true }, { rememberMerchant: true, applyToPast: true })
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-10-06T06:00:00Z'))
+    const first = spend('1'),
+      past = spend('2')
+    await applyIncomingSms(first)
+    await applyIncomingSms(past)
+    const previous = await updateTransaction(
+      { ...(await entry(first)), note: 'Previous' },
+      { rememberMerchant: true, applyToPast: true },
+    )
+    const latest = await updateTransaction(
+      { ...(await entry(first)), note: 'Latest', kind: 'transfer', ignored: true },
+      { rememberMerchant: true, applyToPast: true },
+    )
     await undoMerchantPreference(latest.preferenceRevisionId!)
     expect(await entry(past)).toMatchObject({ note: 'Previous', kind: 'spend', ignored: false })
-    expect(sqlite.prepare('SELECT id FROM merchant_preference_revisions').all()).toEqual([{ id: previous.preferenceRevisionId }])
-    const futureOnly = await updateTransaction({ ...await entry(first), note: 'Future only' }, { rememberMerchant: true })
-    expect((await loadMerchantPreferenceStatus((await entry(first)).id))?.preference?.name).toBe('Future only')
+    expect(sqlite.prepare('SELECT id FROM merchant_preference_revisions').all()).toEqual([
+      { id: previous.preferenceRevisionId },
+    ])
+    const futureOnly = await updateTransaction(
+      { ...(await entry(first)), note: 'Future only' },
+      { rememberMerchant: true },
+    )
+    expect((await loadMerchantPreferenceStatus((await entry(first)).id))?.preference?.name).toBe(
+      'Future only',
+    )
     expect((await entry(past)).note).toBe('Previous')
     await undoMerchantPreference(previous.preferenceRevisionId!)
     expect((await entry(past)).note).toBe('Zomato')
-    expect(sqlite.prepare('SELECT id FROM merchant_preference_revisions').all()).toEqual([{ id: futureOnly.preferenceRevisionId }])
+    expect(sqlite.prepare('SELECT id FROM merchant_preference_revisions').all()).toEqual([
+      { id: futureOnly.preferenceRevisionId },
+    ])
   })
 
   it('rolls back revision deletion and enrichment changes if refreshing past rows fails', async () => {
-    const first = spend('1'), past = spend('2')
-    await createLabel('work'); await applyIncomingSms(first); await applyIncomingSms(past)
-    const { preferenceRevisionId } = await updateTransaction({ ...await entry(first), note: 'Remembered', labels: ['work'] }, { rememberMerchant: true, applyToPast: true })
+    const first = spend('1'),
+      past = spend('2')
+    await createLabel('work')
+    await applyIncomingSms(first)
+    await applyIncomingSms(past)
+    const { preferenceRevisionId } = await updateTransaction(
+      { ...(await entry(first)), note: 'Remembered', labels: ['work'] },
+      { rememberMerchant: true, applyToPast: true },
+    )
     const transactions = sqlite.prepare('SELECT * FROM transactions ORDER BY id').all()
     const enrichments = sqlite.prepare('SELECT * FROM sms_enrichments ORDER BY message_id').all()
-    sqlite.exec("CREATE TRIGGER reject_undo BEFORE UPDATE ON transactions WHEN NEW.origin_ref='2' AND NEW.note='Zomato' BEGIN SELECT RAISE(ABORT,'undo failed'); END;")
+    sqlite.exec(
+      "CREATE TRIGGER reject_undo BEFORE UPDATE ON transactions WHEN NEW.origin_ref='2' AND NEW.note='Zomato' BEGIN SELECT RAISE(ABORT,'undo failed'); END;",
+    )
     await expect(undoMerchantPreference(preferenceRevisionId!)).rejects.toThrow('undo failed')
     expect(sqlite.prepare('SELECT * FROM transactions ORDER BY id').all()).toEqual(transactions)
-    expect(sqlite.prepare('SELECT * FROM sms_enrichments ORDER BY message_id').all()).toEqual(enrichments)
-    expect(sqlite.prepare('SELECT id FROM merchant_preference_revisions').get()!.id).toBe(preferenceRevisionId)
-    expect(sqlite.prepare('SELECT revision_id FROM merchant_preference_revision_labels').get()!.revision_id).toBe(preferenceRevisionId)
+    expect(sqlite.prepare('SELECT * FROM sms_enrichments ORDER BY message_id').all()).toEqual(
+      enrichments,
+    )
+    expect(sqlite.prepare('SELECT id FROM merchant_preference_revisions').get()!.id).toBe(
+      preferenceRevisionId,
+    )
+    expect(
+      sqlite.prepare('SELECT revision_id FROM merchant_preference_revision_labels').get()!
+        .revision_id,
+    ).toBe(preferenceRevisionId)
   })
 })
 
@@ -258,40 +477,94 @@ describe('merchant preference status', () => {
     manual()
     expect(await loadMerchantPreferenceStatus('missing')).toBeNull()
     expect(await loadMerchantPreferenceStatus('manual')).toBeNull()
-    const message = { ...spend('1'), body: 'Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS. Ref 987654321012.' }
+    const message = {
+      ...spend('1'),
+      body: 'Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS. Ref 987654321012.',
+    }
     await applyIncomingSms(message)
     expect(await loadMerchantPreferenceStatus((await entry(message)).id)).toBeNull()
   })
 
   it('loads selections as names and counts only other unedited matching primary legs', async () => {
-    const first = spend('1'), past = spend('2'), named = spend('3'), categorized = spend('4'), credit = incoming('5'), other = spend('6', 'UBER INDIA SYSTEMS')
+    const first = spend('1'),
+      past = spend('2'),
+      named = spend('3'),
+      categorized = spend('4'),
+      credit = incoming('5'),
+      other = spend('6', 'UBER INDIA SYSTEMS')
     const secondary = spend('7')
-    for (const message of [first, past, named, categorized, credit, other, secondary]) await applyIncomingSms(message)
+    for (const message of [first, past, named, categorized, credit, other, secondary])
+      await applyIncomingSms(message)
     // A matching secondary leg on another merchant's row must not count.
     const secondaryId = (await entry(secondary)).id
-    sqlite.prepare('UPDATE sms_messages SET transaction_id=? WHERE message_id=?').run((await entry(other)).id, secondary.id)
+    sqlite
+      .prepare('UPDATE sms_messages SET transaction_id=? WHERE message_id=?')
+      .run((await entry(other)).id, secondary.id)
     sqlite.prepare('DELETE FROM transactions WHERE id=?').run(secondaryId)
-    await updateTransaction({ ...await entry(named), note: 'Edited name' })
-    await updateTransaction({ ...await entry(categorized), category: 'shopping' })
+    await updateTransaction({ ...(await entry(named)), note: 'Edited name' })
+    await updateTransaction({ ...(await entry(categorized)), category: 'shopping' })
     const id = (await entry(first)).id
     const status = (await loadMerchantPreferenceStatus(id))!
-    expect(status).toEqual({ merchantKey: (await entry(first)).enrichment!.merchantKey, direction: 'debit', preference: null, pastCount: 1 })
-    await createLabel('work'); await createLabel('reimbursable')
-    await updateTransaction({ ...await entry(first), note: 'Lunch', category: 'dining', labels: ['work', 'reimbursable'], kind: 'transfer', ignored: true }, { pinSelections: true, rememberMerchant: true, applyToPast: true })
-    expect(await loadMerchantPreferenceStatus(id)).toEqual({ ...status,
-      preference: { name: 'Lunch', category: 'dining', labels: ['reimbursable', 'work'], kind: 'transfer', ignored: true } })
+    expect(status).toEqual({
+      merchantKey: (await entry(first)).enrichment!.merchantKey,
+      direction: 'debit',
+      preference: null,
+      pastCount: 1,
+    })
+    await createLabel('work')
+    await createLabel('reimbursable')
+    await updateTransaction(
+      {
+        ...(await entry(first)),
+        note: 'Lunch',
+        category: 'dining',
+        labels: ['work', 'reimbursable'],
+        kind: 'transfer',
+        ignored: true,
+      },
+      { pinSelections: true, rememberMerchant: true, applyToPast: true },
+    )
+    expect(await loadMerchantPreferenceStatus(id)).toEqual({
+      ...status,
+      preference: {
+        name: 'Lunch',
+        category: 'dining',
+        labels: ['reimbursable', 'work'],
+        kind: 'transfer',
+        ignored: true,
+      },
+    })
   })
 
   it('uses the original credit direction after incoming rows become debit transfers', async () => {
-    const first = incoming('1'), past = incoming('2'), debit = spend('3')
+    const first = incoming('1'),
+      past = incoming('2'),
+      debit = spend('3')
     for (const message of [first, past, debit]) await applyIncomingSms(message)
     const current = await entry(first)
-    await updateTransaction({ ...current, note: 'Incoming transfer', kind: 'transfer', direction: 'debit', accountId: null,
-      counterpartyAccountId: current.accountId }, { pinSelections: true, rememberMerchant: true, applyToPast: true })
+    await updateTransaction(
+      {
+        ...current,
+        note: 'Incoming transfer',
+        kind: 'transfer',
+        direction: 'debit',
+        accountId: null,
+        counterpartyAccountId: current.accountId,
+      },
+      { pinSelections: true, rememberMerchant: true, applyToPast: true },
+    )
     expect((await entry(past)).direction).toBe('debit')
-    await updateTransaction({ ...await entry(debit), note: 'Outgoing' }, { pinSelections: true, rememberMerchant: true, applyToPast: true })
-    expect(await loadMerchantPreferenceStatus(current.id)).toMatchObject({ direction: 'credit', pastCount: 1,
-      preference: { name: 'Incoming transfer', kind: 'transfer' } })
-    expect(sqlite.prepare('SELECT direction FROM merchant_preference_revisions ORDER BY id').all()).toEqual([{ direction: 'credit' }, { direction: 'debit' }])
+    await updateTransaction(
+      { ...(await entry(debit)), note: 'Outgoing' },
+      { pinSelections: true, rememberMerchant: true, applyToPast: true },
+    )
+    expect(await loadMerchantPreferenceStatus(current.id)).toMatchObject({
+      direction: 'credit',
+      pastCount: 1,
+      preference: { name: 'Incoming transfer', kind: 'transfer' },
+    })
+    expect(
+      sqlite.prepare('SELECT direction FROM merchant_preference_revisions ORDER BY id').all(),
+    ).toEqual([{ direction: 'credit' }, { direction: 'debit' }])
   })
 })

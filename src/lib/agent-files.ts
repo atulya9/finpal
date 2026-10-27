@@ -6,12 +6,7 @@
 // Relative imports: also loaded from vite.config (no `@/*` alias).
 import { getToolContent } from '../tools/content'
 import { TOOL_META, TOOL_ORDER, type ToolId, type ToolMeta } from '../tools/registry'
-import {
-  SITE_DESCRIPTION,
-  SITE_NAME,
-  SITE_ORIGIN,
-  absoluteUrl,
-} from './site'
+import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN, absoluteUrl } from './site'
 
 export type ToolsJsonTool = {
   id: ToolId

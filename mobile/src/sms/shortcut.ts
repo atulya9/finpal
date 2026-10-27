@@ -48,7 +48,10 @@ export function shortcutSender(sender: string): string {
 }
 
 export function shortcutBody(body: string): string {
-  return body.replace(/\u00a0/g, ' ').trim().slice(0, SHORTCUT_BODY_LIMIT)
+  return body
+    .replace(/\u00a0/g, ' ')
+    .trim()
+    .slice(0, SHORTCUT_BODY_LIMIT)
 }
 
 /**

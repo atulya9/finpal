@@ -114,9 +114,10 @@ export function applyCapitalLossSetOff(input: {
 }
 
 /** Sum absolute current-year losses by holding term. */
-export function sumLossesByTerm(
-  lines: Array<{ term: HoldingTerm; netGain: number }>,
-): { stcl: number; ltcl: number } {
+export function sumLossesByTerm(lines: Array<{ term: HoldingTerm; netGain: number }>): {
+  stcl: number
+  ltcl: number
+} {
   let stcl = 0
   let ltcl = 0
   for (const line of lines) {

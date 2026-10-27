@@ -28,10 +28,7 @@ export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
         <Text style={styles.name} numberOfLines={1}>
           {title}
         </Text>
-        <Text
-          style={[styles.hero, item.over && styles.heroOver]}
-          numberOfLines={1}
-        >
+        <Text style={[styles.hero, item.over && styles.heroOver]} numberOfLines={1}>
           {hero}
         </Text>
       </View>
@@ -53,48 +50,48 @@ export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  item: {
-    gap: space.sm,
-  },
-  top: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  dot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5, // design-exempt: circle, half of the 10px dot; radius.xs would square it
-  },
-  name: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  hero: {
-    flexShrink: 0,
-    fontSize: font.body,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  heroOver: {
-    color: colors.debit,
-  },
-  track: {
-    height: 6,
-    borderRadius: 3, // design-exempt: 6px progress track; half-height capsule, not radius.xs
-    backgroundColor: colors.border,
-    overflow: 'hidden',
-  },
-  fill: {
-    height: 6,
-    borderRadius: 3, // design-exempt: matches the track capsule
-  },
-  caption: {
-    fontSize: font.caption,
-    color: colors.textMuted,
-  },
+    item: {
+      gap: space.sm,
+    },
+    top: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    dot: {
+      width: 10,
+      height: 10,
+      borderRadius: 5, // design-exempt: circle, half of the 10px dot; radius.xs would square it
+    },
+    name: {
+      flex: 1,
+      minWidth: 0,
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    hero: {
+      flexShrink: 0,
+      fontSize: font.body,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    heroOver: {
+      color: colors.debit,
+    },
+    track: {
+      height: 6,
+      borderRadius: 3, // design-exempt: 6px progress track; half-height capsule, not radius.xs
+      backgroundColor: colors.border,
+      overflow: 'hidden',
+    },
+    fill: {
+      height: 6,
+      borderRadius: 3, // design-exempt: matches the track capsule
+    },
+    caption: {
+      fontSize: font.caption,
+      color: colors.textMuted,
+    },
   })
 }

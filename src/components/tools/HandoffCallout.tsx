@@ -1,12 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Link2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  TOOL_PATHS,
-  writeToolTransfer,
-  type ToolId,
-  type ToolTransfer,
-} from '@/lib/tool-transfer'
+import { TOOL_PATHS, writeToolTransfer, type ToolId, type ToolTransfer } from '@/lib/tool-transfer'
 import { cn } from '@/lib/utils'
 
 interface HandoffCalloutProps {

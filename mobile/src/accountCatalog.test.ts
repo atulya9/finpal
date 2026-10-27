@@ -19,9 +19,7 @@ describe('catalogForType', () => {
   })
 
   it('keeps cards and wallets on their own lists', () => {
-    expect(
-      catalogForType('credit_card').some((item) => item.icon_key === 'amex'),
-    ).toBe(true)
+    expect(catalogForType('credit_card').some((item) => item.icon_key === 'amex')).toBe(true)
     const wallets = catalogForType('wallet').map((item) => item.icon_key)
     expect(wallets).toContain('paytm')
     expect(wallets).toContain('amazonpay')

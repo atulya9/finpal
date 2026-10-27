@@ -59,7 +59,6 @@ describe('applySeoToHead', () => {
     expect(html).not.toContain('Default description')
   })
 
-
   it('inserts robots meta when missing', () => {
     const seo = routeSeoForPath('/')
     const html = applySeoToHead(MINIMAL_TEMPLATE, seo)
@@ -75,7 +74,6 @@ describe('replaceMetaByName', () => {
     expect(out).toContain('name="twitter:description" content="Default description"')
   })
 })
-
 
 describe('prerenderBodyHtml', () => {
   it('includes tool name and FAQ questions without JS', () => {
@@ -134,7 +132,9 @@ describe('buildPrerenderedHtml', () => {
     expect(html).toContain(`<title>${SITE_TITLE}</title>`)
     expect(html).toContain('id="root"')
     expect(html).toContain('Tax, salary, and loan calculators for India.')
-    expect(html).toContain('Coming soon: An expense tracker for everyday spending, as its own phone app.')
+    expect(html).toContain(
+      'Coming soon: An expense tracker for everyday spending, as its own phone app.',
+    )
   })
 
   it('keeps the crawlable article when built from the real shell', () => {

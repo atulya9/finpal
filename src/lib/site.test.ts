@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import indexHtml from '../../index.html?raw'
-import {
-  SITE_DESCRIPTION,
-  SITE_ORIGIN,
-  absoluteUrl,
-  siteOgImageUrl,
-} from '@/lib/site'
+import { SITE_DESCRIPTION, SITE_ORIGIN, absoluteUrl, siteOgImageUrl } from '@/lib/site'
 
 describe('site helpers', () => {
   it('builds absolute URLs under the production origin', () => {

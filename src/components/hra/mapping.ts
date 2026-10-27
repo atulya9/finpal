@@ -52,8 +52,7 @@ export function hraFormToCompact(values: HraFormSlice): HraExemptionCompact {
   return {
     hraReceived: values.hraReceivedAnnual,
     rentPaid: values.rentPaidAnnual,
-    basicAndDa:
-      values.basicAnnual + values.dearnessAllowanceAnnual + values.commissionAnnual,
+    basicAndDa: values.basicAnnual + values.dearnessAllowanceAnnual + values.commissionAnnual,
     isMetro: values.cityType === 'metro',
   }
 }

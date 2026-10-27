@@ -73,12 +73,21 @@ export function OnboardingScanProvider({
         if (mounted.current) setScan({ status: 'running', done: 0, total: 0 })
         const outcome = await reloadSmsInbox((progress) => {
           if (!mounted.current) return
-          setScan({ status: 'running', phase: progress.phase, done: progress.done, total: progress.total })
+          setScan({
+            status: 'running',
+            phase: progress.phase,
+            done: progress.done,
+            total: progress.total,
+          })
         })
         const result = scanResult(outcome.counts)
         const at = result.review > 0 ? await latestReviewAt() : null
         if (!mounted.current) return
-        setScan({ status: 'done', ...result, reviewMonth: at ? monthCursorKey(new Date(at)) : null })
+        setScan({
+          status: 'done',
+          ...result,
+          reviewMonth: at ? monthCursorKey(new Date(at)) : null,
+        })
         onBookedRef.current()
       } catch (error) {
         recordDebugError(error, 'js')
@@ -94,9 +103,11 @@ export function OnboardingScanProvider({
     void latestReviewAt()
       .then((at) => {
         if (!mounted.current) return
-        setScan(at
-          ? { status: 'done', added: 0, review: 1, reviewMonth: monthCursorKey(new Date(at)) }
-          : { status: 'failed' })
+        setScan(
+          at
+            ? { status: 'done', added: 0, review: 1, reviewMonth: monthCursorKey(new Date(at)) }
+            : { status: 'failed' },
+        )
       })
       .catch(() => {
         if (mounted.current) setScan({ status: 'failed' })

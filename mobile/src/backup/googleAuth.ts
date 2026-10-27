@@ -52,8 +52,13 @@ function isCode(error: unknown, code: string): boolean {
 }
 
 function looksOffline(error: unknown): boolean {
-  const text = error instanceof Error ? `${error.message} ${(error as { code?: unknown }).code ?? ''}` : String(error)
-  return /network|internet|offline|timed out|timeout|connection|unreachable|IOException|-1009|NSURLErrorDomain/i.test(text)
+  const text =
+    error instanceof Error
+      ? `${error.message} ${(error as { code?: unknown }).code ?? ''}`
+      : String(error)
+  return /network|internet|offline|timed out|timeout|connection|unreachable|IOException|-1009|NSURLErrorDomain/i.test(
+    text,
+  )
 }
 
 async function connectedOnThisInstall(): Promise<boolean> {
@@ -92,7 +97,8 @@ export async function connectDrive(): Promise<DriveAccount | null> {
   ensureConfigured()
   let signedIn = false
   try {
-    if (Platform.OS === 'android') await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true })
+    if (Platform.OS === 'android')
+      await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true })
     const result = await GoogleSignin.signIn()
     if (!isSuccessResponse(result)) return null
     signedIn = true
@@ -134,7 +140,9 @@ async function abandonSignIn<T>(value: T): Promise<T> {
  */
 export function getDriveAccessToken({ forceRefresh }: { forceRefresh: boolean }): Promise<string> {
   if (forceRefresh) return serialized(() => fetchToken(true))
-  pendingToken ??= serialized(() => fetchToken(false)).finally(() => { pendingToken = null })
+  pendingToken ??= serialized(() => fetchToken(false)).finally(() => {
+    pendingToken = null
+  })
   return pendingToken
 }
 
@@ -149,8 +157,14 @@ const UNATTENDED_TOKEN_TIMEOUT_MS = 30_000
  * confirms the connection; iOS getTokens never shows UI. A timeout still guards against a call that
  * never settles, so the token queue, the backup lock and restore are not held.
  */
-export function getDriveAccessTokenUnattended({ forceRefresh }: { forceRefresh: boolean }): Promise<string> {
-  return serialized(() => withTimeout(fetchUnattendedToken(forceRefresh), UNATTENDED_TOKEN_TIMEOUT_MS))
+export function getDriveAccessTokenUnattended({
+  forceRefresh,
+}: {
+  forceRefresh: boolean
+}): Promise<string> {
+  return serialized(() =>
+    withTimeout(fetchUnattendedToken(forceRefresh), UNATTENDED_TOKEN_TIMEOUT_MS),
+  )
 }
 
 async function fetchUnattendedToken(forceRefresh: boolean): Promise<string> {
@@ -162,7 +176,8 @@ async function fetchUnattendedToken(forceRefresh: boolean): Promise<string> {
   try {
     return await noUi(account.email, DRIVE_APPDATA_SCOPE, forceRefresh)
   } catch (error) {
-    if (isCode(error, 'ERR_GOOGLE_NETWORK') || looksOffline(error)) throw new DriveError('offline', 'Could not refresh Google access.')
+    if (isCode(error, 'ERR_GOOGLE_NETWORK') || looksOffline(error))
+      throw new DriveError('offline', 'Could not refresh Google access.')
     throw signInRequired()
   }
 }
@@ -171,8 +186,14 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(signInRequired()), ms)
     promise.then(
-      (value) => { clearTimeout(timer); resolve(value) },
-      (error: unknown) => { clearTimeout(timer); reject(error) },
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error)
+      },
     )
   })
 }

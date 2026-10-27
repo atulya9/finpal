@@ -11,13 +11,7 @@ export type AccountInput = {
   emoji: string | null
 }
 
-const ACCOUNT_TYPES: AccountType[] = [
-  'cash',
-  'bank',
-  'credit_card',
-  'wallet',
-  'other',
-]
+const ACCOUNT_TYPES: AccountType[] = ['cash', 'bank', 'credit_card', 'wallet', 'other']
 
 export function isAccountType(value: string): value is AccountType {
   return (ACCOUNT_TYPES as string[]).includes(value)

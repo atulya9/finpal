@@ -13,9 +13,7 @@ const optionalPercent = optionalNumber.refine(
 )
 
 const optionalYears = optionalNumber.refine(
-  (v) =>
-    v == null ||
-    (Number.isInteger(v) && v >= 0 && v <= STEP_UP_SIP_MAX_YEARS),
+  (v) => v == null || (Number.isInteger(v) && v >= 0 && v <= STEP_UP_SIP_MAX_YEARS),
   `Must be a whole number between 0 and ${STEP_UP_SIP_MAX_YEARS}`,
 )
 

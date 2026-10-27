@@ -88,10 +88,7 @@ function DebtMfFlag({
 }) {
   return (
     <label
-      className={cn(
-        'flex items-start gap-2 text-xs text-muted-foreground',
-        compact && 'mt-1',
-      )}
+      className={cn('flex items-start gap-2 text-xs text-muted-foreground', compact && 'mt-1')}
     >
       <input
         type="checkbox"
@@ -99,8 +96,7 @@ function DebtMfFlag({
         {...register(`lines.${index}.debtMfAcquiredOnOrAfterApr2023`)}
       />
       <span>
-        Acquired on/after 1 Apr 2023 (always short-term). Uncheck for older units (24-month
-        LTCG).
+        Acquired on/after 1 Apr 2023 (always short-term). Uncheck for older units (24-month LTCG).
       </span>
     </label>
   )
@@ -144,11 +140,7 @@ export function SaleCard({
       </div>
 
       <Field label="Label">
-        <Input
-          className="h-9"
-          placeholder="e.g. RELIANCE"
-          {...register(`lines.${index}.label`)}
-        />
+        <Input className="h-9" placeholder="e.g. RELIANCE" {...register(`lines.${index}.label`)} />
       </Field>
 
       <Field label="Asset class">
@@ -382,7 +374,8 @@ function TermControl({
   ariaLabel?: string
 }) {
   if (termLocked) {
-    const label = term === 'long' ? (compact ? 'Long' : 'Long-term') : compact ? 'Short' : 'Short-term'
+    const label =
+      term === 'long' ? (compact ? 'Long' : 'Long-term') : compact ? 'Short' : 'Short-term'
     let hint: string
     if (debtForcedShort) {
       hint = 'Always short-term (debt MF acquired on/after 1 Apr 2023)'

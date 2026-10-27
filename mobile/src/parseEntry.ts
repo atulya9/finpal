@@ -16,10 +16,7 @@ export function parseEntryInput(raw: string): {
   category: string | null
   noteTokens: string[]
 } {
-  const tokens = raw
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
+  const tokens = raw.trim().split(/\s+/).filter(Boolean)
   if (tokens.length === 0) {
     return { amountPaise: null, category: null, noteTokens: [] }
   }
@@ -83,10 +80,7 @@ export function namesMatch(a: string, b: string): boolean {
  * Filter chips only while the trailing token starts with `.`.
  * `.` or empty/space → all categories. Otherwise match the name after `.`.
  */
-export function filterCategories(
-  allCategories: string[],
-  input: string,
-): string[] {
+export function filterCategories(allCategories: string[], input: string): string[] {
   if (input === '' || input.endsWith(' ')) return allCategories
 
   const trailing = input.match(/(\S+)$/)
@@ -98,7 +92,5 @@ export function filterCategories(
   const needle = normalizeName(last.slice(1))
   if (!needle) return allCategories
   const lower = needle.toLocaleLowerCase()
-  return allCategories.filter((name) =>
-    name.toLocaleLowerCase().includes(lower),
-  )
+  return allCategories.filter((name) => name.toLocaleLowerCase().includes(lower))
 }

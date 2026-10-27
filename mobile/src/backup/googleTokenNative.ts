@@ -13,5 +13,7 @@ type FinpalGoogleNative = {
 export function noUiTokenSource(): FinpalGoogleNative['getGoogleAccessTokenNoUi'] | null {
   if (Platform.OS !== 'android') return null
   const native = requireOptionalNativeModule<Partial<FinpalGoogleNative>>('FinpalSms')
-  return typeof native?.getGoogleAccessTokenNoUi === 'function' ? native.getGoogleAccessTokenNoUi.bind(native) : null
+  return typeof native?.getGoogleAccessTokenNoUi === 'function'
+    ? native.getGoogleAccessTokenNoUi.bind(native)
+    : null
 }

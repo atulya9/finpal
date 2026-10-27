@@ -77,7 +77,8 @@ export function smsConditionFromWhen(when: SmsRuleWhen): SmsCondition {
 export function smsWhenFromCondition(condition: SmsCondition): SmsRuleWhen | null {
   const { filter, sms } = condition
   const kinds = filter.kinds ?? []
-  if (kinds.length > 1 || (kinds.length === 1 && kinds[0] !== 'spend' && kinds[0] !== 'income')) return null
+  if (kinds.length > 1 || (kinds.length === 1 && kinds[0] !== 'spend' && kinds[0] !== 'income'))
+    return null
   if ((filter.instruments?.length ?? 0) > 1) return null
   const when: SmsRuleWhen = {}
   const senderPrefixes = copyList(sms.senderPrefixes)

@@ -9,20 +9,12 @@ export function toChartValue(paise: number): number {
 /** Smallest drawn bar, in pixels — not a share of the max amount. */
 export const MIN_BAR_PX = 4
 
-export function visibleBarValue(
-  value: number,
-  max: number,
-  chartPx: number,
-): number {
+export function visibleBarValue(value: number, max: number, chartPx: number): number {
   if (value <= 0 || max <= 0 || chartPx <= 0) return 0
   return Math.max(value, max * (MIN_BAR_PX / chartPx))
 }
 
-export function visibleBarPx(
-  value: number,
-  max: number,
-  trackPx: number,
-): number {
+export function visibleBarPx(value: number, max: number, trackPx: number): number {
   if (value <= 0 || max <= 0 || trackPx <= 0) return 0
   return Math.max(MIN_BAR_PX, (value / max) * trackPx)
 }
@@ -54,8 +46,5 @@ export function categoryColor(
   scheme: ColorScheme = 'light',
 ): string {
   if (unknown) return displayAccent(UNKNOWN_COLOR, scheme)
-  return displayAccent(
-    CATEGORY_COLORS[index % CATEGORY_COLORS.length]!,
-    scheme,
-  )
+  return displayAccent(CATEGORY_COLORS[index % CATEGORY_COLORS.length]!, scheme)
 }

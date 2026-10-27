@@ -17,8 +17,7 @@ function at(y: number, m: number, d: number, h = 12): string {
 }
 
 function tx(
-  partial: Partial<ManualTransaction> &
-    Pick<ManualTransaction, 'amountPaise' | 'createdAt'>,
+  partial: Partial<ManualTransaction> & Pick<ManualTransaction, 'amountPaise' | 'createdAt'>,
 ): ManualTransaction {
   const direction = partial.direction ?? 'debit'
   return {
@@ -96,11 +95,7 @@ describe('buildMonthSummaries', () => {
       ],
       now,
     )
-    expect(summaries.map((s) => s.bucket.key)).toEqual([
-      '2026-08',
-      '2026-07',
-      '2026-06',
-    ])
+    expect(summaries.map((s) => s.bucket.key)).toEqual(['2026-08', '2026-07', '2026-06'])
     const august = summaries[0]!
     expect(august.incomePaise).toBe(1_000_00)
     expect(august.spendPaise).toBe(200_00)
@@ -182,11 +177,7 @@ describe('buildMonthSummaries', () => {
       now,
     )
     expect(august?.uncategorizedSpendPaise).toBe(50_00)
-    expect(august?.categories.map((c) => c.name)).toEqual([
-      'salary',
-      'food',
-      UNKNOWN_CATEGORY,
-    ])
+    expect(august?.categories.map((c) => c.name)).toEqual(['salary', 'food', UNKNOWN_CATEGORY])
     expect(august?.categories[1]).toMatchObject({
       name: 'food',
       emoji: '🍽️',
@@ -254,10 +245,7 @@ describe('buildMonthSummaries', () => {
       ],
       now,
     )
-    expect(august?.categories.map((c) => c.name)).toEqual([
-      'food',
-      UNKNOWN_CATEGORY,
-    ])
+    expect(august?.categories.map((c) => c.name)).toEqual(['food', UNKNOWN_CATEGORY])
     expect(august?.categories.at(-1)).toMatchObject({
       name: UNKNOWN_CATEGORY,
       spendPaise: 0,
@@ -287,8 +275,6 @@ describe('calendarYearsFromTimestamps', () => {
   it('returns unique years, newest first', () => {
     const early = new Date(2024, 0, 2, 1).toISOString()
     const late = new Date(2026, 11, 31, 23).toISOString()
-    expect(calendarYearsFromTimestamps([early, late, early, 'not-a-date'])).toEqual([
-      2026, 2024,
-    ])
+    expect(calendarYearsFromTimestamps([early, late, early, 'not-a-date'])).toEqual([2026, 2024])
   })
 })

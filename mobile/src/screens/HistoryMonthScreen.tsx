@@ -1,21 +1,10 @@
 import { useCallback, useState } from 'react'
 import { useFocusEffect } from '@react-navigation/native'
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { AccountIcon } from '../components/AccountIcon'
 import { LabelBars } from '../components/LabelBars'
-import {
-  formatCategoryLabel,
-  formatPaiseAsInr,
-  formatTxnAccount,
-} from '../format'
+import { formatCategoryLabel, formatPaiseAsInr, formatTxnAccount } from '../format'
 import {
   historyFacetForRow,
   type HistoryFacet,
@@ -80,26 +69,28 @@ export function HistoryMonthScreen({
         loadCategoryRecords(),
         loadLabelRecords(),
         loadAccountRecords(),
-      ]).then(([txns, categories, labels, accounts]) => {
-        if (!alive) return
-        setView({
-          month,
-          summary: summarizeMonth(txns, bucket, new Date()),
-          catalogs: { categories, labels, accounts },
+      ])
+        .then(([txns, categories, labels, accounts]) => {
+          if (!alive) return
+          setView({
+            month,
+            summary: summarizeMonth(txns, bucket, new Date()),
+            catalogs: { categories, labels, accounts },
+          })
         })
-      }).catch(() => {
-        // Keep what is on screen; with nothing loaded yet, show an empty month rather than a spinner forever.
-        if (!alive) return
-        setView((prev) =>
-          prev?.month === month
-            ? prev
-            : {
-                month,
-                summary: summarizeMonth([], bucket, new Date()),
-                catalogs: { categories: [], labels: [], accounts: [] },
-              },
-        )
-      })
+        .catch(() => {
+          // Keep what is on screen; with nothing loaded yet, show an empty month rather than a spinner forever.
+          if (!alive) return
+          setView((prev) =>
+            prev?.month === month
+              ? prev
+              : {
+                  month,
+                  summary: summarizeMonth([], bucket, new Date()),
+                  catalogs: { categories: [], labels: [], accounts: [] },
+                },
+          )
+        })
       return () => {
         alive = false
       }
@@ -109,9 +100,7 @@ export function HistoryMonthScreen({
   const current = view?.month === month ? view : null
   const summary = current?.summary ?? null
   const catalogs = current?.catalogs
-  const categories = [...(summary?.categories ?? [])].sort(
-    (a, b) => b.spendPaise - a.spendPaise,
-  )
+  const categories = [...(summary?.categories ?? [])].sort((a, b) => b.spendPaise - a.spendPaise)
   const peak = Math.max(1, ...categories.map((item) => item.spendPaise))
   const monthLabel = summary?.bucket.title.replace(/ \d{4}$/, '') ?? ''
 
@@ -143,10 +132,7 @@ export function HistoryMonthScreen({
               <Text style={styles.meta}>No spend this month.</Text>
             ) : (
               categories.map((item) => {
-                const facet = historyFacetForRow(
-                  { kind: 'category', name: item.name },
-                  catalogs,
-                )
+                const facet = historyFacetForRow({ kind: 'category', name: item.name }, catalogs)
                 const body = (
                   <>
                     <Text style={styles.barName} numberOfLines={1}>
@@ -236,10 +222,7 @@ export function HistoryMonthScreen({
                     </Text>
                   </>
                 )
-                const facet = historyFacetForRow(
-                  { kind: 'account', id: account.id },
-                  catalogs,
-                )
+                const facet = historyFacetForRow({ kind: 'account', id: account.id }, catalogs)
                 if (!facet) {
                   return (
                     <View key={account.id ?? account.name} style={styles.acct}>

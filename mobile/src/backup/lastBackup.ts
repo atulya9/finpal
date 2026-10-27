@@ -32,10 +32,13 @@ export async function loadLastBackup(): Promise<LastBackup | null> {
 /** Failures are swallowed. A missed record only affects the status line. */
 export async function saveLastBackup(record: LastBackup): Promise<void> {
   try {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify({
-      at: record.at,
-      destination: record.destination,
-    }))
+    await AsyncStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        at: record.at,
+        destination: record.destination,
+      }),
+    )
   } catch {
     // The file or Drive copy is already saved.
   }

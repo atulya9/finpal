@@ -2,11 +2,11 @@
 
 Recurring work that keeps Finpal correct and installable. This is a one-person project, so it is sized to fit a few weekends a year.
 
-| Task | When | Rough effort |
-|------|------|--------------|
-| Expo SDK upgrade | Once a year | About a weekend |
-| Tax-rule update | After each Union Budget (1 Feb) | One to two weekends |
-| Dependency triage | Weekly Dependabot PRs | 15–30 minutes a week |
+| Task                 | When                                              | Rough effort                     |
+| -------------------- | ------------------------------------------------- | -------------------------------- |
+| Expo SDK upgrade     | Once a year                                       | About a weekend                  |
+| Tax-rule update      | After each Union Budget (1 Feb)                   | One to two weekends              |
+| Dependency triage    | Weekly Dependabot PRs                             | 15–30 minutes a week             |
 | Play target API bump | Each August, when Play raises the required target | Usually part of the Expo upgrade |
 
 ## Expo SDK upgrade (yearly)

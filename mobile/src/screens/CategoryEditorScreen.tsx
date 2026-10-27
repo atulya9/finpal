@@ -13,11 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { firstGrapheme, graphemes } from '../db/util'
 import { namesMatch, normalizeName } from '../parseEntry'
-import {
-  createCategory,
-  updateCategory,
-  type CategoryRecord,
-} from '../storage'
+import { createCategory, updateCategory, type CategoryRecord } from '../storage'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { BackButton, Button } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
@@ -32,18 +28,7 @@ function constrainEmoji(next: string, prev: string): string {
   return firstGrapheme(next) ?? ''
 }
 
-const EMOJI_SUGGESTIONS = [
-  '🛍️',
-  '🛒',
-  '🚕',
-  '🍽️',
-  '📄',
-  '📦',
-  '🏠',
-  '💊',
-  '🎬',
-  '⚡',
-] as const
+const EMOJI_SUGGESTIONS = ['🛍️', '🛒', '🚕', '🍽️', '📄', '📦', '🏠', '💊', '🎬', '⚡'] as const
 
 type Props = {
   mode: { kind: 'create' } | { kind: 'edit'; category: CategoryRecord }
@@ -52,12 +37,7 @@ type Props = {
   onSaved: (next: CategoryRecord[]) => void
 }
 
-export function CategoryEditorScreen({
-  mode,
-  existing,
-  onBack,
-  onSaved,
-}: Props) {
+export function CategoryEditorScreen({ mode, existing, onBack, onSaved }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
   const editing = mode.kind === 'edit' ? mode.category : null
   const [name, setName] = useState(editing?.name ?? '')
@@ -74,9 +54,7 @@ export function CategoryEditorScreen({
 
   const otherNames = useMemo(() => {
     const skip = editing?.name
-    return existing
-      .map((c) => c.name)
-      .filter((n) => !skip || !namesMatch(n, skip))
+    return existing.map((c) => c.name).filter((n) => !skip || !namesMatch(n, skip))
   }, [editing?.name, existing])
 
   async function save() {
@@ -133,15 +111,10 @@ export function CategoryEditorScreen({
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-        >
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.field}>
             <Text style={styles.label}>Emoji</Text>
-            <Text style={styles.hint}>
-              Optional. One emoji, shown next to the name.
-            </Text>
+            <Text style={styles.hint}>Optional. One emoji, shown next to the name.</Text>
             <TextInput
               value={emoji}
               onChangeText={(next) => setEmoji(constrainEmoji(next, emoji))}
@@ -178,7 +151,6 @@ export function CategoryEditorScreen({
               autoFocus={!editing}
             />
           </View>
-
         </ScrollView>
 
         <View style={styles.footer}>
@@ -191,94 +163,94 @@ export function CategoryEditorScreen({
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  flex: {
-    flex: 1,
-  },
-  header: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    paddingBottom: space.lg,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    gap: space.xs,
-  },
-  heading: {
-    fontSize: font.title,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  scroll: {
-    padding: space.lg,
-    paddingBottom: space.xl,
-    gap: space.lg,
-  },
-  field: {
-    gap: space.sm,
-  },
-  label: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  hint: {
-    fontSize: font.small,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  input: {
-    minHeight: touchMin,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: space.md,
-    fontSize: font.body,
-    color: colors.text,
-    backgroundColor: colors.surface,
-  },
-  emojiInput: {
-    minHeight: touchMin,
-    width: 72,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    textAlign: 'center',
-    fontSize: font.title,
-    color: colors.text,
-    backgroundColor: colors.surface,
-  },
-  emojiRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.sm,
-  },
-  emojiChip: {
-    minWidth: touchMin,
-    minHeight: touchMin,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emojiChipOn: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primaryMuted,
-  },
-  emojiChipText: {
-    fontSize: 20, // design-exempt: emoji glyph, not a text style
-  },
-  footer: {
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-})
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    flex: {
+      flex: 1,
+    },
+    header: {
+      paddingHorizontal: space.lg,
+      paddingTop: space.sm,
+      paddingBottom: space.lg,
+      backgroundColor: colors.surface,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+      gap: space.xs,
+    },
+    heading: {
+      fontSize: font.title,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    scroll: {
+      padding: space.lg,
+      paddingBottom: space.xl,
+      gap: space.lg,
+    },
+    field: {
+      gap: space.sm,
+    },
+    label: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    hint: {
+      fontSize: font.small,
+      color: colors.textMuted,
+      lineHeight: 18,
+    },
+    input: {
+      minHeight: touchMin,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: space.md,
+      fontSize: font.body,
+      color: colors.text,
+      backgroundColor: colors.surface,
+    },
+    emojiInput: {
+      minHeight: touchMin,
+      width: 72,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      textAlign: 'center',
+      fontSize: font.title,
+      color: colors.text,
+      backgroundColor: colors.surface,
+    },
+    emojiRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: space.sm,
+    },
+    emojiChip: {
+      minWidth: touchMin,
+      minHeight: touchMin,
+      borderRadius: radius.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emojiChipOn: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primaryMuted,
+    },
+    emojiChipText: {
+      fontSize: 20, // design-exempt: emoji glyph, not a text style
+    },
+    footer: {
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+  })
 }

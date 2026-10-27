@@ -65,8 +65,10 @@ function legacyRuleMatches(rule: SmsRule, facts: SmsEnrichmentFacts): MerchantHi
     if (facts.amountPaise == null) return null
     if (when.amountMinPaise != null && facts.amountPaise < when.amountMinPaise) return null
     if (when.amountMaxPaise != null && facts.amountPaise > when.amountMaxPaise) return null
-    if (when.amountLessThanPaise != null && facts.amountPaise >= when.amountLessThanPaise) return null
-    if (when.amountGreaterThanPaise != null && facts.amountPaise <= when.amountGreaterThanPaise) return null
+    if (when.amountLessThanPaise != null && facts.amountPaise >= when.amountLessThanPaise)
+      return null
+    if (when.amountGreaterThanPaise != null && facts.amountPaise <= when.amountGreaterThanPaise)
+      return null
     if (when.amountIsPaise != null && facts.amountPaise !== when.amountIsPaise) return null
   }
   if (when.bodyContains && when.bodyContains.trim()) {
@@ -110,14 +112,36 @@ const cases: { name: string; when: SmsRuleWhen; facts?: Partial<SmsEnrichmentFac
   { name: 'sender header', when: { senderPrefixes: ['HDFCBK'] } },
   { name: 'sender miss', when: { senderPrefixes: ['SBI'] } },
   { name: 'any sender prefix', when: { senderPrefixes: ['SBI', 'hdfc'] } },
-  { name: 'blank sender prefix fails the rule', when: { senderPrefixes: [' '], direction: 'debit' } },
-  { name: 'empty sender prefix fails the rule', when: { senderPrefixes: [''], direction: 'debit' } },
+  {
+    name: 'blank sender prefix fails the rule',
+    when: { senderPrefixes: [' '], direction: 'debit' },
+  },
+  {
+    name: 'empty sender prefix fails the rule',
+    when: { senderPrefixes: [''], direction: 'debit' },
+  },
   { name: 'merchant word', when: { merchantContains: ['swiggy'] } },
-  { name: 'merchant word is not a substring', when: { merchantContains: ['ola'] }, facts: { merchant: 'SOLAR POWER' } },
-  { name: 'merchant phrase', when: { merchantContains: ['solar'] }, facts: { merchant: 'SOLAR POWER' } },
-  { name: 'merchant phrase order', when: { merchantContains: ['power solar'] }, facts: { merchant: 'SOLAR POWER' } },
+  {
+    name: 'merchant word is not a substring',
+    when: { merchantContains: ['ola'] },
+    facts: { merchant: 'SOLAR POWER' },
+  },
+  {
+    name: 'merchant phrase',
+    when: { merchantContains: ['solar'] },
+    facts: { merchant: 'SOLAR POWER' },
+  },
+  {
+    name: 'merchant phrase order',
+    when: { merchantContains: ['power solar'] },
+    facts: { merchant: 'SOLAR POWER' },
+  },
   { name: 'vpa handle', when: { merchantContains: ['swiggy'] }, facts: { merchant: 'swiggy@ybl' } },
-  { name: 'vpa prefix is not enough', when: { merchantContains: ['swig'] }, facts: { merchant: 'swiggy@ybl' } },
+  {
+    name: 'vpa prefix is not enough',
+    when: { merchantContains: ['swig'] },
+    facts: { merchant: 'swiggy@ybl' },
+  },
   {
     name: 'longer merchant fragment',
     when: { merchantContains: ['retail', 'innovative retail'] },
@@ -125,34 +149,81 @@ const cases: { name: string; when: SmsRuleWhen; facts?: Partial<SmsEnrichmentFac
   },
   { name: 'merchant is, ignoring the legal suffix', when: { merchantIs: 'swiggy' } },
   { name: 'merchant is misses a different name', when: { merchantIs: 'swiggy india' } },
-  { name: 'merchant is misses a missing payee', when: { merchantIs: 'swiggy' }, facts: { merchant: null } },
+  {
+    name: 'merchant is misses a missing payee',
+    when: { merchantIs: 'swiggy' },
+    facts: { merchant: null },
+  },
   { name: 'blank merchant is does not constrain', when: { merchantIs: '   ', direction: 'debit' } },
   { name: 'account last 4', when: { accountLast4: '12 34' }, facts: { accountLast4: 'XXXX1234' } },
   { name: 'account last 4 miss', when: { accountLast4: '1235' } },
   { name: 'account missing', when: { accountLast4: '1234' }, facts: { accountLast4: null } },
-  { name: 'account with no digits never matches', when: { accountLast4: 'abc', direction: 'debit' } },
+  {
+    name: 'account with no digits never matches',
+    when: { accountLast4: 'abc', direction: 'debit' },
+  },
   { name: 'whitespace account never matches', when: { accountLast4: '  ', direction: 'debit' } },
   { name: 'debit', when: { direction: 'debit' } },
-  { name: 'debit misses credit', when: { direction: 'debit' }, facts: { direction: 'credit', kind: 'spend' } },
-  { name: 'debit misses a text with no direction', when: { direction: 'debit' }, facts: { direction: null } },
-  { name: 'credit', when: { direction: 'credit' }, facts: { direction: 'credit', kind: 'unknown' } },
-  { name: 'debit matches money out even when the kind is transfer', when: { direction: 'debit' }, facts: { kind: 'transfer' } },
+  {
+    name: 'debit misses credit',
+    when: { direction: 'debit' },
+    facts: { direction: 'credit', kind: 'spend' },
+  },
+  {
+    name: 'debit misses a text with no direction',
+    when: { direction: 'debit' },
+    facts: { direction: null },
+  },
+  {
+    name: 'credit',
+    when: { direction: 'credit' },
+    facts: { direction: 'credit', kind: 'unknown' },
+  },
+  {
+    name: 'debit matches money out even when the kind is transfer',
+    when: { direction: 'debit' },
+    facts: { kind: 'transfer' },
+  },
   { name: 'instrument', when: { instrument: 'upi' } },
   { name: 'instrument miss', when: { instrument: 'card' } },
-  { name: 'instrument misses when the text has none', when: { instrument: 'upi' }, facts: { instrument: null } },
+  {
+    name: 'instrument misses when the text has none',
+    when: { instrument: 'upi' },
+    facts: { instrument: null },
+  },
   { name: 'min inclusive', when: { amountMinPaise: amount } },
-  { name: 'min rejects below', when: { amountMinPaise: amount }, facts: { amountPaise: amount - 1 } },
+  {
+    name: 'min rejects below',
+    when: { amountMinPaise: amount },
+    facts: { amountPaise: amount - 1 },
+  },
   { name: 'max inclusive', when: { amountMaxPaise: amount } },
-  { name: 'max rejects above', when: { amountMaxPaise: amount }, facts: { amountPaise: amount + 1 } },
+  {
+    name: 'max rejects above',
+    when: { amountMaxPaise: amount },
+    facts: { amountPaise: amount + 1 },
+  },
   { name: 'less rejects equal', when: { amountLessThanPaise: amount } },
-  { name: 'less allows below', when: { amountLessThanPaise: amount }, facts: { amountPaise: amount - 1 } },
+  {
+    name: 'less allows below',
+    when: { amountLessThanPaise: amount },
+    facts: { amountPaise: amount - 1 },
+  },
   { name: 'greater rejects equal', when: { amountGreaterThanPaise: amount } },
-  { name: 'greater allows above', when: { amountGreaterThanPaise: amount }, facts: { amountPaise: amount + 1 } },
+  {
+    name: 'greater allows above',
+    when: { amountGreaterThanPaise: amount },
+    facts: { amountPaise: amount + 1 },
+  },
   { name: 'is equal', when: { amountIsPaise: amount } },
   { name: 'is rejects other', when: { amountIsPaise: amount }, facts: { amountPaise: 1 } },
   { name: 'amount missing on the text', when: { amountMinPaise: 1 }, facts: { amountPaise: null } },
   { name: 'zero minimum allows zero', when: { amountMinPaise: 0 }, facts: { amountPaise: 0 } },
-  { name: 'no amount condition allows a missing amount', when: { direction: 'debit' }, facts: { amountPaise: null } },
+  {
+    name: 'no amount condition allows a missing amount',
+    when: { direction: 'debit' },
+    facts: { amountPaise: null },
+  },
   {
     name: 'all amount bounds',
     when: {
@@ -166,7 +237,10 @@ const cases: { name: string; when: SmsRuleWhen; facts?: Partial<SmsEnrichmentFac
   { name: 'one amount bound fails', when: { amountMinPaise: 100, amountIsPaise: 1 } },
   { name: 'body contains, case insensitive', when: { bodyContains: '  DEBITED  ' } },
   { name: 'body contains miss', when: { bodyContains: 'credited' } },
-  { name: 'blank body does not constrain', when: { bodyContains: '   ', bodyIs: '  ', direction: 'debit' } },
+  {
+    name: 'blank body does not constrain',
+    when: { bodyContains: '   ', bodyIs: '  ', direction: 'debit' },
+  },
   { name: 'body is, trimmed', when: { bodyIs: '  rs 500 debited at swiggy  ' } },
   { name: 'body is miss', when: { bodyIs: 'debited' } },
   {
@@ -205,7 +279,9 @@ describe('ruleMatches parity', () => {
   })
 
   it('covers both hits and misses', () => {
-    const hits = cases.filter(({ when, facts: partial }) => legacyRuleMatches(rule(when), facts(partial)) != null)
+    const hits = cases.filter(
+      ({ when, facts: partial }) => legacyRuleMatches(rule(when), facts(partial)) != null,
+    )
     expect(hits.length).toBeGreaterThanOrEqual(5)
     expect(cases.length - hits.length).toBeGreaterThanOrEqual(5)
   })
@@ -227,6 +303,8 @@ describe('ruleMatches parity', () => {
 
   it('never matches a rule with no conditions', () => {
     expect(ruleMatches(rule({}), facts())).toBeNull()
-    expect(legacyRuleMatches(rule({ merchantContains: [], senderPrefixes: [] }), facts())).toBeNull()
+    expect(
+      legacyRuleMatches(rule({ merchantContains: [], senderPrefixes: [] }), facts()),
+    ).toBeNull()
   })
 })

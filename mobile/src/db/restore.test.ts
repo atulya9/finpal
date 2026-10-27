@@ -4,7 +4,12 @@ import { join } from 'node:path'
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { BASELINE_SCHEMA_VERSION, SCHEMA_VERSION, SEED_CASH_ACCOUNT, SEED_CATEGORIES } from './schema'
+import {
+  BASELINE_SCHEMA_VERSION,
+  SCHEMA_VERSION,
+  SEED_CASH_ACCOUNT,
+  SEED_CATEGORIES,
+} from './schema'
 
 const state = vi.hoisted(() => ({ open: vi.fn() }))
 vi.mock('expo-sqlite', () => ({ openDatabaseAsync: state.open }))
@@ -23,13 +28,16 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-const LOST_SHARED_OBJECT = "Call to function 'NativeDatabase.prepareAsync' has been rejected.\n→ Caused by: Cannot convert provided JavaScriptObject to the SharedObject, because it doesn't contain valid id"
+const LOST_SHARED_OBJECT =
+  "Call to function 'NativeDatabase.prepareAsync' has been rejected.\n→ Caused by: Cannot convert provided JavaScriptObject to the SharedObject, because it doesn't contain valid id"
 
 function openLedger() {
   const sqlite = new DatabaseSync(join(directory, 'ledger.db'))
   databases.push(sqlite)
   const db = {
-    execAsync: async (sql: string) => { sqlite.exec(sql) },
+    execAsync: async (sql: string) => {
+      sqlite.exec(sql)
+    },
     getFirstAsync: async (sql: string, ...params: (string | number | null)[]) =>
       sqlite.prepare(sql).get(...params) ?? null,
     getAllAsync: async (sql: string, ...params: (string | number | null)[]) =>
@@ -127,7 +135,9 @@ it('reopens after closeDbForRestore on a new connection at the current schema', 
   const reopened = await getDb()
   expect(reopened).not.toBe(first)
   expect(state.open).toHaveBeenCalledTimes(2)
-  expect(await reopened.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION })
+  expect(await reopened.getFirstAsync('PRAGMA user_version')).toEqual({
+    user_version: SCHEMA_VERSION,
+  })
   expect(await getDb()).toBe(reopened)
 })
 
@@ -143,12 +153,18 @@ it('seeds categories and cash on a fresh database', async () => {
   const { getDb } = await import('./client')
   const db = await getDb()
   expect(await db.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: SCHEMA_VERSION })
-  const categories = await db.getAllAsync<{ id: string }>('SELECT id FROM categories ORDER BY sort_order')
+  const categories = await db.getAllAsync<{ id: string }>(
+    'SELECT id FROM categories ORDER BY sort_order',
+  )
   expect(categories.map((row) => row.id)).toEqual(SEED_CATEGORIES.map((row) => row.id))
   const cash = await db.getFirstAsync<{ id: string; name: string; type: string }>(
     'SELECT id, name, type FROM accounts',
   )
-  expect(cash).toEqual({ id: SEED_CASH_ACCOUNT.id, name: SEED_CASH_ACCOUNT.name, type: SEED_CASH_ACCOUNT.type })
+  expect(cash).toEqual({
+    id: SEED_CASH_ACCOUNT.id,
+    name: SEED_CASH_ACCOUNT.name,
+    type: SEED_CASH_ACCOUNT.type,
+  })
 })
 
 it('keeps the migration list aligned with the schema version', async () => {
@@ -164,9 +180,9 @@ it('rejects an sms link that has no source event', async () => {
        id, amount_paise, direction, kind, origin, received_at, created_at, updated_at, confirmed_at
      ) VALUES ('tx', 100, 'debit', 'spend', 'manual', '2026-10-06', '2026-10-06', '2026-10-06', '2026-10-06')`,
   )
-  await expect(db.runAsync(
-    "INSERT INTO sms_messages (message_id, transaction_id) VALUES ('missing', 'tx')",
-  )).rejects.toThrow(/foreign key/i)
+  await expect(
+    db.runAsync("INSERT INTO sms_messages (message_id, transaction_id) VALUES ('missing', 'tx')"),
+  ).rejects.toThrow(/foreign key/i)
 })
 
 it('does not open a ledger just to close it, and can be called twice', async () => {
@@ -233,8 +249,18 @@ it('waits until all tracked work has finished', async () => {
   const { trackDbWork, waitForDbIdle } = await import('./client')
   let finishFirst!: () => void
   let finishSecond!: () => void
-  const first = trackDbWork(() => new Promise<void>((resolve) => { finishFirst = resolve }))
-  const second = trackDbWork(() => new Promise<void>((resolve) => { finishSecond = resolve }))
+  const first = trackDbWork(
+    () =>
+      new Promise<void>((resolve) => {
+        finishFirst = resolve
+      }),
+  )
+  const second = trackDbWork(
+    () =>
+      new Promise<void>((resolve) => {
+        finishSecond = resolve
+      }),
+  )
   const idle = vi.fn()
   const waiting = waitForDbIdle().then(idle)
   await vi.advanceTimersByTimeAsync(50)
@@ -250,25 +276,38 @@ it('waits until all tracked work has finished', async () => {
   expect(idle).toHaveBeenCalledOnce()
 })
 
-it.each([undefined, 100])('times out while work is still in flight (timeout %s)', async (timeoutMs) => {
-  vi.useFakeTimers()
-  const { trackDbWork, waitForDbIdle } = await import('./client')
-  let finish!: () => void
-  const work = trackDbWork(() => new Promise<void>((resolve) => { finish = resolve }))
-  const timedOut = expect(waitForDbIdle(timeoutMs)).rejects.toThrow('Finpal is busy; try again')
-  await vi.advanceTimersByTimeAsync(timeoutMs ?? 5000)
-  await timedOut
-  finish()
-  await work
-  await expect(waitForDbIdle()).resolves.toBeUndefined()
-})
+it.each([undefined, 100])(
+  'times out while work is still in flight (timeout %s)',
+  async (timeoutMs) => {
+    vi.useFakeTimers()
+    const { trackDbWork, waitForDbIdle } = await import('./client')
+    let finish!: () => void
+    const work = trackDbWork(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const timedOut = expect(waitForDbIdle(timeoutMs)).rejects.toThrow('Finpal is busy; try again')
+    await vi.advanceTimersByTimeAsync(timeoutMs ?? 5000)
+    await timedOut
+    finish()
+    await work
+    await expect(waitForDbIdle()).resolves.toBeUndefined()
+  },
+)
 
-it.each(['reject', 'throw'])('clears tracked work when its callback fails (%s)', async (failure) => {
-  const { trackDbWork, waitForDbIdle } = await import('./client')
-  const error = new Error('write failed')
-  await expect(trackDbWork(() => {
-    if (failure === 'throw') throw error
-    return Promise.reject(error)
-  })).rejects.toBe(error)
-  await expect(waitForDbIdle()).resolves.toBeUndefined()
-})
+it.each(['reject', 'throw'])(
+  'clears tracked work when its callback fails (%s)',
+  async (failure) => {
+    const { trackDbWork, waitForDbIdle } = await import('./client')
+    const error = new Error('write failed')
+    await expect(
+      trackDbWork(() => {
+        if (failure === 'throw') throw error
+        return Promise.reject(error)
+      }),
+    ).rejects.toBe(error)
+    await expect(waitForDbIdle()).resolves.toBeUndefined()
+  },
+)

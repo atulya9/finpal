@@ -74,9 +74,7 @@ export function CapitalGainsResultDetails({
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Taxable gains (after set-off)</CardTitle>
-            <CardDescription>
-              Gross gains reduced by STCL / LTCL under §§70/74
-            </CardDescription>
+            <CardDescription>Gross gains reduced by STCL / LTCL under §§70/74</CardDescription>
           </CardHeader>
           <CardContent className="space-y-1.5 text-sm">
             <Row
@@ -92,8 +90,7 @@ export function CapitalGainsResultDetails({
               label="Equity LTCG (§112A pool)"
               value={formatInr(result.equityLtcg)}
               hint={
-                result.grossEquityLtcg + values.otherEquityLtcgThisYear !==
-                result.equityLtcg
+                result.grossEquityLtcg + values.otherEquityLtcgThisYear !== result.equityLtcg
                   ? `gross ${formatInr(result.grossEquityLtcg + values.otherEquityLtcgThisYear)}`
                   : undefined
               }
@@ -120,11 +117,7 @@ export function CapitalGainsResultDetails({
               label={`§112A exemption (₹${(result.ltcg112AExemption / 1000).toFixed(0)}k)`}
               value={`− ${formatInr(result.equityLtcgExemptionUsed)}`}
             />
-            <Row
-              label="Equity LTCG taxable"
-              value={formatInr(result.equityLtcgTaxable)}
-              strong
-            />
+            <Row label="Equity LTCG taxable" value={formatInr(result.equityLtcgTaxable)} strong />
           </CardContent>
         </Card>
 
@@ -222,13 +215,8 @@ export function CapitalGainsResultDetails({
               </thead>
               <tbody>
                 {result.lines.map((line, i) => (
-                  <tr
-                    key={line.id}
-                    className="border-b border-border/60 last:border-0"
-                  >
-                    <td className="py-2 pr-3 font-medium">
-                      {line.label || `Sale ${i + 1}`}
-                    </td>
+                  <tr key={line.id} className="border-b border-border/60 last:border-0">
+                    <td className="py-2 pr-3 font-medium">{line.label || `Sale ${i + 1}`}</td>
                     <td className="py-2 pr-3 text-muted-foreground">
                       {ASSET_CLASS_META[line.assetClass]?.shortLabel ?? line.assetClass}
                       {line.grandfatheringEligible ? (

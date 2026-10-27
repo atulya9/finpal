@@ -105,9 +105,7 @@ export function ExpensesCard() {
                     <th className="min-w-[7.5rem] px-2 py-2.5 pl-5 font-medium">
                       Amount (today&apos;s ₹)
                     </th>
-                    <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">
-                      Every (months)
-                    </th>
+                    <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Every (months)</th>
                     <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Inflation %</th>
                     <th className="min-w-[10rem] px-2 py-2.5 pl-5 font-medium">Ends after</th>
                     <th className="w-10 px-2 py-2.5" />
@@ -279,7 +277,11 @@ function ExpenseRecurringRow({ index, control, register, canRemove, onRemove }: 
         <EndsAfterFields control={control} kind="expenses" index={index} compact />
       </td>
       <td className="px-2 py-2">
-        <RemoveCell canRemove={canRemove} onRemove={onRemove} label={`Remove expense ${index + 1}`} />
+        <RemoveCell
+          canRemove={canRemove}
+          onRemove={onRemove}
+          label={`Remove expense ${index + 1}`}
+        />
       </td>
     </tr>
   )
@@ -334,7 +336,11 @@ function ExpenseOnceRow({ index, control, register, canRemove, onRemove }: LineP
         <NumberField control={control} name={`expenses.${index}.yearsFromNow`} compact />
       </td>
       <td className="px-2 py-2">
-        <RemoveCell canRemove={canRemove} onRemove={onRemove} label={`Remove expense ${index + 1}`} />
+        <RemoveCell
+          canRemove={canRemove}
+          onRemove={onRemove}
+          label={`Remove expense ${index + 1}`}
+        />
       </td>
     </tr>
   )

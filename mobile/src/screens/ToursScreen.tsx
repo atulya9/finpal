@@ -54,9 +54,7 @@ export function ToursScreen({ onBack }: Props) {
       <View style={styles.header}>
         <BackButton label="Customize" onPress={onBack} />
         <Text style={styles.heading}>Tours</Text>
-        <Text style={styles.subheading}>
-          Short tours on the real screen. Tap one to start.
-        </Text>
+        <Text style={styles.subheading}>Short tours on the real screen. Tap one to start.</Text>
       </View>
       <ScrollView contentContainerStyle={styles.scroll}>
         {groups.map((section) => (

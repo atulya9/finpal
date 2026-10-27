@@ -176,20 +176,18 @@ export function TourProvider({
     [navigationRef],
   )
 
-  const start = useCallback(
-    (id: TourId, options?: { fromList?: boolean; index?: number }) => {
-      const index = options?.index ?? 0
-      // A chained tour can start on a screen one of its later steps uses (Add).
-      // Following the route there would skip the first steps.
-      const first = TOURS[id].steps[index]
-      suppressFollow.current = first != null && tourPlaceKey(first.place) !== (routeKeyRef.current ?? '')
-      setRect(null)
-      setActive({ id, index, fromList: options?.fromList ?? false })
-      // The list compares this version with the registry to show New or Updated.
-      void updateSettings({ toursSeen: { [id]: TOURS[id].version } }).catch(() => {})
-    },
-    [],
-  )
+  const start = useCallback((id: TourId, options?: { fromList?: boolean; index?: number }) => {
+    const index = options?.index ?? 0
+    // A chained tour can start on a screen one of its later steps uses (Add).
+    // Following the route there would skip the first steps.
+    const first = TOURS[id].steps[index]
+    suppressFollow.current =
+      first != null && tourPlaceKey(first.place) !== (routeKeyRef.current ?? '')
+    setRect(null)
+    setActive({ id, index, fromList: options?.fromList ?? false })
+    // The list compares this version with the registry to show New or Updated.
+    void updateSettings({ toursSeen: { [id]: TOURS[id].version } }).catch(() => {})
+  }, [])
 
   const [skipped, setSkipped] = useState<TourId | null>(null)
   const skip = useCallback(() => {
@@ -323,8 +321,7 @@ function popToExisting(
 ): boolean {
   const root = navigationRef.getRootState()
   const nested = root?.routes.find((route) => route.name === tab)?.state as
-    | NavigationState
-    | undefined
+    NavigationState | undefined
   if (!nested || nested.type !== 'stack') return false
   if (!nested.routes.some((route) => route.name === screen)) return false
   navigationRef.dispatch({ ...StackActions.popTo(screen), target: nested.key })

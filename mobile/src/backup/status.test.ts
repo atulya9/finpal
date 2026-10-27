@@ -1,13 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { BACKUP_STALE_DAYS, backupAgeTitle, backupStatus, newestBackup, rememberedBackup, type LastBackup } from './status'
+import {
+  BACKUP_STALE_DAYS,
+  backupAgeTitle,
+  backupStatus,
+  newestBackup,
+  rememberedBackup,
+  type LastBackup,
+} from './status'
 
 describe('backupAgeTitle', () => {
   const now = new Date(2026, 9, 20, 18, 9, 0)
 
   it('says just now for less than two minutes, not at two minutes', () => {
     expect(backupAgeTitle(now.toISOString(), now)).toBe('Backed up just now')
-    expect(backupAgeTitle(new Date(now.getTime() - (2 * 60 * 1000 - 1)).toISOString(), now)).toBe('Backed up just now')
-    expect(backupAgeTitle(new Date(now.getTime() - 2 * 60 * 1000).toISOString(), now)).toBe('Backed up today, 6:07 pm')
+    expect(backupAgeTitle(new Date(now.getTime() - (2 * 60 * 1000 - 1)).toISOString(), now)).toBe(
+      'Backed up just now',
+    )
+    expect(backupAgeTitle(new Date(now.getTime() - 2 * 60 * 1000).toISOString(), now)).toBe(
+      'Backed up today, 6:07 pm',
+    )
   })
 
   it('prefers just now over yesterday when the backup crossed midnight', () => {
@@ -17,33 +28,41 @@ describe('backupAgeTitle', () => {
   })
 
   it('uses today and yesterday with en-IN time', () => {
-    expect(backupAgeTitle(new Date(2026, 9, 20, 18, 9).toISOString(), new Date(2026, 9, 20, 18, 30))).toBe(
-      'Backed up today, 6:09 pm',
-    )
-    expect(backupAgeTitle(new Date(2026, 9, 19, 9, 40).toISOString(), now)).toBe('Backed up yesterday, 9:40 am')
-    expect(backupAgeTitle(new Date(2026, 8, 30, 9, 40).toISOString(), new Date(2026, 9, 1, 8, 0))).toBe(
+    expect(
+      backupAgeTitle(new Date(2026, 9, 20, 18, 9).toISOString(), new Date(2026, 9, 20, 18, 30)),
+    ).toBe('Backed up today, 6:09 pm')
+    expect(backupAgeTitle(new Date(2026, 9, 19, 9, 40).toISOString(), now)).toBe(
       'Backed up yesterday, 9:40 am',
     )
+    expect(
+      backupAgeTitle(new Date(2026, 8, 30, 9, 40).toISOString(), new Date(2026, 9, 1, 8, 0)),
+    ).toBe('Backed up yesterday, 9:40 am')
   })
 
   it('counts calendar days, including across a year', () => {
-    expect(backupAgeTitle(new Date(2026, 9, 17, 9, 40).toISOString(), now)).toBe('Backed up 3 days ago')
-    expect(backupAgeTitle(new Date(2025, 11, 31, 12, 0).toISOString(), new Date(2026, 0, 3, 12, 0))).toBe(
+    expect(backupAgeTitle(new Date(2026, 9, 17, 9, 40).toISOString(), now)).toBe(
       'Backed up 3 days ago',
     )
+    expect(
+      backupAgeTitle(new Date(2025, 11, 31, 12, 0).toISOString(), new Date(2026, 0, 3, 12, 0)),
+    ).toBe('Backed up 3 days ago')
   })
 
   it('switches to a stale title after 14 calendar days', () => {
     expect(BACKUP_STALE_DAYS).toBe(14)
     // 14 calendar days, but more than 14 * 24h have elapsed.
     const withinHours = new Date(2026, 9, 20, 23, 0)
-    expect(backupAgeTitle(new Date(2026, 9, 6, 1, 0).toISOString(), withinHours)).toBe('Backed up 14 days ago')
+    expect(backupAgeTitle(new Date(2026, 9, 6, 1, 0).toISOString(), withinHours)).toBe(
+      'Backed up 14 days ago',
+    )
     // 15 calendar days, only a couple of hours past 14 * 24h.
     const justStale = new Date(2026, 9, 20, 1, 0)
-    expect(backupAgeTitle(new Date(2026, 9, 5, 23, 0).toISOString(), justStale)).toBe('Last backup 15 days ago')
-    expect(backupAgeTitle(new Date(2026, 9, 4, 12, 0).toISOString(), new Date(2026, 9, 20, 12, 0))).toBe(
-      'Last backup 16 days ago',
+    expect(backupAgeTitle(new Date(2026, 9, 5, 23, 0).toISOString(), justStale)).toBe(
+      'Last backup 15 days ago',
     )
+    expect(
+      backupAgeTitle(new Date(2026, 9, 4, 12, 0).toISOString(), new Date(2026, 9, 20, 12, 0)),
+    ).toBe('Last backup 16 days ago')
   })
 
   it('collapses an invalid date', () => {
@@ -108,10 +127,18 @@ describe('backupStatus', () => {
   }
 
   it('covers checking, unreachable, and none', () => {
-    expect(backupStatus({ now, checking: true, unreachable: false, newest: null })).toEqual({ tone: 'checking' })
-    expect(backupStatus({ now, checking: false, unreachable: false, newest: null })).toEqual({ tone: 'none' })
-    expect(backupStatus({ now, checking: true, unreachable: true, newest: null })).toEqual({ tone: 'unreachable' })
-    expect(backupStatus({ now, checking: false, unreachable: true, newest: recent })).toEqual({ tone: 'unreachable' })
+    expect(backupStatus({ now, checking: true, unreachable: false, newest: null })).toEqual({
+      tone: 'checking',
+    })
+    expect(backupStatus({ now, checking: false, unreachable: false, newest: null })).toEqual({
+      tone: 'none',
+    })
+    expect(backupStatus({ now, checking: true, unreachable: true, newest: null })).toEqual({
+      tone: 'unreachable',
+    })
+    expect(backupStatus({ now, checking: false, unreachable: true, newest: recent })).toEqual({
+      tone: 'unreachable',
+    })
   })
 
   it('does not let checking hide a known backup', () => {
@@ -125,25 +152,32 @@ describe('backupStatus', () => {
 
   it('warns on the 14-day boundary using calendar days', () => {
     const within: LastBackup = { at: new Date(2026, 9, 6, 1, 0).toISOString(), destination: 'file' }
-    expect(backupStatus({
-      now: new Date(2026, 9, 20, 23, 0),
-      checking: false,
-      unreachable: false,
-      newest: within,
-    })).toEqual({
+    expect(
+      backupStatus({
+        now: new Date(2026, 9, 20, 23, 0),
+        checking: false,
+        unreachable: false,
+        newest: within,
+      }),
+    ).toEqual({
       tone: 'ok',
       title: 'Backed up 14 days ago',
       destination: 'file',
       at: within.at,
     })
 
-    const stale: LastBackup = { at: new Date(2026, 9, 5, 23, 0).toISOString(), destination: 'drive' }
-    expect(backupStatus({
-      now: new Date(2026, 9, 20, 1, 0),
-      checking: false,
-      unreachable: false,
-      newest: stale,
-    })).toEqual({
+    const stale: LastBackup = {
+      at: new Date(2026, 9, 5, 23, 0).toISOString(),
+      destination: 'drive',
+    }
+    expect(
+      backupStatus({
+        now: new Date(2026, 9, 20, 1, 0),
+        checking: false,
+        unreachable: false,
+        newest: stale,
+      }),
+    ).toEqual({
       tone: 'warn',
       title: 'Last backup 15 days ago',
       destination: 'drive',
@@ -177,7 +211,7 @@ describe('rememberedBackup', () => {
     expect(rememberedBackup(drive, { linked: false, listLoaded: false })).toBeNull()
   })
 
-  it('does not show another account\'s backup after switching accounts with an empty list', () => {
+  it("does not show another account's backup after switching accounts with an empty list", () => {
     const local = rememberedBackup(drive, { linked: true, listLoaded: true })
     expect(newestBackup(null, local)).toBeNull()
   })

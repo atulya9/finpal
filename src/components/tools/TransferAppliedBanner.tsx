@@ -24,9 +24,7 @@ export function TransferAppliedBanner({
       )}
     >
       <div className="min-w-0 text-sm">
-        <p className="font-medium text-foreground">
-          Pre-filled from {notice.sourceLabel}
-        </p>
+        <p className="font-medium text-foreground">Pre-filled from {notice.sourceLabel}</p>
         <p className="mt-0.5 text-muted-foreground">{notice.summary}</p>
         <p className="mt-1 text-xs text-muted-foreground">
           Transfer stayed on this device only. Edit any field or ignore and use your own numbers.

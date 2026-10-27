@@ -27,25 +27,9 @@ import {
 import { localMonthRange } from '../db/util'
 import { addLocalDays, formatLocalDay, parseLocalDay } from '../filter'
 import { AccountIcon } from './AccountIcon'
-import {
-  formatBudgetTitle,
-  formatCategoryLabel,
-  formatTxnAccount,
-} from '../format'
-import type {
-  AccountRecord,
-  BudgetRecord,
-  CategoryRecord,
-  LabelRecord,
-} from '../storage'
-import {
-  displayAccent,
-  font,
-  radius,
-  space,
-  touchMin,
-  type ThemeColors,
-} from '../theme'
+import { formatBudgetTitle, formatCategoryLabel, formatTxnAccount } from '../format'
+import type { AccountRecord, BudgetRecord, CategoryRecord, LabelRecord } from '../storage'
+import { displayAccent, font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { TX_PURPOSES, purposeLabel } from '../txnKind'
 import { Chip } from '../ui'
@@ -73,9 +57,7 @@ function defaultCustomRange(now = new Date()): { from: Date; to: Date } {
   return { from: month.from, to: addLocalDays(month.to, -1) }
 }
 
-function customRangeFrom(
-  filters: ActivityFilters,
-): { from: Date; to: Date } | null {
+function customRangeFrom(filters: ActivityFilters): { from: Date; to: Date } | null {
   const date = filters.filter.date
   if (date?.preset !== 'custom') return null
   const from = parseLocalDay(date.from)
@@ -98,9 +80,7 @@ export function ActivityFilterSheet({
   const { scheme } = useTheme()
   const insets = useSafeAreaInsets()
   const [draft, setDraft] = useState(value)
-  const [initialCustom] = useState(
-    () => customRangeFrom(value) ?? defaultCustomRange(),
-  )
+  const [initialCustom] = useState(() => customRangeFrom(value) ?? defaultCustomRange())
   const customRef = useRef(initialCustom)
   const [customFrom, setCustomFrom] = useState(initialCustom.from)
   const [customTo, setCustomTo] = useState(initialCustom.to)
@@ -204,12 +184,7 @@ export function ActivityFilterSheet({
   if (!shown) return null
 
   return (
-    <Modal
-      visible
-      transparent
-      animationType="none"
-      onRequestClose={onClose}
-    >
+    <Modal visible transparent animationType="none" onRequestClose={onClose}>
       <View style={styles.root} pointerEvents="box-none">
         <Animated.View
           pointerEvents={visible ? 'auto' : 'none'}
@@ -261,16 +236,11 @@ export function ActivityFilterSheet({
               accessibilityRole="button"
               accessibilityLabel="Apply filters"
             >
-              <Text style={[styles.headerBtnText, styles.headerBtnStrong]}>
-                Done
-              </Text>
+              <Text style={[styles.headerBtnText, styles.headerBtnStrong]}>Done</Text>
             </Pressable>
           </View>
 
-          <ScrollView
-            contentContainerStyle={styles.body}
-            keyboardShouldPersistTaps="handled"
-          >
+          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
             <Section title="Duration">
               <View style={styles.chipCloud}>
                 {DATE_PRESETS.map((item) => (
@@ -279,8 +249,7 @@ export function ActivityFilterSheet({
                     label={item.label}
                     selected={
                       item.value === 'month'
-                        ? draft.filter.date?.preset === 'month' &&
-                          draft.monthCursor == null
+                        ? draft.filter.date?.preset === 'month' && draft.monthCursor == null
                         : draft.filter.date?.preset === item.value
                     }
                     onPress={() => setPreset(item.value)}
@@ -289,16 +258,8 @@ export function ActivityFilterSheet({
               </View>
               {draft.filter.date?.preset === 'custom' ? (
                 <View style={styles.dateRow}>
-                  <DateField
-                    label="From"
-                    value={customFrom}
-                    onPress={() => openDate('from')}
-                  />
-                  <DateField
-                    label="To"
-                    value={customTo}
-                    onPress={() => openDate('to')}
-                  />
+                  <DateField label="From" value={customFrom} onPress={() => openDate('from')} />
+                  <DateField label="To" value={customTo} onPress={() => openDate('to')} />
                 </View>
               ) : null}
               {iosField && draft.filter.date?.preset === 'custom' ? (
@@ -346,10 +307,7 @@ export function ActivityFilterSheet({
                       ...prev,
                       filter: {
                         ...prev.filter,
-                        ignored: toggleIgnoreStatus(
-                          prev.filter.ignored ?? [],
-                          'active',
-                        ),
+                        ignored: toggleIgnoreStatus(prev.filter.ignored ?? [], 'active'),
                       },
                     }))
                   }
@@ -363,10 +321,7 @@ export function ActivityFilterSheet({
                       ...prev,
                       filter: {
                         ...prev.filter,
-                        ignored: toggleIgnoreStatus(
-                          prev.filter.ignored ?? [],
-                          'ignored',
-                        ),
+                        ignored: toggleIgnoreStatus(prev.filter.ignored ?? [], 'ignored'),
                       },
                     }))
                   }
@@ -411,10 +366,7 @@ export function ActivityFilterSheet({
                             ...prev,
                             filter: {
                               ...prev.filter,
-                              accountIds: toggleString(
-                                prev.filter.accountIds ?? [],
-                                item.id,
-                              ),
+                              accountIds: toggleString(prev.filter.accountIds ?? [], item.id),
                             },
                           }))
                         }
@@ -441,10 +393,7 @@ export function ActivityFilterSheet({
                           ...prev,
                           filter: {
                             ...prev.filter,
-                            categoryIds: toggleString(
-                              prev.filter.categoryIds ?? [],
-                              item.id,
-                            ),
+                            categoryIds: toggleString(prev.filter.categoryIds ?? [], item.id),
                           },
                         }))
                       }
@@ -470,10 +419,7 @@ export function ActivityFilterSheet({
                           ...prev,
                           filter: {
                             ...prev.filter,
-                            labelIds: toggleString(
-                              prev.filter.labelIds ?? [],
-                              item.id,
-                            ),
+                            labelIds: toggleString(prev.filter.labelIds ?? [], item.id),
                           },
                         }))
                       }
@@ -520,13 +466,7 @@ export function ActivityFilterSheet({
   )
 }
 
-function Section({
-  title,
-  children,
-}: {
-  title: string
-  children: ReactNode
-}) {
+function Section({ title, children }: { title: string; children: ReactNode }) {
   const { colors, styles } = useThemedStyles(makeStyles)
   return (
     <View style={styles.section}>
@@ -536,15 +476,7 @@ function Section({
   )
 }
 
-function DateField({
-  label,
-  value,
-  onPress,
-}: {
-  label: string
-  value: Date
-  onPress: () => void
-}) {
+function DateField({ label, value, onPress }: { label: string; value: Date; onPress: () => void }) {
   const { colors, styles } = useThemedStyles(makeStyles)
   return (
     <Pressable
@@ -569,110 +501,110 @@ function formatFieldDate(d: Date): string {
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  root: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.overlay,
-  },
-  sheet: {
-    maxHeight: '86%',
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.xl,
-    borderTopRightRadius: radius.xl,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: radius.xs,
-    backgroundColor: colors.border,
-    marginTop: space.sm,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: space.sm,
-    minHeight: touchMin,
-  },
-  headerBtn: {
-    minHeight: touchMin,
-    minWidth: 72,
-    justifyContent: 'center',
-    paddingHorizontal: space.md,
-  },
-  headerBtnText: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  headerBtnStrong: {
-    textAlign: 'right',
-  },
-  title: {
-    fontSize: font.body,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  body: {
-    paddingHorizontal: space.lg,
-    paddingBottom: space.xl,
-    gap: space.lg,
-  },
-  section: {
-    gap: space.sm,
-  },
-  sectionTitle: {
-    fontSize: font.small,
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  hint: {
-    fontSize: font.small,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  chipCloud: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.sm,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: radius.xs,
-  },
-  dateRow: {
-    flexDirection: 'row',
-    gap: space.sm,
-  },
-  dateField: {
-    flex: 1,
-    minHeight: touchMin + space.sm,
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceMuted,
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    justifyContent: 'center',
-  },
-  dateLabel: {
-    fontSize: font.caption,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  dateValue: {
-    marginTop: space.xxs,
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-})
+    root: {
+      flex: 1,
+      justifyContent: 'flex-end',
+    },
+    backdrop: {
+      ...StyleSheet.absoluteFill,
+      backgroundColor: colors.overlay,
+    },
+    sheet: {
+      maxHeight: '86%',
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+    },
+    handle: {
+      alignSelf: 'center',
+      width: 36,
+      height: 4,
+      borderRadius: radius.xs,
+      backgroundColor: colors.border,
+      marginTop: space.sm,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: space.sm,
+      minHeight: touchMin,
+    },
+    headerBtn: {
+      minHeight: touchMin,
+      minWidth: 72,
+      justifyContent: 'center',
+      paddingHorizontal: space.md,
+    },
+    headerBtnText: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.primary,
+    },
+    headerBtnStrong: {
+      textAlign: 'right',
+    },
+    title: {
+      fontSize: font.body,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    body: {
+      paddingHorizontal: space.lg,
+      paddingBottom: space.xl,
+      gap: space.lg,
+    },
+    section: {
+      gap: space.sm,
+    },
+    sectionTitle: {
+      fontSize: font.small,
+      fontWeight: '700',
+      color: colors.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.4,
+    },
+    hint: {
+      fontSize: font.small,
+      color: colors.textMuted,
+      lineHeight: 18,
+    },
+    chipCloud: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: space.sm,
+    },
+    dot: {
+      width: 8,
+      height: 8,
+      borderRadius: radius.xs,
+    },
+    dateRow: {
+      flexDirection: 'row',
+      gap: space.sm,
+    },
+    dateField: {
+      flex: 1,
+      minHeight: touchMin + space.sm,
+      borderRadius: radius.lg,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceMuted,
+      paddingHorizontal: space.md,
+      paddingVertical: space.sm,
+      justifyContent: 'center',
+    },
+    dateLabel: {
+      fontSize: font.caption,
+      color: colors.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.4,
+    },
+    dateValue: {
+      marginTop: space.xxs,
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+  })
 }

@@ -4,11 +4,7 @@
 
 import type { AdvanceTaxFormValues } from '@/components/advance-tax/schema'
 import type { CalculatorFormValues } from '@/components/income-tax/schema'
-import {
-  newExpenseLine,
-  newInvestmentLine,
-  type FireFormValues,
-} from '@/components/fire/schema'
+import { newExpenseLine, newInvestmentLine, type FireFormValues } from '@/components/fire/schema'
 import type { ToolTransfer } from './types'
 
 export function applyAdvanceTaxTransfer(
@@ -71,8 +67,7 @@ export function applyFireTransfer(
   )
   return {
     ...base,
-    investments:
-      appendedInv.length > 0 ? [...base.investments, ...appendedInv] : base.investments,
+    investments: appendedInv.length > 0 ? [...base.investments, ...appendedInv] : base.investments,
     expenses: appendedExp.length > 0 ? [...base.expenses, ...appendedExp] : base.expenses,
   }
 }

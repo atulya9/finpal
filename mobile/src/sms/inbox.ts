@@ -103,18 +103,22 @@ function enqueue(task: () => Promise<void>): Promise<void> {
  * iPhone has no inbox permission, so Shortcut texts are still booked.
  */
 export function drainIfAllowed(onChange: () => void): Promise<void> {
-  return enqueue(() => trackDbWork(async () => {
-    if (!native) return
-    const access = await readSmsAccess()
-    // Android turns capture off by dropping the queue. iPhone has no inbox
-    // permission; a Shortcut text stays until it is booked.
-    if (access.platform === 'android') {
-      if (smsReloadInProgress()) return
-      if (!access.receive) {
-        await native.clearPending()
-        return
+  return enqueue(() =>
+    trackDbWork(async () => {
+      if (!native) return
+      const access = await readSmsAccess()
+      // Android turns capture off by dropping the queue. iPhone has no inbox
+      // permission; a Shortcut text stays until it is booked.
+      if (access.platform === 'android') {
+        if (smsReloadInProgress()) return
+        if (!access.receive) {
+          await native.clearPending()
+          return
+        }
       }
-    }
-    while (!smsReloadInProgress() && await drainOnce(onChange)) { /* All pages must be acknowledged before draining the next. */ }
-  }))
+      while (!smsReloadInProgress() && (await drainOnce(onChange))) {
+        /* All pages must be acknowledged before draining the next. */
+      }
+    }),
+  )
 }

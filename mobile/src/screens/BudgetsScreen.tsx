@@ -30,15 +30,7 @@ import {
   setBudgetPinOrder,
   type BudgetRecord,
 } from '../storage'
-import {
-  displayAccent,
-  font,
-  opacity,
-  radius,
-  space,
-  touchMin,
-  type ThemeColors,
-} from '../theme'
+import { displayAccent, font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { BackButton, Button, IconButton } from '../ui'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
@@ -64,8 +56,7 @@ type DragSession = {
 }
 
 export function BudgetsScreen({ onBack }: Props) {
-  const navigation =
-    useNavigation<NativeStackNavigationProp<SettingsStackParamList>>()
+  const navigation = useNavigation<NativeStackNavigationProp<SettingsStackParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
   const [budgets, setBudgets] = useState<BudgetRecord[] | null>(null)
   const [selecting, setSelecting] = useState(false)
@@ -103,10 +94,7 @@ export function BudgetsScreen({ onBack }: Props) {
         .sort((a, b) => (a.pinOrder ?? 0) - (b.pinOrder ?? 0)),
     [budgets],
   )
-  const hidden = useMemo(
-    () => (budgets ?? []).filter((b) => b.pinOrder === null),
-    [budgets],
-  )
+  const hidden = useMemo(() => (budgets ?? []).filter((b) => b.pinOrder === null), [budgets])
 
   useEffect(() => {
     if (draggingId) return
@@ -119,8 +107,7 @@ export function BudgetsScreen({ onBack }: Props) {
   const draggingBudget = draggingId
     ? rows.find((r) => r.type === 'budget' && r.budget.id === draggingId)
     : undefined
-  const floatItem =
-    draggingBudget?.type === 'budget' ? draggingBudget.budget : null
+  const floatItem = draggingBudget?.type === 'budget' ? draggingBudget.budget : null
 
   function commitRows(next: RowItem[]) {
     rowsRef.current = next
@@ -169,9 +156,7 @@ export function BudgetsScreen({ onBack }: Props) {
     setFloatTop(pageY - session.grabOffsetY)
 
     const contentY = pageY - listPageY.current + scrollY.current
-    const from = rowsRef.current.findIndex(
-      (r) => r.type === 'budget' && r.budget.id === session.id,
-    )
+    const from = rowsRef.current.findIndex((r) => r.type === 'budget' && r.budget.id === session.id)
     if (from < 0) return
     const dest = targetIndex(contentY, rowsRef.current, from, layouts.current)
     const next = moveRow(rowsRef.current, from, dest)
@@ -288,160 +273,143 @@ export function BudgetsScreen({ onBack }: Props) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View
-        ref={rootRef}
-        style={styles.root}
-        onLayout={measureRoot}
-        collapsable={false}
-      >
+      <View ref={rootRef} style={styles.root} onLayout={measureRoot} collapsable={false}>
         <View style={styles.header}>
-        <View style={styles.headerTop}>
-          <BackButton label="Customize" onPress={onBack} />
-          {budgets && budgets.length > 0 ? (
+          <View style={styles.headerTop}>
+            <BackButton label="Customize" onPress={onBack} />
+            {budgets && budgets.length > 0 ? (
+              <Button
+                variant="text"
+                size="sm"
+                label={selecting ? 'Cancel' : 'Select'}
+                onPress={() => (selecting ? exitSelectMode() : enterSelectMode())}
+                accessibilityLabel={selecting ? 'Cancel selection' : 'Select budgets'}
+                style={styles.selectToggle}
+              />
+            ) : null}
+          </View>
+          <Text style={styles.heading}>Budgets</Text>
+          <Text style={styles.subheading}>
+            Hold the six dots and drag to show a budget on Activity. Tap to edit.
+          </Text>
+        </View>
+
+        <TourHint place="Settings:Budgets" />
+
+        <TourAnchor id="budgets-list" style={styles.listWrap}>
+          {budgets && budgets.length === 0 ? (
+            <View style={styles.listEmpty}>
+              <View style={styles.empty}>
+                <Text style={styles.emptyTitle}>No budgets yet</Text>
+                <Text style={styles.emptyBody}>Add one to cap spend by category or overall.</Text>
+              </View>
+            </View>
+          ) : (
+            <View
+              ref={listWrapRef}
+              style={styles.listWrap}
+              onLayout={measureList}
+              collapsable={false}
+            >
+              <ScrollView
+                ref={scrollRef}
+                contentContainerStyle={styles.list}
+                scrollEnabled={draggingId === null}
+                onScroll={onScroll}
+                scrollEventThrottle={16}
+                keyboardShouldPersistTaps="handled"
+              >
+                {rows.map((row) => {
+                  if (row.type === 'header') {
+                    return (
+                      <Text
+                        key={row.key}
+                        style={[
+                          styles.sectionTitle,
+                          row.key === 'header-hidden' && styles.sectionTitleSpaced,
+                        ]}
+                        onLayout={(e) => onRowLayout(row.key, e)}
+                      >
+                        {row.title}
+                      </Text>
+                    )
+                  }
+                  if (row.type === 'empty') {
+                    return (
+                      <Text
+                        key={row.key}
+                        style={styles.sectionEmpty}
+                        onLayout={(e) => onRowLayout(row.key, e)}
+                      >
+                        {row.text}
+                      </Text>
+                    )
+                  }
+                  return (
+                    <BudgetRow
+                      key={row.key}
+                      item={row.budget}
+                      selecting={selecting}
+                      selected={selected.has(row.budget.id)}
+                      dragging={draggingId === row.budget.id}
+                      onLayout={(e) => onRowLayout(row.key, e)}
+                      onOpen={() =>
+                        selecting
+                          ? toggleSelected(row.budget.id)
+                          : navigation.navigate('BudgetEditor', {
+                              kind: 'edit',
+                              budget: row.budget,
+                            })
+                      }
+                      onLong={() =>
+                        selecting ? toggleSelected(row.budget.id) : enterSelectMode(row.budget.id)
+                      }
+                      onDelete={() => confirmDelete(row.budget)}
+                      onDragStart={startDrag}
+                      onDragMove={moveDrag}
+                      onDragEnd={endDrag}
+                    />
+                  )
+                })}
+              </ScrollView>
+            </View>
+          )}
+        </TourAnchor>
+
+        <View style={styles.footer}>
+          {selecting ? (
             <Button
-              variant="text"
-              size="sm"
-              label={selecting ? 'Cancel' : 'Select'}
-              onPress={() => (selecting ? exitSelectMode() : enterSelectMode())}
-              accessibilityLabel={selecting ? 'Cancel selection' : 'Select budgets'}
-              style={styles.selectToggle}
+              variant="danger"
+              icon="trash-outline"
+              label="Delete selected"
+              disabled={selectedCount === 0}
+              onPress={confirmDeleteSelected}
             />
-          ) : null}
+          ) : (
+            <TourAnchor id="budgets-add">
+              <Button
+                label="New budget"
+                icon="add"
+                iconSize={22}
+                onPress={() => navigation.navigate('BudgetEditor', { kind: 'create' })}
+              />
+            </TourAnchor>
+          )}
         </View>
-        <Text style={styles.heading}>Budgets</Text>
-        <Text style={styles.subheading}>
-          Hold the six dots and drag to show a budget on Activity. Tap to edit.
-        </Text>
-      </View>
-
-      <TourHint place="Settings:Budgets" />
-
-      <TourAnchor id="budgets-list" style={styles.listWrap}>
-      {budgets && budgets.length === 0 ? (
-        <View style={styles.listEmpty}>
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>No budgets yet</Text>
-            <Text style={styles.emptyBody}>
-              Add one to cap spend by category or overall.
-            </Text>
-          </View>
-        </View>
-      ) : (
-        <View
-          ref={listWrapRef}
-          style={styles.listWrap}
-          onLayout={measureList}
-          collapsable={false}
-        >
-          <ScrollView
-            ref={scrollRef}
-            contentContainerStyle={styles.list}
-            scrollEnabled={draggingId === null}
-            onScroll={onScroll}
-            scrollEventThrottle={16}
-            keyboardShouldPersistTaps="handled"
+        {floatItem ? (
+          <View
+            pointerEvents="none"
+            style={[styles.row, styles.rowFloat, { top: floatTop - rootPageY.current }]}
           >
-            {rows.map((row) => {
-              if (row.type === 'header') {
-                return (
-                  <Text
-                    key={row.key}
-                    style={[
-                      styles.sectionTitle,
-                      row.key === 'header-hidden' && styles.sectionTitleSpaced,
-                    ]}
-                    onLayout={(e) => onRowLayout(row.key, e)}
-                  >
-                    {row.title}
-                  </Text>
-                )
-              }
-              if (row.type === 'empty') {
-                return (
-                  <Text
-                    key={row.key}
-                    style={styles.sectionEmpty}
-                    onLayout={(e) => onRowLayout(row.key, e)}
-                  >
-                    {row.text}
-                  </Text>
-                )
-              }
-              return (
-                <BudgetRow
-                  key={row.key}
-                  item={row.budget}
-                  selecting={selecting}
-                  selected={selected.has(row.budget.id)}
-                  dragging={draggingId === row.budget.id}
-                  onLayout={(e) => onRowLayout(row.key, e)}
-                  onOpen={() =>
-                    selecting
-                      ? toggleSelected(row.budget.id)
-                      : navigation.navigate('BudgetEditor', {
-                          kind: 'edit',
-                          budget: row.budget,
-                        })
-                  }
-                  onLong={() =>
-                    selecting
-                      ? toggleSelected(row.budget.id)
-                      : enterSelectMode(row.budget.id)
-                  }
-                  onDelete={() => confirmDelete(row.budget)}
-                  onDragStart={startDrag}
-                  onDragMove={moveDrag}
-                  onDragEnd={endDrag}
-                />
-              )
-            })}
-          </ScrollView>
-        </View>
-      )}
-      </TourAnchor>
-
-      <View style={styles.footer}>
-        {selecting ? (
-          <Button
-            variant="danger"
-            icon="trash-outline"
-            label="Delete selected"
-            disabled={selectedCount === 0}
-            onPress={confirmDeleteSelected}
-          />
-        ) : (
-          <TourAnchor id="budgets-add">
-          <Button
-            label="New budget"
-            icon="add"
-            iconSize={22}
-            onPress={() => navigation.navigate('BudgetEditor', { kind: 'create' })}
-          />
-          </TourAnchor>
-        )}
-      </View>
-      {floatItem ? (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.row,
-            styles.rowFloat,
-            { top: floatTop - rootPageY.current },
-          ]}
-        >
-          <BudgetRowBody item={floatItem} />
-          <View style={styles.grip}>
-            <MaterialIcons
-              name="drag-indicator"
-              size={22}
-              color={colors.textMuted}
-            />
+            <BudgetRowBody item={floatItem} />
+            <View style={styles.grip}>
+              <MaterialIcons name="drag-indicator" size={22} color={colors.textMuted} />
+            </View>
+            <View style={styles.iconBtn}>
+              <Ionicons name="trash-outline" size={20} color={colors.danger} />
+            </View>
           </View>
-          <View style={styles.iconBtn}>
-            <Ionicons name="trash-outline" size={20} color={colors.danger} />
-          </View>
-        </View>
-      ) : null}
+        ) : null}
       </View>
     </SafeAreaView>
   )
@@ -468,11 +436,7 @@ function BudgetRow({
   onOpen: () => void
   onLong: () => void
   onDelete: () => void
-  onDragStart: (
-    item: BudgetRecord,
-    e: GestureResponderEvent,
-    row: View | null,
-  ) => void
+  onDragStart: (item: BudgetRecord, e: GestureResponderEvent, row: View | null) => void
   onDragMove: (e: GestureResponderEvent, g: PanResponderGestureState) => void
   onDragEnd: () => void
 }) {
@@ -516,10 +480,7 @@ function BudgetRow({
         onPress={onOpen}
         onLongPress={onLong}
         delayLongPress={280}
-        style={({ pressed }) => [
-          styles.rowPress,
-          pressed && !dragging && styles.rowPressed,
-        ]}
+        style={({ pressed }) => [styles.rowPress, pressed && !dragging && styles.rowPressed]}
         accessibilityRole={selecting ? 'checkbox' : 'button'}
         accessibilityState={selecting ? { checked: selected } : undefined}
         accessibilityLabel={budgetTitle(item)}
@@ -528,9 +489,7 @@ function BudgetRow({
       </Pressable>
       {selecting ? (
         <View style={[styles.checkbox, selected && styles.checkboxOn]}>
-          {selected ? (
-            <Ionicons name="checkmark" size={16} color={colors.onPrimary} />
-          ) : null}
+          {selected ? <Ionicons name="checkmark" size={16} color={colors.onPrimary} /> : null}
         </View>
       ) : (
         <>
@@ -542,11 +501,7 @@ function BudgetRow({
             accessibilityLabel={`Reorder ${budgetTitle(item)}`}
             accessibilityHint="Hold and drag to move this budget"
           >
-            <MaterialIcons
-              name="drag-indicator"
-              size={22}
-              color={colors.textMuted}
-            />
+            <MaterialIcons name="drag-indicator" size={22} color={colors.textMuted} />
           </View>
           <IconButton
             icon="trash-outline"
@@ -565,12 +520,7 @@ function BudgetRowBody({ item }: { item: BudgetRecord }) {
   const { scheme } = useTheme()
   return (
     <>
-      <View
-        style={[
-          styles.colorDot,
-          { backgroundColor: displayAccent(item.color, scheme) },
-        ]}
-      />
+      <View style={[styles.colorDot, { backgroundColor: displayAccent(item.color, scheme) }]} />
       <View style={styles.rowMain}>
         <Text style={styles.rowTitle} numberOfLines={1}>
           {budgetTitle(item)}
@@ -587,9 +537,7 @@ function buildRows(
   hidden: BudgetRecord[],
   opts: { dragging: boolean },
 ): RowItem[] {
-  const rows: RowItem[] = [
-    { type: 'header', key: 'header-shown', title: 'Displayed' },
-  ]
+  const rows: RowItem[] = [{ type: 'header', key: 'header-shown', title: 'Displayed' }]
   if (displayed.length === 0 && !opts.dragging) {
     rows.push({
       type: 'empty',
@@ -646,8 +594,7 @@ function targetIndex(
     const item = items[i]
     if (!item) continue
     const stored = layouts.get(item.key)
-    const height =
-      stored?.height ?? (item.type === 'header' || item.type === 'empty' ? 36 : 56)
+    const height = stored?.height ?? (item.type === 'header' || item.type === 'empty' ? 36 : 56)
     const mid = y + height / 2
     y += height
     if (i === from) continue
@@ -678,177 +625,177 @@ function budgetMeta(item: BudgetRecord): string {
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  root: {
-    flex: 1,
-  },
-  header: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    paddingBottom: space.lg,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    gap: space.xs,
-  },
-  headerTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  selectToggle: {
-    alignSelf: 'center',
-  },
-  heading: {
-    fontSize: font.title,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  subheading: {
-    fontSize: font.small,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  listWrap: {
-    flex: 1,
-  },
-  sectionTitle: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.md,
-    paddingBottom: space.sm,
-    fontSize: font.body,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  sectionTitleSpaced: {
-    paddingTop: space.xl,
-  },
-  sectionEmpty: {
-    paddingHorizontal: space.lg,
-    paddingBottom: space.sm,
-    fontSize: font.small,
-    color: colors.textMuted,
-  },
-  list: {
-    paddingBottom: space.xl,
-  },
-  listEmpty: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: space.xl,
-  },
-  empty: {
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  emptyTitle: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  emptyBody: {
-    fontSize: font.small,
-    color: colors.textMuted,
-    textAlign: 'center',
-  },
-  row: {
-    minHeight: touchMin + space.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: space.lg,
-    paddingVertical: space.sm,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    gap: space.sm,
-  },
-  rowPress: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  rowPressed: {
-    opacity: opacity.pressed,
-  },
-  rowGhost: {
-    // Drag placeholder is fainter than opacity.disabled so the floating row reads as the original.
-    opacity: 0.28,
-  },
-  rowFloat: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    zIndex: 20,
-    elevation: FLOAT_ELEVATION,
-    shadowColor: '#000', // design-exempt: elevation shadow has no theme token
-    shadowOpacity: 0.18,
-    shadowRadius: FLOAT_SHADOW_RADIUS,
-    shadowOffset: { width: 0, height: FLOAT_SHADOW_OFFSET },
-    borderBottomWidth: 0,
-  },
-  colorDot: {
-    width: 28,
-    height: 28,
-    borderRadius: radius.pill,
-  },
-  grip: {
-    minWidth: GRIP_MIN_WIDTH,
-    minHeight: touchMin,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: -space.xs,
-  },
-  rowMain: {
-    flex: 1,
-    minWidth: 0,
-    marginRight: space.sm,
-  },
-  rowTitle: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  rowMeta: {
-    marginTop: space.xxs,
-    fontSize: font.caption,
-    color: colors.textMuted,
-  },
-  rowAmount: {
-    fontSize: font.body,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  iconBtn: {
-    minWidth: touchMin,
-    minHeight: touchMin,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkbox: {
-    width: CHECKBOX_SIZE,
-    height: CHECKBOX_SIZE,
-    borderRadius: radius.sm,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surface,
-  },
-  checkboxOn: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
-  },
-  footer: {
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-})
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    root: {
+      flex: 1,
+    },
+    header: {
+      paddingHorizontal: space.lg,
+      paddingTop: space.sm,
+      paddingBottom: space.lg,
+      backgroundColor: colors.surface,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+      gap: space.xs,
+    },
+    headerTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    selectToggle: {
+      alignSelf: 'center',
+    },
+    heading: {
+      fontSize: font.title,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    subheading: {
+      fontSize: font.small,
+      color: colors.textMuted,
+      lineHeight: 18,
+    },
+    listWrap: {
+      flex: 1,
+    },
+    sectionTitle: {
+      paddingHorizontal: space.lg,
+      paddingTop: space.md,
+      paddingBottom: space.sm,
+      fontSize: font.body,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    sectionTitleSpaced: {
+      paddingTop: space.xl,
+    },
+    sectionEmpty: {
+      paddingHorizontal: space.lg,
+      paddingBottom: space.sm,
+      fontSize: font.small,
+      color: colors.textMuted,
+    },
+    list: {
+      paddingBottom: space.xl,
+    },
+    listEmpty: {
+      flexGrow: 1,
+      justifyContent: 'center',
+      padding: space.xl,
+    },
+    empty: {
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    emptyTitle: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    emptyBody: {
+      fontSize: font.small,
+      color: colors.textMuted,
+      textAlign: 'center',
+    },
+    row: {
+      minHeight: touchMin + space.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: space.lg,
+      paddingVertical: space.sm,
+      backgroundColor: colors.surface,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+      gap: space.sm,
+    },
+    rowPress: {
+      flex: 1,
+      minWidth: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    rowPressed: {
+      opacity: opacity.pressed,
+    },
+    rowGhost: {
+      // Drag placeholder is fainter than opacity.disabled so the floating row reads as the original.
+      opacity: 0.28,
+    },
+    rowFloat: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      zIndex: 20,
+      elevation: FLOAT_ELEVATION,
+      shadowColor: '#000', // design-exempt: elevation shadow has no theme token
+      shadowOpacity: 0.18,
+      shadowRadius: FLOAT_SHADOW_RADIUS,
+      shadowOffset: { width: 0, height: FLOAT_SHADOW_OFFSET },
+      borderBottomWidth: 0,
+    },
+    colorDot: {
+      width: 28,
+      height: 28,
+      borderRadius: radius.pill,
+    },
+    grip: {
+      minWidth: GRIP_MIN_WIDTH,
+      minHeight: touchMin,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: -space.xs,
+    },
+    rowMain: {
+      flex: 1,
+      minWidth: 0,
+      marginRight: space.sm,
+    },
+    rowTitle: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    rowMeta: {
+      marginTop: space.xxs,
+      fontSize: font.caption,
+      color: colors.textMuted,
+    },
+    rowAmount: {
+      fontSize: font.body,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    iconBtn: {
+      minWidth: touchMin,
+      minHeight: touchMin,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkbox: {
+      width: CHECKBOX_SIZE,
+      height: CHECKBOX_SIZE,
+      borderRadius: radius.sm,
+      borderWidth: 2,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+    },
+    checkboxOn: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primary,
+    },
+    footer: {
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+  })
 }

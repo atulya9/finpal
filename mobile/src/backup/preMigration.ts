@@ -26,7 +26,10 @@ export type PreMigrationDeps = {
 }
 
 function wrongLedger(): BackupError {
-  return new BackupError('wrong-passphrase-or-corrupt', 'This backup does not contain a Finpal ledger.')
+  return new BackupError(
+    'wrong-passphrase-or-corrupt',
+    'This backup does not contain a Finpal ledger.',
+  )
 }
 
 /** `finpal-v20-20261020T101500123Z.finpal` — the stamp sorts oldest to newest. */
@@ -47,14 +50,20 @@ export function preMigrationFileName(fromVersion: number, createdAt: Date): stri
 }
 
 async function retainNewest(files: PreMigrationFiles, current: string): Promise<void> {
-  const names = [...await files.list()].filter((name) => PRE_MIGRATION_FILE.test(name))
+  const names = [...(await files.list())].filter((name) => PRE_MIGRATION_FILE.test(name))
   const ranked = names
-    .map((name) => { const match = PRE_MIGRATION_FILE.exec(name)!; return { name, version: Number(match[1]), stamp: match[2]! } })
+    .map((name) => {
+      const match = PRE_MIGRATION_FILE.exec(name)!
+      return { name, version: Number(match[1]), stamp: match[2]! }
+    })
     .sort((a, b) => (a.stamp < b.stamp ? 1 : a.stamp > b.stamp ? -1 : a.name < b.name ? -1 : 1))
   // Repeated failed upgrades back up a half-upgraded ledger; never prune the
   // newest copy of the oldest version, which may be the only clean one.
   const oldest = Math.min(...ranked.map((file) => file.version))
-  const keep = new Set<string>([current, ranked.find((file) => file.version === oldest)?.name ?? current])
+  const keep = new Set<string>([
+    current,
+    ranked.find((file) => file.version === oldest)?.name ?? current,
+  ])
   for (const file of ranked) {
     if (keep.size >= PRE_MIGRATION_KEEP) break
     keep.add(file.name)
@@ -121,7 +130,7 @@ export function createPreMigrationHooks(deps: PreMigrationDeps): {
         dbBytes = opened.contents.dbBytes
         if (opened.header.schemaVersion !== from) throw wrongLedger()
         mem = await deserializeBackup(dbBytes, deps.deserialize)
-        if (await validateLedger(mem) !== from) throw wrongLedger()
+        if ((await validateLedger(mem)) !== from) throw wrongLedger()
         await deps.copyDatabase(mem, db)
       } finally {
         fileBytes.fill(0)

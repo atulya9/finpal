@@ -57,9 +57,9 @@ export const ASSET_CLASS_META: Record<CapitalAssetClass, AssetClassMeta> = {
   },
 }
 
-export const ASSET_CLASS_OPTIONS = (
-  Object.keys(ASSET_CLASS_META) as CapitalAssetClass[]
-).map((id) => ASSET_CLASS_META[id])
+export const ASSET_CLASS_OPTIONS = (Object.keys(ASSET_CLASS_META) as CapitalAssetClass[]).map(
+  (id) => ASSET_CLASS_META[id],
+)
 
 export function isEquity112AClass(assetClass: CapitalAssetClass): boolean {
   return ASSET_CLASS_META[assetClass].isEquity112A

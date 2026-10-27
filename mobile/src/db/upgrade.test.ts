@@ -40,7 +40,9 @@ function openDatabase(): SQLiteDatabase {
   sqlite.exec('PRAGMA foreign_keys = ON')
   databases.push(sqlite)
   const db = {
-    execAsync: async (sql: string) => { sqlite.exec(sql) },
+    execAsync: async (sql: string) => {
+      sqlite.exec(sql)
+    },
     getFirstAsync: async (sql: string, ...params: (string | number | null)[]) =>
       sqlite.prepare(sql).get(...params) ?? null,
     getAllAsync: async (sql: string, ...params: (string | number | null)[]) =>
@@ -58,7 +60,9 @@ function openDatabase(): SQLiteDatabase {
         throw error
       }
     },
-    closeAsync: async () => { sqlite.close() },
+    closeAsync: async () => {
+      sqlite.close()
+    },
   }
   return db as unknown as SQLiteDatabase
 }
@@ -74,7 +78,9 @@ async function snapshot(db: SQLiteDatabase): Promise<TableSnapshot[]> {
   )
   const result: TableSnapshot[] = []
   for (const { name } of tables) {
-    const rows = await db.getAllAsync<Row>(`SELECT * FROM "${name.replaceAll('"', '""')}" ORDER BY rowid`)
+    const rows = await db.getAllAsync<Row>(
+      `SELECT * FROM "${name.replaceAll('"', '""')}" ORDER BY rowid`,
+    )
     result.push({ name, rows })
   }
   return result
@@ -159,8 +165,16 @@ async function seedV21(db: SQLiteDatabase): Promise<void> {
     ignored: ['active'],
     review: ['confirmed'],
   }
-  await db.runAsync('UPDATE budgets SET filter_json = ? WHERE id = ?', JSON.stringify(food), 'budget:food')
-  await db.runAsync('UPDATE budgets SET filter_json = ? WHERE id = ?', JSON.stringify(overall), 'budget:all')
+  await db.runAsync(
+    'UPDATE budgets SET filter_json = ? WHERE id = ?',
+    JSON.stringify(food),
+    'budget:food',
+  )
+  await db.runAsync(
+    'UPDATE budgets SET filter_json = ? WHERE id = ?',
+    JSON.stringify(overall),
+    'budget:all',
+  )
   await db.runAsync(
     `INSERT INTO saved_filters (id, name, filter_json, position, created_at, updated_at)
      VALUES (?, ?, ?, 0, '2026-10-01', '2026-10-19')`,
@@ -177,7 +191,9 @@ async function seedV22(db: SQLiteDatabase): Promise<void> {
 
 async function seedV23(db: SQLiteDatabase): Promise<void> {
   await seedV22(db)
-  await db.execAsync("UPDATE budgets SET name = 'Needs' WHERE rowid = (SELECT MIN(rowid) FROM budgets)")
+  await db.execAsync(
+    "UPDATE budgets SET name = 'Needs' WHERE rowid = (SELECT MIN(rowid) FROM budgets)",
+  )
 }
 
 for (let version = BASELINE_SCHEMA_VERSION; version <= SCHEMA_VERSION; version += 1) {
@@ -193,13 +209,26 @@ for (let version = BASELINE_SCHEMA_VERSION; version <= SCHEMA_VERSION; version +
     await seed(db)
     const before = await snapshot(db)
     const seeded = before.filter((table) => table.rows.length > 0).map((table) => table.name)
-    expect(seeded).toEqual(expect.arrayContaining([
-      'accounts', 'categories', 'labels', 'transactions', 'transaction_labels',
-      'sms_events', 'sms_messages', 'sms_enrichments', 'sms_reversal_links',
-      'budgets', 'budget_labels', 'merchant_preference_revisions', 'merchant_preference_revision_labels',
-      'sms_rules', 'merchant_category_mappings',
-      ...(version >= 21 ? ['saved_filters'] : []),
-    ]))
+    expect(seeded).toEqual(
+      expect.arrayContaining([
+        'accounts',
+        'categories',
+        'labels',
+        'transactions',
+        'transaction_labels',
+        'sms_events',
+        'sms_messages',
+        'sms_enrichments',
+        'sms_reversal_links',
+        'budgets',
+        'budget_labels',
+        'merchant_preference_revisions',
+        'merchant_preference_revision_labels',
+        'sms_rules',
+        'merchant_category_mappings',
+        ...(version >= 21 ? ['saved_filters'] : []),
+      ]),
+    )
 
     await migrate(db)
     const after = await snapshot(db)
@@ -219,16 +248,20 @@ it('upgrades a fresh database through every migration', async () => {
   const db = openDatabase()
   await migrate(db)
   expect(await userVersion(db)).toBe(SCHEMA_VERSION)
-  expect(await db.getAllAsync(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'saved_filters'",
-  )).toEqual([{ name: 'saved_filters' }])
+  expect(
+    await db.getAllAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'saved_filters'",
+    ),
+  ).toEqual([{ name: 'saved_filters' }])
   const columns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(budgets)')
   expect(columns.map((column) => column.name)).toContain('filter_json')
   expect(columns.map((column) => column.name)).toContain('pin_order')
   expect(columns.map((column) => column.name)).toContain('name')
-  expect(await db.getAllAsync(
-    "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'budgets_display_order'",
-  )).toEqual([])
+  expect(
+    await db.getAllAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'budgets_display_order'",
+    ),
+  ).toEqual([])
   expect(await db.getAllAsync('PRAGMA foreign_key_check')).toEqual([])
 })
 
@@ -255,13 +288,17 @@ it('backfills v20 budget scopes into filter_json', async () => {
       ('b:both', 'lab:alpha'),
       ('b:both', 'lab:gamma');
   `)
-  const legacyLabels = await db.getAllAsync('SELECT budget_id, label_id FROM budget_labels ORDER BY budget_id, label_id')
+  const legacyLabels = await db.getAllAsync(
+    'SELECT budget_id, label_id FROM budget_labels ORDER BY budget_id, label_id',
+  )
   await migrate(db)
   expect(await userVersion(db)).toBe(SCHEMA_VERSION)
 
-  const rows = await db.getAllAsync<{ id: string; category_id: string | null; filter_json: string }>(
-    'SELECT id, category_id, filter_json FROM budgets ORDER BY id',
-  )
+  const rows = await db.getAllAsync<{
+    id: string
+    category_id: string | null
+    filter_json: string
+  }>('SELECT id, category_id, filter_json FROM budgets ORDER BY id')
   const filters = Object.fromEntries(rows.map((row) => [row.id, JSON.parse(row.filter_json)]))
   const base = { version: 1, kinds: ['spend'], ignored: ['active'], review: ['confirmed'] }
   expect(filters['b:all']).toEqual(base)
@@ -278,9 +315,11 @@ it('backfills v20 budget scopes into filter_json', async () => {
     ['b:cat', 'cat:food'],
     ['b:lab', null],
   ])
-  expect(await db.getAllAsync(
-    'SELECT budget_id, label_id FROM budget_labels ORDER BY budget_id, label_id',
-  )).toEqual(legacyLabels)
+  expect(
+    await db.getAllAsync(
+      'SELECT budget_id, label_id FROM budget_labels ORDER BY budget_id, label_id',
+    ),
+  ).toEqual(legacyLabels)
   expect(await db.getAllAsync('PRAGMA foreign_key_check')).toEqual([])
 })
 
@@ -299,16 +338,18 @@ it('copies v21 display_order 1, 2, 3, and NULL into pin_order', async () => {
   `)
   await migrate(db)
   expect(await userVersion(db)).toBe(SCHEMA_VERSION)
-  expect(await db.getAllAsync(
-    'SELECT id, display_order, pin_order, name FROM budgets ORDER BY id',
-  )).toEqual([
+  expect(
+    await db.getAllAsync('SELECT id, display_order, pin_order, name FROM budgets ORDER BY id'),
+  ).toEqual([
     { id: 'b:1', display_order: 1, pin_order: 1, name: null },
     { id: 'b:2', display_order: 2, pin_order: 2, name: null },
     { id: 'b:3', display_order: 3, pin_order: 3, name: null },
     { id: 'b:none', display_order: null, pin_order: null, name: null },
   ])
-  expect(await db.getAllAsync(
-    "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'budgets_display_order'",
-  )).toEqual([])
+  expect(
+    await db.getAllAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'budgets_display_order'",
+    ),
+  ).toEqual([])
   expect(await db.getAllAsync('PRAGMA foreign_key_check')).toEqual([])
 })

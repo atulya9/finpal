@@ -19,12 +19,7 @@ import {
   openNotificationSettings,
 } from '../notifications/native'
 import { ensureNotifyPermission, hasNotifyPermission } from '../notifications/permission'
-import {
-  WEEKDAYS,
-  formatClock,
-  weekdayLabel,
-  type NotificationPrefs,
-} from '../notifications/prefs'
+import { WEEKDAYS, formatClock, weekdayLabel, type NotificationPrefs } from '../notifications/prefs'
 import { loadNotificationPrefs, saveNotificationPrefs } from '../notifications/store'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { BackButton, Button, Card } from '../ui'
@@ -111,7 +106,9 @@ export function NotificationsScreen({ onBack }: Props) {
     [],
   )
 
-  const summariesOn = Boolean(prefs && (prefs.daily.enabled || prefs.weekly.enabled || prefs.monthly.enabled))
+  const summariesOn = Boolean(
+    prefs && (prefs.daily.enabled || prefs.weekly.enabled || prefs.monthly.enabled),
+  )
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -162,8 +159,8 @@ export function NotificationsScreen({ onBack }: Props) {
                   <Text style={styles.cardTitle}>Each transaction</Text>
                   <Text style={styles.cardBody}>
                     When a bank text is saved as a new transaction. A second text for the same
-                    transfer does not send another. Mark as ignored drops that one from spend and income.
-                    Confirm is offered when Finpal is not sure.
+                    transfer does not send another. Mark as ignored drops that one from spend and
+                    income. Confirm is offered when Finpal is not sure.
                   </Text>
                 </View>
                 <Switch
@@ -181,9 +178,7 @@ export function NotificationsScreen({ onBack }: Props) {
               <View style={styles.top}>
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Daily</Text>
-                  <Text style={styles.cardBody}>
-                    From the previous daily alert to this one.
-                  </Text>
+                  <Text style={styles.cardBody}>From the previous daily alert to this one.</Text>
                 </View>
                 <Switch
                   value={prefs.daily.enabled}
@@ -215,9 +210,7 @@ export function NotificationsScreen({ onBack }: Props) {
               <View style={styles.top}>
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Weekly</Text>
-                  <Text style={styles.cardBody}>
-                    From the previous weekly alert to this one.
-                  </Text>
+                  <Text style={styles.cardBody}>From the previous weekly alert to this one.</Text>
                 </View>
                 <Switch
                   value={prefs.weekly.enabled}
@@ -249,7 +242,9 @@ export function NotificationsScreen({ onBack }: Props) {
                           accessibilityLabel={item.label}
                           accessibilityState={{ selected }}
                         >
-                          <Text style={[styles.dayText, selected && styles.dayTextOn]}>{item.short}</Text>
+                          <Text style={[styles.dayText, selected && styles.dayTextOn]}>
+                            {item.short}
+                          </Text>
                         </Pressable>
                       )
                     })}

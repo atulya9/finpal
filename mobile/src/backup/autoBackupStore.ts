@@ -33,5 +33,7 @@ export function updateAutoBackupState(patch: Partial<AutoBackupState>): Promise<
 
 export function subscribeAutoBackupState(listener: (state: AutoBackupState) => void): () => void {
   listeners.add(listener)
-  return () => { listeners.delete(listener) }
+  return () => {
+    listeners.delete(listener)
+  }
 }

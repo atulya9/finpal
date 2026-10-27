@@ -13,17 +13,31 @@ function setup(base: Row = { amount: 100, note: '' }) {
     getCurrent: () => draft && { ...draft },
     hasChanges: (a, b) => a.amount !== b.amount || a.note !== b.note,
     save: async (row) => {
-      if (hold) await new Promise<void>((resolve) => { release = resolve })
+      if (hold)
+        await new Promise<void>((resolve) => {
+          release = resolve
+        })
       if (fail) throw new Error('disk full')
       saves.push(row)
     },
   })
   return {
-    saver, saves,
-    edit(patch: Partial<Row> | null) { draft = patch && { ...(draft ?? base), ...patch }; saver.markDirty() },
-    failSaves(value: boolean) { fail = value },
-    holdSaves() { hold = true },
-    releaseSave() { hold = false; release?.() },
+    saver,
+    saves,
+    edit(patch: Partial<Row> | null) {
+      draft = patch && { ...(draft ?? base), ...patch }
+      saver.markDirty()
+    },
+    failSaves(value: boolean) {
+      fail = value
+    },
+    holdSaves() {
+      hold = true
+    },
+    releaseSave() {
+      hold = false
+      release?.()
+    },
   }
 }
 
@@ -43,8 +57,10 @@ describe('createAutosaver', () => {
     t.holdSaves()
     t.edit({ note: 'A' })
     const first = t.saver.flush()
-    await Promise.resolve(); await Promise.resolve()
-    t.edit({ note: 'B' }); void t.saver.flush()
+    await Promise.resolve()
+    await Promise.resolve()
+    t.edit({ note: 'B' })
+    void t.saver.flush()
     t.edit({ note: 'C' })
     const last = t.saver.flush()
     expect(last).toBe(first)
@@ -85,7 +101,8 @@ describe('createAutosaver', () => {
 
   it('treats a draft equal to the last save as clean', async () => {
     const t = setup()
-    t.edit({ note: 'A' }); await t.saver.flush()
+    t.edit({ note: 'A' })
+    await t.saver.flush()
     t.edit({ note: 'A' })
     expect(await t.saver.flush()).toBe(true)
     expect(t.saves).toHaveLength(1)
@@ -97,7 +114,8 @@ describe('createAutosaver', () => {
     await t.saver.discard()
     expect(await t.saver.flush()).toBe(true)
     expect(t.saves).toEqual([])
-    t.edit({ note: 'B' }); await t.saver.flush()
+    t.edit({ note: 'B' })
+    await t.saver.flush()
     t.saver.reset({ amount: 100, note: 'B' })
     expect(t.saver.hasSaved).toBe(false)
   })

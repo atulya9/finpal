@@ -67,7 +67,10 @@ export function BottomSheet({ visible, onClose, children, scroll = false, inline
           accessibilityRole="button"
           accessibilityLabel="Dismiss"
         />
-        <View style={[styles.sheet, { paddingBottom: space.md + space.sm }]} accessibilityViewIsModal>
+        <View
+          style={[styles.sheet, { paddingBottom: space.md + space.sm }]}
+          accessibilityViewIsModal
+        >
           {body}
         </View>
       </Animated.View>
@@ -92,10 +95,7 @@ export function BottomSheet({ visible, onClose, children, scroll = false, inline
           accessibilityLabel="Dismiss"
         />
         <View
-          style={[
-            styles.sheet,
-            { paddingBottom: Math.max(insets.bottom, space.md) + space.sm },
-          ]}
+          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, space.md) + space.sm }]}
         >
           {body}
         </View>

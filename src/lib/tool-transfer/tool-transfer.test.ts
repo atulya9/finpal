@@ -57,9 +57,7 @@ function installMemoryLocalStorage() {
   })
 }
 
-function sampleCgBreakdown(
-  overrides: Partial<CapitalGainsBreakdown> = {},
-): CapitalGainsBreakdown {
+function sampleCgBreakdown(overrides: Partial<CapitalGainsBreakdown> = {}): CapitalGainsBreakdown {
   return {
     financialYear: '2026-27',
     assessmentYear: '2027-28',
@@ -460,9 +458,7 @@ describe('tool-transfer', () => {
             e.endAfterMonths === 4,
         ),
       ).toBe(true)
-      expect(expenses.some((e) => e.frequency === 'once' && e.amount === 200_000)).toBe(
-        true,
-      )
+      expect(expenses.some((e) => e.frequency === 'once' && e.amount === 200_000)).toBe(true)
       expect(transfer.summary).toMatch(/Loan EMI/)
       expect(transfer.summary).toMatch(/prepayment/)
       expect(transfer.summary).toMatch(/closes early/i)

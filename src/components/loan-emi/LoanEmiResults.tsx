@@ -1,8 +1,5 @@
 import { Banknote } from 'lucide-react'
-import {
-  EmiCompositionDonut,
-  EmiYearChart,
-} from '@/components/loan-emi/LoanEmiCharts'
+import { EmiCompositionDonut, EmiYearChart } from '@/components/loan-emi/LoanEmiCharts'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { ResultHero } from '@/components/tools/ResultHero'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -22,8 +19,7 @@ function tenureLabels(result: LoanEmiBreakdown) {
           ? `${result.tenureMonths} months`
           : '—'
 
-  const closesEarly =
-    result.monthsToClose > 0 && result.monthsToClose < result.tenureMonths
+  const closesEarly = result.monthsToClose > 0 && result.monthsToClose < result.tenureMonths
   const actualCloseLabel =
     result.monthsToClose > 0
       ? formatMonthsAsYearsMonths(result.monthsToClose)
@@ -67,92 +63,89 @@ export function LoanEmiResultSummary({
                 <>
                   closes in {actualCloseLabel} (scheduled {scheduledTenureLabel})
                 </>
-                ) : (
-                  <>
-                    {scheduledTenureLabel} ({result.tenureMonths} instalments)
-                  </>
-                )}
-                {showRevisedEmi ? ` · was ${formatInr(result.emi)}` : null}
-              </>
-            }
-            stats={[
-              { label: 'Total interest', value: formatInr(result.totalInterest) },
-              { label: 'Total payment', value: formatInr(result.totalPayment) },
-              {
-                label: 'Interest share',
-                value:
-                  result.totalPayment > 0
-                    ? `${Math.round((result.totalInterest / result.totalPayment) * 100)}%`
-                    : '—',
-              },
-            ]}
-            secondaryStatsTitle={
-              result.totalPrepayments > 0 || result.interestSaved > 0
-                ? 'With prepayments'
-                : undefined
-            }
-            secondaryStats={
-              result.totalPrepayments > 0 || result.interestSaved > 0
-                ? [
-                    {
-                      label: 'Prepayments',
-                      value: formatInr(result.totalPrepayments),
-                    },
-                    {
-                      label: 'Interest saved',
-                      value: formatInr(result.interestSaved),
-                    },
-                    result.prepaymentImpact === 'reduceEmi' && !closesEarly
-                      ? {
-                          label: 'Impact',
-                          value: 'Lower EMI',
-                        }
-                      : {
-                          label: 'Closes in',
-                          value: actualCloseLabel,
-                        },
-                  ]
-                : undefined
-            }
-          >
-            {(() => {
-              const handoffEmi =
-                result.prepaymentImpact === 'reduceEmi' &&
-                result.totalPrepayments > 0
-                  ? result.revisedEmi
-                  : result.emi
-              const prepayCount = values.prepayments.filter((p) => p.amount > 0).length
-              if (handoffEmi <= 0 && prepayCount === 0) return null
-              return (
-                <HandoffCallout
-                  target="fire"
-                  title={
-                    prepayCount > 0
-                      ? 'Next: add EMI & prepayments to FIRE'
-                      : 'Next: add EMI to FIRE expenses'
-                  }
-                  description={
-                    prepayCount > 0
-                      ? 'Append monthly EMI (until loan close) plus prepayment lines as FIRE expenses — stays on this device'
-                      : 'Append this monthly EMI until loan close as a FIRE expense — stays on this device'
-                  }
-                  buttonLabel="Open FIRE calculator"
-                  buildTransfer={() =>
-                    buildLoanEmiToFireTransfer({
-                      emi: handoffEmi,
-                      principal: result.principal,
-                      prepayments: toLoanEmiInput(values).prepayments,
-                      monthsToClose: result.monthsToClose,
-                      tenureMonths: result.tenureMonths,
-                      totalPrepayments: result.totalPrepayments,
-                      interestSaved: result.interestSaved,
-                      prepaymentImpact: result.prepaymentImpact,
-                    })
-                  }
-                />
-              )
-            })()}
-          </ResultHero>
+              ) : (
+                <>
+                  {scheduledTenureLabel} ({result.tenureMonths} instalments)
+                </>
+              )}
+              {showRevisedEmi ? ` · was ${formatInr(result.emi)}` : null}
+            </>
+          }
+          stats={[
+            { label: 'Total interest', value: formatInr(result.totalInterest) },
+            { label: 'Total payment', value: formatInr(result.totalPayment) },
+            {
+              label: 'Interest share',
+              value:
+                result.totalPayment > 0
+                  ? `${Math.round((result.totalInterest / result.totalPayment) * 100)}%`
+                  : '—',
+            },
+          ]}
+          secondaryStatsTitle={
+            result.totalPrepayments > 0 || result.interestSaved > 0 ? 'With prepayments' : undefined
+          }
+          secondaryStats={
+            result.totalPrepayments > 0 || result.interestSaved > 0
+              ? [
+                  {
+                    label: 'Prepayments',
+                    value: formatInr(result.totalPrepayments),
+                  },
+                  {
+                    label: 'Interest saved',
+                    value: formatInr(result.interestSaved),
+                  },
+                  result.prepaymentImpact === 'reduceEmi' && !closesEarly
+                    ? {
+                        label: 'Impact',
+                        value: 'Lower EMI',
+                      }
+                    : {
+                        label: 'Closes in',
+                        value: actualCloseLabel,
+                      },
+                ]
+              : undefined
+          }
+        >
+          {(() => {
+            const handoffEmi =
+              result.prepaymentImpact === 'reduceEmi' && result.totalPrepayments > 0
+                ? result.revisedEmi
+                : result.emi
+            const prepayCount = values.prepayments.filter((p) => p.amount > 0).length
+            if (handoffEmi <= 0 && prepayCount === 0) return null
+            return (
+              <HandoffCallout
+                target="fire"
+                title={
+                  prepayCount > 0
+                    ? 'Next: add EMI & prepayments to FIRE'
+                    : 'Next: add EMI to FIRE expenses'
+                }
+                description={
+                  prepayCount > 0
+                    ? 'Append monthly EMI (until loan close) plus prepayment lines as FIRE expenses — stays on this device'
+                    : 'Append this monthly EMI until loan close as a FIRE expense — stays on this device'
+                }
+                buttonLabel="Open FIRE calculator"
+                buildTransfer={() =>
+                  buildLoanEmiToFireTransfer({
+                    emi: handoffEmi,
+                    principal: result.principal,
+                    prepayments: toLoanEmiInput(values).prepayments,
+                    monthsToClose: result.monthsToClose,
+                    tenureMonths: result.tenureMonths,
+                    totalPrepayments: result.totalPrepayments,
+                    interestSaved: result.interestSaved,
+                    prepaymentImpact: result.prepaymentImpact,
+                  })
+                }
+              />
+            )
+          })()}
+        </ResultHero>
       ) : (
         <div className="rounded-2xl border border-dashed bg-muted/30 px-5 py-8 text-center text-sm text-muted-foreground">
           {!hasPrincipal
@@ -243,48 +236,46 @@ export function LoanEmiResultDetails({ result }: { result: LoanEmiBreakdown }) {
                   <p className="mt-1 text-xs tabular-nums text-muted-foreground">
                     Principal {formatInr(row.principalPaid)} · Interest{' '}
                     {formatInr(row.interestPaid)}
-                    {row.prepaymentPaid > 0
-                      ? ` · Prepay ${formatInr(row.prepaymentPaid)}`
-                      : ''}
+                    {row.prepaymentPaid > 0 ? ` · Prepay ${formatInr(row.prepaymentPaid)}` : ''}
                   </p>
                 </li>
               ))}
             </ul>
             <div className="hidden overflow-x-auto sm:block lg:overflow-visible">
-            <table className="w-full min-w-[36rem] text-left text-sm lg:min-w-0">
-              <thead>
-                <tr className="border-b text-xs text-muted-foreground">
-                  <th className="pb-2 pr-3 font-medium">Year</th>
-                  <th className="pb-2 pr-3 font-medium">Principal</th>
-                  <th className="pb-2 pr-3 font-medium">Interest</th>
-                  <th className="pb-2 pr-3 font-medium">Prepay</th>
-                  <th className="pb-2 pr-3 font-medium">Total paid</th>
-                  <th className="pb-2 font-medium">Balance after</th>
-                </tr>
-              </thead>
-              <tbody>
-                {result.yearly.map((row) => (
-                  <tr key={row.year} className="border-b border-border/60 last:border-0">
-                    <td className="py-2 pr-3 font-medium">{row.year}</td>
-                    <td className="py-2 pr-3 tabular-nums text-muted-foreground">
-                      {formatInr(row.principalPaid)}
-                    </td>
-                    <td className="py-2 pr-3 tabular-nums text-amber-600 dark:text-amber-400">
-                      {formatInr(row.interestPaid)}
-                    </td>
-                    <td className="py-2 pr-3 tabular-nums text-muted-foreground">
-                      {formatInr(row.prepaymentPaid)}
-                    </td>
-                    <td className="py-2 pr-3 tabular-nums font-medium">
-                      {formatInr(row.totalPaid)}
-                    </td>
-                    <td className="py-2 tabular-nums text-muted-foreground">
-                      {formatInr(row.balanceAfter)}
-                    </td>
+              <table className="w-full min-w-[36rem] text-left text-sm lg:min-w-0">
+                <thead>
+                  <tr className="border-b text-xs text-muted-foreground">
+                    <th className="pb-2 pr-3 font-medium">Year</th>
+                    <th className="pb-2 pr-3 font-medium">Principal</th>
+                    <th className="pb-2 pr-3 font-medium">Interest</th>
+                    <th className="pb-2 pr-3 font-medium">Prepay</th>
+                    <th className="pb-2 pr-3 font-medium">Total paid</th>
+                    <th className="pb-2 font-medium">Balance after</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {result.yearly.map((row) => (
+                    <tr key={row.year} className="border-b border-border/60 last:border-0">
+                      <td className="py-2 pr-3 font-medium">{row.year}</td>
+                      <td className="py-2 pr-3 tabular-nums text-muted-foreground">
+                        {formatInr(row.principalPaid)}
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums text-amber-600 dark:text-amber-400">
+                        {formatInr(row.interestPaid)}
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums text-muted-foreground">
+                        {formatInr(row.prepaymentPaid)}
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums font-medium">
+                        {formatInr(row.totalPaid)}
+                      </td>
+                      <td className="py-2 tabular-nums text-muted-foreground">
+                        {formatInr(row.balanceAfter)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </CardContent>
         </Card>

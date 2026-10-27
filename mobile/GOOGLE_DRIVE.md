@@ -13,10 +13,10 @@ Project: `finpal-512206`.
 
 ## OAuth clients
 
-| Client | ID | Where it is used |
-| --- | --- | --- |
-| Web | `12256190137-uqoghqmcr2hs4lbkmtqm1q88gv0hp4mf.apps.googleusercontent.com` | `webClientId` (required so Android Sign-In can request Drive scope) |
-| iOS | `12256190137-d1cher4nne2ag1ojf8i92rm0lqg8nvd2.apps.googleusercontent.com` | Google Sign-In for iOS |
+| Client | ID                                                                        | Where it is used                                                    |
+| ------ | ------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Web    | `12256190137-uqoghqmcr2hs4lbkmtqm1q88gv0hp4mf.apps.googleusercontent.com` | `webClientId` (required so Android Sign-In can request Drive scope) |
+| iOS    | `12256190137-d1cher4nne2ag1ojf8i92rm0lqg8nvd2.apps.googleusercontent.com` | Google Sign-In for iOS                                              |
 
 iOS URL scheme: `com.googleusercontent.apps.12256190137-d1cher4nne2ag1ojf8i92rm0lqg8nvd2`. That value is `iosUrlScheme` on the `@react-native-google-signin/google-signin` config plugin in `app.json`.
 

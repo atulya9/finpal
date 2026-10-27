@@ -3,20 +3,9 @@
  */
 
 // Relative imports: also loaded from vite.config (no `@/*` alias).
-import {
-  TOOL_META,
-  TOOL_ORDER,
-  getToolMetaByPath,
-  type ToolMeta,
-} from '../tools/registry'
+import { TOOL_META, TOOL_ORDER, getToolMetaByPath, type ToolMeta } from '../tools/registry'
 import { getToolContent } from '../tools/content'
-import {
-  SITE_DESCRIPTION,
-  SITE_NAME,
-  SITE_ORIGIN,
-  SITE_TITLE,
-  absoluteUrl,
-} from './site'
+import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN, SITE_TITLE, absoluteUrl } from './site'
 
 export type RouteSeo = {
   /** Normalized path, e.g. `/tools/hra`. */

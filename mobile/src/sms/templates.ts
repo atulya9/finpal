@@ -42,15 +42,26 @@ export const SMS_TEMPLATES: readonly SmsTemplate[] = [
     direction: 'debit',
     instrument: 'card',
     pattern: /\bspent\s+(?:rs\.?|inr|₹)\s*(?<amount>[\d,]+(?:\.\d{1,2})?)(?![\d.])/i,
-    examples: [{ sender: 'VM-ONECRD-S', body: "You've spent Rs. 500.00 at HPCL on card ending 1234. Avl limit Rs. 50,000.00" }],
+    examples: [
+      {
+        sender: 'VM-ONECRD-S',
+        body: "You've spent Rs. 500.00 at HPCL on card ending 1234. Avl limit Rs. 50,000.00",
+      },
+    ],
   },
   {
     id: 'hdfc.verb-first-spend',
     senderPrefixes: ['HDFC'],
     direction: 'debit',
     instrument: 'card',
-    pattern: /\bspent\s+(?:rs\.?|inr|₹)\s*(?<amount>[\d,]+(?:\.\d{1,2})?)(?![\d.])(?=[\s\S]*\bHDFC\b)/i,
-    examples: [{ sender: 'VM-HDFCBK-S', body: 'Spent Rs.2,500.00 From HDFC Bank Card 1234 At Amazon. Avl bal INR 8,500.00' }],
+    pattern:
+      /\bspent\s+(?:rs\.?|inr|₹)\s*(?<amount>[\d,]+(?:\.\d{1,2})?)(?![\d.])(?=[\s\S]*\bHDFC\b)/i,
+    examples: [
+      {
+        sender: 'VM-HDFCBK-S',
+        body: 'Spent Rs.2,500.00 From HDFC Bank Card 1234 At Amazon. Avl bal INR 8,500.00',
+      },
+    ],
   },
   {
     id: 'bob.dr',
@@ -58,23 +69,37 @@ export const SMS_TEMPLATES: readonly SmsTemplate[] = [
     direction: 'debit',
     instrument: 'other',
     pattern: /(?:rs\.?|inr|₹)\s*(?<amount>[\d,]+(?:\.\d{1,2})?)\s+dr\./i,
-    examples: [{ sender: 'VM-BOBSMS-S', body: 'Rs.300.00 Dr. from A/c XX1234. Avl Bal Rs.4,700.00' }],
+    examples: [
+      { sender: 'VM-BOBSMS-S', body: 'Rs.300.00 Dr. from A/c XX1234. Avl Bal Rs.4,700.00' },
+    ],
   },
   {
     id: 'hsbc.debit-card-use',
     senderPrefixes: ['HSBC'],
     direction: 'debit',
     instrument: 'card',
-    pattern: /\bthank you for using\s+HSBC\s+debit card\b[^\n]{0,45}?\bfor\s+(?:rs\.?|inr|₹)\s*(?<amount>[\d,]+(?:\.\d{1,2})?)/i,
-    examples: [{ sender: 'VM-HSBCIN-S', body: 'Thank you for using HSBC Debit Card XXXXX12xx for INR 500.00 at CAFE.' }],
+    pattern:
+      /\bthank you for using\s+HSBC\s+debit card\b[^\n]{0,45}?\bfor\s+(?:rs\.?|inr|₹)\s*(?<amount>[\d,]+(?:\.\d{1,2})?)/i,
+    examples: [
+      {
+        sender: 'VM-HSBCIN-S',
+        body: 'Thank you for using HSBC Debit Card XXXXX12xx for INR 500.00 at CAFE.',
+      },
+    ],
   },
   {
     id: 'hdfc.netbanking-success',
     senderPrefixes: ['HDFC'],
     direction: 'debit',
     instrument: 'other',
-    pattern: /\bpayment successful!\s*(?:rs\.?|inr|₹)\s*(?<amount>[\d,]+(?:\.\d{1,2})?)\s+from\s+a\/c\b/i,
-    examples: [{ sender: 'VM-HDFCBK-S', body: 'Payment Successful! Rs. 10000 from A/c **********1111 to CBDTTAX via HDFC Bank NetBanking.' }],
+    pattern:
+      /\bpayment successful!\s*(?:rs\.?|inr|₹)\s*(?<amount>[\d,]+(?:\.\d{1,2})?)\s+from\s+a\/c\b/i,
+    examples: [
+      {
+        sender: 'VM-HDFCBK-S',
+        body: 'Payment Successful! Rs. 10000 from A/c **********1111 to CBDTTAX via HDFC Bank NetBanking.',
+      },
+    ],
   },
   {
     id: 'hdfc.amount-sent',
@@ -109,8 +134,7 @@ export const SMS_TEMPLATES: readonly SmsTemplate[] = [
     senderPrefixes: ['PAYTMB'],
     direction: 'debit',
     instrument: 'upi',
-    pattern:
-      /(?:rs\.?|inr|₹)\s?(?<amount>[\d,]+(?:\.\d{1,2})?)\s+(?!(?:will|shall)\b)sent\s+to\b/i,
+    pattern: /(?:rs\.?|inr|₹)\s?(?<amount>[\d,]+(?:\.\d{1,2})?)\s+(?!(?:will|shall)\b)sent\s+to\b/i,
     examples: [
       {
         sender: 'VM-PAYTMB-S',

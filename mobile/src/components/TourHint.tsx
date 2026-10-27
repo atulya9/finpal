@@ -61,12 +61,7 @@ export function TourHint({ place }: Props) {
     <View style={styles.banner}>
       <View style={styles.copy}>
         <Text style={styles.text}>New here? Take the 30-second tour.</Text>
-        <Button
-          size="sm"
-          label="Take the tour"
-          onPress={take}
-          accessibilityLabel="Take the tour"
-        />
+        <Button size="sm" label="Take the tour" onPress={take} accessibilityLabel="Take the tour" />
       </View>
       <IconButton
         icon="close"

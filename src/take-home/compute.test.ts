@@ -103,9 +103,7 @@ describe('computeTakeHome', () => {
       professionalTaxAnnual: 0,
     }
     const full14 = computeTakeHome(base({ ...common, employerNpsAnnual: 252_000 }))
-    const clippedToOld10PctOfCash = computeTakeHome(
-      base({ ...common, employerNpsAnnual: 193_000 }),
-    )
+    const clippedToOld10PctOfCash = computeTakeHome(base({ ...common, employerNpsAnnual: 193_000 }))
     expect(full14.annualIncomeTax).toBeLessThan(clippedToOld10PctOfCash.annualIncomeTax)
     expect(full14.annualIncomeTax).toBeGreaterThan(0)
   })

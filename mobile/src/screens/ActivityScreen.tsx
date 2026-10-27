@@ -1,4 +1,12 @@
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   CommonActions,
   useFocusEffect,
@@ -24,10 +32,7 @@ import { TourAnchor } from '../components/TourAnchor'
 import { useTour } from '../TourContext'
 import { ActivityBudgets } from '../components/ActivityBudgets'
 import { ActivityFilterSheet } from '../components/ActivityFilterSheet'
-import {
-  ACTIVITY_SEARCH_INSET,
-  ActivitySearchBar,
-} from '../components/ActivitySearchBar'
+import { ACTIVITY_SEARCH_INSET, ActivitySearchBar } from '../components/ActivitySearchBar'
 import { TotalsHeader } from '../components/TotalsHeader'
 import { TransactionRow } from '../components/TransactionRow'
 import {
@@ -63,10 +68,7 @@ import { filtersCoveringWindow } from '../notifications/schedule'
 import type { ActivityReturnTrip, ActivityStackParamList, TabParamList } from '../navigation'
 import { showActivityHint, showExploreTours } from '../onboarding'
 import { soleChoice } from '../filter/types'
-import {
-  formatAccountShort,
-  formatBudgetTitle,
-} from '../format'
+import { formatAccountShort, formatBudgetTitle } from '../format'
 import {
   deleteTransactions,
   setTransactionsIgnored,
@@ -133,8 +135,7 @@ export function ActivityScreen({
   returnTo,
   review,
 }: Props) {
-  const navigation =
-    useNavigation<NativeStackNavigationProp<ActivityStackParamList>>()
+  const navigation = useNavigation<NativeStackNavigationProp<ActivityStackParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
   // Rows and the range they were loaded for commit together, so a month
   // transition can tell a stale reload from the month it is entering.
@@ -152,9 +153,7 @@ export function ActivityScreen({
   const [budgetLoadedFor, setBudgetLoadedFor] = useState<number | 'live' | null>(null)
   const [budgetsExpanded, setBudgetsExpanded] = useState(false)
   const [query, setQuery] = useState('')
-  const [filters, setFilters] = useState<ActivityFilters>(() =>
-    defaultFilters(),
-  )
+  const [filters, setFilters] = useState<ActivityFilters>(() => defaultFilters())
   const [filterOpen, setFilterOpen] = useState(false)
   const [categories, setCategories] = useState<CategoryRecord[]>([])
   const [labels, setLabels] = useState<LabelRecord[]>([])
@@ -344,42 +343,52 @@ export function ActivityScreen({
       ? rangeFrom
       : null
 
-  const reload = useCallback(async (isActive: () => boolean) => {
-    const requestedKey = rangeFrom
-    const [txns, budgets, nextCategories, nextLabels, nextAccounts, settings] =
-      await Promise.all([
-        loadTransactions({
-          from: new Date(requestedKey),
-          to: new Date(rangeTo),
-        }),
-        loadAllBudgetProgress(undefined, budgetMonthFrom === null ? undefined : new Date(budgetMonthFrom)),
-        loadCategoryRecords(),
-        loadLabelRecords(),
-        loadAccountRecords(),
-        loadSettings(),
-      ])
-    if (!isActive()) return
-    loadedGeneration.current += 1
-    setLoaded({ rows: txns, rangeKey: requestedKey, generation: loadedGeneration.current })
-    setHints(settings)
-    setBudgetActive(budgets.active)
-    setBudgetInactive(budgets.inactive)
-    setBudgetLoadedFor(budgetMonthFrom === null ? 'live' : budgetMonthFrom)
-    setCategories(nextCategories)
-    setLabels(nextLabels)
-    setFilters((prev) =>
-      pruneMissingIds(
-        prev,
-        new Set(nextCategories.map((item) => item.id)),
-        new Set(nextLabels.map((item) => item.id)),
-      ),
-    )
-    setAccounts(nextAccounts)
-    setCatalogsReady(true)
-  }, [rangeFrom, rangeTo, budgetMonthFrom])
+  const reload = useCallback(
+    async (isActive: () => boolean) => {
+      const requestedKey = rangeFrom
+      const [txns, budgets, nextCategories, nextLabels, nextAccounts, settings] = await Promise.all(
+        [
+          loadTransactions({
+            from: new Date(requestedKey),
+            to: new Date(rangeTo),
+          }),
+          loadAllBudgetProgress(
+            undefined,
+            budgetMonthFrom === null ? undefined : new Date(budgetMonthFrom),
+          ),
+          loadCategoryRecords(),
+          loadLabelRecords(),
+          loadAccountRecords(),
+          loadSettings(),
+        ],
+      )
+      if (!isActive()) return
+      loadedGeneration.current += 1
+      setLoaded({ rows: txns, rangeKey: requestedKey, generation: loadedGeneration.current })
+      setHints(settings)
+      setBudgetActive(budgets.active)
+      setBudgetInactive(budgets.inactive)
+      setBudgetLoadedFor(budgetMonthFrom === null ? 'live' : budgetMonthFrom)
+      setCategories(nextCategories)
+      setLabels(nextLabels)
+      setFilters((prev) =>
+        pruneMissingIds(
+          prev,
+          new Set(nextCategories.map((item) => item.id)),
+          new Set(nextLabels.map((item) => item.id)),
+        ),
+      )
+      setAccounts(nextAccounts)
+      setCatalogsReady(true)
+    },
+    [rangeFrom, rangeTo, budgetMonthFrom],
+  )
 
   const refreshBudgets = useCallback(async () => {
-    const budgets = await loadAllBudgetProgress(undefined, budgetMonthFrom === null ? undefined : new Date(budgetMonthFrom))
+    const budgets = await loadAllBudgetProgress(
+      undefined,
+      budgetMonthFrom === null ? undefined : new Date(budgetMonthFrom),
+    )
     setBudgetActive(budgets.active)
     setBudgetInactive(budgets.inactive)
   }, [budgetMonthFrom])
@@ -388,7 +397,9 @@ export function ActivityScreen({
     useCallback(() => {
       let active = true
       void reload(() => active)
-      return () => { active = false }
+      return () => {
+        active = false
+      }
     }, [reload, refreshKey]),
   )
 
@@ -400,16 +411,12 @@ export function ActivityScreen({
   const sorted = useMemo(() => {
     if (!rows) return []
     return [...rows].sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     )
   }, [rows])
 
   const filtered = useMemo(
-    () =>
-      sorted.filter((item) =>
-        transactionMatchesFilters(item, filters, budgetRecords),
-      ),
+    () => sorted.filter((item) => transactionMatchesFilters(item, filters, budgetRecords)),
     [sorted, filters, budgetRecords],
   )
 
@@ -425,9 +432,7 @@ export function ActivityScreen({
 
   const visible = useMemo(
     () =>
-      reviewOnly
-        ? searched.filter((item) => item.confirmed === false && !item.ignored)
-        : searched,
+      reviewOnly ? searched.filter((item) => item.confirmed === false && !item.ignored) : searched,
     [searched, reviewOnly],
   )
 
@@ -472,8 +477,7 @@ export function ActivityScreen({
   const searching = query.trim().length > 0
   const filterCount = activeFilterCount(filters)
   // A date preset alone counts as a filter, but Clear keeps the period.
-  const canClearFilters =
-    reviewOnly || filtersKey(clearedFilters(filters)) !== filtersKey(filters)
+  const canClearFilters = reviewOnly || filtersKey(clearedFilters(filters)) !== filtersKey(filters)
   const periodLabel = rangeCaption(filters)
   const monthCursor = activeMonthCursor(filters)
   const monthMode = datePreset === 'month'
@@ -520,18 +524,12 @@ export function ActivityScreen({
   }, [budgetInactive, filters.budgetIds])
   // A cached month can paint before this month's budget reload. Keep the
   // previous window's bars off the new header.
-  const budgetsReady =
-    budgetLoadedFor === (budgetMonthFrom === null ? 'live' : budgetMonthFrom)
+  const budgetsReady = budgetLoadedFor === (budgetMonthFrom === null ? 'live' : budgetMonthFrom)
   const showBudgetChrome =
-    rowsReady &&
-    budgetsReady &&
-    (shownBudgetActive.length > 0 || shownBudgetInactive.length > 0)
+    rowsReady && budgetsReady && (shownBudgetActive.length > 0 || shownBudgetInactive.length > 0)
 
   const prefetchBudgets = useMemo(
-    () =>
-      monthMode && budgetsReady
-        ? { active: budgetActive, inactive: budgetInactive }
-        : null,
+    () => (monthMode && budgetsReady ? { active: budgetActive, inactive: budgetInactive } : null),
     [budgetActive, budgetInactive, budgetsReady, monthMode],
   )
   const monthPrefetch = useMonthPrefetch({
@@ -663,9 +661,7 @@ export function ActivityScreen({
         curr
           ? {
               ...curr,
-              rows: curr.rows.map((row) =>
-                chosen.has(row.id) ? { ...row, ignored } : row,
-              ),
+              rows: curr.rows.map((row) => (chosen.has(row.id) ? { ...row, ignored } : row)),
             }
           : curr,
       )
@@ -687,9 +683,7 @@ export function ActivityScreen({
     const ids = [...selected]
     if (ids.length === 0) return
     Alert.alert(
-      ids.length === 1
-        ? 'Delete transaction?'
-        : `Delete ${ids.length} transactions?`,
+      ids.length === 1 ? 'Delete transaction?' : `Delete ${ids.length} transactions?`,
       'They will be permanently deleted. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
@@ -701,9 +695,7 @@ export function ActivityScreen({
               await deleteTransactions(ids)
               const gone = new Set(ids)
               setLoaded((curr) =>
-                curr
-                  ? { ...curr, rows: curr.rows.filter((t) => !gone.has(t.id)) }
-                  : curr,
+                curr ? { ...curr, rows: curr.rows.filter((t) => !gone.has(t.id)) } : curr,
               )
               monthPrefetch.patch((existing) => {
                 const next = existing.filter((row) => !gone.has(row.id))
@@ -731,14 +723,11 @@ export function ActivityScreen({
   async function openTours() {
     const next = await updateSettings({ tourSeen: true })
     setHints(next)
-    navigation
-      .getParent<NavigationProp<TabParamList>>()
-      ?.navigate('Settings', { screen: 'Tours' })
+    navigation.getParent<NavigationProp<TabParamList>>()?.navigate('Settings', { screen: 'Tours' })
   }
 
   const showHint = hints != null && showActivityHint(hints) && !selecting
-  const showTourLink =
-    hints != null && showExploreTours(hints) && !selecting
+  const showTourLink = hints != null && showExploreTours(hints) && !selecting
 
   const neighbourKeys = neighbourMonthRangeKeys(monthCursor)
   const previousKey = neighbourKeys.previous
@@ -809,240 +798,241 @@ export function ActivityScreen({
           accessibilityRole="button"
           accessibilityLabel={`Back to ${returnTrip.label}`}
         >
-          <Text style={styles.returnTripText} numberOfLines={1}>‹ {returnTrip.label}</Text>
+          <Text style={styles.returnTripText} numberOfLines={1}>
+            ‹ {returnTrip.label}
+          </Text>
         </Pressable>
       ) : null}
       <View style={styles.listWrap}>
-      <MonthPager
-        ref={monthPagerRef}
-        enabled={monthMode && !selecting}
-        atCurrentMonth={atCurrentMonth}
-        rowsKey={loaded.rangeKey}
-        onShift={shiftMonth}
-        onEntered={() => listRef.current?.scrollToOffset({ offset: 0, animated: false })}
-        renderPreview={renderPreview}
-      >
-      <FlatList
-        key={monthMode ? String(rangeFrom) : 'span'}
-        ref={listRef}
-        data={rowsReady ? visible : []}
-        keyExtractor={(item) => item.id}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={[
-          styles.list,
-          !selecting && styles.listSearchPad,
-          rowsReady && visible.length === 0 && styles.listGrow,
-        ]}
-        ListHeaderComponent={
-          <View>
-            <View style={styles.monthRow}>
-              {monthMode ? (
-                <TourAnchor id="activity-month" style={styles.monthSwitcher}>
-                  <StepChevron
-                    direction="back"
-                    onPress={() => monthPagerRef.current?.shift(-1)}
-                    accessibilityLabel="Previous month"
-                  />
-                  <Text
-                    style={styles.monthName}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.75}
-                  >
-                    {periodLabel}
-                  </Text>
-                  <StepChevron
-                    direction="forward"
-                    onPress={() => monthPagerRef.current?.shift(1)}
-                    disabled={atCurrentMonth}
-                    accessibilityLabel="Next month"
-                  />
-                </TourAnchor>
-              ) : (
-                <TourAnchor id="activity-month" style={styles.monthLead}>
-                  <Text style={styles.monthNamePlain} numberOfLines={1}>
-                    {periodLabel}
-                  </Text>
-                </TourAnchor>
-              )}
-              <View style={styles.monthActions}>
-                <Pressable
-                  onPress={() =>
-                    navigation.push('History', {
-                      year: range.from.getFullYear(),
-                    })
+        <MonthPager
+          ref={monthPagerRef}
+          enabled={monthMode && !selecting}
+          atCurrentMonth={atCurrentMonth}
+          rowsKey={loaded.rangeKey}
+          onShift={shiftMonth}
+          onEntered={() => listRef.current?.scrollToOffset({ offset: 0, animated: false })}
+          renderPreview={renderPreview}
+        >
+          <FlatList
+            key={monthMode ? String(rangeFrom) : 'span'}
+            ref={listRef}
+            data={rowsReady ? visible : []}
+            keyExtractor={(item) => item.id}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={[
+              styles.list,
+              !selecting && styles.listSearchPad,
+              rowsReady && visible.length === 0 && styles.listGrow,
+            ]}
+            ListHeaderComponent={
+              <View>
+                <View style={styles.monthRow}>
+                  {monthMode ? (
+                    <TourAnchor id="activity-month" style={styles.monthSwitcher}>
+                      <StepChevron
+                        direction="back"
+                        onPress={() => monthPagerRef.current?.shift(-1)}
+                        accessibilityLabel="Previous month"
+                      />
+                      <Text
+                        style={styles.monthName}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.75}
+                      >
+                        {periodLabel}
+                      </Text>
+                      <StepChevron
+                        direction="forward"
+                        onPress={() => monthPagerRef.current?.shift(1)}
+                        disabled={atCurrentMonth}
+                        accessibilityLabel="Next month"
+                      />
+                    </TourAnchor>
+                  ) : (
+                    <TourAnchor id="activity-month" style={styles.monthLead}>
+                      <Text style={styles.monthNamePlain} numberOfLines={1}>
+                        {periodLabel}
+                      </Text>
+                    </TourAnchor>
+                  )}
+                  <View style={styles.monthActions}>
+                    <Pressable
+                      onPress={() =>
+                        navigation.push('History', {
+                          year: range.from.getFullYear(),
+                        })
+                      }
+                      style={styles.monthAction}
+                      hitSlop={{ top: 6, bottom: 6, right: space.lg }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open ${range.from.getFullYear()} in History`}
+                    >
+                      <Text style={styles.monthActionText}>History</Text>
+                    </Pressable>
+                    {selecting ? (
+                      <Pressable
+                        onPress={exitSelectMode}
+                        style={styles.monthAction}
+                        hitSlop={{ top: 6, bottom: 6, right: space.lg }}
+                        accessibilityRole="button"
+                        accessibilityLabel="Cancel selection"
+                      >
+                        <Text style={styles.monthActionText}>Cancel</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </View>
+                {rowsReady ? <TotalsHeader totals={monthTotals} caption={totalsNarrow} /> : null}
+                {showHint || showTourLink ? (
+                  <View style={styles.intro}>
+                    {showHint ? (
+                      <View style={styles.introRow}>
+                        <Text style={styles.introText}>
+                          Activity is this month. History is the whole year.
+                        </Text>
+                        <IconButton
+                          icon="close"
+                          tone="muted"
+                          size={18}
+                          accessibilityLabel="Dismiss"
+                          onPress={() => void dismissActivityHint()}
+                        />
+                      </View>
+                    ) : null}
+                    {showTourLink ? (
+                      <View style={styles.introRow}>
+                        <Pressable
+                          onPress={() => void openTours()}
+                          style={styles.introLinkHit}
+                          accessibilityRole="button"
+                          accessibilityLabel="Take a short tour"
+                        >
+                          <Text style={styles.introLink}>Take a short tour</Text>
+                        </Pressable>
+                        <IconButton
+                          icon="close"
+                          tone="muted"
+                          size={18}
+                          accessibilityLabel="Dismiss tour link"
+                          onPress={() => void dismissExploreTours()}
+                        />
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
+                {rowsReady && reviewRows.length > 0 ? (
+                  <TourAnchor id="activity-review">
+                    <Pressable
+                      onPress={() => {
+                        // The tour asked to show them: never toggle them away.
+                        if (tourStep?.advanceOn === 'review-opened') {
+                          setReviewOnly(true)
+                          notifyTour('review-opened')
+                          return
+                        }
+                        setReviewOnly(!reviewOnly)
+                      }}
+                      style={styles.review}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: reviewOnly }}
+                      accessibilityLabel={
+                        reviewOnly
+                          ? 'Show every transaction'
+                          : `${reviewRows.length} texts to review`
+                      }
+                    >
+                      <View style={styles.reviewCopy}>
+                        <Text style={styles.reviewTitle}>
+                          {reviewOnly
+                            ? 'Showing texts to review'
+                            : `${reviewRows.length} text${reviewRows.length === 1 ? '' : 's'} to review`}
+                        </Text>
+                        <Text style={styles.reviewBody}>
+                          Confirm or ignore. They are not in the totals.
+                        </Text>
+                      </View>
+                      <Text style={styles.reviewMore}>{reviewOnly ? 'All' : '›'}</Text>
+                    </Pressable>
+                  </TourAnchor>
+                ) : null}
+                <ActivityBudgets
+                  active={rowsReady && budgetsReady ? shownBudgetActive : []}
+                  inactive={rowsReady && budgetsReady ? shownBudgetInactive : []}
+                  expanded={budgetsExpanded}
+                  periodLabel={budgetMonthFrom === null ? undefined : periodLabel}
+                  fillCollapsed={
+                    filters.budgetIds.length > 0 ||
+                    (budgetMonthFrom !== null && shownBudgetActive.length === 0)
                   }
-                  style={styles.monthAction}
-                  hitSlop={{ top: 6, bottom: 6, right: space.lg }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open ${range.from.getFullYear()} in History`}
-                >
-                  <Text style={styles.monthActionText}>History</Text>
-                </Pressable>
-                {selecting ? (
+                  onToggle={() => {
+                    animateLayout(200)
+                    setBudgetsExpanded((open) => !open)
+                  }}
+                />
+                {monthMode ? (
                   <Pressable
-                    onPress={exitSelectMode}
-                    style={styles.monthAction}
-                    hitSlop={{ top: 6, bottom: 6, right: space.lg }}
+                    onPress={() => navigation.push('HistoryMonth', { month: monthCursor })}
+                    style={[styles.detailLink, showBudgetChrome && styles.detailLinkAfterBudget]}
                     accessibilityRole="button"
-                    accessibilityLabel="Cancel selection"
+                    accessibilityLabel={`${periodLabel} in detail`}
                   >
-                    <Text style={styles.monthActionText}>Cancel</Text>
+                    <Text style={styles.detailLinkText}>
+                      {periodLabel.replace(/ \d{4}$/, '')} in detail ›
+                    </Text>
                   </Pressable>
                 ) : null}
               </View>
-            </View>
-            {rowsReady ? (
-              <TotalsHeader totals={monthTotals} caption={totalsNarrow} />
-            ) : null}
-            {showHint || showTourLink ? (
-              <View style={styles.intro}>
-                {showHint ? (
-                  <View style={styles.introRow}>
-                    <Text style={styles.introText}>
-                      Activity is this month. History is the whole year.
-                    </Text>
-                    <IconButton
-                      icon="close"
-                      tone="muted"
-                      size={18}
-                      accessibilityLabel="Dismiss"
-                      onPress={() => void dismissActivityHint()}
-                    />
-                  </View>
-                ) : null}
-                {showTourLink ? (
-                  <View style={styles.introRow}>
-                    <Pressable
-                      onPress={() => void openTours()}
-                      style={styles.introLinkHit}
-                      accessibilityRole="button"
-                      accessibilityLabel="Take a short tour"
-                    >
-                      <Text style={styles.introLink}>Take a short tour</Text>
-                    </Pressable>
-                    <IconButton
-                      icon="close"
-                      tone="muted"
-                      size={18}
-                      accessibilityLabel="Dismiss tour link"
-                      onPress={() => void dismissExploreTours()}
-                    />
-                  </View>
-                ) : null}
-              </View>
-            ) : null}
-            {rowsReady && reviewRows.length > 0 ? (
-              <TourAnchor id="activity-review">
-              <Pressable
-                onPress={() => {
-                  // The tour asked to show them: never toggle them away.
-                  if (tourStep?.advanceOn === 'review-opened') {
-                    setReviewOnly(true)
-                    notifyTour('review-opened')
-                    return
-                  }
-                  setReviewOnly(!reviewOnly)
-                }}
-                style={styles.review}
-                accessibilityRole="button"
-                accessibilityState={{ selected: reviewOnly }}
-                accessibilityLabel={
-                  reviewOnly
-                    ? 'Show every transaction'
-                    : `${reviewRows.length} texts to review`
-                }
-              >
-                <View style={styles.reviewCopy}>
-                  <Text style={styles.reviewTitle}>
-                    {reviewOnly
-                      ? 'Showing texts to review'
-                      : `${reviewRows.length} text${reviewRows.length === 1 ? '' : 's'} to review`}
+            }
+            ListEmptyComponent={
+              !rowsReady ? (
+                <View style={[styles.empty, styles.emptyUnderHeader]}>
+                  <ActivityIndicator color={colors.primary} />
+                </View>
+              ) : (
+                <View
+                  style={[
+                    styles.empty,
+                    styles.emptyCentered,
+                    showBudgetChrome && styles.emptyUnderHeader,
+                  ]}
+                >
+                  <Text style={styles.emptyTitle}>
+                    {sorted.length === 0
+                      ? datePreset === 'month'
+                        ? 'No transactions this month'
+                        : 'No transactions in this period'
+                      : 'No matching transactions'}
                   </Text>
-                  <Text style={styles.reviewBody}>
-                    Confirm or ignore. They are not in the totals.
+                  <Text style={styles.emptyBody}>
+                    {sorted.length === 0
+                      ? 'Open the Add tab and save a transaction.'
+                      : searching
+                        ? 'Try a note, category, account, label, or amount.'
+                        : 'Try different filters.'}
                   </Text>
                 </View>
-                <Text style={styles.reviewMore}>{reviewOnly ? 'All' : '›'}</Text>
-              </Pressable>
-              </TourAnchor>
-            ) : null}
-            <ActivityBudgets
-              active={rowsReady && budgetsReady ? shownBudgetActive : []}
-              inactive={rowsReady && budgetsReady ? shownBudgetInactive : []}
-              expanded={budgetsExpanded}
-              periodLabel={budgetMonthFrom === null ? undefined : periodLabel}
-              fillCollapsed={filters.budgetIds.length > 0 || (budgetMonthFrom !== null && shownBudgetActive.length === 0)}
-              onToggle={() => {
-                animateLayout(200)
-                setBudgetsExpanded((open) => !open)
-              }}
-            />
-            {monthMode ? (
-              <Pressable
-                onPress={() =>
-                  navigation.push('HistoryMonth', { month: monthCursor })
-                }
-                style={[styles.detailLink, showBudgetChrome && styles.detailLinkAfterBudget]}
-                accessibilityRole="button"
-                accessibilityLabel={`${periodLabel} in detail`}
-              >
-                <Text style={styles.detailLinkText}>
-                  {periodLabel.replace(/ \d{4}$/, '')} in detail ›
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
-        }
-        ListEmptyComponent={
-          !rowsReady ? (
-            <View style={[styles.empty, styles.emptyUnderHeader]}>
-              <ActivityIndicator color={colors.primary} />
-            </View>
-          ) : (
-            <View
-              style={[
-                styles.empty,
-                styles.emptyCentered,
-                showBudgetChrome && styles.emptyUnderHeader,
-              ]}
-            >
-              <Text style={styles.emptyTitle}>
-                {sorted.length === 0
-                  ? datePreset === 'month'
-                    ? 'No transactions this month'
-                    : 'No transactions in this period'
-                  : 'No matching transactions'}
-              </Text>
-              <Text style={styles.emptyBody}>
-                {sorted.length === 0
-                  ? 'Open the Add tab and save a transaction.'
-                  : searching
-                    ? 'Try a note, category, account, label, or amount.'
-                    : 'Try different filters.'}
-              </Text>
-            </View>
-          )
-        }
-        renderItem={({ item, index }) => (
-          <TransactionRow
-            item={item}
-            first={index === 0}
-            selecting={selecting}
-            selected={selected.has(item.id)}
-            onPress={() => {
-              if (selecting) toggleSelected(item.id)
-              else navigation.navigate('TransactionEditor', { transaction: item })
-            }}
-            onLongPress={() => {
-              if (!selecting) enterSelectMode(item.id)
-              else toggleSelected(item.id)
-            }}
+              )
+            }
+            renderItem={({ item, index }) => (
+              <TransactionRow
+                item={item}
+                first={index === 0}
+                selecting={selecting}
+                selected={selected.has(item.id)}
+                onPress={() => {
+                  if (selecting) toggleSelected(item.id)
+                  else navigation.navigate('TransactionEditor', { transaction: item })
+                }}
+                onLongPress={() => {
+                  if (!selecting) enterSelectMode(item.id)
+                  else toggleSelected(item.id)
+                }}
+              />
+            )}
           />
-        )}
-      />
-      </MonthPager>
+        </MonthPager>
       </View>
 
       {selecting ? (
@@ -1105,210 +1095,210 @@ export function ActivityScreen({
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  returnTrip: {
-    minHeight: touchMin,
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
-    paddingHorizontal: space.lg,
-    maxWidth: '100%',
-  },
-  returnTripText: { color: colors.primary, fontSize: font.body, fontWeight: '600' },
-  safe: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  centered: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  header: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.md,
-    paddingBottom: space.lg,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  headerTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  heading: {
-    fontSize: font.title,
-    fontWeight: '700',
-    color: colors.text,
-    letterSpacing: -0.3,
-  },
-  monthAction: {
-    flexShrink: 0,
-    minHeight: touchMin - space.sm,
-    justifyContent: 'center',
-    paddingLeft: space.sm,
-  },
-  monthActionText: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  monthRow: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    // Arrows start at the amount's inset. History stays on the trailing edge.
-    justifyContent: 'flex-start',
-  },
-  monthLead: { flex: 1, minWidth: 0 },
-  monthSwitcher: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 1,
-    minWidth: 0,
-    gap: space.xs,
-  },
-  monthName: {
-    // Fits “September 2026”, the longest label, so shorter months
-    // stay centered and the arrows do not move.
-    width: 148,
-    flexShrink: 1,
-    textAlign: 'center',
-    fontSize: font.body,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  monthNamePlain: {
-    fontSize: font.body,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  monthActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexShrink: 0,
-    marginLeft: 'auto',
-  },
-  review: {
-    marginTop: space.md,
-    marginHorizontal: space.lg,
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    paddingHorizontal: space.md,
-    paddingVertical: space.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  reviewCopy: { flex: 1 },
-  reviewTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
-  reviewBody: { marginTop: space.xxs, fontSize: font.caption, color: colors.textMuted },
-  reviewMore: { color: colors.textMuted, fontSize: font.label, fontWeight: '600' },
-  detailLink: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.md,
-    paddingBottom: space.sm,
-    alignSelf: 'flex-start',
-  },
-  detailLinkAfterBudget: {
-    paddingTop: 0,
-  },
-  detailLinkText: { color: colors.primary, fontSize: font.small, fontWeight: '700' },
-  subheadingRow: {
-    marginTop: space.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.sm,
-  },
-  subheading: {
-    fontSize: font.caption,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  intro: {
-    marginTop: space.md,
-    paddingHorizontal: space.lg,
-    gap: space.xs,
-  },
-  introRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  introText: {
-    flex: 1,
-    fontSize: font.small,
-    lineHeight: 18,
-    color: colors.textMuted,
-  },
-  introLinkHit: {
-    flex: 1,
-    minHeight: touchMin - space.sm,
-    justifyContent: 'center',
-  },
-  introLink: {
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  listWrap: {
-    flex: 1,
-  },
-  list: {
-    paddingBottom: space.xl,
-  },
-  listSearchPad: {
-    paddingBottom: ACTIVITY_SEARCH_INSET,
-  },
-  listSpaced: {
-    paddingTop: space.sm,
-  },
-  listGrow: {
-    flexGrow: 1,
-  },
-  /** Fills the space under the header so the message sits in the middle. */
-  emptyCentered: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingBottom: space.xl * 2,
-  },
-  empty: {
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  emptyUnderHeader: {
-    paddingHorizontal: space.xl,
-    paddingVertical: space.xl,
-  },
-  emptyTitle: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  emptyBody: {
-    fontSize: font.small,
-    color: colors.textMuted,
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  footer: {
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  footerActions: {
-    flexDirection: 'row',
-    gap: space.sm,
-  },
-  footerAction: {
-    flex: 1,
-  },
-  pressed: {
-    opacity: opacity.pressed,
-  },
-})
+    returnTrip: {
+      minHeight: touchMin,
+      justifyContent: 'center',
+      alignSelf: 'flex-start',
+      paddingHorizontal: space.lg,
+      maxWidth: '100%',
+    },
+    returnTripText: { color: colors.primary, fontSize: font.body, fontWeight: '600' },
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    centered: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    header: {
+      paddingHorizontal: space.lg,
+      paddingTop: space.md,
+      paddingBottom: space.lg,
+      backgroundColor: colors.surface,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    headerTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    heading: {
+      fontSize: font.title,
+      fontWeight: '700',
+      color: colors.text,
+      letterSpacing: -0.3,
+    },
+    monthAction: {
+      flexShrink: 0,
+      minHeight: touchMin - space.sm,
+      justifyContent: 'center',
+      paddingLeft: space.sm,
+    },
+    monthActionText: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.primary,
+    },
+    monthRow: {
+      paddingHorizontal: space.lg,
+      paddingTop: space.lg,
+      flexDirection: 'row',
+      alignItems: 'center',
+      // Arrows start at the amount's inset. History stays on the trailing edge.
+      justifyContent: 'flex-start',
+    },
+    monthLead: { flex: 1, minWidth: 0 },
+    monthSwitcher: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexShrink: 1,
+      minWidth: 0,
+      gap: space.xs,
+    },
+    monthName: {
+      // Fits “September 2026”, the longest label, so shorter months
+      // stay centered and the arrows do not move.
+      width: 148,
+      flexShrink: 1,
+      textAlign: 'center',
+      fontSize: font.body,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    monthNamePlain: {
+      fontSize: font.body,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    monthActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexShrink: 0,
+      marginLeft: 'auto',
+    },
+    review: {
+      marginTop: space.md,
+      marginHorizontal: space.lg,
+      backgroundColor: colors.surface,
+      borderRadius: radius.lg,
+      paddingHorizontal: space.md,
+      paddingVertical: space.md,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    reviewCopy: { flex: 1 },
+    reviewTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
+    reviewBody: { marginTop: space.xxs, fontSize: font.caption, color: colors.textMuted },
+    reviewMore: { color: colors.textMuted, fontSize: font.label, fontWeight: '600' },
+    detailLink: {
+      paddingHorizontal: space.lg,
+      paddingTop: space.md,
+      paddingBottom: space.sm,
+      alignSelf: 'flex-start',
+    },
+    detailLinkAfterBudget: {
+      paddingTop: 0,
+    },
+    detailLinkText: { color: colors.primary, fontSize: font.small, fontWeight: '700' },
+    subheadingRow: {
+      marginTop: space.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: space.sm,
+    },
+    subheading: {
+      fontSize: font.caption,
+      color: colors.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.4,
+    },
+    intro: {
+      marginTop: space.md,
+      paddingHorizontal: space.lg,
+      gap: space.xs,
+    },
+    introRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    introText: {
+      flex: 1,
+      fontSize: font.small,
+      lineHeight: 18,
+      color: colors.textMuted,
+    },
+    introLinkHit: {
+      flex: 1,
+      minHeight: touchMin - space.sm,
+      justifyContent: 'center',
+    },
+    introLink: {
+      fontSize: font.small,
+      fontWeight: '600',
+      color: colors.primary,
+    },
+    listWrap: {
+      flex: 1,
+    },
+    list: {
+      paddingBottom: space.xl,
+    },
+    listSearchPad: {
+      paddingBottom: ACTIVITY_SEARCH_INSET,
+    },
+    listSpaced: {
+      paddingTop: space.sm,
+    },
+    listGrow: {
+      flexGrow: 1,
+    },
+    /** Fills the space under the header so the message sits in the middle. */
+    emptyCentered: {
+      flex: 1,
+      justifyContent: 'center',
+      paddingBottom: space.xl * 2,
+    },
+    empty: {
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    emptyUnderHeader: {
+      paddingHorizontal: space.xl,
+      paddingVertical: space.xl,
+    },
+    emptyTitle: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    emptyBody: {
+      fontSize: font.small,
+      color: colors.textMuted,
+      textAlign: 'center',
+      lineHeight: 20,
+    },
+    footer: {
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    footerActions: {
+      flexDirection: 'row',
+      gap: space.sm,
+    },
+    footerAction: {
+      flex: 1,
+    },
+    pressed: {
+      opacity: opacity.pressed,
+    },
+  })
 }

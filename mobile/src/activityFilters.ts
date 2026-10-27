@@ -42,8 +42,7 @@ export type HistoryFacetCatalogs = {
 
 /** A summary row before it has been checked against the catalogs. */
 export type HistoryFacetRow =
-  | { kind: 'category' | 'label'; name: string }
-  | { kind: 'account'; id: string | null }
+  { kind: 'category' | 'label'; name: string } | { kind: 'account'; id: string | null }
 
 export function defaultFilters(_now = new Date()): ActivityFilters {
   return {
@@ -101,11 +100,7 @@ export function filtersForHistoryFacet(
         : catalogs.accounts
   if (!historyFacetResolves(facet, catalogs)) return base
   const key =
-    facet.kind === 'category'
-      ? 'categoryIds'
-      : facet.kind === 'label'
-        ? 'labelIds'
-        : 'accountIds'
+    facet.kind === 'category' ? 'categoryIds' : facet.kind === 'label' ? 'labelIds' : 'accountIds'
   return {
     ...base,
     filter: { ...base.filter, [key]: [facet.id] },
@@ -126,10 +121,7 @@ export function clearedFilters(filters: ActivityFilters): ActivityFilters {
 }
 
 /** The facet's id is still in its catalog (not deleted or merged away). */
-export function historyFacetResolves(
-  facet: HistoryFacet,
-  catalogs: HistoryFacetCatalogs,
-): boolean {
+export function historyFacetResolves(facet: HistoryFacet, catalogs: HistoryFacetCatalogs): boolean {
   const rows =
     facet.kind === 'category'
       ? catalogs.categories
@@ -152,10 +144,7 @@ export function filtersForOpenInActivity(
   return filtersForHistoryFacet(base, facet, catalogs)
 }
 
-export function normalizeCustomRange(
-  from: Date,
-  to: Date,
-): { from: Date; to: Date } {
+export function normalizeCustomRange(from: Date, to: Date): { from: Date; to: Date } {
   const a = startOfLocalDay(from)
   const b = startOfLocalDay(to)
   if (b < a) return { from: b, to: a }
@@ -167,10 +156,7 @@ function presetOf(filters: ActivityFilters): DatePreset {
 }
 
 /** Inclusive start, exclusive end — same shape as loadTransactions. */
-export function filterRange(
-  filters: ActivityFilters,
-  now = new Date(),
-): { from: Date; to: Date } {
+export function filterRange(filters: ActivityFilters, now = new Date()): { from: Date; to: Date } {
   const date = filters.filter.date
   if (date && date.preset !== 'month') return resolveDateRange(date, now)
   return monthRangeFromCursor(activeMonthCursor(filters, now))
@@ -183,10 +169,7 @@ export function monthCursorKey(d: Date): string {
   return `${y}-${m}`
 }
 
-export function activeMonthCursor(
-  filters: ActivityFilters,
-  now = new Date(),
-): string {
+export function activeMonthCursor(filters: ActivityFilters, now = new Date()): string {
   if (presetOf(filters) === 'month' && filters.monthCursor) {
     return filters.monthCursor
   }
@@ -203,22 +186,15 @@ export function isCurrentMonthCursor(cursor: string, now = new Date()): boolean 
 }
 
 /** Activity is on this calendar month, not a past month or another duration. */
-export function isCurrentMonthView(
-  filters: ActivityFilters,
-  now = new Date(),
-): boolean {
+export function isCurrentMonthView(filters: ActivityFilters, now = new Date()): boolean {
   return (
     presetOf(filters) === 'month' &&
-    (filters.monthCursor == null ||
-      isCurrentMonthCursor(filters.monthCursor, now))
+    (filters.monthCursor == null || isCurrentMonthCursor(filters.monthCursor, now))
   )
 }
 
 /** Drop a past month or another duration. Search and other facets stay. */
-export function withCurrentMonth(
-  filters: ActivityFilters,
-  now = new Date(),
-): ActivityFilters {
+export function withCurrentMonth(filters: ActivityFilters, now = new Date()): ActivityFilters {
   if (isCurrentMonthView(filters, now)) return filters
   return {
     ...filters,
@@ -239,10 +215,7 @@ export function monthCursorTitle(cursor: string): string {
   return from.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
 }
 
-export function rangeCaption(
-  filters: ActivityFilters,
-  now = new Date(),
-): string {
+export function rangeCaption(filters: ActivityFilters, now = new Date()): string {
   const preset = presetOf(filters)
   if (preset === 'month') {
     return monthCursorTitle(activeMonthCursor(filters, now))
@@ -286,10 +259,7 @@ export function activeFilterCount(filters: ActivityFilters): number {
   return n
 }
 
-export function transactionMatchesBudget(
-  item: ManualTransaction,
-  budget: BudgetRecord,
-): boolean {
+export function transactionMatchesBudget(item: ManualTransaction, budget: BudgetRecord): boolean {
   return matchesFilter(item, budgetFilter(budget))
 }
 
@@ -302,9 +272,7 @@ export function transactionMatchesFilters(
   if (!matchesFilter(item, withoutDate(filters.filter))) return false
   if (filters.budgetIds.length > 0) {
     const selected = budgets.filter((b) => filters.budgetIds.includes(b.id))
-    const hit = selected.some((budget) =>
-      transactionMatchesBudget(item, budget),
-    )
+    const hit = selected.some((budget) => transactionMatchesBudget(item, budget))
     if (!hit) return false
   }
   return true
@@ -347,8 +315,7 @@ export function budgetGlance<TActive, TInactive>(
     active,
     inactive: shownInactive,
     extra:
-      pinned.length + unpinned.length > active.length ||
-      inactive.length > shownInactive.length,
+      pinned.length + unpinned.length > active.length || inactive.length > shownInactive.length,
   }
 }
 
@@ -357,18 +324,12 @@ export function toggleString(list: string[], value: string): string[] {
   return [...list, value]
 }
 
-export function togglePurpose(
-  list: TxPurpose[],
-  value: TxPurpose,
-): TxPurpose[] {
+export function togglePurpose(list: TxPurpose[], value: TxPurpose): TxPurpose[] {
   if (list.includes(value)) return list.filter((item) => item !== value)
   return [...list, value]
 }
 
-export function toggleIgnoreStatus(
-  list: IgnoreStatus[],
-  value: IgnoreStatus,
-): IgnoreStatus[] {
+export function toggleIgnoreStatus(list: IgnoreStatus[], value: IgnoreStatus): IgnoreStatus[] {
   if (list.includes(value)) return list.filter((item) => item !== value)
   return [...list, value]
 }

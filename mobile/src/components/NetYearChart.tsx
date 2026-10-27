@@ -11,10 +11,7 @@ type Props = {
 
 export function NetYearChart({ months, selectedKey, onSelect }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
-  const peak = Math.max(
-    1,
-    ...months.map((month) => Math.abs(month.netPaise)),
-  )
+  const peak = Math.max(1, ...months.map((month) => Math.abs(month.netPaise)))
   const halfPx = 36
 
   return (

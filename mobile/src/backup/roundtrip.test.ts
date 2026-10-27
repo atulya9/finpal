@@ -9,7 +9,9 @@ import { CURRENT_SCHEMA_SQL, SCHEMA_VERSION } from '../db/schema'
 import { createBackup, openBackup } from './index'
 
 function snapshot(db: DatabaseSync) {
-  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as { name: string }[]
+  const tables = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+    .all() as { name: string }[]
   return {
     userVersion: db.prepare('PRAGMA user_version').get()!.user_version,
     tables: tables.map(({ name }) => {
@@ -41,12 +43,57 @@ function seed(db: DatabaseSync) {
     ) VALUES (?, ?, ?, ?, ?, ?, '2026-10-19T12:00:00.000Z', '2026-10-19', '2026-10-19',
       ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
-  transaction.run('tx:food', 12345, 'debit', 'spend', 'sms', 'sms:1',
-    'acct:bank', null, 'cat:food', 'Café नमस्ते', 'Lunch 🥗\nwith family', 'upi', 9876543210123, '2026-10-19', null)
-  transaction.run('tx:income', 9_007_199_254_740_993n, 'credit', 'income', 'sms', 'sms:2',
-    'acct:bank', null, 'cat:salary', null, null, 'neft', 9_000_000_000_000_000_000n, null, '2026-10-19')
-  transaction.run('tx:transfer', 50000, 'debit', 'transfer', 'manual', null,
-    'acct:bank', 'acct:cash', null, null, 'ATM → cash', 'cash', null, null, null)
+  transaction.run(
+    'tx:food',
+    12345,
+    'debit',
+    'spend',
+    'sms',
+    'sms:1',
+    'acct:bank',
+    null,
+    'cat:food',
+    'Café नमस्ते',
+    'Lunch 🥗\nwith family',
+    'upi',
+    9876543210123,
+    '2026-10-19',
+    null,
+  )
+  transaction.run(
+    'tx:income',
+    9_007_199_254_740_993n,
+    'credit',
+    'income',
+    'sms',
+    'sms:2',
+    'acct:bank',
+    null,
+    'cat:salary',
+    null,
+    null,
+    'neft',
+    9_000_000_000_000_000_000n,
+    null,
+    '2026-10-19',
+  )
+  transaction.run(
+    'tx:transfer',
+    50000,
+    'debit',
+    'transfer',
+    'manual',
+    null,
+    'acct:bank',
+    'acct:cash',
+    null,
+    null,
+    'ATM → cash',
+    'cash',
+    null,
+    null,
+    null,
+  )
   db.exec(`
     INSERT INTO transaction_labels (transaction_id, label_id) VALUES
       ('tx:food', 'label:family'), ('tx:food', 'label:trip'), ('tx:transfer', 'label:trip');
@@ -83,56 +130,72 @@ function seed(db: DatabaseSync) {
 it.each([
   { mode: 'unencrypted', passphrase: undefined },
   { mode: 'encrypted', passphrase: 'a private ledger passphrase' },
-])('exports, wipes, and imports an identical SQLite ledger and settings ($mode)', async ({ passphrase }) => {
-  const directory = mkdtempSync(join(tmpdir(), 'finpal-backup-'))
-  const sourcePath = join(directory, 'original.db')
-  const restoredPath = join(directory, 'restored.db')
-  let source: DatabaseSync | undefined
-  let restored: DatabaseSync | undefined
-  try {
-    source = new DatabaseSync(sourcePath)
-    source.exec(CURRENT_SCHEMA_SQL)
-    source.exec(`PRAGMA journal_mode = DELETE; PRAGMA foreign_keys = ON; PRAGMA user_version = ${SCHEMA_VERSION}`)
-    seed(source)
-    const original = snapshot(source)
-    expect(original.userVersion).toBe(SCHEMA_VERSION)
-    expect(original.tables.map(({ name }) => name)).toEqual(expect.arrayContaining([
-      'categories', 'accounts', 'labels', 'transactions', 'transaction_labels', 'budgets', 'sms_messages', 'sqlite_sequence',
-    ]))
-    expect(original.tables.find(({ name }) => name === 'transactions')!.rows[1]).toMatchObject({
-      amount_paise: 9_007_199_254_740_993n, balance_after_paise: 9_000_000_000_000_000_000n, note: null,
-    })
-    source.close()
-    source = undefined
-    expect(existsSync(`${sourcePath}-wal`)).toBe(false)
+])(
+  'exports, wipes, and imports an identical SQLite ledger and settings ($mode)',
+  async ({ passphrase }) => {
+    const directory = mkdtempSync(join(tmpdir(), 'finpal-backup-'))
+    const sourcePath = join(directory, 'original.db')
+    const restoredPath = join(directory, 'restored.db')
+    let source: DatabaseSync | undefined
+    let restored: DatabaseSync | undefined
+    try {
+      source = new DatabaseSync(sourcePath)
+      source.exec(CURRENT_SCHEMA_SQL)
+      source.exec(
+        `PRAGMA journal_mode = DELETE; PRAGMA foreign_keys = ON; PRAGMA user_version = ${SCHEMA_VERSION}`,
+      )
+      seed(source)
+      const original = snapshot(source)
+      expect(original.userVersion).toBe(SCHEMA_VERSION)
+      expect(original.tables.map(({ name }) => name)).toEqual(
+        expect.arrayContaining([
+          'categories',
+          'accounts',
+          'labels',
+          'transactions',
+          'transaction_labels',
+          'budgets',
+          'sms_messages',
+          'sqlite_sequence',
+        ]),
+      )
+      expect(original.tables.find(({ name }) => name === 'transactions')!.rows[1]).toMatchObject({
+        amount_paise: 9_007_199_254_740_993n,
+        balance_after_paise: 9_000_000_000_000_000_000n,
+        note: null,
+      })
+      source.close()
+      source = undefined
+      expect(existsSync(`${sourcePath}-wal`)).toBe(false)
 
-    const dbBytes = new Uint8Array(readFileSync(sourcePath))
-    const settings = { startupView: 'activity', appearance: 'dark', amoled: true, tourSeen: true }
-    const file = await createBackup({
-      dbBytes,
-      settings,
-      schemaVersion: SCHEMA_VERSION,
-      passphrase,
-      createdAt: '2026-10-19T12:34:56.000Z',
-      randomBytes: passphrase === undefined ? undefined : randomBytes,
-      kdfParams: { N: 2 ** 10, r: 8, p: 1 },
-    })
+      const dbBytes = new Uint8Array(readFileSync(sourcePath))
+      const settings = { startupView: 'activity', appearance: 'dark', amoled: true, tourSeen: true }
+      const file = await createBackup({
+        dbBytes,
+        settings,
+        schemaVersion: SCHEMA_VERSION,
+        passphrase,
+        createdAt: '2026-10-19T12:34:56.000Z',
+        randomBytes: passphrase === undefined ? undefined : randomBytes,
+        kdfParams: { N: 2 ** 10, r: 8, p: 1 },
+      })
 
-    unlinkSync(sourcePath)
-    expect(existsSync(sourcePath)).toBe(false)
+      unlinkSync(sourcePath)
+      expect(existsSync(sourcePath)).toBe(false)
 
-    const opened = await openBackup({ file, passphrase, maxSchemaVersion: SCHEMA_VERSION })
-    expect(opened.header.schemaVersion).toBe(SCHEMA_VERSION)
-    expect(opened.contents.settings).toEqual(settings)
-    expect(opened.contents.dbBytes).toEqual(dbBytes)
-    writeFileSync(restoredPath, opened.contents.dbBytes)
-    restored = new DatabaseSync(restoredPath)
-    expect(snapshot(restored)).toEqual(original)
-    expect(restored.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
-    expect(restored.prepare('PRAGMA foreign_key_check').all()).toEqual([])
-  } finally {
-    source?.close()
-    restored?.close()
-    rmSync(directory, { recursive: true, force: true })
-  }
-})
+      const opened = await openBackup({ file, passphrase, maxSchemaVersion: SCHEMA_VERSION })
+      expect(opened.header.schemaVersion).toBe(SCHEMA_VERSION)
+      expect(opened.contents.settings).toEqual(settings)
+      expect(opened.contents.dbBytes).toEqual(dbBytes)
+      writeFileSync(restoredPath, opened.contents.dbBytes)
+      restored = new DatabaseSync(restoredPath)
+      expect(snapshot(restored)).toEqual(original)
+      expect(restored.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
+      expect(restored.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+    } finally {
+      source?.close()
+      restored?.close()
+      rmSync(directory, { recursive: true, force: true })
+    }
+  },
+)

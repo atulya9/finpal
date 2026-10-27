@@ -26,10 +26,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   // the old timer here, and unmount cleans up the same way.
   useEffect(() => {
     if (!state.toast) return
-    const timer = setTimeout(
-      () => dispatch({ type: 'dismiss' }),
-      state.toast.durationMs,
-    )
+    const timer = setTimeout(() => dispatch({ type: 'dismiss' }), state.toast.durationMs)
     return () => clearTimeout(timer)
   }, [state.toast])
 
@@ -40,9 +37,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   return (
     <ToastContext.Provider value={api}>
-      <ToastStateContext.Provider value={state.toast}>
-        {children}
-      </ToastStateContext.Provider>
+      <ToastStateContext.Provider value={state.toast}>{children}</ToastStateContext.Provider>
     </ToastContext.Provider>
   )
 }
