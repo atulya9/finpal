@@ -16,7 +16,9 @@ updates:
         update-types: [minor, patch]
 
   # Mobile app. Expo SDK packages move together via `npx expo install --fix`
-  # during the yearly SDK upgrade (docs/maintenance.md), so only patches come from here.
+  # during the yearly SDK upgrade (docs/maintenance.md). Expo packages get patches
+  # from here; React and native modules are pinned exactly by the SDK, so even a
+  # patch past the pin is ignored (update those with `npx expo install --fix`).
   - package-ecosystem: npm
     directory: /mobile
     schedule:
@@ -34,15 +36,13 @@ updates:
       - dependency-name: '@expo/*'
         update-types: [version-update:semver-major, version-update:semver-minor]
       - dependency-name: react
-        update-types: [version-update:semver-major, version-update:semver-minor]
       - dependency-name: react-dom
-        update-types: [version-update:semver-major, version-update:semver-minor]
       - dependency-name: react-native
-        update-types: [version-update:semver-major, version-update:semver-minor]
       - dependency-name: react-native-*
-        update-types: [version-update:semver-major, version-update:semver-minor]
       - dependency-name: '@react-native/*'
-        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: '@react-native-async-storage/*'
+      - dependency-name: '@react-native-community/*'
+      - dependency-name: '@sentry/react-native'
     groups:
       mobile-minor-and-patch:
         update-types: [minor, patch]
