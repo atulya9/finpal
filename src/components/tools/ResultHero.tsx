@@ -65,9 +65,7 @@ export function ResultHero({
           <p className="text-3xl font-bold tracking-tight tabular-nums text-foreground sm:text-4xl">
             {amount}
           </p>
-          {subtitle ? (
-            <div className="text-sm text-muted-foreground">{subtitle}</div>
-          ) : null}
+          {subtitle ? <div className="text-sm text-muted-foreground">{subtitle}</div> : null}
         </div>
 
         {stats && stats.length > 0 ? (
@@ -113,22 +111,12 @@ export function ResultHero({
   )
 }
 
-function StatChip({
-  label,
-  value,
-  muted,
-}: {
-  label: string
-  value: string
-  muted?: boolean
-}) {
+function StatChip({ label, value, muted }: { label: string; value: string; muted?: boolean }) {
   return (
     <div
       className={cn(
         'min-w-0 rounded-lg border px-2.5 py-2 text-center',
-        muted
-          ? 'border-border/60 bg-background/60'
-          : 'border-border/80 bg-background/80',
+        muted ? 'border-border/60 bg-background/60' : 'border-border/80 bg-background/80',
       )}
     >
       <p className="text-[11px] font-medium text-muted-foreground">{label}</p>

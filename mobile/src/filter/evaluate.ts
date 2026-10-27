@@ -48,21 +48,14 @@ export function parseLocalDay(value: string): Date | null {
   const month = Number(match[2])
   const day = Number(match[3])
   const date = new Date(year, month - 1, day)
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
     return null
   }
   return date
 }
 
 /** Inclusive start, exclusive end, local time. */
-export function resolveDateRange(
-  date: FilterDate,
-  now = new Date(),
-): { from: Date; to: Date } {
+export function resolveDateRange(date: FilterDate, now = new Date()): { from: Date; to: Date } {
   if (date.preset === 'custom') {
     const start = parseLocalDay(date.from)
     const end = parseLocalDay(date.to)
@@ -148,11 +141,7 @@ function merchantHit(merchant: string, match: TextMatch): boolean {
   return asciiLower(merchant).includes(needle)
 }
 
-export function matchesFilter(
-  item: ManualTransaction,
-  filter: Filter,
-  now = new Date(),
-): boolean {
+export function matchesFilter(item: ManualTransaction, filter: Filter, now = new Date()): boolean {
   if (filter.date) {
     const { from, to } = resolveDateRange(filter.date, now)
     const at = new Date(item.createdAt).getTime()
@@ -215,10 +204,7 @@ function isPlain(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-function parseEnumList<T extends string>(
-  value: unknown,
-  allowed: readonly T[],
-): T[] | null {
+function parseEnumList<T extends string>(value: unknown, allowed: readonly T[]): T[] | null {
   if (!Array.isArray(value)) return null
   const ok = new Set<string>(allowed)
   const out: T[] = []

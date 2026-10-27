@@ -9,11 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { CurrencyInput } from '@/components/ui/currency-input'
 import { Label } from '@/components/ui/label'
 import { InfoTooltip } from '@/components/ui/tooltip'
-import {
-  SECTION_80_INFO,
-  type Section80Info,
-  type Section80InfoKey,
-} from './section80-info'
+import { SECTION_80_INFO, type Section80Info, type Section80InfoKey } from './section80-info'
 import type { CalculatorFormValues } from './schema'
 
 export function SectionCard({

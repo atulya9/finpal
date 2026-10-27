@@ -26,10 +26,7 @@ export async function createLabel(name: string): Promise<LabelRecord[]> {
   const db = await getDb()
   const now = nowIso()
   await db.withExclusiveTransactionAsync(async (txn) => {
-    await txn.runAsync(
-      'UPDATE labels SET sort_order = sort_order + 1, updated_at = ?',
-      now,
-    )
+    await txn.runAsync('UPDATE labels SET sort_order = sort_order + 1, updated_at = ?', now)
     await txn.runAsync(
       `INSERT INTO labels (id, name, sort_order, created_at, updated_at)
        VALUES (?, ?, 0, ?, ?)`,
@@ -46,21 +43,27 @@ export async function createLabel(name: string): Promise<LabelRecord[]> {
 export async function ensureLabel(db: SQLiteDatabase, name: string): Promise<void> {
   const key = normalizeName(name)
   if (!key) return
-  const found = await db.getFirstAsync<{ id: string }>('SELECT id FROM labels WHERE name = ? COLLATE NOCASE', key)
+  const found = await db.getFirstAsync<{ id: string }>(
+    'SELECT id FROM labels WHERE name = ? COLLATE NOCASE',
+    key,
+  )
   if (found) return
   const now = nowIso()
   await db.runAsync('UPDATE labels SET sort_order = sort_order + 1, updated_at = ?', now)
-  await db.runAsync('INSERT INTO labels (id, name, sort_order, created_at, updated_at) VALUES (?, ?, 0, ?, ?)', newId(), key, now, now)
+  await db.runAsync(
+    'INSERT INTO labels (id, name, sort_order, created_at, updated_at) VALUES (?, ?, 0, ?, ?)',
+    newId(),
+    key,
+    now,
+    now,
+  )
 }
 
 /**
  * Rename a label. Merges into `to` if that name already exists
  * (repoints transaction_labels, dropping duplicate pairs).
  */
-export async function updateLabel(
-  from: string,
-  to: string,
-): Promise<LabelRecord[]> {
+export async function updateLabel(from: string, to: string): Promise<LabelRecord[]> {
   const fromKey = normalizeName(from)
   const toKey = normalizeName(to)
   if (!fromKey || !toKey) return loadLabelRecords()
@@ -83,9 +86,16 @@ export async function updateLabel(
     if (toRow && toRow.id !== fromRow.id) {
       await retargetStoredFilters(txn, 'label', fromRow.id, toRow.id)
       await retargetRuleLabels(txn, fromKey, toKey)
-      await txn.runAsync(`INSERT OR IGNORE INTO merchant_preference_revision_labels (revision_id,label_id)
-        SELECT revision_id,? FROM merchant_preference_revision_labels WHERE label_id=?`, toRow.id, fromRow.id)
-      await txn.runAsync('DELETE FROM merchant_preference_revision_labels WHERE label_id=?', fromRow.id)
+      await txn.runAsync(
+        `INSERT OR IGNORE INTO merchant_preference_revision_labels (revision_id,label_id)
+        SELECT revision_id,? FROM merchant_preference_revision_labels WHERE label_id=?`,
+        toRow.id,
+        fromRow.id,
+      )
+      await txn.runAsync(
+        'DELETE FROM merchant_preference_revision_labels WHERE label_id=?',
+        fromRow.id,
+      )
       await remapEnrichmentLabels(txn, fromRow.id, toRow.id, fromKey, toKey)
       await txn.runAsync(
         `DELETE FROM transaction_labels
@@ -120,9 +130,18 @@ export async function updateLabel(
 }
 
 /** Keep stable selections and automatic-label provenance intact when labels merge. */
-async function remapEnrichmentLabels(db: SQLiteDatabase, fromId: string, toId: string, fromName: string, toName: string): Promise<void> {
-  const rows = await db.getAllAsync<{ message_id: string; override_labels_json: string | null; result_json: string }>(
-    'SELECT message_id,override_labels_json,result_json FROM sms_enrichments')
+async function remapEnrichmentLabels(
+  db: SQLiteDatabase,
+  fromId: string,
+  toId: string,
+  fromName: string,
+  toName: string,
+): Promise<void> {
+  const rows = await db.getAllAsync<{
+    message_id: string
+    override_labels_json: string | null
+    result_json: string
+  }>('SELECT message_id,override_labels_json,result_json FROM sms_enrichments')
   function remap(raw: string | null, keys: string[], legacyNames = false): string | null {
     if (!raw) return raw
     try {
@@ -130,12 +149,18 @@ async function remapEnrichmentLabels(db: SQLiteDatabase, fromId: string, toId: s
       let changed = false
       const replace = (items: unknown, names = false) => {
         if (!Array.isArray(items)) return items
-        return [...new Set(items.map(id => {
-          const matches = names ? typeof id === 'string' && namesMatch(id, fromName) : id === fromId
-          if (!matches) return id
-          changed = true
-          return names ? toName : toId
-        }))]
+        return [
+          ...new Set(
+            items.map((id) => {
+              const matches = names
+                ? typeof id === 'string' && namesMatch(id, fromName)
+                : id === fromId
+              if (!matches) return id
+              changed = true
+              return names ? toName : toId
+            }),
+          ),
+        ]
       }
       if (Array.isArray(value) && legacyNames) {
         const next = replace(value, true)
@@ -146,14 +171,21 @@ async function remapEnrichmentLabels(db: SQLiteDatabase, fromId: string, toId: s
         for (const key of keys) if (Object.hasOwn(next, key)) next[key] = replace(next[key])
         return changed ? JSON.stringify(next) : raw
       }
-    } catch { /* Preserve damaged optional metadata for the normal safe fallback. */ }
+    } catch {
+      /* Preserve damaged optional metadata for the normal safe fallback. */
+    }
     return raw
   }
   for (const row of rows) {
     const selection = remap(row.override_labels_json, ['overrideIds', 'retainedIds'], true)
     const result = remap(row.result_json, ['labelIds', 'appliedLabelIds'])!
-    if (selection !== row.override_labels_json || result !== row.result_json) await db.runAsync(
-      'UPDATE sms_enrichments SET override_labels_json=?,result_json=?,catalogue_version=0 WHERE message_id=?', selection, result, row.message_id)
+    if (selection !== row.override_labels_json || result !== row.result_json)
+      await db.runAsync(
+        'UPDATE sms_enrichments SET override_labels_json=?,result_json=?,catalogue_version=0 WHERE message_id=?',
+        selection,
+        result,
+        row.message_id,
+      )
   }
 }
 
@@ -162,20 +194,48 @@ async function remapEnrichmentLabels(db: SQLiteDatabase, fromId: string, toId: s
  * and keep the old name after a rename. Point those rules at the new name, or clear the
  * label (`null`); a rule left with nothing to do is removed. Returns how many rules changed.
  */
-async function retargetRuleLabels(txn: SQLiteDatabase, from: string, to: string | null): Promise<number> {
-  const rows = await txn.getAllAsync<{ id: string; then_json: string }>('SELECT id, then_json FROM sms_rules')
+async function retargetRuleLabels(
+  txn: SQLiteDatabase,
+  from: string,
+  to: string | null,
+): Promise<number> {
+  const rows = await txn.getAllAsync<{ id: string; then_json: string }>(
+    'SELECT id, then_json FROM sms_rules',
+  )
   let changed = 0
   for (const row of rows) {
-    let then: { action?: string; category?: string; merchant?: string; label?: string; accountId?: string }
-    try { then = JSON.parse(row.then_json) } catch { continue }
-    if (!then || typeof then.label !== 'string' || !namesMatch(normalizeName(then.label), from)) continue
+    let then: {
+      action?: string
+      category?: string
+      merchant?: string
+      label?: string
+      accountId?: string
+    }
+    try {
+      then = JSON.parse(row.then_json)
+    } catch {
+      continue
+    }
+    if (!then || typeof then.label !== 'string' || !namesMatch(normalizeName(then.label), from))
+      continue
     changed += 1
     if (to) then.label = to
     else delete then.label
-    if (then.action === 'label' && !then.category && !then.merchant?.trim() && !then.label?.trim() && !then.accountId?.trim()) {
+    if (
+      then.action === 'label' &&
+      !then.category &&
+      !then.merchant?.trim() &&
+      !then.label?.trim() &&
+      !then.accountId?.trim()
+    ) {
       await txn.runAsync('DELETE FROM sms_rules WHERE id = ?', row.id)
     } else {
-      await txn.runAsync('UPDATE sms_rules SET then_json = ?, updated_at = ? WHERE id = ?', JSON.stringify(then), nowIso(), row.id)
+      await txn.runAsync(
+        'UPDATE sms_rules SET then_json = ?, updated_at = ? WHERE id = ?',
+        JSON.stringify(then),
+        nowIso(),
+        row.id,
+      )
     }
   }
   return changed
@@ -184,12 +244,16 @@ async function retargetRuleLabels(txn: SQLiteDatabase, from: string, to: string 
 /** How many SMS rules set one of these labels, for the delete confirmation. */
 export async function countRulesUsingLabels(names: string[]): Promise<number> {
   const keys = uniqueNames(names)
-  const rows = await (await getDb()).getAllAsync<{ then_json: string }>('SELECT then_json FROM sms_rules')
+  const rows = await (
+    await getDb()
+  ).getAllAsync<{ then_json: string }>('SELECT then_json FROM sms_rules')
   return rows.filter((row) => {
     try {
       const label: unknown = JSON.parse(row.then_json)?.label
       return typeof label === 'string' && keys.some((key) => namesMatch(normalizeName(label), key))
-    } catch { return false }
+    } catch {
+      return false
+    }
   }).length
 }
 
@@ -210,10 +274,7 @@ export async function deleteLabels(names: string[]): Promise<LabelRecord[]> {
       )
       if (row) await retargetStoredFilters(txn, 'label', row.id, null)
       await retargetRuleLabels(txn, name, null)
-      await txn.runAsync(
-        'DELETE FROM labels WHERE name = ? COLLATE NOCASE',
-        name,
-      )
+      await txn.runAsync('DELETE FROM labels WHERE name = ? COLLATE NOCASE', name)
     }
   })
 
@@ -274,10 +335,7 @@ export async function replaceTransactionLabels(
   transactionId: string,
   names: string[],
 ): Promise<void> {
-  await db.runAsync(
-    'DELETE FROM transaction_labels WHERE transaction_id = ?',
-    transactionId,
-  )
+  await db.runAsync('DELETE FROM transaction_labels WHERE transaction_id = ?', transactionId)
   for (const name of uniqueNames(names)) {
     const label = await db.getFirstAsync<{ id: string }>(
       'SELECT id FROM labels WHERE name = ? COLLATE NOCASE',

@@ -109,9 +109,7 @@ describe('monthDetailRows', () => {
 
   it('keeps the category, including ignored rows, newest first', () => {
     expect(
-      monthDetailRows(rows, { kind: 'category', id: 'cat-food' }, catalogs).map(
-        (item) => item.id,
-      ),
+      monthDetailRows(rows, { kind: 'category', id: 'cat-food' }, catalogs).map((item) => item.id),
     ).toEqual(['food-later', 'food'])
   })
 
@@ -156,19 +154,14 @@ describe('monthDetailRows', () => {
     const filters = filtersForHistoryFacet(defaultFilters(), facet, catalogs)
     const expected = [...rows]
       .filter((item) => transactionMatchesFilters(item, filters, []))
-      .sort(
-        (a, b) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-      )
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     const input = [...rows]
     expect(monthDetailRows(input, facet, catalogs)).toEqual(expected)
     expect(input.map((item) => item.id)).toEqual(rows.map((item) => item.id))
   })
 
   it('shows nothing when the catalog id is gone', () => {
-    expect(
-      monthDetailRows(rows, { kind: 'category', id: 'cat-missing' }, catalogs),
-    ).toEqual([])
+    expect(monthDetailRows(rows, { kind: 'category', id: 'cat-missing' }, catalogs)).toEqual([])
   })
 
   it('explains a facet that is gone', () => {
@@ -179,34 +172,21 @@ describe('monthDetailRows', () => {
 
 describe('month detail copy', () => {
   it('names a category and the month', () => {
-    const name = monthDetailFacetName(
-      { kind: 'category', id: 'cat-food' },
-      catalogs,
-    )
+    const name = monthDetailFacetName({ kind: 'category', id: 'cat-food' }, catalogs)
     expect(name).toBe('Food')
     expect(monthDetailBackLabel('2026-10')).toBe('October 2026')
     expect(monthDetailTitle(name, '2026-10')).toBe('Food · October 2026')
-    expect(monthDetailEmptyCopy(name, '2026-10')).toBe(
-      'No transactions for Food in October.',
-    )
+    expect(monthDetailEmptyCopy(name, '2026-10')).toBe('No transactions for Food in October.')
   })
 
   it('uses the short account name, and a chosen name as-is', () => {
-    expect(
-      monthDetailFacetName({ kind: 'account', id: 'acct-hdfc' }, catalogs),
-    ).toBe('HDFC ••1234')
-    expect(
-      monthDetailFacetName({ kind: 'account', id: 'acct-salary' }, catalogs),
-    ).toBe('Salary')
-    expect(
-      monthDetailTitle('HDFC ••1234', '2026-10'),
-    ).toBe('HDFC ••1234 · October 2026')
+    expect(monthDetailFacetName({ kind: 'account', id: 'acct-hdfc' }, catalogs)).toBe('HDFC ••1234')
+    expect(monthDetailFacetName({ kind: 'account', id: 'acct-salary' }, catalogs)).toBe('Salary')
+    expect(monthDetailTitle('HDFC ••1234', '2026-10')).toBe('HDFC ••1234 · October 2026')
   })
 
   it('falls back when the catalog row is missing or blank', () => {
-    expect(
-      monthDetailFacetName({ kind: 'label', id: 'lab-missing' }, catalogs),
-    ).toBe('Label')
+    expect(monthDetailFacetName({ kind: 'label', id: 'lab-missing' }, catalogs)).toBe('Label')
     expect(
       monthDetailFacetName(
         { kind: 'category', id: 'cat-food' },
@@ -216,9 +196,7 @@ describe('month detail copy', () => {
         },
       ),
     ).toBe('Category')
-    expect(monthDetailEmptyCopy('Label', '2026-10')).toBe(
-      'No transactions for Label in October.',
-    )
+    expect(monthDetailEmptyCopy('Label', '2026-10')).toBe('No transactions for Label in October.')
   })
 
   it('loads the same local month Activity would', () => {

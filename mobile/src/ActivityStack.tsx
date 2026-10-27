@@ -30,9 +30,7 @@ const screenOptions = {
  * Pop History, a month, or month detail back to Activity.
  * Targets the nested stack and pops to its first route, the root.
  */
-export function popActivityStackToHome(
-  navigation: NavigationContainerRef<ParamListBase>,
-) {
+export function popActivityStackToHome(navigation: NavigationContainerRef<ParamListBase>) {
   if (!navigation.isReady()) return
   const root = navigation.getRootState()
   if (!root) return
@@ -63,7 +61,7 @@ export function ActivityStack({
   resetKey: number
 }) {
   const [editorRefresh, setEditorRefresh] = useState(0)
-  const onEditorChanged = useCallback(() => setEditorRefresh(key => key + 1), [])
+  const onEditorChanged = useCallback(() => setEditorRefresh((key) => key + 1), [])
   return (
     <Stack.Navigator screenOptions={screenOptions}>
       <Stack.Screen name="ActivityHome">
@@ -102,9 +100,7 @@ export function ActivityStack({
                 navigation.popToTop()
                 navigation.navigate('ActivityHome', { month })
               }}
-              onOpenFacet={(month, facet) =>
-                navigation.push('MonthDetail', { month, facet })
-              }
+              onOpenFacet={(month, facet) => navigation.push('MonthDetail', { month, facet })}
             />
           )
         }}
@@ -125,7 +121,10 @@ export function ActivityStack({
               const routes: ActivityReturnTrip['routes'] = []
               for (const r of state.routes.slice(1, state.index + 1)) {
                 if (r.name === 'History' || r.name === 'HistoryMonth' || r.name === 'MonthDetail') {
-                  routes.push({ name: r.name, params: r.params } as ActivityReturnTrip['routes'][number])
+                  routes.push({
+                    name: r.name,
+                    params: r.params,
+                  } as ActivityReturnTrip['routes'][number])
                 }
               }
               navigation.popToTop()
@@ -159,7 +158,9 @@ function TransactionEditorRoute({
   navigation,
   route,
   onChanged,
-}: NativeStackScreenProps<ActivityStackParamList, 'TransactionEditor'> & { onChanged: () => void }) {
+}: NativeStackScreenProps<ActivityStackParamList, 'TransactionEditor'> & {
+  onChanged: () => void
+}) {
   return (
     <TransactionEditorScreen
       transaction={route.params.transaction}

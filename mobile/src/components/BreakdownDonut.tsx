@@ -47,9 +47,7 @@ export function BreakdownDonut({ slices, emptyText }: Props) {
           innerCircleColor={colors.surface}
           centerLabelComponent={() => (
             <View style={styles.center}>
-              <Text style={styles.centerValue}>
-                {formatPaiseCompact(totalSpend)}
-              </Text>
+              <Text style={styles.centerValue}>{formatPaiseCompact(totalSpend)}</Text>
               <Text style={styles.centerHint}>spend</Text>
             </View>
           )}
@@ -89,55 +87,55 @@ export function BreakdownDonut({ slices, emptyText }: Props) {
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  wrap: {
-    alignItems: 'center',
-    gap: space.md,
-  },
-  center: {
-    alignItems: 'center',
-  },
-  centerValue: {
-    fontSize: font.small,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  centerHint: {
-    fontSize: 10,
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.3,
-  },
-  empty: {
-    fontSize: font.small,
-    color: colors.textMuted,
-  },
-  legend: {
-    alignSelf: 'stretch',
-    gap: 6,
-  },
-  legendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  swatch: {
-    width: 8,
-    height: 8,
-    borderRadius: 2,
-  },
-  legendName: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  legendValue: {
-    fontSize: font.small,
-    fontWeight: '700',
-  },
-  debit: { color: colors.debit },
-  credit: { color: colors.credit },
-  muted: { color: colors.textMuted },
+    wrap: {
+      alignItems: 'center',
+      gap: space.md,
+    },
+    center: {
+      alignItems: 'center',
+    },
+    centerValue: {
+      fontSize: font.small,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    centerHint: {
+      fontSize: 10,
+      color: colors.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.3,
+    },
+    empty: {
+      fontSize: font.small,
+      color: colors.textMuted,
+    },
+    legend: {
+      alignSelf: 'stretch',
+      gap: 6,
+    },
+    legendRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    swatch: {
+      width: 8,
+      height: 8,
+      borderRadius: 2,
+    },
+    legendName: {
+      flex: 1,
+      minWidth: 0,
+      fontSize: font.small,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    legendValue: {
+      fontSize: font.small,
+      fontWeight: '700',
+    },
+    debit: { color: colors.debit },
+    credit: { color: colors.credit },
+    muted: { color: colors.textMuted },
   })
 }

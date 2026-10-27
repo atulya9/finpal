@@ -1,9 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
-import {
-  createAccountRecord,
-  loadAccountLinkRows,
-  patchAccountIdentity,
-} from '../db/accounts'
+import { createAccountRecord, loadAccountLinkRows, patchAccountIdentity } from '../db/accounts'
 import {
   matchableIdentities,
   survivorAccountId,
@@ -157,7 +153,10 @@ export async function backfillSmsAccounts(): Promise<boolean> {
   }
 
   let list = await loadAccountLinkRows()
-  const groups = new Map<string, { last4: string; icon: AccountIconKey | null; type: AccountType; ids: string[] }>()
+  const groups = new Map<
+    string,
+    { last4: string; icon: AccountIconKey | null; type: AccountType; ids: string[] }
+  >()
   for (const [id, row] of pending) {
     const identity = identityFromTexts(row.last4, row.texts)
     const key = `${row.last4}\0${identity.icon ?? ''}\0${identity.type}`
@@ -198,9 +197,7 @@ function identityFromTexts(
   last4: string,
   texts: readonly { sender: string; body: string }[],
 ): { icon: AccountIconKey | null; type: AccountType } {
-  const parsed = texts
-    .map((text) => parseSms(text))
-    .filter((item) => item.outcome !== 'ignore')
+  const parsed = texts.map((text) => parseSms(text)).filter((item) => item.outcome !== 'ignore')
   const matched = parsed.filter((item) => sameAccountSuffix(last4, accountLast4Of(item)))
   const chosen = matched[0] ?? (parsed.length === 1 ? parsed[0] : null)
   if (!chosen) return { icon: null, type: 'bank' }

@@ -157,9 +157,7 @@ export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreak
   const taxOtherStcg = taxOtherCapitalGains(otherStcg, OTHER_STCG_RATE)
   const taxOtherLtcg = taxOtherCapitalGains(otherLtcg, OTHER_LTCG_RATE)
 
-  const taxBeforeCess = roundRupee(
-    taxEquityStcg + taxEquityLtcg + taxOtherStcg + taxOtherLtcg,
-  )
+  const taxBeforeCess = roundRupee(taxEquityStcg + taxEquityLtcg + taxOtherStcg + taxOtherLtcg)
   const cess = roundRupee(taxBeforeCess * cessRate)
   const totalTax = taxBeforeCess + cess
 
@@ -247,10 +245,7 @@ export function longTermMonths(assetClass: CapitalAssetClass): number {
   return longTermMonthsFor(assetClass) ?? 24
 }
 
-export function suggestedTerm(
-  assetClass: CapitalAssetClass,
-  holdingMonths: number,
-): HoldingTerm {
+export function suggestedTerm(assetClass: CapitalAssetClass, holdingMonths: number): HoldingTerm {
   const m = clampNonNeg(holdingMonths)
   const need = longTermMonthsFor(assetClass)
   if (need == null) return 'short'
@@ -296,13 +291,10 @@ export function resolveHoldingTerm(input: {
   debtMfAcquiredOnOrAfterApr2023?: boolean
 }): { term: HoldingTerm; holdingDays?: number; fromDates: boolean; forcedShort?: boolean } {
   // Debt MF acquired on/after 1 Apr 2023: always short-term (Finance Act 2023).
-  if (
-    input.assetClass === 'debtMf' &&
-    (input.debtMfAcquiredOnOrAfterApr2023 ?? true)
-  ) {
+  if (input.assetClass === 'debtMf' && (input.debtMfAcquiredOnOrAfterApr2023 ?? true)) {
     const days =
       input.buyDate && input.sellDate
-        ? holdingDaysBetween(input.buyDate, input.sellDate) ?? undefined
+        ? (holdingDaysBetween(input.buyDate, input.sellDate) ?? undefined)
         : undefined
     return { term: 'short', holdingDays: days, fromDates: false, forcedShort: true }
   }

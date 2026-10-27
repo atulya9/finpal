@@ -65,10 +65,7 @@ function matchAccount(
 ): AccountMatch {
   if (!last4) return { account: null, ambiguous: false }
   if (last4.length === 3) {
-    const id = findAccountForSms(
-      { last4, icon_key: institution, type: type ?? null },
-      accounts,
-    )
+    const id = findAccountForSms({ last4, icon_key: institution, type: type ?? null }, accounts)
     const hits = accounts.filter((account) => account.last4?.endsWith(last4))
     return {
       account: id ? (accounts.find((account) => account.id === id) ?? null) : null,
@@ -106,9 +103,7 @@ function bookMovement(movement: SmsMovement, accounts: readonly SavedAccountRef[
   )
   const other = matchAccount(movement.counterpartyLast4, null, accounts, counterpartyType(movement))
   const bothSaved =
-    current.account !== null &&
-    other.account !== null &&
-    current.account.id !== other.account.id
+    current.account !== null && other.account !== null && current.account.id !== other.account.id
   const isTransfer = bothSaved || movement.selfTransfer || movement.cardPayment
 
   const ambiguous = current.ambiguous || other.ambiguous
@@ -154,9 +149,12 @@ function bookMovement(movement: SmsMovement, accounts: readonly SavedAccountRef[
     instrument: movement.instrument,
     upiRef: movement.upiRef,
     balanceAfterPaise: movement.balanceAfterPaise,
-    institution: movement.direction === 'debit' ? movement.institution : source?.iconKey ?? null,
-    counterpartyInstitution: movement.direction === 'credit' ? movement.institution : destination?.iconKey ?? null,
-    counterpartyIsCard: (movement.direction === 'debit' && movement.cardPayment) || (movement.direction === 'credit' && movement.creditCard),
+    institution: movement.direction === 'debit' ? movement.institution : (source?.iconKey ?? null),
+    counterpartyInstitution:
+      movement.direction === 'credit' ? movement.institution : (destination?.iconKey ?? null),
+    counterpartyIsCard:
+      (movement.direction === 'debit' && movement.cardPayment) ||
+      (movement.direction === 'credit' && movement.creditCard),
     creditCard: movement.direction === 'debit' ? movement.creditCard : false,
     confidence: source && destination && !ambiguous ? 'high' : 'medium',
   }
@@ -186,11 +184,13 @@ export function complementaryTransfer(left: SmsMovement, right: SmsMovement): bo
   if (!pair) return false
   const { debit, credit } = pair
   const debitNamesCredit = Boolean(
-    debit.counterpartyLast4 && credit.accountLast4 &&
+    debit.counterpartyLast4 &&
+    credit.accountLast4 &&
     sameSuffix(debit.counterpartyLast4, credit.accountLast4),
   )
   const creditNamesDebit = Boolean(
-    credit.counterpartyLast4 && debit.accountLast4 &&
+    credit.counterpartyLast4 &&
+    debit.accountLast4 &&
     sameSuffix(credit.counterpartyLast4, debit.accountLast4),
   )
   if (!debitNamesCredit && !creditNamesDebit) return false
@@ -309,14 +309,44 @@ export function mergeTransfer(
 
 /** Only a compatible full return can void a debit. Partial returns are adjustments. */
 export function reversalMatches(
-  booked: { upiRef: string | null; amountPaise: number; direction?: 'debit' | 'credit'; accountLast4?: string | null; institution?: AccountIconKey | null; instrument?: TxInstrument | null },
-  reversal: { upiRef: string | null; amountPaise: number | null; accountLast4?: string | null; institution?: AccountIconKey | null; instrument?: TxInstrument | null },
+  booked: {
+    upiRef: string | null
+    amountPaise: number
+    direction?: 'debit' | 'credit'
+    accountLast4?: string | null
+    institution?: AccountIconKey | null
+    instrument?: TxInstrument | null
+  },
+  reversal: {
+    upiRef: string | null
+    amountPaise: number | null
+    accountLast4?: string | null
+    institution?: AccountIconKey | null
+    instrument?: TxInstrument | null
+  },
 ): boolean {
-  if (!booked.upiRef || booked.upiRef !== reversal.upiRef || booked.amountPaise !== reversal.amountPaise) return false
+  if (
+    !booked.upiRef ||
+    booked.upiRef !== reversal.upiRef ||
+    booked.amountPaise !== reversal.amountPaise
+  )
+    return false
   if (booked.direction === 'credit') return false
-  if (booked.institution && reversal.institution && booked.institution !== reversal.institution) return false
-  if (booked.instrument && reversal.instrument && booked.instrument !== 'other' && reversal.instrument !== 'other' &&
-      booked.instrument !== reversal.instrument) return false
-  if (booked.accountLast4 && reversal.accountLast4 && !sameSuffix(booked.accountLast4, reversal.accountLast4)) return false
+  if (booked.institution && reversal.institution && booked.institution !== reversal.institution)
+    return false
+  if (
+    booked.instrument &&
+    reversal.instrument &&
+    booked.instrument !== 'other' &&
+    reversal.instrument !== 'other' &&
+    booked.instrument !== reversal.instrument
+  )
+    return false
+  if (
+    booked.accountLast4 &&
+    reversal.accountLast4 &&
+    !sameSuffix(booked.accountLast4, reversal.accountLast4)
+  )
+    return false
   return true
 }

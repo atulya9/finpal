@@ -47,13 +47,15 @@ function sms(partial: Partial<SummaryTxn> & Pick<SummaryTxn, 'receivedAt'>): Sum
 describe('notification prefs', () => {
   it('falls back when the stored value is unusable', () => {
     expect(parseNotificationPrefs(null)).toEqual(DEFAULT_NOTIFICATION_PREFS)
-    expect(parseNotificationPrefs({
-      perTransaction: true,
-      daily: { enabled: true, hour: 99, minute: 4 },
-      weekly: { enabled: true, weekday: 3, hour: 8, minute: 30 },
-      monthly: { enabled: true, day: 31, hour: 9, minute: 0 },
-      sent: { daily: 5, weekly: -1, monthly: 1.5 },
-    })).toMatchObject({
+    expect(
+      parseNotificationPrefs({
+        perTransaction: true,
+        daily: { enabled: true, hour: 99, minute: 4 },
+        weekly: { enabled: true, weekday: 3, hour: 8, minute: 30 },
+        monthly: { enabled: true, day: 31, hour: 9, minute: 0 },
+        sent: { daily: 5, weekly: -1, monthly: 1.5 },
+      }),
+    ).toMatchObject({
       perTransaction: true,
       daily: { enabled: true, hour: 21, minute: 4 },
       weekly: { weekday: 3, hour: 8, minute: 30 },
@@ -67,15 +69,19 @@ describe('notification prefs', () => {
     expect(formatClock(12, 5)).toBe('12:05 pm')
     expect(formatClock(21, 0)).toBe('9:00 pm')
     expect(notificationPrefsLabel(DEFAULT_NOTIFICATION_PREFS)).toBe('Off')
-    expect(notificationPrefsLabel({
-      ...DEFAULT_NOTIFICATION_PREFS,
-      perTransaction: true,
-      daily: { ...DEFAULT_NOTIFICATION_PREFS.daily, enabled: true },
-    })).toBe('2 on')
-    expect(notificationPrefsLabel({
-      ...DEFAULT_NOTIFICATION_PREFS,
-      daily: { ...DEFAULT_NOTIFICATION_PREFS.daily, enabled: true },
-    })).toBe('Daily')
+    expect(
+      notificationPrefsLabel({
+        ...DEFAULT_NOTIFICATION_PREFS,
+        perTransaction: true,
+        daily: { ...DEFAULT_NOTIFICATION_PREFS.daily, enabled: true },
+      }),
+    ).toBe('2 on')
+    expect(
+      notificationPrefsLabel({
+        ...DEFAULT_NOTIFICATION_PREFS,
+        daily: { ...DEFAULT_NOTIFICATION_PREFS.daily, enabled: true },
+      }),
+    ).toBe('Daily')
   })
 })
 
@@ -124,13 +130,18 @@ describe('summary schedule', () => {
     expect(missedSummarySlots(prefs, at(2026, 10, 16, 22, 0))).toEqual([
       { cadence: 'daily', at: at(2026, 10, 16, 21, 0).getTime() },
     ])
-    expect(missedSummarySlots({
-      ...prefs,
-      sent: { ...prefs.sent, daily: at(2026, 10, 16, 21, 0).getTime() },
-    }, at(2026, 10, 16, 22, 0))).toEqual([])
+    expect(
+      missedSummarySlots(
+        {
+          ...prefs,
+          sent: { ...prefs.sent, daily: at(2026, 10, 16, 21, 0).getTime() },
+        },
+        at(2026, 10, 16, 22, 0),
+      ),
+    ).toEqual([])
   })
 
-  it('maps a summary window onto Activity\'s inclusive custom range', () => {
+  it("maps a summary window onto Activity's inclusive custom range", () => {
     const filters = filtersCoveringWindow(
       at(2026, 10, 10).toISOString(),
       at(2026, 10, 16, 20, 0).toISOString(),
@@ -147,31 +158,34 @@ describe('summary copy', () => {
   const window = summaryWindow('daily', at(2026, 10, 16, 21, 0))
 
   it('counts parsed spend and income, and skips manual and ignored rows', () => {
-    const totals = summarizeWindow([
-      sms({ receivedAt: at(2026, 10, 16, 12).toISOString(), amountPaise: 240_00 }),
-      sms({
-        receivedAt: at(2026, 10, 16, 13).toISOString(),
-        amountPaise: 80_00,
-        kind: 'income',
-        direction: 'credit',
-      }),
-      sms({ receivedAt: at(2026, 10, 16, 14).toISOString(), ignored: true, amountPaise: 999_00 }),
-      sms({
-        receivedAt: at(2026, 10, 16, 15).toISOString(),
-        origin: 'manual',
-        amountPaise: 50_00,
-      }),
-      sms({
-        receivedAt: at(2026, 10, 15, 12).toISOString(),
-        amountPaise: 10_00,
-      }),
-      sms({
-        receivedAt: at(2026, 10, 16, 16).toISOString(),
-        kind: 'unknown',
-        confirmed: false,
-        amountPaise: 20_00,
-      }),
-    ], window)
+    const totals = summarizeWindow(
+      [
+        sms({ receivedAt: at(2026, 10, 16, 12).toISOString(), amountPaise: 240_00 }),
+        sms({
+          receivedAt: at(2026, 10, 16, 13).toISOString(),
+          amountPaise: 80_00,
+          kind: 'income',
+          direction: 'credit',
+        }),
+        sms({ receivedAt: at(2026, 10, 16, 14).toISOString(), ignored: true, amountPaise: 999_00 }),
+        sms({
+          receivedAt: at(2026, 10, 16, 15).toISOString(),
+          origin: 'manual',
+          amountPaise: 50_00,
+        }),
+        sms({
+          receivedAt: at(2026, 10, 15, 12).toISOString(),
+          amountPaise: 10_00,
+        }),
+        sms({
+          receivedAt: at(2026, 10, 16, 16).toISOString(),
+          kind: 'unknown',
+          confirmed: false,
+          amountPaise: 20_00,
+        }),
+      ],
+      window,
+    )
     expect(totals).toEqual({
       spendPaise: 240_00,
       incomePaise: 80_00,
@@ -190,10 +204,13 @@ describe('summary copy', () => {
 
   it('includes a text after the previous alert and leaves out one before it', () => {
     const window = summaryWindow('daily', at(2026, 10, 16, 21, 0))
-    const totals = summarizeWindow([
-      sms({ receivedAt: at(2026, 10, 15, 21, 30).toISOString(), amountPaise: 50_00 }),
-      sms({ receivedAt: at(2026, 10, 15, 20, 0).toISOString(), amountPaise: 70_00 }),
-    ], window)
+    const totals = summarizeWindow(
+      [
+        sms({ receivedAt: at(2026, 10, 15, 21, 30).toISOString(), amountPaise: 50_00 }),
+        sms({ receivedAt: at(2026, 10, 15, 20, 0).toISOString(), amountPaise: 70_00 }),
+      ],
+      window,
+    )
     expect(totals).toEqual({
       spendPaise: 50_00,
       incomePaise: 0,
@@ -203,114 +220,140 @@ describe('summary copy', () => {
   })
 
   it('stays quiet when the period has no parsed texts to report', () => {
-    expect(summarizeWindow([
-      sms({ receivedAt: at(2026, 10, 16, 12).toISOString(), ignored: true }),
-      sms({ receivedAt: at(2026, 10, 16, 13).toISOString(), origin: 'manual' }),
-    ], window)).toBeNull()
+    expect(
+      summarizeWindow(
+        [
+          sms({ receivedAt: at(2026, 10, 16, 12).toISOString(), ignored: true }),
+          sms({ receivedAt: at(2026, 10, 16, 13).toISOString(), origin: 'manual' }),
+        ],
+        window,
+      ),
+    ).toBeNull()
   })
 
   it('names a transfer-only week', () => {
     const week = summaryWindow('weekly', at(2026, 10, 16, 20, 0))
-    const totals = summarizeWindow([
-      sms({
-        receivedAt: at(2026, 10, 12, 9).toISOString(),
-        kind: 'transfer',
-        amountPaise: 1_000_00,
-      }),
-    ], week)
+    const totals = summarizeWindow(
+      [
+        sms({
+          receivedAt: at(2026, 10, 12, 9).toISOString(),
+          kind: 'transfer',
+          amountPaise: 1_000_00,
+        }),
+      ],
+      week,
+    )
     expect(summaryNotification('weekly', week, totals!).body).toBe('9–16 Oct · 1 transfer')
   })
 })
 
 describe('per-transaction alerts', () => {
   it('alerts only for a new live registration', () => {
-    expect(shouldNotifyRegistration({
-      source: 'live',
-      booked: true,
-      originRef: 'sms-1',
-      messageId: 'sms-1',
-      ignored: false,
-    })).toBe(true)
-    expect(shouldNotifyRegistration({
-      source: 'inbox',
-      booked: true,
-      originRef: 'sms-1',
-      messageId: 'sms-1',
-      ignored: false,
-    })).toBe(false)
-    expect(shouldNotifyRegistration({
-      source: 'live',
-      booked: true,
-      originRef: 'sms-1',
-      messageId: 'sms-2',
-      ignored: false,
-    })).toBe(false)
-    expect(shouldNotifyRegistration({
-      source: 'live',
-      booked: false,
-      originRef: 'sms-1',
-      messageId: 'sms-1',
-      ignored: false,
-    })).toBe(false)
+    expect(
+      shouldNotifyRegistration({
+        source: 'live',
+        booked: true,
+        originRef: 'sms-1',
+        messageId: 'sms-1',
+        ignored: false,
+      }),
+    ).toBe(true)
+    expect(
+      shouldNotifyRegistration({
+        source: 'inbox',
+        booked: true,
+        originRef: 'sms-1',
+        messageId: 'sms-1',
+        ignored: false,
+      }),
+    ).toBe(false)
+    expect(
+      shouldNotifyRegistration({
+        source: 'live',
+        booked: true,
+        originRef: 'sms-1',
+        messageId: 'sms-2',
+        ignored: false,
+      }),
+    ).toBe(false)
+    expect(
+      shouldNotifyRegistration({
+        source: 'live',
+        booked: false,
+        originRef: 'sms-1',
+        messageId: 'sms-1',
+        ignored: false,
+      }),
+    ).toBe(false)
   })
 
   it('offers Mark as ignored on a booked row and Confirm on a review', () => {
-    expect(transactionAlert({
-      id: 't1',
-      amountPaise: 240_00,
-      kind: 'spend',
-      direction: 'debit',
-      note: 'Swiggy',
-      merchant: 'SWIGGY',
-      confirmed: true,
-      ignored: false,
-    })).toEqual({
+    expect(
+      transactionAlert({
+        id: 't1',
+        amountPaise: 240_00,
+        kind: 'spend',
+        direction: 'debit',
+        note: 'Swiggy',
+        merchant: 'SWIGGY',
+        confirmed: true,
+        ignored: false,
+      }),
+    ).toEqual({
       title: '−₹240.00',
       body: 'Swiggy',
       actions: ['ignore'],
     })
-    expect(transactionAlert({
-      id: 't4',
-      amountPaise: 85_000_00,
-      kind: 'income',
-      direction: 'credit',
-      note: 'Salary',
-      merchant: null,
-      confirmed: true,
-      ignored: false,
-    })).toMatchObject({ title: '+₹85,000.00', body: 'Salary' })
-    expect(transactionAlert({
-      id: 't5',
-      amountPaise: 25_000_00,
-      kind: 'transfer',
-      direction: 'debit',
-      note: '',
-      merchant: null,
-      confirmed: true,
-      ignored: false,
-    })).toMatchObject({ title: '₹25,000.00', body: 'Transfer' })
-    expect(transactionAlert({
-      id: 't7',
-      amountPaise: 240_00,
-      kind: 'spend',
-      direction: 'debit',
-      note: 'Swiggy',
-      merchant: 'SWIGGY',
-      confirmed: true,
-      ignored: false,
-      accountLabel: '0460',
-    })).toMatchObject({ body: 'Swiggy · 0460' })
-    expect(transactionAlert({
-      id: 't8',
-      amountPaise: 25_000_00,
-      kind: 'transfer',
-      direction: 'debit',
-      note: '',
-      merchant: null,
-      confirmed: true,
-      ignored: false,
-      accountLabel: '5544 → 6321',
-    })).toMatchObject({ body: 'Transfer · 5544 → 6321' })
+    expect(
+      transactionAlert({
+        id: 't4',
+        amountPaise: 85_000_00,
+        kind: 'income',
+        direction: 'credit',
+        note: 'Salary',
+        merchant: null,
+        confirmed: true,
+        ignored: false,
+      }),
+    ).toMatchObject({ title: '+₹85,000.00', body: 'Salary' })
+    expect(
+      transactionAlert({
+        id: 't5',
+        amountPaise: 25_000_00,
+        kind: 'transfer',
+        direction: 'debit',
+        note: '',
+        merchant: null,
+        confirmed: true,
+        ignored: false,
+      }),
+    ).toMatchObject({ title: '₹25,000.00', body: 'Transfer' })
+    expect(
+      transactionAlert({
+        id: 't7',
+        amountPaise: 240_00,
+        kind: 'spend',
+        direction: 'debit',
+        note: 'Swiggy',
+        merchant: 'SWIGGY',
+        confirmed: true,
+        ignored: false,
+        accountLabel: '0460',
+      }),
+    ).toMatchObject({ body: 'Swiggy · 0460' })
+    expect(
+      transactionAlert({
+        id: 't8',
+        amountPaise: 25_000_00,
+        kind: 'transfer',
+        direction: 'debit',
+        note: '',
+        merchant: null,
+        confirmed: true,
+        ignored: false,
+        accountLabel: '5544 → 6321',
+      }),
+    ).toMatchObject({ body: 'Transfer · 5544 → 6321' })
     expect(notificationTextColors({ kind: 'income', direction: 'credit' })).toEqual({
       light: '#1C6B48',
       dark: '#9AD4B4',
@@ -324,36 +367,42 @@ describe('per-transaction alerts', () => {
       dark: '#F4F0E6',
     })
     expect(notificationTextColors('summary')).toBeNull()
-    expect(transactionAlert({
-      id: 't2',
-      amountPaise: 20_00,
-      kind: 'unknown',
-      direction: 'debit',
-      note: '',
-      merchant: null,
-      confirmed: false,
-      ignored: false,
-    })).toMatchObject({ title: '−₹20.00', body: 'Needs Review', actions: ['confirm', 'ignore'] })
-    expect(transactionAlert({
-      id: 't6',
-      amountPaise: 640_00,
-      kind: 'unknown',
-      direction: 'debit',
-      note: '',
-      merchant: 'Uber',
-      confirmed: false,
-      ignored: false,
-    })).toMatchObject({ body: 'Needs Review · Uber', actions: ['confirm', 'ignore'] })
-    expect(transactionAlert({
-      id: 't3',
-      amountPaise: 20_00,
-      kind: 'spend',
-      direction: 'debit',
-      note: '',
-      merchant: null,
-      confirmed: true,
-      ignored: true,
-    })).toBeNull()
+    expect(
+      transactionAlert({
+        id: 't2',
+        amountPaise: 20_00,
+        kind: 'unknown',
+        direction: 'debit',
+        note: '',
+        merchant: null,
+        confirmed: false,
+        ignored: false,
+      }),
+    ).toMatchObject({ title: '−₹20.00', body: 'Needs Review', actions: ['confirm', 'ignore'] })
+    expect(
+      transactionAlert({
+        id: 't6',
+        amountPaise: 640_00,
+        kind: 'unknown',
+        direction: 'debit',
+        note: '',
+        merchant: 'Uber',
+        confirmed: false,
+        ignored: false,
+      }),
+    ).toMatchObject({ body: 'Needs Review · Uber', actions: ['confirm', 'ignore'] })
+    expect(
+      transactionAlert({
+        id: 't3',
+        amountPaise: 20_00,
+        kind: 'spend',
+        direction: 'debit',
+        note: '',
+        merchant: null,
+        confirmed: true,
+        ignored: true,
+      }),
+    ).toBeNull()
   })
 
   it('does not put a ledger action on a summary', () => {

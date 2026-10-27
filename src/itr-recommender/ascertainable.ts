@@ -53,7 +53,8 @@ export function getItrAscertainability(input: BasicItrSignals): ItrAscertainabil
   if (residency === 'nonResident') {
     return {
       ascertainable: true,
-      reason: 'Non-residents cannot use ITR-1 or ITR-4; without business income ITR-2 typically applies.',
+      reason:
+        'Non-residents cannot use ITR-1 or ITR-4; without business income ITR-2 typically applies.',
       formWhenAscertainable: 'ITR-2',
     }
   }

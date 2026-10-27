@@ -1,14 +1,6 @@
-import {
-  defaultFilters,
-  startOfLocalDay,
-  type ActivityFilters,
-} from '../activityFilters'
+import { defaultFilters, startOfLocalDay, type ActivityFilters } from '../activityFilters'
 import { formatLocalDay } from '../filter'
-import {
-  parseNotificationPrefs,
-  type NotificationPrefs,
-  type SummaryCadence,
-} from './prefs'
+import { parseNotificationPrefs, type NotificationPrefs, type SummaryCadence } from './prefs'
 
 export type TimeWindow = { from: Date; to: Date }
 
@@ -44,13 +36,7 @@ export function previousDaily(hour: number, minute: number, now: Date): Date {
 
 export function previousWeekly(weekday: number, hour: number, minute: number, now: Date): Date {
   const upcoming = nextWeekly(weekday, hour, minute, now)
-  return atClock(
-    upcoming.getFullYear(),
-    upcoming.getMonth(),
-    upcoming.getDate() - 7,
-    hour,
-    minute,
-  )
+  return atClock(upcoming.getFullYear(), upcoming.getMonth(), upcoming.getDate() - 7, hour, minute)
 }
 
 export function previousMonthly(day: number, hour: number, minute: number, now: Date): Date {
@@ -87,7 +73,10 @@ export type ScheduledAlarm = { cadence: SummaryCadence; at: number }
 export function scheduledAlarms(prefs: NotificationPrefs, now: Date): ScheduledAlarm[] {
   const alarms: ScheduledAlarm[] = []
   if (prefs.daily.enabled) {
-    alarms.push({ cadence: 'daily', at: nextDaily(prefs.daily.hour, prefs.daily.minute, now).getTime() })
+    alarms.push({
+      cadence: 'daily',
+      at: nextDaily(prefs.daily.hour, prefs.daily.minute, now).getTime(),
+    })
   }
   if (prefs.weekly.enabled) {
     alarms.push({
@@ -106,10 +95,20 @@ export function scheduledAlarms(prefs: NotificationPrefs, now: Date): ScheduledA
 
 function previousSlot(prefs: NotificationPrefs, cadence: SummaryCadence, now: Date): number {
   if (cadence === 'weekly') {
-    return previousWeekly(prefs.weekly.weekday, prefs.weekly.hour, prefs.weekly.minute, now).getTime()
+    return previousWeekly(
+      prefs.weekly.weekday,
+      prefs.weekly.hour,
+      prefs.weekly.minute,
+      now,
+    ).getTime()
   }
   if (cadence === 'monthly') {
-    return previousMonthly(prefs.monthly.day, prefs.monthly.hour, prefs.monthly.minute, now).getTime()
+    return previousMonthly(
+      prefs.monthly.day,
+      prefs.monthly.hour,
+      prefs.monthly.minute,
+      now,
+    ).getTime()
   }
   return previousDaily(prefs.daily.hour, prefs.daily.minute, now).getTime()
 }
@@ -134,20 +133,26 @@ function scheduleChanged(
   cadence: SummaryCadence,
 ): boolean {
   if (cadence === 'weekly') {
-    return before.weekly.enabled !== after.weekly.enabled ||
+    return (
+      before.weekly.enabled !== after.weekly.enabled ||
       before.weekly.weekday !== after.weekly.weekday ||
       before.weekly.hour !== after.weekly.hour ||
       before.weekly.minute !== after.weekly.minute
+    )
   }
   if (cadence === 'monthly') {
-    return before.monthly.enabled !== after.monthly.enabled ||
+    return (
+      before.monthly.enabled !== after.monthly.enabled ||
       before.monthly.day !== after.monthly.day ||
       before.monthly.hour !== after.monthly.hour ||
       before.monthly.minute !== after.monthly.minute
+    )
   }
-  return before.daily.enabled !== after.daily.enabled ||
+  return (
+    before.daily.enabled !== after.daily.enabled ||
     before.daily.hour !== after.daily.hour ||
     before.daily.minute !== after.daily.minute
+  )
 }
 
 /**
@@ -163,13 +168,15 @@ export function armSchedules(
   const sent = { ...after.sent }
   const cadences: SummaryCadence[] = ['daily', 'weekly', 'monthly']
   for (const cadence of cadences) {
-    const enabled = cadence === 'weekly'
-      ? after.weekly.enabled
-      : cadence === 'monthly'
-        ? after.monthly.enabled
-        : after.daily.enabled
+    const enabled =
+      cadence === 'weekly'
+        ? after.weekly.enabled
+        : cadence === 'monthly'
+          ? after.monthly.enabled
+          : after.daily.enabled
     if (!enabled) sent[cadence] = 0
-    else if (scheduleChanged(before, after, cadence)) sent[cadence] = previousSlot(after, cadence, now)
+    else if (scheduleChanged(before, after, cadence))
+      sent[cadence] = previousSlot(after, cadence, now)
   }
   return { ...after, sent }
 }
@@ -185,8 +192,11 @@ export function filtersCoveringWindow(
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return null
   const start = startOfLocalDay(from)
   let end = startOfLocalDay(to)
-  const toIsMidnight = to.getHours() === 0 && to.getMinutes() === 0 &&
-    to.getSeconds() === 0 && to.getMilliseconds() === 0
+  const toIsMidnight =
+    to.getHours() === 0 &&
+    to.getMinutes() === 0 &&
+    to.getSeconds() === 0 &&
+    to.getMilliseconds() === 0
   if (toIsMidnight && end.getTime() > start.getTime()) {
     end = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1)
   }

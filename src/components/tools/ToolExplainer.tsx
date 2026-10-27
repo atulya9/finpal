@@ -11,10 +11,7 @@ export function ToolExplainer({ toolId }: { toolId: ToolId }) {
   const faqHeadingId = `faq-${toolId}`
 
   return (
-    <section
-      className="space-y-8 border-t border-border/80 pt-10"
-      aria-labelledby={headingId}
-    >
+    <section className="space-y-8 border-t border-border/80 pt-10" aria-labelledby={headingId}>
       <div className="max-w-3xl space-y-4">
         <h2 id={headingId} className="text-lg font-semibold tracking-tight">
           {content.aboutTitle}

@@ -13,9 +13,7 @@ export const MONTH_SWIPE_ACTIVE_OFFSET = 20
 export const MONTH_SWIPE_DIAGONAL_RATIO = 1.8
 
 export type MonthSwipeDecision =
-  | { kind: 'commit'; delta: -1 | 1 }
-  | { kind: 'rubber-band' }
-  | { kind: 'snap-back' }
+  { kind: 'commit'; delta: -1 | 1 } | { kind: 'rubber-band' } | { kind: 'snap-back' }
 
 export type MonthSwipeActivation = 'pending' | 'activate' | 'fail'
 
@@ -39,13 +37,15 @@ export function decideMonthSwipe(input: {
   atCurrentMonth: boolean
 }): MonthSwipeDecision {
   'worklet'
-  const distance = input.width > 0 ? input.width * MONTH_SWIPE_DISTANCE_RATIO : Number.POSITIVE_INFINITY
+  const distance =
+    input.width > 0 ? input.width * MONTH_SWIPE_DISTANCE_RATIO : Number.POSITIVE_INFINITY
   const flung = Math.abs(input.velocityX) >= MONTH_SWIPE_FLING_VELOCITY
   const crossed = Math.abs(input.dx) >= distance
   let delta: -1 | 1 | 0 = 0
   if (flung) delta = input.velocityX < 0 ? 1 : input.velocityX > 0 ? -1 : 0
   else if (crossed) delta = input.dx < 0 ? 1 : input.dx > 0 ? -1 : 0
-  if (delta === 0) return input.atCurrentMonth && input.dx < 0 ? { kind: 'rubber-band' } : { kind: 'snap-back' }
+  if (delta === 0)
+    return input.atCurrentMonth && input.dx < 0 ? { kind: 'rubber-band' } : { kind: 'snap-back' }
   if (delta > 0 && input.atCurrentMonth) return { kind: 'rubber-band' }
   return { kind: 'commit', delta }
 }
@@ -140,8 +140,14 @@ type Shifted = Extract<MonthPagerEvent, { type: 'shifted' }>
 
 export function initialMonthPagerState(rowsKey: number | null = null): MonthPagerState {
   return {
-    phase: 'idle', net: 0, leaveDir: 0, targetKey: null, rowsKey,
-    capReached: false, reduced: false, generation: 0,
+    phase: 'idle',
+    net: 0,
+    leaveDir: 0,
+    targetKey: null,
+    rowsKey,
+    capReached: false,
+    reduced: false,
+    generation: 0,
   }
 }
 
@@ -154,8 +160,14 @@ const ready = (state: MonthPagerState) => state.capReached || rowsMatch(state)
 function goIdle(state: MonthPagerState): MonthPagerStep {
   return {
     state: {
-      phase: 'idle', net: 0, leaveDir: 0, targetKey: null, rowsKey: state.rowsKey,
-      capReached: false, reduced: state.reduced, generation: state.generation,
+      phase: 'idle',
+      net: 0,
+      leaveDir: 0,
+      targetKey: null,
+      rowsKey: state.rowsKey,
+      capReached: false,
+      reduced: state.reduced,
+      generation: state.generation,
     },
     effects: [{ type: 'clear-cap' }, { type: 'clear-snapshot' }, { type: 'reset-visual' }],
   }
@@ -165,8 +177,14 @@ function goIdle(state: MonthPagerState): MonthPagerStep {
 function swapIn(state: MonthPagerState): MonthPagerStep {
   return {
     state: {
-      phase: 'idle', net: 0, leaveDir: 0, targetKey: null, rowsKey: state.rowsKey,
-      capReached: false, reduced: state.reduced, generation: state.generation,
+      phase: 'idle',
+      net: 0,
+      leaveDir: 0,
+      targetKey: null,
+      rowsKey: state.rowsKey,
+      capReached: false,
+      reduced: state.reduced,
+      generation: state.generation,
     },
     effects: [{ type: 'clear-cap' }, { type: 'clear-snapshot' }, { type: 'swap' }],
   }
@@ -185,7 +203,10 @@ function revealOrWait(state: MonthPagerState): MonthPagerStep {
   if (!state.reduced && Math.abs(state.net) === 1 && slidTowardNet) return swapIn(state)
   return {
     state: { ...state, phase: 'entering' },
-    effects: [{ type: 'clear-cap' }, { type: 'animate-enter', direction: dir(state.net), generation }],
+    effects: [
+      { type: 'clear-cap' },
+      { type: 'animate-enter', direction: dir(state.net), generation },
+    ],
   }
 }
 
@@ -209,22 +230,32 @@ function startReturn(state: MonthPagerState): MonthPagerStep {
 
 function beginLeave(state: MonthPagerState, event: Shifted): MonthPagerStep {
   const next: MonthPagerState = {
-    ...state, phase: 'leaving', net: event.applied, leaveDir: dir(event.applied),
+    ...state,
+    phase: 'leaving',
+    net: event.applied,
+    leaveDir: dir(event.applied),
     targetKey: event.rangeKey,
     // Cached rows are already this month, so the cap does not have to wait.
     rowsKey: event.cached ? event.rangeKey : state.rowsKey,
-    capReached: false, reduced: event.reduced, generation: state.generation + 1,
+    capReached: false,
+    reduced: event.reduced,
+    generation: state.generation + 1,
   }
   // Returning is still showing the month we left; freezing again would grab
   // the month this step just moved to.
   const effects: MonthPagerEffect[] = [{ type: 'clear-cap' }]
-  const showingLeftMonth = state.phase === 'returning' || (state.phase === 'waiting' && state.net === 0)
+  const showingLeftMonth =
+    state.phase === 'returning' || (state.phase === 'waiting' && state.net === 0)
   if (!showingLeftMonth) effects.push({ type: 'freeze' })
   if (event.reduced) {
     const settled = next.net === 0 ? startReturn(next) : revealOrWait(next)
     return { state: settled.state, effects: [...effects, ...settled.effects] }
   }
-  effects.push({ type: 'animate-leave', direction: dir(event.applied), generation: next.generation })
+  effects.push({
+    type: 'animate-leave',
+    direction: dir(event.applied),
+    generation: next.generation,
+  })
   return { state: next, effects }
 }
 
@@ -235,9 +266,13 @@ function onShifted(state: MonthPagerState, event: Shifted): MonthPagerStep {
   }
   // After a net-zero return the page sits at 0 waiting on rows; a new step must slide out again.
   const settledInPlace = state.phase === 'waiting' && state.net === 0
-  if (state.phase === 'idle' || state.phase === 'returning' || settledInPlace) return beginLeave(state, event)
+  if (state.phase === 'idle' || state.phase === 'returning' || settledInPlace)
+    return beginLeave(state, event)
   const next: MonthPagerState = {
-    ...state, net: state.net + event.applied, targetKey: event.rangeKey, capReached: false,
+    ...state,
+    net: state.net + event.applied,
+    targetKey: event.rangeKey,
+    capReached: false,
     rowsKey: event.cached ? event.rangeKey : state.rowsKey,
   }
   if (next.phase === 'leaving') return { state: next, effects: [] }
@@ -260,7 +295,10 @@ export function reduceMonthPager(state: MonthPagerState, event: MonthPagerEvent)
     case 'return-finished':
       if (!samePhase(state, event.generation, 'returning')) return none(state)
       if (ready(state)) return goIdle(state)
-      return { state: { ...state, phase: 'waiting' }, effects: [{ type: 'arm-cap', generation: state.generation }] }
+      return {
+        state: { ...state, phase: 'waiting' },
+        effects: [{ type: 'arm-cap', generation: state.generation }],
+      }
     case 'rows': {
       const next = state.rowsKey === event.rangeKey ? state : { ...state, rowsKey: event.rangeKey }
       if (next.phase !== 'waiting' || !ready(next)) {

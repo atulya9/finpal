@@ -4,9 +4,7 @@
  */
 
 export type FormStorageSchema<T> = {
-  safeParse: (
-    data: unknown,
-  ) => { success: true; data: T } | { success: false; error?: unknown }
+  safeParse: (data: unknown) => { success: true; data: T } | { success: false; error?: unknown }
 }
 
 export type FormStorageOptions<T> = {

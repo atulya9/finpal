@@ -148,10 +148,7 @@ interface YearChartProps {
 
 /** Year-wise principal (EMI), prepayments, and interest paid. */
 export function EmiYearChart({ yearly, className }: YearChartProps) {
-  const hasPrepay = useMemo(
-    () => yearly.some((y) => y.prepaymentPaid > 0),
-    [yearly],
-  )
+  const hasPrepay = useMemo(() => yearly.some((y) => y.prepaymentPaid > 0), [yearly])
 
   const data = useMemo(
     () =>
@@ -165,9 +162,7 @@ export function EmiYearChart({ yearly, className }: YearChartProps) {
   )
 
   if (data.length === 0) {
-    return (
-      <p className="py-8 text-center text-sm text-muted-foreground">No schedule to chart.</p>
-    )
+    return <p className="py-8 text-center text-sm text-muted-foreground">No schedule to chart.</p>
   }
 
   const labelEvery = data.length > 20 ? 5 : data.length > 12 ? 2 : 1
@@ -222,9 +217,7 @@ export function EmiYearChart({ yearly, className }: YearChartProps) {
               align="center"
               wrapperStyle={{ fontSize: 11, paddingTop: 4 }}
               formatter={(value) => (
-                <span className="text-muted-foreground">
-                  {SERIES_LABELS[value] ?? value}
-                </span>
+                <span className="text-muted-foreground">{SERIES_LABELS[value] ?? value}</span>
               )}
             />
             <Bar

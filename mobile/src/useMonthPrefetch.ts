@@ -50,9 +50,7 @@ export function useMonthPrefetch(input: {
   cache: MonthCache
   read: (key: number) => MonthCacheEntry | null
   /** Patch every cached month after a local edit (ignore, delete). */
-  patch: (
-    map: (rows: readonly ManualTransaction[]) => readonly ManualTransaction[],
-  ) => void
+  patch: (map: (rows: readonly ManualTransaction[]) => readonly ManualTransaction[]) => void
 } {
   const [focusNonce, setFocusNonce] = useState(0)
   const [cache, setCache] = useState<MonthCache>(emptyMonthCache)
@@ -70,20 +68,20 @@ export function useMonthPrefetch(input: {
     setCache((curr) => (curr === next ? curr : next))
   }, [])
 
-  const read = useCallback(
-    (key: number) => readMonthEntry(cacheRef.current, key),
-    [],
+  const read = useCallback((key: number) => readMonthEntry(cacheRef.current, key), [])
+
+  const patch = useCallback(
+    (map: (rows: readonly ManualTransaction[]) => readonly ManualTransaction[]) => {
+      publish(mapMonthCache(cacheRef.current, map))
+    },
+    [publish],
   )
 
-  const patch = useCallback((
-    map: (rows: readonly ManualTransaction[]) => readonly ManualTransaction[],
-  ) => {
-    publish(mapMonthCache(cacheRef.current, map))
-  }, [publish])
-
-  useFocusEffect(useCallback(() => {
-    setFocusNonce((nonce) => nonce + 1)
-  }, []))
+  useFocusEffect(
+    useCallback(() => {
+      setFocusNonce((nonce) => nonce + 1)
+    }, []),
+  )
 
   useEffect(() => {
     const next = invalidatePrefetchGate(gateRef.current, committedGen.current)
@@ -104,13 +102,7 @@ export function useMonthPrefetch(input: {
     })
     if (seed) {
       const keep = monthCacheKeepKeys(currentKey, neighbourMonthRangeKeys(cursor))
-      const seeded = writeMonthCache(
-        cacheRef.current,
-        currentKey,
-        loaded!.rows,
-        keep,
-        budgets!,
-      )
+      const seeded = writeMonthCache(cacheRef.current, currentKey, loaded!.rows, keep, budgets!)
       if (seeded !== cacheRef.current) publish(seeded)
     }
     // After the invalidate effect above has snapshotted the previous generation.
@@ -145,26 +137,28 @@ export function useMonthPrefetch(input: {
           if (cancelled) return
           const latest = inputRef.current
           const gate = gateRef.current
-          if (!acceptPrefetchResult({
-            startedEpoch,
-            startedCursor,
-            epoch: gate.epoch,
-            cursor: latest.cursor,
-            enabled: latest.enabled,
-            key,
-            currentKey: latest.currentKey,
-          })) return
+          if (
+            !acceptPrefetchResult({
+              startedEpoch,
+              startedCursor,
+              epoch: gate.epoch,
+              cursor: latest.cursor,
+              enabled: latest.enabled,
+              key,
+              currentKey: latest.currentKey,
+            })
+          )
+            return
           const stillKeep = monthCacheKeepKeys(
             latest.currentKey,
             neighbourMonthRangeKeys(latest.cursor),
           )
-          publish(writeMonthCache(
-            cacheRef.current,
-            key,
-            rows,
-            stillKeep,
-            { active: progress.active, inactive: progress.inactive },
-          ))
+          publish(
+            writeMonthCache(cacheRef.current, key, rows, stillKeep, {
+              active: progress.active,
+              inactive: progress.inactive,
+            }),
+          )
         },
         () => {},
       )

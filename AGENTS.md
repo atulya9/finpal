@@ -16,17 +16,17 @@ Guidance for coding agents (and humans) working in this repository.
 
 ## Stack
 
-| Layer | Choice |
-|--------|--------|
-| Website | Vite 8, React 19, TypeScript |
-| Mobile | Expo (React Native) under `mobile/` — tracker-first, on-device ledger (see `mobile/AGENTS.md`) |
-| Website routing | React Router (`BrowserRouter` in `src/App.tsx`) |
-| Website UI | Tailwind CSS v4, shadcn-style primitives under `src/components/ui/` |
-| Forms | React Hook Form + Zod (`@hookform/resolvers`) |
-| State | Zustand for UI prefs; tool inputs usually RHF + localStorage |
-| Charts | Recharts (FIRE, step-up SIP, loan EMI, …) |
-| Lint / test | `oxlint`, `vitest` (website) |
-| Path alias | `@/*` → `src/*` (website) |
+| Layer           | Choice                                                                                         |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| Website         | Vite 8, React 19, TypeScript                                                                   |
+| Mobile          | Expo (React Native) under `mobile/` — tracker-first, on-device ledger (see `mobile/AGENTS.md`) |
+| Website routing | React Router (`BrowserRouter` in `src/App.tsx`)                                                |
+| Website UI      | Tailwind CSS v4, shadcn-style primitives under `src/components/ui/`                            |
+| Forms           | React Hook Form + Zod (`@hookform/resolvers`)                                                  |
+| State           | Zustand for UI prefs; tool inputs usually RHF + localStorage                                   |
+| Charts          | Recharts (FIRE, step-up SIP, loan EMI, …)                                                      |
+| Lint / test     | `oxlint`, `vitest` (website)                                                                   |
+| Path alias      | `@/*` → `src/*` (website)                                                                      |
 
 Do **not** wrap the website in Capacitor/WebView. Mobile UI is a separate app; share pure TS engines later.
 
@@ -50,6 +50,7 @@ cd mobile && npm install
 npm run ios       # expo run:ios
 npm run android   # expo run:android (JAVA_HOME = JDK 21)
 ```
+
 Prefer `npm run test -- --run <path>` while iterating on a module.
 
 ## Repository layout
@@ -72,6 +73,7 @@ src/                     # Website + pure calculation engines
   App.tsx                # Website routes
 mobile/                  # Expo React Native app (on-device tracker)
 ```
+
 **Rule of thumb:** business math lives in `src/<domain>/`, not in page components. Pages compose UI, call `compute*`, and persist form values.
 
 ### Adding a new tool (checklist)
@@ -170,15 +172,15 @@ If the user has asked agents to **stop before staging** so they can review first
 
 ## Quick reference — current tools
 
-| Path | Engine folder | Notes |
-|------|----------------|--------|
-| `/tools/income-tax` | `tax-engine`, `itr-recommender` · UI `components/income-tax` | Old/new regime, Chapter VI-A |
-| `/tools/take-home` | `take-home` | CTC → in-hand |
-| `/tools/hra` | `hra` | §10(13A) |
-| `/tools/capital-gains` | `capital-gains` | Asset-class CG |
-| `/tools/fire` | `fire` | Multi-line investments/expenses |
-| `/tools/step-up-sip` | `step-up-sip` | SIP + step-up; handoff → FIRE |
-| `/tools/loan-emi` | `loan-emi` | EMI + prepays; handoff → FIRE |
-| `/tools/advance-tax` | `advance-tax` | Instalments + 234B/C sketch |
+| Path                   | Engine folder                                                | Notes                           |
+| ---------------------- | ------------------------------------------------------------ | ------------------------------- |
+| `/tools/income-tax`    | `tax-engine`, `itr-recommender` · UI `components/income-tax` | Old/new regime, Chapter VI-A    |
+| `/tools/take-home`     | `take-home`                                                  | CTC → in-hand                   |
+| `/tools/hra`           | `hra`                                                        | §10(13A)                        |
+| `/tools/capital-gains` | `capital-gains`                                              | Asset-class CG                  |
+| `/tools/fire`          | `fire`                                                       | Multi-line investments/expenses |
+| `/tools/step-up-sip`   | `step-up-sip`                                                | SIP + step-up; handoff → FIRE   |
+| `/tools/loan-emi`      | `loan-emi`                                                   | EMI + prepays; handoff → FIRE   |
+| `/tools/advance-tax`   | `advance-tax`                                                | Instalments + 234B/C sketch     |
 
 When unsure, **copy the nearest existing tool end-to-end** and delete what you don’t need.

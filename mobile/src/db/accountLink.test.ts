@@ -6,10 +6,7 @@ import {
   type AccountLinkRow,
 } from './accountLink'
 
-function row(
-  id: string,
-  patch: Partial<AccountLinkRow> = {},
-): AccountLinkRow {
+function row(id: string, patch: Partial<AccountLinkRow> = {}): AccountLinkRow {
   return {
     id,
     name: id,
@@ -69,13 +66,15 @@ describe('matchable and tombstone identities', () => {
 
   it('treats a merged account as deleted once its keeper is gone', () => {
     const deletedKeeper = rows.map((account) =>
-      account.id === 'salary' ? { ...account, archived_at: '2026-10-02', merged_into_id: null } : account,
+      account.id === 'salary'
+        ? { ...account, archived_at: '2026-10-02', merged_into_id: null }
+        : account,
     )
     expect(matchableIdentities(deletedKeeper)).toEqual([])
-    expect(tombstoneIdentities(deletedKeeper).map((account) => account.id).sort()).toEqual([
-      'gone',
-      'hdfc',
-      'salary',
-    ])
+    expect(
+      tombstoneIdentities(deletedKeeper)
+        .map((account) => account.id)
+        .sort(),
+    ).toEqual(['gone', 'hdfc', 'salary'])
   })
 })

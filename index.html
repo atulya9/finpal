@@ -46,7 +46,7 @@
       }
     </style>
     <script>
-      (function () {
+      ;(function () {
         document.documentElement.classList.add('js')
         try {
           var raw = localStorage.getItem('finpal-ui')
@@ -58,8 +58,7 @@
           }
           var dark =
             theme === 'dark' ||
-            (theme === 'system' &&
-              window.matchMedia('(prefers-color-scheme: dark)').matches)
+            (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
           if (dark) document.documentElement.classList.add('dark')
           document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
         } catch (e) {}

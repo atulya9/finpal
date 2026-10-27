@@ -78,9 +78,7 @@ describe('resolveDateRange', () => {
     }
     expect(resolveDateRange(forward)).toEqual(range)
     expect(resolveDateRange(reversed)).toEqual(range)
-    expect(
-      resolveDateRange({ preset: 'custom', from: '2026-08-10', to: '2026-08-10' }),
-    ).toEqual({
+    expect(resolveDateRange({ preset: 'custom', from: '2026-08-10', to: '2026-08-10' })).toEqual({
       from: new Date(2026, 7, 10),
       to: new Date(2026, 7, 11),
     })
@@ -148,12 +146,10 @@ describe('matchesFilter', () => {
       accountId: 'a1',
       amountPaise: 200,
     })
-    expect(
-      matchesFilter(dining, filter({ kinds: ['spend', 'income'] })),
-    ).toBe(true)
-    expect(
-      matchesFilter(tx({ kind: 'transfer' }), filter({ kinds: ['spend', 'income'] })),
-    ).toBe(false)
+    expect(matchesFilter(dining, filter({ kinds: ['spend', 'income'] }))).toBe(true)
+    expect(matchesFilter(tx({ kind: 'transfer' }), filter({ kinds: ['spend', 'income'] }))).toBe(
+      false,
+    )
     expect(
       matchesFilter(
         dining,
@@ -161,10 +157,7 @@ describe('matchesFilter', () => {
       ),
     ).toBe(true)
     expect(
-      matchesFilter(
-        dining,
-        filter({ categoryIds: ['cat-dining'], labelIds: ['lab-work'] }),
-      ),
+      matchesFilter(dining, filter({ categoryIds: ['cat-dining'], labelIds: ['lab-work'] })),
     ).toBe(false)
     const narrow = filter({
       kinds: ['spend'],
@@ -176,41 +169,26 @@ describe('matchesFilter', () => {
     })
     expect(matchesFilter(dining, narrow)).toBe(true)
     expect(matchesFilter(tx({ ...dining, amountPaise: 50 }), narrow)).toBe(false)
-    expect(
-      matchesFilter(tx({ ...dining, category: 'Fuel', categoryId: 'cat-fuel' }), narrow),
-    ).toBe(false)
-    expect(
-      matchesFilter(
-        tx({ ...dining, direction: 'credit', kind: 'income' }),
-        narrow,
-      ),
-    ).toBe(false)
+    expect(matchesFilter(tx({ ...dining, category: 'Fuel', categoryId: 'cat-fuel' }), narrow)).toBe(
+      false,
+    )
+    expect(matchesFilter(tx({ ...dining, direction: 'credit', kind: 'income' }), narrow)).toBe(
+      false,
+    )
   })
 
   it('falls back unknown kind from direction', () => {
     expect(
-      matchesFilter(
-        tx({ kind: 'unknown', direction: 'credit' }),
-        filter({ kinds: ['income'] }),
-      ),
+      matchesFilter(tx({ kind: 'unknown', direction: 'credit' }), filter({ kinds: ['income'] })),
     ).toBe(true)
     expect(
-      matchesFilter(
-        tx({ kind: 'unknown', direction: 'credit' }),
-        filter({ kinds: ['spend'] }),
-      ),
+      matchesFilter(tx({ kind: 'unknown', direction: 'credit' }), filter({ kinds: ['spend'] })),
     ).toBe(false)
     expect(
-      matchesFilter(
-        tx({ kind: 'unknown', direction: 'debit' }),
-        filter({ kinds: ['spend'] }),
-      ),
+      matchesFilter(tx({ kind: 'unknown', direction: 'debit' }), filter({ kinds: ['spend'] })),
     ).toBe(true)
     expect(
-      matchesFilter(
-        tx({ kind: 'unknown', direction: 'debit' }),
-        filter({ kinds: ['transfer'] }),
-      ),
+      matchesFilter(tx({ kind: 'unknown', direction: 'debit' }), filter({ kinds: ['transfer'] })),
     ).toBe(false)
   })
 
@@ -228,23 +206,20 @@ describe('matchesFilter', () => {
         filter({ accountIds: ['acct-hdfc'] }),
       ),
     ).toBe(false)
-    expect(
-      matchesFilter(tx({ accountId: 'other' }), filter({ accountIds: ['acct-hdfc'] })),
-    ).toBe(false)
+    expect(matchesFilter(tx({ accountId: 'other' }), filter({ accountIds: ['acct-hdfc'] }))).toBe(
+      false,
+    )
     expect(
       matchesFilter(
         tx({ category: 'Meals', categoryId: 'cat-dining' }),
         filter({ categoryIds: ['cat-dining'] }),
       ),
     ).toBe(true)
+    expect(matchesFilter(tx({ categoryId: null }), filter({ categoryIds: ['cat-dining'] }))).toBe(
+      false,
+    )
     expect(
-      matchesFilter(tx({ categoryId: null }), filter({ categoryIds: ['cat-dining'] })),
-    ).toBe(false)
-    expect(
-      matchesFilter(
-        tx({ categoryId: 'cat-fuel' }),
-        filter({ categoryIds: ['cat-dining'] }),
-      ),
+      matchesFilter(tx({ categoryId: 'cat-fuel' }), filter({ categoryIds: ['cat-dining'] })),
     ).toBe(false)
     expect(
       matchesFilter(
@@ -252,9 +227,7 @@ describe('matchesFilter', () => {
         filter({ labelIds: ['lab-weekend', 'lab-work'] }),
       ),
     ).toBe(true)
-    expect(matchesFilter(tx({ labelIds: [] }), filter({ labelIds: ['lab-weekend'] }))).toBe(
-      false,
-    )
+    expect(matchesFilter(tx({ labelIds: [] }), filter({ labelIds: ['lab-weekend'] }))).toBe(false)
   })
 
   it('matches merchants case-insensitively and skips a null merchant', () => {
@@ -297,23 +270,22 @@ describe('matchesFilter', () => {
 
   it('drops blank merchant values and folds only ASCII, like SQLite', () => {
     expect(
-      matchesFilter(
-        tx({ merchant: null }),
-        filter({ merchants: [{ op: 'is', value: '' }] }),
-      ),
+      matchesFilter(tx({ merchant: null }), filter({ merchants: [{ op: 'is', value: '' }] })),
     ).toBe(true)
     expect(
       matchesFilter(
         tx({ merchant: 'Swiggy' }),
-        filter({ merchants: [{ op: 'contains', value: '   ' }, { op: 'is', value: 'zomato' }] }),
+        filter({
+          merchants: [
+            { op: 'contains', value: '   ' },
+            { op: 'is', value: 'zomato' },
+          ],
+        }),
       ),
     ).toBe(false)
     expect(isEmptyFilter(filter({ merchants: [{ op: 'contains', value: ' ' }] }))).toBe(true)
     expect(
-      matchesFilter(
-        tx({ merchant: 'CAFÉ' }),
-        filter({ merchants: [{ op: 'is', value: 'café' }] }),
-      ),
+      matchesFilter(tx({ merchant: 'CAFÉ' }), filter({ merchants: [{ op: 'is', value: 'café' }] })),
     ).toBe(false)
     expect(
       matchesFilter(
@@ -324,16 +296,24 @@ describe('matchesFilter', () => {
   })
 
   it('requires every amount bound', () => {
-    expect(matchesFilter(tx({ amountPaise: 100 }), filter({ amount: { minPaise: 100 } }))).toBe(true)
-    expect(matchesFilter(tx({ amountPaise: 99 }), filter({ amount: { minPaise: 100 } }))).toBe(false)
-    expect(matchesFilter(tx({ amountPaise: 100 }), filter({ amount: { maxPaise: 100 } }))).toBe(true)
-    expect(matchesFilter(tx({ amountPaise: 101 }), filter({ amount: { maxPaise: 100 } }))).toBe(false)
+    expect(matchesFilter(tx({ amountPaise: 100 }), filter({ amount: { minPaise: 100 } }))).toBe(
+      true,
+    )
+    expect(matchesFilter(tx({ amountPaise: 99 }), filter({ amount: { minPaise: 100 } }))).toBe(
+      false,
+    )
+    expect(matchesFilter(tx({ amountPaise: 100 }), filter({ amount: { maxPaise: 100 } }))).toBe(
+      true,
+    )
+    expect(matchesFilter(tx({ amountPaise: 101 }), filter({ amount: { maxPaise: 100 } }))).toBe(
+      false,
+    )
     expect(
       matchesFilter(tx({ amountPaise: 100 }), filter({ amount: { lessThanPaise: 100 } })),
     ).toBe(false)
-    expect(
-      matchesFilter(tx({ amountPaise: 99 }), filter({ amount: { lessThanPaise: 100 } })),
-    ).toBe(true)
+    expect(matchesFilter(tx({ amountPaise: 99 }), filter({ amount: { lessThanPaise: 100 } }))).toBe(
+      true,
+    )
     expect(
       matchesFilter(tx({ amountPaise: 100 }), filter({ amount: { greaterThanPaise: 100 } })),
     ).toBe(false)
@@ -341,7 +321,9 @@ describe('matchesFilter', () => {
       matchesFilter(tx({ amountPaise: 101 }), filter({ amount: { greaterThanPaise: 100 } })),
     ).toBe(true)
     expect(matchesFilter(tx({ amountPaise: 100 }), filter({ amount: { isPaise: 100 } }))).toBe(true)
-    expect(matchesFilter(tx({ amountPaise: 100 }), filter({ amount: { isPaise: 101 } }))).toBe(false)
+    expect(matchesFilter(tx({ amountPaise: 100 }), filter({ amount: { isPaise: 101 } }))).toBe(
+      false,
+    )
     expect(matchesFilter(tx({ amountPaise: 0 }), filter({ amount: { minPaise: 0 } }))).toBe(true)
     expect(
       matchesFilter(
@@ -361,26 +343,32 @@ describe('matchesFilter', () => {
 
   it('matches an instrument only when the row has one', () => {
     expect(matchesFilter(tx(), filter({ instruments: ['upi'] }))).toBe(false)
-    expect(
-      matchesFilter(tx({ instrument: null }), filter({ instruments: ['upi'] })),
-    ).toBe(false)
-    expect(
-      matchesFilter(tx({ instrument: 'upi' }), filter({ instruments: ['card', 'upi'] })),
-    ).toBe(true)
+    expect(matchesFilter(tx({ instrument: null }), filter({ instruments: ['upi'] }))).toBe(false)
+    expect(matchesFilter(tx({ instrument: 'upi' }), filter({ instruments: ['card', 'upi'] }))).toBe(
+      true,
+    )
   })
 
   it('treats both ignored or review values as no constraint', () => {
     expect(matchesFilter(tx({ ignored: false }), filter({ ignored: ['active'] }))).toBe(true)
     expect(matchesFilter(tx({ ignored: true }), filter({ ignored: ['active'] }))).toBe(false)
     expect(matchesFilter(tx({ ignored: true }), filter({ ignored: ['ignored'] }))).toBe(true)
-    expect(matchesFilter(tx({ ignored: true }), filter({ ignored: ['active', 'ignored'] }))).toBe(true)
-    expect(matchesFilter(tx({ ignored: false }), filter({ ignored: ['active', 'ignored'] }))).toBe(true)
+    expect(matchesFilter(tx({ ignored: true }), filter({ ignored: ['active', 'ignored'] }))).toBe(
+      true,
+    )
+    expect(matchesFilter(tx({ ignored: false }), filter({ ignored: ['active', 'ignored'] }))).toBe(
+      true,
+    )
     expect(matchesFilter(tx({ confirmed: false }), filter({ review: ['pending'] }))).toBe(true)
     expect(matchesFilter(tx({ confirmed: false }), filter({ review: ['confirmed'] }))).toBe(false)
     expect(matchesFilter(tx(), filter({ review: ['confirmed'] }))).toBe(true)
     expect(matchesFilter(tx(), filter({ review: ['pending'] }))).toBe(false)
-    expect(matchesFilter(tx({ confirmed: true }), filter({ review: ['confirmed', 'pending'] }))).toBe(true)
-    expect(matchesFilter(tx({ confirmed: false }), filter({ review: ['confirmed', 'pending'] }))).toBe(true)
+    expect(
+      matchesFilter(tx({ confirmed: true }), filter({ review: ['confirmed', 'pending'] })),
+    ).toBe(true)
+    expect(
+      matchesFilter(tx({ confirmed: false }), filter({ review: ['confirmed', 'pending'] })),
+    ).toBe(true)
   })
 
   it('includes a custom end day and excludes the next midnight', () => {
@@ -546,7 +534,13 @@ describe('parseFilter', () => {
     // eslint-disable-next-line no-sparse-arrays
     expect(parseFilter({ version: 1, accountIds: ['a', , 'b'] })).toBeNull()
     expect(
-      parseFilter({ version: 1, merchants: [{ op: 'is', value: '  ' }, { op: 'contains', value: 'oil' }] }),
+      parseFilter({
+        version: 1,
+        merchants: [
+          { op: 'is', value: '  ' },
+          { op: 'contains', value: 'oil' },
+        ],
+      }),
     ).toEqual({ version: 1, merchants: [{ op: 'contains', value: 'oil' }] })
     expect(parseFilter({ version: 1, date: { preset: 'week' } })).toBeNull()
     expect(parseFilter({ version: 1, date: null })).toBeNull()
@@ -589,19 +583,13 @@ describe('isEmptyFilter', () => {
     expect(isEmptyFilter(filter({ date: { preset: 'month' } }))).toBe(false)
     expect(isEmptyFilter(filter({ ignored: ['active'] }))).toBe(false)
     expect(isEmptyFilter(filter({ amount: { isPaise: 0 } }))).toBe(false)
-    expect(
-      isEmptyFilter(filter({ merchants: [{ op: 'is', value: '' }] })),
-    ).toBe(true)
-    expect(
-      isEmptyFilter(filter({ merchants: [{ op: 'is', value: 'swiggy' }] })),
-    ).toBe(false)
+    expect(isEmptyFilter(filter({ merchants: [{ op: 'is', value: '' }] }))).toBe(true)
+    expect(isEmptyFilter(filter({ merchants: [{ op: 'is', value: 'swiggy' }] }))).toBe(false)
   })
 })
 
 describe('budgetFilter', () => {
-  function budget(
-    partial: Partial<BudgetRecord> & Pick<BudgetRecord, 'id'>,
-  ): BudgetRecord {
+  function budget(partial: Partial<BudgetRecord> & Pick<BudgetRecord, 'id'>): BudgetRecord {
     const categories = partial.categories ?? []
     const accounts = partial.accounts ?? []
     const labels = partial.labels ?? []
@@ -620,14 +608,18 @@ describe('budgetFilter', () => {
       accounts,
       labels,
       ...partial,
-      filter: partial.filter ?? filter({
-        kinds: ['spend'],
-        ignored: ['active'],
-        review: ['confirmed'],
-        ...(categories.length > 0 ? { categoryIds: categories.map((category) => category.id) } : {}),
-        ...(accounts.length > 0 ? { accountIds: accounts.map((account) => account.id) } : {}),
-        ...(labels.length > 0 ? { labelIds: labels.map((label) => label.id) } : {}),
-      }),
+      filter:
+        partial.filter ??
+        filter({
+          kinds: ['spend'],
+          ignored: ['active'],
+          review: ['confirmed'],
+          ...(categories.length > 0
+            ? { categoryIds: categories.map((category) => category.id) }
+            : {}),
+          ...(accounts.length > 0 ? { accountIds: accounts.map((account) => account.id) } : {}),
+          ...(labels.length > 0 ? { labelIds: labels.map((label) => label.id) } : {}),
+        }),
     }
   }
 
@@ -658,11 +650,28 @@ describe('budgetFilter', () => {
         { id: 'c-bills', name: 'Bills', emoji: null },
       ],
       accounts: [
-        { id: 'a-hdfc', name: 'HDFC', institution: null, last4: null, type: 'bank', iconKey: null, emoji: null },
-        { id: 'a-card', name: 'Card', institution: null, last4: null, type: 'credit_card', iconKey: null, emoji: null },
+        {
+          id: 'a-hdfc',
+          name: 'HDFC',
+          institution: null,
+          last4: null,
+          type: 'bank',
+          iconKey: null,
+          emoji: null,
+        },
+        {
+          id: 'a-card',
+          name: 'Card',
+          institution: null,
+          last4: null,
+          type: 'credit_card',
+          iconKey: null,
+          emoji: null,
+        },
       ],
     })
-    const hit = (partial: Partial<ManualTransaction>) => matchesFilter(tx(partial), budgetFilter(needs))
+    const hit = (partial: Partial<ManualTransaction>) =>
+      matchesFilter(tx(partial), budgetFilter(needs))
     expect(hit({ categoryId: 'c-rent', accountId: 'a-hdfc' })).toBe(true)
     expect(hit({ categoryId: 'c-bills', accountId: 'a-card' })).toBe(true)
     expect(hit({ categoryId: 'c-rent', accountId: 'a-cash' })).toBe(false)
@@ -685,27 +694,31 @@ describe('budgetFilter', () => {
       ),
     ).toBe(false)
     expect(matchesFilter(tx({ direction: 'credit' }), budgetFilter(overall))).toBe(false)
-    expect(matchesFilter(tx({ category: 'Fuel', categoryId: 'c-fuel' }), budgetFilter(overall))).toBe(true)
+    expect(
+      matchesFilter(tx({ category: 'Fuel', categoryId: 'c-fuel' }), budgetFilter(overall)),
+    ).toBe(true)
     expect(matchesFilter(tx({ kind: 'transfer' }), budgetFilter(overall))).toBe(false)
-    expect(matchesFilter(tx({ category: 'Dining', categoryId: 'c1' }), budgetFilter(dining))).toBe(true)
+    expect(matchesFilter(tx({ category: 'Dining', categoryId: 'c1' }), budgetFilter(dining))).toBe(
+      true,
+    )
+    expect(matchesFilter(tx({ category: 'Meals', categoryId: 'c1' }), budgetFilter(dining))).toBe(
+      true,
+    )
     expect(
-      matchesFilter(tx({ category: 'Meals', categoryId: 'c1' }), budgetFilter(dining)),
-    ).toBe(true)
-    expect(matchesFilter(tx({ category: 'Fuel', categoryId: 'c-fuel' }), budgetFilter(dining))).toBe(false)
-    expect(matchesFilter(tx({ labels: ['weekend'], labelIds: ['l1'] }), budgetFilter(tagged))).toBe(true)
-    expect(matchesFilter(tx({ labels: ['work'], labelIds: ['l-work'] }), budgetFilter(tagged))).toBe(false)
-    expect(
-      matchesFilter(
-        tx({ kind: 'unknown', direction: 'debit' }),
-        budgetFilter(overall),
-      ),
-    ).toBe(true)
-    expect(
-      matchesFilter(
-        tx({ kind: 'unknown', direction: 'credit' }),
-        budgetFilter(overall),
-      ),
+      matchesFilter(tx({ category: 'Fuel', categoryId: 'c-fuel' }), budgetFilter(dining)),
     ).toBe(false)
+    expect(matchesFilter(tx({ labels: ['weekend'], labelIds: ['l1'] }), budgetFilter(tagged))).toBe(
+      true,
+    )
+    expect(
+      matchesFilter(tx({ labels: ['work'], labelIds: ['l-work'] }), budgetFilter(tagged)),
+    ).toBe(false)
+    expect(matchesFilter(tx({ kind: 'unknown', direction: 'debit' }), budgetFilter(overall))).toBe(
+      true,
+    )
+    expect(matchesFilter(tx({ kind: 'unknown', direction: 'credit' }), budgetFilter(overall))).toBe(
+      false,
+    )
     const both = budget({
       id: 'b-both',
       categories: [{ id: 'c1', name: 'Dining', emoji: null }],

@@ -30,8 +30,7 @@ function solveMonthlyGrossFromCtc(input: {
   esiEnabled: boolean
 }): { monthlyGrossFromCtc: number; notes: string[] } {
   const notes: string[] = []
-  const fixed =
-    clampNonNeg(input.employerPfMonthly) + clampNonNeg(input.employerNpsMonthly)
+  const fixed = clampNonNeg(input.employerPfMonthly) + clampNonNeg(input.employerNpsMonthly)
   const monthlyCtc = clampNonNeg(input.monthlyCtc)
 
   if (monthlyCtc <= 0) {
@@ -97,12 +96,8 @@ export function computeTakeHome(input: TakeHomeInput): TakeHomeBreakdown {
   // ESI on CTC cash wages (common); other income not treated as ESI wages here.
   const esiApplies =
     input.esiEnabled && monthlyGrossFromCtc > 0 && monthlyGrossFromCtc <= ESI_WAGE_CEILING
-  const employeeEsiMonthly = esiApplies
-    ? roundRupee(ESI_EMPLOYEE_RATE * monthlyGrossFromCtc)
-    : 0
-  const employerEsiMonthly = esiApplies
-    ? roundRupee(ESI_EMPLOYER_RATE * monthlyGrossFromCtc)
-    : 0
+  const employeeEsiMonthly = esiApplies ? roundRupee(ESI_EMPLOYEE_RATE * monthlyGrossFromCtc) : 0
+  const employerEsiMonthly = esiApplies ? roundRupee(ESI_EMPLOYER_RATE * monthlyGrossFromCtc) : 0
 
   const professionalTaxAnnual = roundRupee(
     Math.min(2_500, clampNonNeg(input.professionalTaxAnnual)),
@@ -111,8 +106,7 @@ export function computeTakeHome(input: TakeHomeInput): TakeHomeBreakdown {
 
   const annualGross = roundRupee(monthlyGross * 12)
   const annualSalary = roundRupee(monthlyGrossFromCtc * 12)
-  const employerNpsAnnual =
-    input.employerNpsAnnual ?? roundRupee(employerNpsMonthly * 12)
+  const employerNpsAnnual = input.employerNpsAnnual ?? roundRupee(employerNpsMonthly * 12)
 
   // Take-home always estimates TDS under the new regime (default under 115BAC).
   const tax = computeTax({
@@ -133,23 +127,17 @@ export function computeTakeHome(input: TakeHomeInput): TakeHomeBreakdown {
   const monthlyTds = roundRupee(annualIncomeTax / 12)
 
   const monthlyTakeHome = roundRupee(
-    monthlyGross -
-      employeePfMonthly -
-      employeeEsiMonthly -
-      professionalTaxMonthly -
-      monthlyTds,
+    monthlyGross - employeePfMonthly - employeeEsiMonthly - professionalTaxMonthly - monthlyTds,
   )
 
-  notes.push(
-    'Monthly TDS is annual estimated tax ÷ 12 (payroll may true-up during the year).',
-  )
+  notes.push('Monthly TDS is annual estimated tax ÷ 12 (payroll may true-up during the year).')
   if (employerNpsMonthly > 0) {
-    notes.push(
-      'Employer NPS is treated as non-cash CTC and as Section 80CCD(2) for tax.',
-    )
+    notes.push('Employer NPS is treated as non-cash CTC and as Section 80CCD(2) for tax.')
   }
   if (otherIncomeMonthly > 0) {
-    notes.push('Other income is included in cash earnings and taxed at slab rates, without the salary standard deduction.')
+    notes.push(
+      'Other income is included in cash earnings and taxed at slab rates, without the salary standard deduction.',
+    )
   }
   notes.push(
     'Only the new tax regime is supported for TDS. Use the income tax calculator for old regime.',

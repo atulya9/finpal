@@ -25,11 +25,14 @@ function calendarDaysBetween(from: Date, to: Date): number {
 }
 
 function formatClock(date: Date): string {
-  return date.toLocaleTimeString('en-IN', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).replaceAll('\u202f', ' ').replaceAll('\u00a0', ' ')
+  return date
+    .toLocaleTimeString('en-IN', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+    .replaceAll('\u202f', ' ')
+    .replaceAll('\u00a0', ' ')
 }
 
 function describeAge(at: string, now: Date): { title: string; stale: boolean } {

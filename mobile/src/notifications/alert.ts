@@ -71,11 +71,13 @@ export function shouldNotifyRegistration(input: {
   messageId: string
   ignored: boolean
 }): boolean {
-  return input.source === 'live' &&
+  return (
+    input.source === 'live' &&
     input.booked &&
     input.messageId.length > 0 &&
     input.originRef === input.messageId &&
     !input.ignored
+  )
 }
 
 /** Same sign as an Activity amount. Transfers have none. */
@@ -114,13 +116,16 @@ export function transactionAlert(
 }
 
 export type NotificationDestination =
-  | { kind: 'transaction'; id: string }
-  | { kind: 'range'; from: string; to: string }
+  { kind: 'transaction'; id: string } | { kind: 'range'; from: string; to: string }
 
 export function parseNotificationOpen(raw: unknown): NotificationDestination | null {
   if (!raw || typeof raw !== 'object') return null
   const row = raw as Record<string, unknown>
-  if (row.openKind === 'transaction' && typeof row.transactionId === 'string' && row.transactionId) {
+  if (
+    row.openKind === 'transaction' &&
+    typeof row.transactionId === 'string' &&
+    row.transactionId
+  ) {
     return { kind: 'transaction', id: row.transactionId }
   }
   if (

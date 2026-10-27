@@ -1,9 +1,4 @@
-import type {
-  RebateConfig,
-  SlabTaxBreakdown,
-  SurchargeBracket,
-  TaxSlab,
-} from './types'
+import type { RebateConfig, SlabTaxBreakdown, SurchargeBracket, TaxSlab } from './types'
 
 /** Round to nearest rupee (Indian tax computations typically use whole rupees). */
 export function roundRupee(amount: number): number {
@@ -90,10 +85,7 @@ export function apply87AMarginalRelief(
 }
 
 /** Surcharge rate for a given total income and regime brackets. */
-export function surchargeRateForIncome(
-  totalIncome: number,
-  brackets: SurchargeBracket[],
-): number {
+export function surchargeRateForIncome(totalIncome: number, brackets: SurchargeBracket[]): number {
   let rate = 0
   for (const b of brackets) {
     if (totalIncome > b.above) rate = b.rate
@@ -141,11 +133,7 @@ export function computeCess(taxPlusSurcharge: number, cessRate: number): number 
 }
 
 /** LTCG u/s 112A: rate on gains above annual exemption. */
-export function taxLtcg112A(
-  gains: number,
-  rate: number,
-  exemption: number,
-): number {
+export function taxLtcg112A(gains: number, rate: number, exemption: number): number {
   const taxable = Math.max(0, clampNonNegative(gains) - exemption)
   return roundRupee(taxable * rate)
 }

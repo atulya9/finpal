@@ -18,11 +18,7 @@ type Props = {
 }
 
 /** Measure an existing view while a tour step points at `id`. */
-export function useReportTourAnchor(
-  id: string,
-  ref: RefObject<View | null>,
-  watch?: unknown,
-) {
+export function useReportTourAnchor(id: string, ref: RefObject<View | null>, watch?: unknown) {
   const { step, reportAnchor, clearAnchor } = useTour()
   // A screen under another in its stack keeps its anchors mounted. Only the
   // focused copy reports, or two rects take turns. Outside a screen: always on.

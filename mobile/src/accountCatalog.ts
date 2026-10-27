@@ -49,9 +49,7 @@ export const ACCOUNT_MARKS: Record<AccountIconKey, CatalogMark> = {
   whatsapp: { initials: 'W', color: '#25d366', textColor: INK },
 }
 
-const CASH: AccountCatalogItem[] = [
-  { icon_key: 'cash', name: 'Cash', institution: 'Cash' },
-]
+const CASH: AccountCatalogItem[] = [{ icon_key: 'cash', name: 'Cash', institution: 'Cash' }]
 
 const BANKS: AccountCatalogItem[] = [
   { icon_key: 'hdfc', name: 'HDFC Bank', institution: 'HDFC' },
@@ -119,13 +117,9 @@ export function findCatalogItem(
   return catalogForType(type).find((item) => item.icon_key === iconKey) ?? null
 }
 
-export function accountMark(
-  iconKey: string | null | undefined,
-): CatalogMark | null {
+export function accountMark(iconKey: string | null | undefined): CatalogMark | null {
   if (!iconKey) return null
-  return iconKey in ACCOUNT_MARKS
-    ? ACCOUNT_MARKS[iconKey as AccountIconKey]
-    : null
+  return iconKey in ACCOUNT_MARKS ? ACCOUNT_MARKS[iconKey as AccountIconKey] : null
 }
 
 export function catalogPickerTitle(type: AccountType): string {

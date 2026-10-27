@@ -16,11 +16,7 @@ import { Input } from '@/components/ui/input'
 import { PercentInput } from '@/components/ui/percent-input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
-import {
-  defaultStepUpSipValues,
-  stepUpSipFormSchema,
-  type StepUpSipFormValues,
-} from './schema'
+import { defaultStepUpSipValues, stepUpSipFormSchema, type StepUpSipFormValues } from './schema'
 
 const StepUpSipFormContext = createContext<UseFormReturn<StepUpSipFormValues> | null>(null)
 

@@ -7,9 +7,7 @@ describe('visibleBarValue', () => {
   })
 
   it('lifts a tiny value to a few pixels of the chart height', () => {
-    expect(visibleBarValue(500, 100_000, 132)).toBeCloseTo(
-      100_000 * (MIN_BAR_PX / 132),
-    )
+    expect(visibleBarValue(500, 100_000, 132)).toBeCloseTo(100_000 * (MIN_BAR_PX / 132))
   })
 
   it('keeps large values unchanged', () => {

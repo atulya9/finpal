@@ -149,8 +149,7 @@ export function NumberField({
 }) {
   // Short suffixes (yr / mo) need less trailing pad than "years" / "months"
   const shortSuffix = Boolean(suffix && suffix.length <= 3)
-  const suffixPad =
-    suffix && !compact ? (shortSuffix ? 'pr-9' : 'pr-[4.25rem]') : undefined
+  const suffixPad = suffix && !compact ? (shortSuffix ? 'pr-9' : 'pr-[4.25rem]') : undefined
 
   return (
     <div

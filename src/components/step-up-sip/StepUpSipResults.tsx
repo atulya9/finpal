@@ -1,8 +1,5 @@
 import { TrendingUp } from 'lucide-react'
-import {
-  SipCompositionDonut,
-  SipYearChart,
-} from '@/components/step-up-sip/StepUpSipCharts'
+import { SipCompositionDonut, SipYearChart } from '@/components/step-up-sip/StepUpSipCharts'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { ResultHero } from '@/components/tools/ResultHero'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -55,8 +52,8 @@ export function StepUpSipResultSummary({
               ) : null}
               {showReal ? (
                 <span className="mt-1 block text-xs">
-                  Nominal figures are account rupees. Today’s ₹ convert future corpus and each
-                  SIP to purchasing power at {result.inflationPercent}% inflation.
+                  Nominal figures are account rupees. Today’s ₹ convert future corpus and each SIP
+                  to purchasing power at {result.inflationPercent}% inflation.
                 </span>
               ) : null}
             </>
@@ -67,9 +64,7 @@ export function StepUpSipResultSummary({
             { label: 'Final SIP / mo', value: formatInr(result.finalMonthlySip) },
           ]}
           secondaryStatsTitle={
-            showReal
-              ? `Inflation-adjusted (today’s ₹ · ${result.inflationPercent}%)`
-              : undefined
+            showReal ? `Inflation-adjusted (today’s ₹ · ${result.inflationPercent}%)` : undefined
           }
           secondaryStats={
             showReal
@@ -209,15 +204,9 @@ export function StepUpSipResultDetails({
                     <td className="py-2 pr-3 tabular-nums text-muted-foreground">
                       {formatInr(row.totalInvested)}
                     </td>
-                    <td className="py-2 pr-3 tabular-nums font-medium">
-                      {formatInr(row.corpus)}
-                    </td>
+                    <td className="py-2 pr-3 tabular-nums font-medium">{formatInr(row.corpus)}</td>
                     <td
-                      className={cn(
-                        'py-2 tabular-nums',
-                        showReal && 'pr-3',
-                        gainClass(row.gains),
-                      )}
+                      className={cn('py-2 tabular-nums', showReal && 'pr-3', gainClass(row.gains))}
                     >
                       {formatInr(row.gains)}
                     </td>

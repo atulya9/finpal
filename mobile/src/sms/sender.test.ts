@@ -80,7 +80,10 @@ describe('native inbox sender filter', () => {
   // FinpalSmsModule.kt skips these senders before texts reach JS. It must only
   // skip senders this file already rejects, or a bank text would vanish.
   const kotlin = readFileSync(
-    new URL('../../modules/finpal-sms/android/src/main/java/site/finpal/sms/FinpalSmsModule.kt', import.meta.url),
+    new URL(
+      '../../modules/finpal-sms/android/src/main/java/site/finpal/sms/FinpalSmsModule.kt',
+      import.meta.url,
+    ),
     'utf8',
   )
   const pattern = (name: string, flags = '') => {
@@ -96,16 +99,31 @@ describe('native inbox sender filter', () => {
   }
 
   it.each([
-    '+919876543210', '9876543210', '98765 43210', '1800-123-4567', ' +91 98765-43210 ',
-    'AX-SWIGGY-P', 'SWIGGY-P', 'vm-myntra-p',
+    '+919876543210',
+    '9876543210',
+    '98765 43210',
+    '1800-123-4567',
+    ' +91 98765-43210 ',
+    'AX-SWIGGY-P',
+    'SWIGGY-P',
+    'vm-myntra-p',
   ])('skips %s, which the parser never books', (sender) => {
     expect(skipped(sender)).toBe(true)
     expect(classifySender(sender).trust).toBe('untrusted')
   })
 
   it.each([
-    'VM-HDFCBK-S', 'AD-ICICIT-S', 'AX-SBIUPI-T', 'HDFCBK', 'JM-ICICIT', 'AXISBK-S', 'SBI', '',
-    '57575', '12345-S', 'AX-HDFCBK-G',
+    'VM-HDFCBK-S',
+    'AD-ICICIT-S',
+    'AX-SBIUPI-T',
+    'HDFCBK',
+    'JM-ICICIT',
+    'AXISBK-S',
+    'SBI',
+    '',
+    '57575',
+    '12345-S',
+    'AX-HDFCBK-G',
   ])('keeps %s', (sender) => {
     expect(skipped(sender)).toBe(false)
   })

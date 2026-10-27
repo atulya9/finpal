@@ -1,5 +1,11 @@
 export { admitSender, type Admission, type AdmissionReason } from './admit'
-export { canBook, classifySender, senderMatchesPrefix, type SenderClass, type SenderTrust } from './sender'
+export {
+  canBook,
+  classifySender,
+  senderMatchesPrefix,
+  type SenderClass,
+  type SenderTrust,
+} from './sender'
 export {
   AMOUNT_CAP_PAISE,
   parseSms,
@@ -33,9 +39,4 @@ export {
   type SmsRuleWhen,
 } from './enrich'
 export { SMS_TEMPLATES, matchSmsTemplate, type SmsTemplate, type TemplateHit } from './templates'
-export {
-  decideSmsCapture,
-  type IncomingSms,
-  type OpenSms,
-  type SmsDecision,
-} from './capture'
+export { decideSmsCapture, type IncomingSms, type OpenSms, type SmsDecision } from './capture'

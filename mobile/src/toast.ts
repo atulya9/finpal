@@ -22,9 +22,7 @@ export type ToastState = {
   nextId: number
 }
 
-export type ToastAction =
-  | { type: 'show'; spec: ToastSpec }
-  | { type: 'dismiss' }
+export type ToastAction = { type: 'show'; spec: ToastSpec } | { type: 'dismiss' }
 
 export const DEFAULT_DURATION_MS = 5000
 /** One extra second so the thumb can find the action. */
@@ -42,10 +40,7 @@ export function toastDuration(spec: ToastSpec): number {
 }
 
 /** Showing always replaces the current toast; a fresh id marks the render. */
-export function toastReducer(
-  state: ToastState,
-  action: ToastAction,
-): ToastState {
+export function toastReducer(state: ToastState, action: ToastAction): ToastState {
   switch (action.type) {
     case 'show': {
       const id = state.nextId + 1

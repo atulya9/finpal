@@ -55,8 +55,7 @@ type DragSession = {
  * and the footer button — list chrome stays put.
  */
 export function CategoriesScreen({ onBack }: Props) {
-  const navigation =
-    useNavigation<NativeStackNavigationProp<SettingsStackParamList>>()
+  const navigation = useNavigation<NativeStackNavigationProp<SettingsStackParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
   const [categories, setCategories] = useState<CategoryRecord[] | null>(null)
   const [selecting, setSelecting] = useState(false)
@@ -117,7 +116,11 @@ export function CategoriesScreen({ onBack }: Props) {
   function startDrag(item: CategoryRecord, e: GestureResponderEvent, row: View | null) {
     if (selecting) return
     const pageY = e.nativeEvent.pageY
-    const session = { id: item.id, grabOffsetY: 28, startOrder: categoriesRef.current.map((row) => row.id).join() }
+    const session = {
+      id: item.id,
+      grabOffsetY: 28,
+      startOrder: categoriesRef.current.map((row) => row.id).join(),
+    }
     dragRef.current = session
     setDraggingId(item.id)
     setFloatTop(pageY - session.grabOffsetY)
@@ -150,10 +153,7 @@ export function CategoriesScreen({ onBack }: Props) {
     if (yInList < edge) nextY -= 18
     else if (yInList > listHeight.current - edge) nextY += 18
     else return
-    scrollY.current = Math.max(
-      0,
-      Math.min(nextY, contentHeight.current - listHeight.current),
-    )
+    scrollY.current = Math.max(0, Math.min(nextY, contentHeight.current - listHeight.current))
     scrollRef.current?.scrollTo({ y: scrollY.current, animated: false })
   }
 
@@ -237,13 +237,9 @@ export function CategoriesScreen({ onBack }: Props) {
     if (list.length === 0) return
     const rules = await countRulesUsingCategories(list)
     const preview =
-      list.length <= 3
-        ? list.map((n) => `"${n}"`).join(', ')
-        : `${list.length} categories`
+      list.length <= 3 ? list.map((n) => `"${n}"`).join(', ') : `${list.length} categories`
     Alert.alert(
-      list.length === 1
-        ? 'Delete category?'
-        : `Delete ${list.length} categories?`,
+      list.length === 1 ? 'Delete category?' : `Delete ${list.length} categories?`,
       `${preview} will be removed and cleared on past transactions${rulesNote(rules)}. This cannot be undone.`,
       [
         { text: 'Cancel', style: 'cancel' },
@@ -287,38 +283,31 @@ export function CategoriesScreen({ onBack }: Props) {
         <Text style={styles.subheading}>
           Create, edit, or delete. Long-press a category to multi-select.
         </Text>
-        <Text style={styles.subheading}>
-          Drag to set the order used when picking a category.
-        </Text>
+        <Text style={styles.subheading}>Drag to set the order used when picking a category.</Text>
       </View>
 
       <TourHint place="Settings:Categories" />
 
-      <View
-        ref={listWrapRef}
-        style={styles.listWrap}
-        onLayout={measureList}
-        collapsable={false}
-      >
+      <View ref={listWrapRef} style={styles.listWrap} onLayout={measureList} collapsable={false}>
         <ScrollView
           ref={scrollRef}
           contentContainerStyle={
-            categories && categories.length === 0
-              ? styles.listEmpty
-              : styles.list
+            categories && categories.length === 0 ? styles.listEmpty : styles.list
           }
           scrollEnabled={draggingId === null}
-          onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y }}
-          onContentSizeChange={(_w, h) => { contentHeight.current = h }}
+          onScroll={(e) => {
+            scrollY.current = e.nativeEvent.contentOffset.y
+          }}
+          onContentSizeChange={(_w, h) => {
+            contentHeight.current = h
+          }}
           scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
         >
           {categories && categories.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>No categories yet</Text>
-              <Text style={styles.emptyBody}>
-                Add one to use on the entry screen.
-              </Text>
+              <Text style={styles.emptyBody}>Add one to use on the entry screen.</Text>
             </View>
           ) : null}
           {(categories ?? []).map((item, index) => (
@@ -342,9 +331,7 @@ export function CategoriesScreen({ onBack }: Props) {
                       category: item,
                     })
               }
-              onLong={() =>
-                selecting ? toggleSelected(item.name) : enterSelectMode(item.name)
-              }
+              onLong={() => (selecting ? toggleSelected(item.name) : enterSelectMode(item.name))}
               onDelete={() => void confirmDelete(item)}
               onMove={(offset) => moveCategory(item.id, offset)}
               onDragStart={startDrag}
@@ -380,11 +367,7 @@ export function CategoriesScreen({ onBack }: Props) {
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={[
-            styles.row,
-            styles.rowFloat,
-            { top: floatTop - rootPageY.current },
-          ]}
+          style={[styles.row, styles.rowFloat, { top: floatTop - rootPageY.current }]}
         >
           <Text style={styles.rowTitle} numberOfLines={1}>
             {formatCategoryLabel(floatItem.name, floatItem.emoji)}
@@ -428,11 +411,7 @@ function CategoryRow({
   onLong: () => void
   onDelete: () => void
   onMove: (offset: number) => void
-  onDragStart: (
-    item: CategoryRecord,
-    e: GestureResponderEvent,
-    row: View | null,
-  ) => void
+  onDragStart: (item: CategoryRecord, e: GestureResponderEvent, row: View | null) => void
   onDragMove: (e: GestureResponderEvent, g: PanResponderGestureState) => void
   onDragEnd: () => void
 }) {
@@ -458,10 +437,12 @@ function CategoryRow({
     }),
   ).current
 
-  const accessibilityActions = selecting ? undefined : [
-    ...(canMoveUp ? [{ name: 'moveUp', label: 'Move up' }] : []),
-    ...(canMoveDown ? [{ name: 'moveDown', label: 'Move down' }] : []),
-  ]
+  const accessibilityActions = selecting
+    ? undefined
+    : [
+        ...(canMoveUp ? [{ name: 'moveUp', label: 'Move up' }] : []),
+        ...(canMoveDown ? [{ name: 'moveDown', label: 'Move down' }] : []),
+      ]
   function onAccessibilityAction(e: AccessibilityActionEvent) {
     if (selecting) return
     const { actionName } = e.nativeEvent
@@ -480,10 +461,7 @@ function CategoryRow({
         onPress={onOpen}
         onLongPress={onLong}
         delayLongPress={280}
-        style={({ pressed }) => [
-          styles.rowPress,
-          pressed && !dragging && styles.rowPressed,
-        ]}
+        style={({ pressed }) => [styles.rowPress, pressed && !dragging && styles.rowPressed]}
         accessibilityRole={selecting ? 'checkbox' : 'button'}
         accessibilityState={selecting ? { checked: selected } : undefined}
         accessibilityLabel={item.name}
@@ -523,9 +501,7 @@ function CategoryRow({
             accessible={false}
           >
             <View style={[styles.checkbox, selected && styles.checkboxOn]}>
-              {selected ? (
-                <Ionicons name="checkmark" size={16} color={colors.onPrimary} />
-              ) : null}
+              {selected ? <Ionicons name="checkmark" size={16} color={colors.onPrimary} /> : null}
             </View>
           </Pressable>
         ) : (
@@ -570,151 +546,151 @@ function moveRow(list: CategoryRecord[], from: number, to: number): CategoryReco
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    paddingBottom: space.lg,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    gap: space.xs,
-  },
-  headerTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  selectToggle: {
-    alignSelf: 'center',
-  },
-  heading: {
-    fontSize: font.title,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  subheading: {
-    fontSize: font.small,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  listWrap: {
-    flex: 1,
-  },
-  list: {
-    paddingVertical: space.sm,
-    paddingBottom: space.xl,
-  },
-  listEmpty: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: space.xl,
-  },
-  empty: {
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  emptyTitle: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  emptyBody: {
-    fontSize: font.small,
-    color: colors.textMuted,
-    textAlign: 'center',
-  },
-  row: {
-    minHeight: touchMin + space.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: space.lg,
-    paddingVertical: space.sm,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    gap: space.md,
-  },
-  rowPressed: {
-    opacity: opacity.pressed,
-  },
-  rowPress: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: touchMin,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  rowGhost: {
-    // Drag placeholder is fainter than opacity.disabled so the floating row reads as the original.
-    opacity: 0.28,
-  },
-  rowFloat: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    zIndex: 20,
-    elevation: FLOAT_ELEVATION,
-    shadowColor: '#000', // design-exempt: elevation shadow has no theme token
-    shadowOpacity: 0.18,
-    shadowRadius: FLOAT_SHADOW_RADIUS,
-    shadowOffset: { width: 0, height: FLOAT_SHADOW_OFFSET },
-    borderBottomWidth: 0,
-  },
-  grip: {
-    minWidth: GRIP_MIN_WIDTH,
-    minHeight: touchMin,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: -space.xs,
-  },
-  rowTitle: {
-    flex: 1,
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  rowActions: {
-    width: touchMin,
-    minHeight: touchMin,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  rowActionsSelect: {
-    justifyContent: 'center',
-  },
-  iconBtn: {
-    minWidth: touchMin,
-    minHeight: touchMin,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkbox: {
-    width: CHECKBOX_SIZE,
-    height: CHECKBOX_SIZE,
-    borderRadius: radius.sm,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surface,
-  },
-  checkboxOn: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
-  },
-  footer: {
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-})
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      paddingHorizontal: space.lg,
+      paddingTop: space.sm,
+      paddingBottom: space.lg,
+      backgroundColor: colors.surface,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+      gap: space.xs,
+    },
+    headerTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    selectToggle: {
+      alignSelf: 'center',
+    },
+    heading: {
+      fontSize: font.title,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    subheading: {
+      fontSize: font.small,
+      color: colors.textMuted,
+      lineHeight: 18,
+    },
+    listWrap: {
+      flex: 1,
+    },
+    list: {
+      paddingVertical: space.sm,
+      paddingBottom: space.xl,
+    },
+    listEmpty: {
+      flexGrow: 1,
+      justifyContent: 'center',
+      padding: space.xl,
+    },
+    empty: {
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    emptyTitle: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    emptyBody: {
+      fontSize: font.small,
+      color: colors.textMuted,
+      textAlign: 'center',
+    },
+    row: {
+      minHeight: touchMin + space.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: space.lg,
+      paddingVertical: space.sm,
+      backgroundColor: colors.surface,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+      gap: space.md,
+    },
+    rowPressed: {
+      opacity: opacity.pressed,
+    },
+    rowPress: {
+      flex: 1,
+      minWidth: 0,
+      minHeight: touchMin,
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    rowGhost: {
+      // Drag placeholder is fainter than opacity.disabled so the floating row reads as the original.
+      opacity: 0.28,
+    },
+    rowFloat: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      zIndex: 20,
+      elevation: FLOAT_ELEVATION,
+      shadowColor: '#000', // design-exempt: elevation shadow has no theme token
+      shadowOpacity: 0.18,
+      shadowRadius: FLOAT_SHADOW_RADIUS,
+      shadowOffset: { width: 0, height: FLOAT_SHADOW_OFFSET },
+      borderBottomWidth: 0,
+    },
+    grip: {
+      minWidth: GRIP_MIN_WIDTH,
+      minHeight: touchMin,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: -space.xs,
+    },
+    rowTitle: {
+      flex: 1,
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    rowActions: {
+      width: touchMin,
+      minHeight: touchMin,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+    },
+    rowActionsSelect: {
+      justifyContent: 'center',
+    },
+    iconBtn: {
+      minWidth: touchMin,
+      minHeight: touchMin,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    checkbox: {
+      width: CHECKBOX_SIZE,
+      height: CHECKBOX_SIZE,
+      borderRadius: radius.sm,
+      borderWidth: 2,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+    },
+    checkboxOn: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primary,
+    },
+    footer: {
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+  })
 }
 
 /** Rules that set a deleted category stop setting it; a rule that did nothing else is removed. */

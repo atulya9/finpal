@@ -17,7 +17,13 @@ function image(writeVersion = 2, readVersion = 2): Uint8Array {
 }
 
 describe('rollback-journal SQLite images', () => {
-  it.each([[2, 2], [2, 1], [1, 2], [1, 1], [0, 3]])('only patches WAL versions (%i, %i)', (write, read) => {
+  it.each([
+    [2, 2],
+    [2, 1],
+    [1, 2],
+    [1, 1],
+    [0, 3],
+  ])('only patches WAL versions (%i, %i)', (write, read) => {
     const bytes = image(write, read)
     const expected = new Uint8Array(bytes)
     expected[18] = write === 2 ? 1 : write
@@ -52,7 +58,9 @@ describe('rollback-journal SQLite images', () => {
     badTerminator[15] = 1
     for (const bytes of [badMagic, badTerminator, new Uint8Array(), image().subarray(0, 19)]) {
       expect(() => toRollbackJournalImage(bytes)).toThrow(BackupError)
-      expect(() => toRollbackJournalImage(bytes)).toThrow(expect.objectContaining({ code: 'wrong-passphrase-or-corrupt' }))
+      expect(() => toRollbackJournalImage(bytes)).toThrow(
+        expect.objectContaining({ code: 'wrong-passphrase-or-corrupt' }),
+      )
     }
   })
 
@@ -76,7 +84,8 @@ describe('rollback-journal SQLite images', () => {
       writeFileSync(restoredPath, toRollbackJournalImage(bytes))
       restored = new DatabaseSync(restoredPath)
       expect(restored.prepare('SELECT * FROM ledger ORDER BY id').all()).toEqual([
-        { id: 1, note: 'खर्च' }, { id: 2, note: 'café' },
+        { id: 1, note: 'खर्च' },
+        { id: 2, note: 'café' },
       ])
       expect(restored.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
     } finally {

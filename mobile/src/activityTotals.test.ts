@@ -118,9 +118,7 @@ describe('activityTotals', () => {
   })
 
   it('drops review and ignored rows wherever they are in the list', () => {
-    expect(
-      activityTotals([coffee, pendingSms, muted, groceries]),
-    ).toEqual({
+    expect(activityTotals([coffee, pendingSms, muted, groceries])).toEqual({
       spend: 2_500_00 + 50_000,
       income: 0,
       net: -3_00_000,
@@ -158,48 +156,32 @@ describe('totalsCaption', () => {
   })
 
   it('joins two facets with a middot', () => {
-    expect(
-      totalsCaption({ facetNames: ['Food', 'HDFC'], query: '' }),
-    ).toBe('Food · HDFC')
+    expect(totalsCaption({ facetNames: ['Food', 'HDFC'], query: '' })).toBe('Food · HDFC')
   })
 
   it('collapses names past the first into "+ N more"', () => {
+    expect(totalsCaption({ facetNames: ['Food', 'HDFC', 'Groceries'], query: '' })).toBe(
+      'Food + 2 more',
+    )
     expect(
-      totalsCaption(
-        { facetNames: ['Food', 'HDFC', 'Groceries'], query: '' },
-      ),
-    ).toBe('Food + 2 more')
-    expect(
-      totalsCaption(
-        { facetNames: ['Food', 'HDFC', 'Groceries', 'Transfers'], query: '' },
-      ),
+      totalsCaption({ facetNames: ['Food', 'HDFC', 'Groceries', 'Transfers'], query: '' }),
     ).toBe('Food + 3 more')
   })
 
   it('skips empty facet names from the catalogs', () => {
-    expect(
-      totalsCaption({ facetNames: ['Food', ''], query: '' }),
-    ).toBe('Food')
+    expect(totalsCaption({ facetNames: ['Food', ''], query: '' })).toBe('Food')
   })
 
   it('shows only the search when no facet narrows', () => {
-    expect(totalsCaption({ facetNames: [], query: 'swiggy' })).toBe(
-      'Search “swiggy”',
-    )
-    expect(totalsCaption({ facetNames: [], query: '  tea  ' })).toBe(
-      'Search “tea”',
-    )
+    expect(totalsCaption({ facetNames: [], query: 'swiggy' })).toBe('Search “swiggy”')
+    expect(totalsCaption({ facetNames: [], query: '  tea  ' })).toBe('Search “tea”')
   })
 
   it('combines facets and search', () => {
-    expect(
-      totalsCaption(
-        { facetNames: ['Food', 'HDFC', 'Groceries'], query: 'x' },
-      ),
-    ).toBe('Food + 2 more · Search “x”')
-    expect(totalsCaption({ facetNames: ['Food'], query: 'swiggy' })).toBe(
-      'Food · Search “swiggy”',
+    expect(totalsCaption({ facetNames: ['Food', 'HDFC', 'Groceries'], query: 'x' })).toBe(
+      'Food + 2 more · Search “x”',
     )
+    expect(totalsCaption({ facetNames: ['Food'], query: 'swiggy' })).toBe('Food · Search “swiggy”')
   })
 })
 
@@ -210,6 +192,8 @@ describe('totalsCaption fallbacks', () => {
 
   it('says Filtered when a facet is active but no name resolved', () => {
     expect(totalsCaption({ facetNames: [], query: '', filtered: true })).toBe('Filtered')
-    expect(totalsCaption({ facetNames: [], query: 'x', filtered: true })).toBe('Filtered · Search “x”')
+    expect(totalsCaption({ facetNames: [], query: 'x', filtered: true })).toBe(
+      'Filtered · Search “x”',
+    )
   })
 })

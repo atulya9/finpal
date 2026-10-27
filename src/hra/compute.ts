@@ -89,10 +89,7 @@ export function computeHraExemption(input: HraInput): HraBreakdown {
   }
 }
 
-function emptyBreakdown(
-  cityType: HraInput['cityType'],
-  notes: string[],
-): HraBreakdown {
+function emptyBreakdown(cityType: HraInput['cityType'], notes: string[]): HraBreakdown {
   return {
     salaryForHra: 0,
     hraReceived: 0,

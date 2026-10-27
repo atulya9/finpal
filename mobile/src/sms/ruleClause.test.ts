@@ -63,6 +63,8 @@ describe('rule clauses', () => {
     const hit = enrichSms({ ...facts, merchant: 'Bundl Technologies Pvt. Ltd.' }, [rule])
     expect(hit.labelName).toBe('swiggy')
     expect(hit.displayMerchant).toBe('Swiggy')
-    expect(enrichSms({ ...facts, merchant: 'Bundl Technologies India' }, [rule]).labelName).toBeNull()
+    expect(
+      enrichSms({ ...facts, merchant: 'Bundl Technologies India' }, [rule]).labelName,
+    ).toBeNull()
   })
 })

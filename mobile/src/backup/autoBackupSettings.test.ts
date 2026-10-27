@@ -16,7 +16,10 @@ const mocks = vi.hoisted(() => {
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: async (key: string) => mocks.storage.get(key) ?? null,
-    setItem: async (key: string, value: string) => { mocks.calls.push('state'); mocks.storage.set(key, value) },
+    setItem: async (key: string, value: string) => {
+      mocks.calls.push('state')
+      mocks.storage.set(key, value)
+    },
   },
 }))
 vi.mock('../db/client', () => ({ isRestoring: () => mocks.restoring }))
@@ -30,11 +33,17 @@ vi.mock('expo-background-task', () => ({
     mocks.calls.push(`register:${options.minimumInterval}`)
     mocks.registered ??= options
   },
-  unregisterTaskAsync: async () => { mocks.calls.push('unregister'); mocks.registered = null },
+  unregisterTaskAsync: async () => {
+    mocks.calls.push('unregister')
+    mocks.registered = null
+  },
 }))
 vi.mock('./passphraseStoreDevice', () => ({
   passphraseStore: {
-    save: async (value: string) => { mocks.calls.push('save'); mocks.passphrase = value },
+    save: async (value: string) => {
+      mocks.calls.push('save')
+      mocks.passphrase = value
+    },
     has: async () => mocks.passphrase !== null,
     clear: async () => {
       if (mocks.clearFails) throw new Error('locked')
@@ -44,7 +53,13 @@ vi.mock('./passphraseStoreDevice', () => ({
   },
 }))
 
-const { setBackupEncryption, setBackupFrequency, setBackupLocation, stopScheduledBackups, BackupInProgressError } = await import('./autoBackupSettings')
+const {
+  setBackupEncryption,
+  setBackupFrequency,
+  setBackupLocation,
+  stopScheduledBackups,
+  BackupInProgressError,
+} = await import('./autoBackupSettings')
 const { loadAutoBackupState, updateAutoBackupState } = await import('./autoBackupStore')
 const { backupLock } = await import('./autoBackup')
 
@@ -127,9 +142,13 @@ describe('settings while a backup runs', () => {
   it('refuses every change until the backup finishes', async () => {
     const release = Promise.withResolvers<void>()
     const running = backupLock.run(() => release.promise)
-    await expect(setBackupEncryption('correct horse battery')).rejects.toBeInstanceOf(BackupInProgressError)
+    await expect(setBackupEncryption('correct horse battery')).rejects.toBeInstanceOf(
+      BackupInProgressError,
+    )
     await expect(setBackupFrequency('daily')).rejects.toBeInstanceOf(BackupInProgressError)
-    await expect(setBackupLocation('local', { uri: 'content://tree/x', name: 'x' })).rejects.toBeInstanceOf(BackupInProgressError)
+    await expect(
+      setBackupLocation('local', { uri: 'content://tree/x', name: 'x' }),
+    ).rejects.toBeInstanceOf(BackupInProgressError)
     await expect(stopScheduledBackups('disconnect')).rejects.toBeInstanceOf(BackupInProgressError)
     expect(mocks.passphrase).toBeNull()
     expect(mocks.calls).toEqual([])
@@ -141,9 +160,15 @@ describe('settings while a backup runs', () => {
 describe('setBackupLocation', () => {
   it('stores the folder with the location and keeps it when switching back to Drive', async () => {
     await setBackupLocation('local', { uri: 'content://tree/x', name: 'x' })
-    expect(await loadAutoBackupState()).toMatchObject({ location: 'local', localFolder: { uri: 'content://tree/x', name: 'x' } })
+    expect(await loadAutoBackupState()).toMatchObject({
+      location: 'local',
+      localFolder: { uri: 'content://tree/x', name: 'x' },
+    })
     await setBackupLocation('drive')
-    expect(await loadAutoBackupState()).toMatchObject({ location: 'drive', localFolder: { uri: 'content://tree/x', name: 'x' } })
+    expect(await loadAutoBackupState()).toMatchObject({
+      location: 'drive',
+      localFolder: { uri: 'content://tree/x', name: 'x' },
+    })
   })
 })
 
@@ -152,7 +177,11 @@ describe('stopScheduledBackups', () => {
     await setBackupEncryption('correct horse battery')
     await setBackupFrequency('daily')
     await stopScheduledBackups('restore')
-    expect(await loadAutoBackupState()).toMatchObject({ frequency: 'off', encrypt: true, turnedOffByRestore: true })
+    expect(await loadAutoBackupState()).toMatchObject({
+      frequency: 'off',
+      encrypt: true,
+      turnedOffByRestore: true,
+    })
     expect(mocks.passphrase).toBe('correct horse battery')
     expect(mocks.registered).toBeNull()
   })
@@ -174,8 +203,15 @@ describe('stopScheduledBackups', () => {
 
   it("forgets the disconnected account's backup history", async () => {
     await setBackupFrequency('daily')
-    await updateAutoBackupState({ lastSuccessAt: '2026-10-20T10:00:00.000Z', lastAttemptAt: '2026-10-20T10:00:00.000Z' })
+    await updateAutoBackupState({
+      lastSuccessAt: '2026-10-20T10:00:00.000Z',
+      lastAttemptAt: '2026-10-20T10:00:00.000Z',
+    })
     await stopScheduledBackups('disconnect')
-    expect(await loadAutoBackupState()).toMatchObject({ frequency: 'off', lastSuccessAt: null, lastAttemptAt: null })
+    expect(await loadAutoBackupState()).toMatchObject({
+      frequency: 'off',
+      lastSuccessAt: null,
+      lastAttemptAt: null,
+    })
   })
 })

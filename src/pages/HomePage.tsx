@@ -1,4 +1,12 @@
-import { ArrowDown, ArrowRight, ArrowUpRight, Landmark, ShieldCheck, TrendingUp, Wallet } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUpRight,
+  Landmark,
+  ShieldCheck,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { CATALOG_BLURB, CATALOG_GROUPS } from '@/components/tools/catalog'
 import { buttonVariants } from '@/components/ui/button'
@@ -17,8 +25,8 @@ export function HomePage() {
       <div className="grid gap-10 pt-2 pb-12 sm:pt-4 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:gap-12 lg:pb-14">
         <section aria-labelledby="home-heading" className="min-w-0">
           <p className="mb-5 flex items-center gap-2.5 text-xs font-semibold tracking-[0.12em] text-primary uppercase">
-            <span className="h-px w-7 bg-primary/60" aria-hidden="true" />
-            A little clarity for your money
+            <span className="h-px w-7 bg-primary/60" aria-hidden="true" />A little clarity for your
+            money
           </p>
           <h1
             id="home-heading"
@@ -29,10 +37,7 @@ export function HomePage() {
           <p className="mt-5 max-w-[29rem] text-base leading-relaxed text-muted-foreground sm:text-lg">
             A private sketch of tax, pay, a loan, or savings goals. All data stays on device.
           </p>
-          <a
-            href="#calculators"
-            className={cn(buttonVariants({ size: 'lg' }), 'mt-7 gap-3 px-5')}
-          >
+          <a href="#calculators" className={cn(buttonVariants({ size: 'lg' }), 'mt-7 gap-3 px-5')}>
             Browse calculators
             <ArrowDown className="size-4" aria-hidden="true" />
           </a>
@@ -86,7 +91,10 @@ export function HomePage() {
       <section aria-labelledby="calculators" className="border-t border-border pt-8 sm:pt-9">
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           <div>
-            <h2 id="calculators" className="scroll-mt-24 text-2xl font-semibold tracking-tight sm:text-[1.75rem]">
+            <h2
+              id="calculators"
+              className="scroll-mt-24 text-2xl font-semibold tracking-tight sm:text-[1.75rem]"
+            >
               The calculators
             </h2>
             <p className="mt-2 text-sm text-muted-foreground sm:text-base">
@@ -103,7 +111,10 @@ export function HomePage() {
             const details = GROUP_DETAILS[group.label]
             const Icon = details.icon
             return (
-              <div key={group.label} className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6">
+              <div
+                key={group.label}
+                className="min-w-0 rounded-2xl border border-border bg-card p-5 sm:p-6"
+              >
                 <div className="flex items-center gap-3">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-primary">
                     <Icon className="size-[19px]" strokeWidth={1.7} aria-hidden="true" />
@@ -128,7 +139,10 @@ export function HomePage() {
                               {CATALOG_BLURB[id]}
                             </span>
                           </span>
-                          <ArrowUpRight className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" aria-hidden="true" />
+                          <ArrowUpRight
+                            className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
+                            aria-hidden="true"
+                          />
                         </Link>
                       </li>
                     )
@@ -143,7 +157,10 @@ export function HomePage() {
           <p className="text-xs leading-relaxed text-muted-foreground">
             Estimates only. Not tax, legal, or lending advice.
           </p>
-          <Link to="/tools" className="inline-flex items-center gap-2 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Link
+            to="/tools"
+            className="inline-flex items-center gap-2 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             All calculators
             <ArrowRight className="size-4" aria-hidden="true" />
           </Link>

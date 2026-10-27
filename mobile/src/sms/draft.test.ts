@@ -66,10 +66,7 @@ describe('draftSms', () => {
   })
 
   it('collapses the credit leg into the same transfer, not a second income', () => {
-    const drafted = book(
-      'JD-ICICIB-T',
-      'Rs.5,000.00 credited to A/c XX2222 from A/c XX1111. IMPS.',
-    )
+    const drafted = book('JD-ICICIB-T', 'Rs.5,000.00 credited to A/c XX2222 from A/c XX1111. IMPS.')
     expect(drafted.kind).toBe('transfer')
     expect(drafted.direction).toBe('debit')
     expect(drafted.accountId).toBe('hdfc-1')
@@ -77,9 +74,11 @@ describe('draftSms', () => {
   })
 
   it('keeps an own-account debit out of spend when the other account is not saved yet', () => {
-    const drafted = book('VM-HDFCBK-S', 'Rs.5,000.00 debited from A/c XX1111 to your own account.', [
-      hdfc,
-    ])
+    const drafted = book(
+      'VM-HDFCBK-S',
+      'Rs.5,000.00 debited from A/c XX1111 to your own account.',
+      [hdfc],
+    )
     expect(drafted.kind).toBe('transfer')
     expect(drafted.accountId).toBe('hdfc-1')
     expect(drafted.counterpartyAccountId).toBeNull()
@@ -204,10 +203,7 @@ describe('mergeTransfer', () => {
       'VM-HDFCBK-S',
       'Rs.500.00 debited from A/c XX1111. UPI Ref 210987654321.',
     )
-    const fee = asMovement(
-      'JD-ICICIB-T',
-      'Rs.499.00 credited to A/c XX2222. UPI Ref 210987654321.',
-    )
+    const fee = asMovement('JD-ICICIB-T', 'Rs.499.00 credited to A/c XX2222. UPI Ref 210987654321.')
     const sameAccount = asMovement(
       'VM-HDFCBK-S',
       'Rs.500.00 credited to A/c XX1111. UPI Ref 210987654321.',
@@ -257,7 +253,13 @@ describe('mergeTransfer', () => {
 
 describe('reversalMatches', () => {
   it('requires a full amount and compatible debit identity', () => {
-    const debit = { upiRef: '210987654321', amountPaise: 50000, direction: 'debit' as const, institution: 'hdfc' as const, accountLast4: '1111' }
+    const debit = {
+      upiRef: '210987654321',
+      amountPaise: 50000,
+      direction: 'debit' as const,
+      institution: 'hdfc' as const,
+      accountLast4: '1111',
+    }
     expect(reversalMatches(debit, { ...debit })).toBe(true)
     expect(reversalMatches(debit, { ...debit, upiRef: '999999999999' })).toBe(false)
     expect(reversalMatches(debit, { ...debit, amountPaise: 10000 })).toBe(false)

@@ -73,10 +73,10 @@ export const defaultCapitalGainsValues: CapitalGainsFormValues = {
 export function hasBothDates(buyDate: string, sellDate: string): boolean {
   return Boolean(
     buyDate &&
-      sellDate &&
-      /^\d{4}-\d{2}-\d{2}$/.test(buyDate) &&
-      /^\d{4}-\d{2}-\d{2}$/.test(sellDate) &&
-      sellDate >= buyDate,
+    sellDate &&
+    /^\d{4}-\d{2}-\d{2}$/.test(buyDate) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(sellDate) &&
+    sellDate >= buyDate,
   )
 }
 
@@ -84,8 +84,7 @@ export function toCapitalGainsInput(values: CapitalGainsFormValues): CapitalGain
   return {
     lines: values.lines.map((l) => {
       const useDates = hasBothDates(l.buyDate, l.sellDate)
-      const debtFlag =
-        l.assetClass === 'debtMf' ? l.debtMfAcquiredOnOrAfterApr2023 : undefined
+      const debtFlag = l.assetClass === 'debtMf' ? l.debtMfAcquiredOnOrAfterApr2023 : undefined
       const resolved = resolveHoldingTerm({
         assetClass: l.assetClass,
         termMode: useDates ? 'dates' : 'manual',

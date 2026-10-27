@@ -44,7 +44,10 @@ export function normalizeSmsRule(input: SmsRuleInput, id = input.id ?? newId()):
   if (typeof input.when.amountLessThanPaise === 'number' && input.when.amountLessThanPaise > 0) {
     when.amountLessThanPaise = Math.round(input.when.amountLessThanPaise)
   }
-  if (typeof input.when.amountGreaterThanPaise === 'number' && input.when.amountGreaterThanPaise > 0) {
+  if (
+    typeof input.when.amountGreaterThanPaise === 'number' &&
+    input.when.amountGreaterThanPaise > 0
+  ) {
     when.amountGreaterThanPaise = Math.round(input.when.amountGreaterThanPaise)
   }
   if (typeof input.when.amountIsPaise === 'number' && input.when.amountIsPaise > 0) {
@@ -63,7 +66,12 @@ export function normalizeSmsRule(input: SmsRuleInput, id = input.id ?? newId()):
     const label = then.label?.trim() || undefined
     const accountId = then.accountId?.trim() || undefined
     if (!merchant && !category && !label && !accountId) return null
-    return { id, source: 'user', when, then: { action: 'label', merchant, category, label, accountId } }
+    return {
+      id,
+      source: 'user',
+      when,
+      then: { action: 'label', merchant, category, label, accountId },
+    }
   }
   if (then.action === 'ignore' || then.action === 'transfer' || then.action === 'review') {
     return { id, source: 'user', when, then: { action: then.action } }
@@ -100,7 +108,7 @@ function parseStored(id: string, whenJson: string, thenJson: string): SmsRule | 
 
 /** User rules in the order they should run. Shipped names are not in this table. */
 export async function loadSmsRules(database?: SQLiteDatabase): Promise<SmsRule[]> {
-  const db = database ?? await getDb()
+  const db = database ?? (await getDb())
   const rows = await db.getAllAsync<{ id: string; when_json: string; then_json: string }>(
     `SELECT id, when_json, then_json FROM sms_rules ORDER BY position ASC, created_at ASC`,
   )

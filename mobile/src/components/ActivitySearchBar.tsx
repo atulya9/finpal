@@ -1,13 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  Keyboard,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
+import { Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useReportTourAnchor } from './TourAnchor'
 import { useThemedStyles } from '../ThemeContext'
@@ -78,12 +70,7 @@ export function ActivitySearchBar({
       style={[styles.wrap, { bottom: keyboardLift }]}
     >
       <View style={styles.field}>
-        <Ionicons
-          name="search"
-          size={18}
-          color={colors.textMuted}
-          style={styles.searchIcon}
-        />
+        <Ionicons name="search" size={18} color={colors.textMuted} style={styles.searchIcon} />
         <TextInput
           value={value}
           onChangeText={onChangeText}
@@ -120,23 +107,16 @@ export function ActivitySearchBar({
       ) : null}
       <Pressable
         onPress={onFilterPress}
-        style={({ pressed }) => [
-          styles.filterBtn,
-          pressed && styles.filterPressed,
-        ]}
+        style={({ pressed }) => [styles.filterBtn, pressed && styles.filterPressed]}
         accessibilityRole="button"
         accessibilityLabel={
-          filterCount > 0
-            ? `Filter activity, ${filterCount} active`
-            : 'Filter activity'
+          filterCount > 0 ? `Filter activity, ${filterCount} active` : 'Filter activity'
         }
       >
         <Ionicons name="options-outline" size={20} color={colors.onPrimary} />
         {filterCount > 0 ? (
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>
-              {filterCount > 9 ? '9+' : String(filterCount)}
-            </Text>
+            <Text style={styles.badgeText}>{filterCount > 9 ? '9+' : String(filterCount)}</Text>
           </View>
         ) : null}
       </Pressable>
@@ -158,88 +138,88 @@ const floatShadow = Platform.select({
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  wrap: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    paddingBottom: space.sm,
-  },
-  field: {
-    flex: 1,
-    minHeight: touchMin,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingLeft: space.md,
-    paddingRight: space.sm,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    ...floatShadow,
-  },
-  searchIcon: {
-    marginRight: space.sm,
-  },
-  input: {
-    flex: 1,
-    minWidth: 0,
-    paddingVertical: space.sm,
-    fontSize: font.body,
-    color: colors.text,
-  },
-  clearBtn: {
-    minWidth: touchMin - space.sm,
-    minHeight: touchMin - space.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterBtn: {
-    width: touchMin,
-    height: touchMin,
-    borderRadius: touchMin / 2,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...floatShadow,
-  },
-  clearFiltersBtn: {
-    width: touchMin,
-    height: touchMin,
-    borderRadius: touchMin / 2,
-    backgroundColor: colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...floatShadow,
-  },
-  filterPressed: {
-    opacity: opacity.pressed,
-  },
-  badge: {
-    position: 'absolute',
-    top: -space.xs,
-    right: -space.xs,
-    minWidth: 18,
-    height: 18,
-    borderRadius: radius.pill,
-    paddingHorizontal: space.xs,
-    backgroundColor: colors.text,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: colors.surface,
-  },
-  badgeText: {
-    color: colors.background,
-    fontSize: 10, // design-exempt: fits 18pt badge
-    fontWeight: '700',
-  },
+    wrap: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      paddingHorizontal: space.lg,
+      paddingTop: space.sm,
+      paddingBottom: space.sm,
+    },
+    field: {
+      flex: 1,
+      minHeight: touchMin,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingLeft: space.md,
+      paddingRight: space.sm,
+      borderRadius: radius.pill,
+      backgroundColor: colors.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      ...floatShadow,
+    },
+    searchIcon: {
+      marginRight: space.sm,
+    },
+    input: {
+      flex: 1,
+      minWidth: 0,
+      paddingVertical: space.sm,
+      fontSize: font.body,
+      color: colors.text,
+    },
+    clearBtn: {
+      minWidth: touchMin - space.sm,
+      minHeight: touchMin - space.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    filterBtn: {
+      width: touchMin,
+      height: touchMin,
+      borderRadius: touchMin / 2,
+      backgroundColor: colors.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      ...floatShadow,
+    },
+    clearFiltersBtn: {
+      width: touchMin,
+      height: touchMin,
+      borderRadius: touchMin / 2,
+      backgroundColor: colors.surface,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      ...floatShadow,
+    },
+    filterPressed: {
+      opacity: opacity.pressed,
+    },
+    badge: {
+      position: 'absolute',
+      top: -space.xs,
+      right: -space.xs,
+      minWidth: 18,
+      height: 18,
+      borderRadius: radius.pill,
+      paddingHorizontal: space.xs,
+      backgroundColor: colors.text,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderWidth: 2,
+      borderColor: colors.surface,
+    },
+    badgeText: {
+      color: colors.background,
+      fontSize: 10, // design-exempt: fits 18pt badge
+      fontWeight: '700',
+    },
   })
 }

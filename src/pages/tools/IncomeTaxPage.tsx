@@ -30,14 +30,8 @@ import { ToolDock } from '@/components/tools/ToolDock'
 import { ToolExplainer } from '@/components/tools/ToolExplainer'
 import { ToolSplit } from '@/components/tools/ToolSplit'
 import { TransferAppliedBanner } from '@/components/tools/TransferAppliedBanner'
-import {
-  loadCalculatorValues,
-  saveCalculatorValues,
-} from '@/lib/income-tax-storage'
-import {
-  loadCalculatorUiState,
-  saveCalculatorUiState,
-} from '@/lib/income-tax-ui-storage'
+import { loadCalculatorValues, saveCalculatorValues } from '@/lib/income-tax-storage'
+import { loadCalculatorUiState, saveCalculatorUiState } from '@/lib/income-tax-ui-storage'
 import { formatInr } from '@/lib/format'
 import {
   applyIncomeTaxTransfer,
@@ -71,10 +65,13 @@ export function IncomeTaxPage() {
 
   const saveDebounced = useDebouncedSave(saveCalculatorValues)
 
-  const handleChange = useCallback((next: CalculatorFormValues) => {
-    setValues(next)
-    saveDebounced(next)
-  }, [saveDebounced])
+  const handleChange = useCallback(
+    (next: CalculatorFormValues) => {
+      setValues(next)
+      saveDebounced(next)
+    },
+    [saveDebounced],
+  )
 
   const [uiState, setUiState] = useState(() => loadCalculatorUiState())
   const { exemptionsOpen, section80Open, additionalOpen } = uiState
@@ -153,9 +150,7 @@ export function IncomeTaxPage() {
     values.slabCapitalGains > 0
 
   const usedDeductions =
-    old.salaryExemptionsApplied > 0 ||
-    old.chapterViaApplied > 0 ||
-    old.section80Ccd2Applied > 0
+    old.salaryExemptionsApplied > 0 || old.chapterViaApplied > 0 || old.section80Ccd2Applied > 0
 
   const regimeLabel = isTie
     ? old.totalTax === 0
@@ -201,139 +196,139 @@ export function IncomeTaxPage() {
         <ToolSplit
           inputs={
             <>
-        <section className="space-y-3">
-          <SectionLabel title="Income & profile" />
-          <BasicsSection />
-        </section>
+              <section className="space-y-3">
+                <SectionLabel title="Income & profile" />
+                <BasicsSection />
+              </section>
 
-        <CollapsibleSection
-          title="Salary exemptions"
-          subtitle="Optional HRA, LTA, and professional tax for the old regime"
-          open={exemptionsOpen}
-          onToggle={() => setExemptionsOpen((o) => !o)}
-        >
-          <SalaryExemptionsSection />
-        </CollapsibleSection>
+              <CollapsibleSection
+                title="Salary exemptions"
+                subtitle="Optional HRA, LTA, and professional tax for the old regime"
+                open={exemptionsOpen}
+                onToggle={() => setExemptionsOpen((o) => !o)}
+              >
+                <SalaryExemptionsSection />
+              </CollapsibleSection>
 
-        <CollapsibleSection
-          title="Section 80 deductions"
-          subtitle="80C, 80D, NPS (80CCD(2) also helps under new regime)"
-          open={section80Open}
-          onToggle={() => setSection80Open((o) => !o)}
-        >
-          <Section80Section />
-        </CollapsibleSection>
+              <CollapsibleSection
+                title="Section 80 deductions"
+                subtitle="80C, 80D, NPS (80CCD(2) also helps under new regime)"
+                open={section80Open}
+                onToggle={() => setSection80Open((o) => !o)}
+              >
+                <Section80Section />
+              </CollapsibleSection>
 
-        <CollapsibleSection
-          title="Additional information"
-          subtitle="Business, property, capital gains, and ITR profile flags"
-          open={additionalOpen}
-          onToggle={() => setAdditionalOpen((o) => !o)}
-        >
-          <AdditionalInfoSection />
-        </CollapsibleSection>
+              <CollapsibleSection
+                title="Additional information"
+                subtitle="Business, property, capital gains, and ITR profile flags"
+                open={additionalOpen}
+                onToggle={() => setAdditionalOpen((o) => !o)}
+              >
+                <AdditionalInfoSection />
+              </CollapsibleSection>
             </>
           }
           result={
-        <section className="space-y-4">
-          <SectionLabel title="Tax estimate" />
+            <section className="space-y-4">
+              <SectionLabel title="Tax estimate" />
 
-          {hasIncome ? (
-            <HeroSurface>
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                  <Sparkles className="size-3" />
-                  Recommendation
-                </div>
-                {itrIsProvisional && (
-                  <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
-                    ITR may change with more details
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-4">
-                <div className="min-w-0 space-y-2">
-                  <p className="text-xl font-semibold tracking-tight sm:text-2xl">
-                    {isTie ? (
-                      <>
-                        <span className="text-primary">{regimeLabel}</span>
-                        {' · file '}
-                        <span className="text-primary">
-                          {FORM_LABELS[itrRecommendation.recommended]}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        Use the <span className="text-primary">{regimeLabel}</span>
-                        {' · file '}
-                        <span className="text-primary">
-                          {FORM_LABELS[itrRecommendation.recommended]}
-                        </span>
-                      </>
-                    )}
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                    {isTie && regimeHeadline && (
-                      <span className="font-medium text-foreground">{regimeHeadline}</span>
-                    )}
-                    {savings > 0 && !isTie && (
-                      <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
-                        <TrendingDown className="size-3.5" />
-                        Save {formatInr(savings)} vs the other regime
-                        {usedDeductions && recommended === 'old' ? ' after deductions' : ''}
+              {hasIncome ? (
+                <HeroSurface>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                      <Sparkles className="size-3" />
+                      Recommendation
+                    </div>
+                    {itrIsProvisional && (
+                      <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                        ITR may change with more details
                       </span>
                     )}
-                    <span className="inline-flex items-center gap-1.5">
-                      <FileText className="size-3.5 text-primary" />
-                      {itrIsProvisional
-                        ? 'Likely ITR from current inputs'
-                        : itrRecommendation.summary}
-                    </span>
                   </div>
 
-                  <a
-                    href={`#${ITR_DETAILS_ID}`}
-                    className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline-offset-4 hover:underline"
-                  >
-                    Why this ITR form?
-                    <ArrowDownRight className="size-3.5" />
-                  </a>
-                </div>
+                  <div className="flex flex-col gap-4">
+                    <div className="min-w-0 space-y-2">
+                      <p className="text-xl font-semibold tracking-tight sm:text-2xl">
+                        {isTie ? (
+                          <>
+                            <span className="text-primary">{regimeLabel}</span>
+                            {' · file '}
+                            <span className="text-primary">
+                              {FORM_LABELS[itrRecommendation.recommended]}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            Use the <span className="text-primary">{regimeLabel}</span>
+                            {' · file '}
+                            <span className="text-primary">
+                              {FORM_LABELS[itrRecommendation.recommended]}
+                            </span>
+                          </>
+                        )}
+                      </p>
 
-                <div className="grid w-full grid-cols-2 gap-2">
-                  <SummaryChip
-                    label="New regime"
-                    amount={neu.totalTax}
-                    active={isTie || recommended === 'new'}
-                    tie={isTie}
-                  />
-                  <SummaryChip
-                    label="Old regime"
-                    amount={old.totalTax}
-                    active={isTie || recommended === 'old'}
-                    tie={isTie}
-                  />
-                </div>
-              </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                        {isTie && regimeHeadline && (
+                          <span className="font-medium text-foreground">{regimeHeadline}</span>
+                        )}
+                        {savings > 0 && !isTie && (
+                          <span className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400">
+                            <TrendingDown className="size-3.5" />
+                            Save {formatInr(savings)} vs the other regime
+                            {usedDeductions && recommended === 'old' ? ' after deductions' : ''}
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1.5">
+                          <FileText className="size-3.5 text-primary" />
+                          {itrIsProvisional
+                            ? 'Likely ITR from current inputs'
+                            : itrRecommendation.summary}
+                        </span>
+                      </div>
 
-              <HandoffCallout
-                target="advance-tax"
-                title="Next: plan advance tax"
-                description={`Send ${formatInr(isTie || recommended === 'new' ? neu.totalTax : old.totalTax)} (recommended regime) — stays on this device`}
-                buttonLabel="Open advance tax"
-                buildTransfer={() =>
-                  buildIncomeTaxToAdvanceTaxTransfer(
-                    isTie || recommended === 'new' ? neu.totalTax : old.totalTax,
-                  )
-                }
-              />
-            </HeroSurface>
-          ) : (
-            <EmptyResult>Enter income above to see regime and ITR recommendations.</EmptyResult>
-          )}
-        </section>
+                      <a
+                        href={`#${ITR_DETAILS_ID}`}
+                        className="inline-flex items-center gap-1 text-sm font-semibold text-primary underline-offset-4 hover:underline"
+                      >
+                        Why this ITR form?
+                        <ArrowDownRight className="size-3.5" />
+                      </a>
+                    </div>
+
+                    <div className="grid w-full grid-cols-2 gap-2">
+                      <SummaryChip
+                        label="New regime"
+                        amount={neu.totalTax}
+                        active={isTie || recommended === 'new'}
+                        tie={isTie}
+                      />
+                      <SummaryChip
+                        label="Old regime"
+                        amount={old.totalTax}
+                        active={isTie || recommended === 'old'}
+                        tie={isTie}
+                      />
+                    </div>
+                  </div>
+
+                  <HandoffCallout
+                    target="advance-tax"
+                    title="Next: plan advance tax"
+                    description={`Send ${formatInr(isTie || recommended === 'new' ? neu.totalTax : old.totalTax)} (recommended regime) — stays on this device`}
+                    buttonLabel="Open advance tax"
+                    buildTransfer={() =>
+                      buildIncomeTaxToAdvanceTaxTransfer(
+                        isTie || recommended === 'new' ? neu.totalTax : old.totalTax,
+                      )
+                    }
+                  />
+                </HeroSurface>
+              ) : (
+                <EmptyResult>Enter income above to see regime and ITR recommendations.</EmptyResult>
+              )}
+            </section>
           }
         />
 
@@ -369,9 +364,7 @@ export function IncomeTaxPage() {
         <ToolDock
           label={hasIncome ? (isTie ? 'Either regime' : regimeLabel) : 'Tax estimate'}
           amount={
-            hasIncome
-              ? formatInr((!isTie && recommended === 'old' ? old : neu).totalTax)
-              : '—'
+            hasIncome ? formatInr((!isTie && recommended === 'old' ? old : neu).totalTax) : '—'
           }
           aside={hasIncome ? itrRecommendation.recommended : undefined}
           saving={hasIncome && !isTie && savings > 0 ? formatInr(savings) : undefined}
@@ -406,9 +399,7 @@ function CollapsibleSection({
           <span className="block text-base font-semibold tracking-tight text-foreground">
             {title}
           </span>
-          {!open && (
-            <span className="mt-0.5 block text-xs text-muted-foreground">{subtitle}</span>
-          )}
+          {!open && <span className="mt-0.5 block text-xs text-muted-foreground">{subtitle}</span>}
         </span>
         <ChevronDown
           className={cn(

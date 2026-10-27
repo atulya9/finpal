@@ -16,9 +16,9 @@ export function AdditionalInfoSection() {
       description="Business, property, capital gains (special rates), and ITR profile flags"
     >
       <p className="text-xs text-muted-foreground">
-        Enter house property and business as <strong className="text-foreground">net taxable</strong>{' '}
-        amounts (loss as a negative). No automatic 30% / interest / set-off caps. Capital gains use
-        special rates (not slab rates).
+        Enter house property and business as{' '}
+        <strong className="text-foreground">net taxable</strong> amounts (loss as a negative). No
+        automatic 30% / interest / set-off caps. Capital gains use special rates (not slab rates).
       </p>
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="space-y-2">

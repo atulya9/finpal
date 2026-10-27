@@ -13,9 +13,7 @@ const optionalPercent = optionalNumber.refine(
 )
 
 const optionalYears = optionalNumber.refine(
-  (v) =>
-    v == null ||
-    (Number.isInteger(v) && v >= 0 && v <= Math.floor(LOAN_EMI_MAX_MONTHS / 12)),
+  (v) => v == null || (Number.isInteger(v) && v >= 0 && v <= Math.floor(LOAN_EMI_MAX_MONTHS / 12)),
   `Must be a whole number between 0 and ${Math.floor(LOAN_EMI_MAX_MONTHS / 12)}`,
 )
 
@@ -31,9 +29,7 @@ const optionalMonths = z
   .nullable()
 
 const everyMonthsField = optionalNumber.refine(
-  (v) =>
-    v == null ||
-    (Number.isInteger(v) && v >= 1 && v <= LOAN_EMI_MAX_MONTHS),
+  (v) => v == null || (Number.isInteger(v) && v >= 1 && v <= LOAN_EMI_MAX_MONTHS),
   `Must be a whole number between 1 and ${LOAN_EMI_MAX_MONTHS}`,
 )
 
@@ -50,9 +46,7 @@ export const prepaymentLineSchema = z.object({
 
 export type PrepaymentLineForm = z.infer<typeof prepaymentLineSchema>
 
-export function newPrepaymentLine(
-  partial?: Partial<PrepaymentLineForm>,
-): PrepaymentLineForm {
+export function newPrepaymentLine(partial?: Partial<PrepaymentLineForm>): PrepaymentLineForm {
   return {
     id: partial?.id ?? newId('prepay'),
     label: partial?.label ?? '',
@@ -89,10 +83,8 @@ export function migratePrepaymentLine(raw: unknown): PrepaymentLineForm | null {
     amount: typeof p.amount === 'number' && Number.isFinite(p.amount) ? p.amount : 0,
     schedule,
     everyMonths,
-    atYear:
-      typeof p.atYear === 'number' && Number.isFinite(p.atYear) ? p.atYear : 1,
-    atMonth:
-      typeof p.atMonth === 'number' && Number.isFinite(p.atMonth) ? p.atMonth : 12,
+    atYear: typeof p.atYear === 'number' && Number.isFinite(p.atYear) ? p.atYear : 1,
+    atMonth: typeof p.atMonth === 'number' && Number.isFinite(p.atMonth) ? p.atMonth : 12,
   })
 }
 

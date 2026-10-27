@@ -1,13 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useFocusEffect } from '@react-navigation/native'
-import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { historyFacetResolves, type HistoryFacet } from '../activityFilters'
 import { activityTotals } from '../activityTotals'
@@ -127,10 +120,7 @@ export function MonthDetailScreen({
     }, [month, refreshKey]),
   )
 
-  const catalogs = useMemo(
-    () => (ready ? toCatalogs(ready) : null),
-    [ready],
-  )
+  const catalogs = useMemo(() => (ready ? toCatalogs(ready) : null), [ready])
   const name = catalogs ? monthDetailFacetName(facet, catalogs) : ''
   const rows = useMemo(
     () => (catalogs ? monthDetailRows(ready?.rows ?? [], facet, catalogs) : []),
@@ -203,9 +193,7 @@ export function MonthDetailScreen({
         curr
           ? {
               ...curr,
-              rows: curr.rows.map((row) =>
-                chosen.has(row.id) ? { ...row, ignored } : row,
-              ),
+              rows: curr.rows.map((row) => (chosen.has(row.id) ? { ...row, ignored } : row)),
             }
           : curr,
       )
@@ -285,9 +273,7 @@ export function MonthDetailScreen({
                 iconSize={18}
                 label={unignoreSelected ? 'Unignore' : 'Ignore'}
                 disabled={selectedCount === 0}
-                accessibilityLabel={
-                  unignoreSelected ? 'Unignore selected' : 'Ignore selected'
-                }
+                accessibilityLabel={unignoreSelected ? 'Unignore selected' : 'Ignore selected'}
                 onPress={applySelectedIgnore}
                 style={styles.barAction}
               />

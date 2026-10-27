@@ -23,10 +23,7 @@ export function LabelBars({ labels, labelId, onPressLabel, monthLabel }: Props) 
   const { scheme } = useTheme()
   const { colors, styles } = useThemedStyles(makeStyles)
   const [trackW, setTrackW] = useState(0)
-  const maxPaise = Math.max(
-    1,
-    ...labels.map((item) => Math.max(item.spendPaise, item.incomePaise)),
-  )
+  const maxPaise = Math.max(1, ...labels.map((item) => Math.max(item.spendPaise, item.incomePaise)))
 
   return (
     <View style={styles.wrap}>
@@ -58,18 +55,14 @@ export function LabelBars({ labels, labelId, onPressLabel, monthLabel }: Props) 
                     : '0'}
               </Text>
             </View>
-            <View
-              style={styles.track}
-              onLayout={(e) => setTrackW(e.nativeEvent.layout.width)}
-            >
+            <View style={styles.track} onLayout={(e) => setTrackW(e.nativeEvent.layout.width)}>
               {barW > 0 ? (
                 <View
                   style={[
                     styles.fill,
                     {
                       width: barW,
-                      backgroundColor:
-                        item.spendPaise > 0 ? colors.debit : colors.credit,
+                      backgroundColor: item.spendPaise > 0 ? colors.debit : colors.credit,
                     },
                   ]}
                 />
@@ -90,11 +83,7 @@ export function LabelBars({ labels, labelId, onPressLabel, monthLabel }: Props) 
           <Pressable
             key={item.name}
             onPress={() => onPressLabel(item.name, id)}
-            style={({ pressed }) => [
-              styles.row,
-              styles.pressable,
-              pressed && styles.pressed,
-            ]}
+            style={({ pressed }) => [styles.row, styles.pressable, pressed && styles.pressed]}
             hitSlop={{ top: space.sm, bottom: space.sm }}
             accessibilityRole="button"
             accessibilityLabel={`Show ${item.name}${shownMonth}`}
@@ -109,48 +98,48 @@ export function LabelBars({ labels, labelId, onPressLabel, monthLabel }: Props) 
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  wrap: {
-    alignSelf: 'stretch',
-    gap: space.md,
-  },
-  row: {
-    gap: 6,
-  },
-  pressable: { cursor: 'pointer', justifyContent: 'center' },
-  pressed: { opacity: 0.92 },
-  legendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  swatch: {
-    width: 8,
-    height: 8,
-    borderRadius: 2,
-  },
-  legendName: {
-    flex: 1,
-    minWidth: 0,
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  legendValue: {
-    fontSize: font.small,
-    fontWeight: '700',
-  },
-  track: {
-    height: BAR_H,
-    borderRadius: BAR_H / 2,
-    backgroundColor: colors.surfaceMuted,
-    overflow: 'hidden',
-  },
-  fill: {
-    height: BAR_H,
-    borderRadius: BAR_H / 2,
-  },
-  debit: { color: colors.debit },
-  credit: { color: colors.credit },
-  muted: { color: colors.textMuted },
+    wrap: {
+      alignSelf: 'stretch',
+      gap: space.md,
+    },
+    row: {
+      gap: 6,
+    },
+    pressable: { cursor: 'pointer', justifyContent: 'center' },
+    pressed: { opacity: 0.92 },
+    legendRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    swatch: {
+      width: 8,
+      height: 8,
+      borderRadius: 2,
+    },
+    legendName: {
+      flex: 1,
+      minWidth: 0,
+      fontSize: font.small,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    legendValue: {
+      fontSize: font.small,
+      fontWeight: '700',
+    },
+    track: {
+      height: BAR_H,
+      borderRadius: BAR_H / 2,
+      backgroundColor: colors.surfaceMuted,
+      overflow: 'hidden',
+    },
+    fill: {
+      height: BAR_H,
+      borderRadius: BAR_H / 2,
+    },
+    debit: { color: colors.debit },
+    credit: { color: colors.credit },
+    muted: { color: colors.textMuted },
   })
 }

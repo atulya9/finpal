@@ -59,7 +59,9 @@ function originalLegs(row: OpenSms): Leg[] {
   // A transfer's first direction comes from its linked texts, not the canonical debit.
   const legs: Leg[] = []
   for (const message of row.messages ?? []) {
-    const parsed = message.parsed ? { outcome: 'movement' as const, ...message.parsed } : parseSms(message)
+    const parsed = message.parsed
+      ? { outcome: 'movement' as const, ...message.parsed }
+      : parseSms(message)
     if (parsed.outcome === 'movement') {
       legs.push({ movement: parsed, receivedAt: message.receivedAt })
     }
@@ -87,16 +89,22 @@ function originalLegs(row: OpenSms): Leg[] {
 }
 
 function fits(value: string | null, expected: string | null): boolean {
-  return !value || !expected || value === expected ||
-    value.endsWith(expected) || expected.endsWith(value)
+  return (
+    !value ||
+    !expected ||
+    value === expected ||
+    value.endsWith(expected) ||
+    expected.endsWith(value)
+  )
 }
 
 /** A credit must name the destination bank; a debit must name the source bank. */
 function agreesWithTransfer(parsed: SmsMovement, row: OpenSms, legs: readonly Leg[]): boolean {
   if (parsed.amountPaise !== row.amountPaise) return false
-  const debitBank = row.institution ??
-    legs.find((leg) => leg.movement.direction === 'debit')?.movement.institution
-  const creditBank = row.counterpartyInstitution ??
+  const debitBank =
+    row.institution ?? legs.find((leg) => leg.movement.direction === 'debit')?.movement.institution
+  const creditBank =
+    row.counterpartyInstitution ??
     legs.find((leg) => leg.movement.direction === 'credit')?.movement.institution
   const ownEnd = parsed.direction === 'debit' ? row.accountLast4 : row.counterpartyLast4
   const otherEnd = parsed.direction === 'debit' ? row.counterpartyLast4 : row.accountLast4
@@ -106,8 +114,13 @@ function agreesWithTransfer(parsed: SmsMovement, row: OpenSms, legs: readonly Le
 }
 
 function closeInTime(left: number | undefined, right: number): boolean {
-  return Boolean(left && Number.isFinite(left) && Number.isFinite(right) && right > 0 &&
-    Math.abs(left - right) <= SMS_UNREFERENCED_PAIR_WINDOW_MS)
+  return Boolean(
+    left &&
+    Number.isFinite(left) &&
+    Number.isFinite(right) &&
+    right > 0 &&
+    Math.abs(left - right) <= SMS_UNREFERENCED_PAIR_WINDOW_MS,
+  )
 }
 
 /** Pair an unmatched opposite bank leg once, preserving the identity of every SMS. */
@@ -117,7 +130,11 @@ export function decideSmsCapture(
   open: readonly OpenSms[],
 ): SmsDecision {
   if (!message.id) return { type: 'skip' }
-  if (open.some((row) => row.originRef === message.id || row.messages?.some((sms) => sms.id === message.id))) {
+  if (
+    open.some(
+      (row) => row.originRef === message.id || row.messages?.some((sms) => sms.id === message.id),
+    )
+  ) {
     return { type: 'skip' }
   }
 
@@ -125,7 +142,9 @@ export function decideSmsCapture(
   if (parsed.outcome === 'ignore') return { type: 'skip' }
   if (parsed.outcome === 'review') return { type: 'review', review: parsed }
   if (parsed.outcome === 'reversal') {
-    const ids = open.filter((row) => !row.ignored && reversalMatches(row, parsed)).map((row) => row.id)
+    const ids = open
+      .filter((row) => !row.ignored && reversalMatches(row, parsed))
+      .map((row) => row.id)
     return ids.length > 0 ? { type: 'void', ids } : { type: 'skip' }
   }
 
@@ -142,8 +161,13 @@ export function decideSmsCapture(
     if (hasDirection && (!sharedReference || row.kind === 'transfer')) continue
     for (const leg of legs) {
       if (!sharedReference && !closeInTime(leg.receivedAt, message.receivedAt)) continue
-      if (!sharedReference && parsed.instrument !== 'other' && leg.movement.instrument !== 'other' &&
-          parsed.instrument !== leg.movement.instrument) continue
+      if (
+        !sharedReference &&
+        parsed.instrument !== 'other' &&
+        leg.movement.instrument !== 'other' &&
+        parsed.instrument !== leg.movement.instrument
+      )
+        continue
       const book = mergeTransfer(parsed, leg.movement, accounts)
       if (!book) continue
       candidates.push({ row, book })
@@ -160,8 +184,12 @@ export function decideSmsCapture(
 
   if (parsed.upiRef) {
     const sameRef = open.find((row) => row.confirmed !== false && row.upiRef === parsed.upiRef)
-    if (sameRef && !sameRef.ignored && sameRef.kind === 'transfer' &&
-        agreesWithTransfer(parsed, sameRef, originalLegs(sameRef))) {
+    if (
+      sameRef &&
+      !sameRef.ignored &&
+      sameRef.kind === 'transfer' &&
+      agreesWithTransfer(parsed, sameRef, originalLegs(sameRef))
+    ) {
       return { type: 'attach', id: sameRef.id }
     }
     if (sameRef) return { type: 'skip' }

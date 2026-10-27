@@ -43,18 +43,30 @@ beforeEach(() => {
 afterEach(() => sqlite.close())
 
 function insertLabel(id: string, name: string) {
-  sqlite.prepare(`INSERT INTO labels (id, name, sort_order, created_at, updated_at)
-    VALUES (?, ?, 0, '2026-10-01', '2026-10-01')`).run(id, name)
+  sqlite
+    .prepare(
+      `INSERT INTO labels (id, name, sort_order, created_at, updated_at)
+    VALUES (?, ?, 0, '2026-10-01', '2026-10-01')`,
+    )
+    .run(id, name)
 }
 
 function insertRule(id: string, then: Record<string, unknown>) {
-  sqlite.prepare(`INSERT INTO sms_rules (id, position, when_json, then_json, created_at, updated_at)
-    VALUES (?, ?, '{"merchantContains":["uber"]}', ?, '2026-10-01', '2026-10-01')`).run(id, 0, JSON.stringify(then))
+  sqlite
+    .prepare(
+      `INSERT INTO sms_rules (id, position, when_json, then_json, created_at, updated_at)
+    VALUES (?, ?, '{"merchantContains":["uber"]}', ?, '2026-10-01', '2026-10-01')`,
+    )
+    .run(id, 0, JSON.stringify(then))
 }
 
 function storedThen(id: string): Record<string, unknown> {
   return JSON.parse(
-    (sqlite.prepare('SELECT then_json FROM sms_rules WHERE id = ?').get(id) as { then_json: string }).then_json,
+    (
+      sqlite.prepare('SELECT then_json FROM sms_rules WHERE id = ?').get(id) as {
+        then_json: string
+      }
+    ).then_json,
   )
 }
 
@@ -78,10 +90,19 @@ describe('label SMS rule retargeting', () => {
 
   it('clears a deleted label from a rule that also sets a merchant and account', async () => {
     insertLabel('lab:weekend', 'weekend')
-    insertRule('r1', { action: 'label', merchant: 'Cafe', label: 'weekend', accountId: 'acct:salary' })
+    insertRule('r1', {
+      action: 'label',
+      merchant: 'Cafe',
+      label: 'weekend',
+      accountId: 'acct:salary',
+    })
     expect(await countRulesUsingLabels(['weekend'])).toBe(1)
     await deleteLabels(['weekend'])
-    expect(storedThen('r1')).toEqual({ action: 'label', merchant: 'Cafe', accountId: 'acct:salary' })
+    expect(storedThen('r1')).toEqual({
+      action: 'label',
+      merchant: 'Cafe',
+      accountId: 'acct:salary',
+    })
   })
 
   it('removes a rule that would only recreate the deleted label', async () => {
@@ -118,14 +139,18 @@ describe('label SMS rule retargeting', () => {
     expect(await countRulesUsingLabels(['weekend', 'WEEKEND', 'trip'])).toBe(2)
     await deleteLabels(['weekend', 'Trip'])
     expect(storedThen('r1')).toEqual({ action: 'label', category: 'food' })
-    expect(sqlite.prepare("SELECT COUNT(*) AS n FROM sms_rules WHERE id = 'r2'").get()).toEqual({ n: 0 })
+    expect(sqlite.prepare("SELECT COUNT(*) AS n FROM sms_rules WHERE id = 'r2'").get()).toEqual({
+      n: 0,
+    })
     expect(storedThen('r3')).toEqual({ action: 'label', label: 'work', category: 'food' })
   })
 
   it('rolls every rule change back when the label update fails', async () => {
     insertLabel('lab:work', 'work')
     insertRule('r1', { action: 'label', label: 'work' })
-    sqlite.exec('CREATE TRIGGER fail_label_update BEFORE UPDATE ON labels BEGIN SELECT RAISE(ABORT, \'boom\'); END')
+    sqlite.exec(
+      "CREATE TRIGGER fail_label_update BEFORE UPDATE ON labels BEGIN SELECT RAISE(ABORT, 'boom'); END",
+    )
     await expect(updateLabel('work', 'reimbursable')).rejects.toThrow('boom')
     expect(sqlite.prepare("SELECT name FROM labels WHERE name = 'work'").get()).toBeTruthy()
     expect(storedThen('r1')).toEqual({ action: 'label', label: 'work' })

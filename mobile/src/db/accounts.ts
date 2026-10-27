@@ -1,9 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
-import {
-  isAccountType,
-  parseAccountInput,
-  type AccountInput,
-} from './accountFields'
+import { isAccountType, parseAccountInput, type AccountInput } from './accountFields'
 import type { AccountLinkRow } from './accountLink'
 import { getDb } from './client'
 import { newId, nowIso } from './util'
@@ -35,7 +31,7 @@ export async function loadAccountRecords(): Promise<AccountRecord[]> {
 
 /** Every account row, including ones hidden by a delete or a merge. */
 export async function loadAccountLinkRows(database?: SQLiteDatabase): Promise<AccountLinkRow[]> {
-  const db = database ?? await getDb()
+  const db = database ?? (await getDb())
   const rows = await db.getAllAsync<AccountLinkRow>(
     `SELECT id, name, type, institution, last4, icon_key, emoji, archived_at, merged_into_id
      FROM accounts
@@ -44,9 +40,7 @@ export async function loadAccountLinkRows(database?: SQLiteDatabase): Promise<Ac
   return rows.map(normalizeLinkRow)
 }
 
-export async function createAccount(
-  input: AccountInput,
-): Promise<AccountRecord[]> {
+export async function createAccount(input: AccountInput): Promise<AccountRecord[]> {
   await createAccountRecord(input)
   return loadAccountRecords()
 }
@@ -59,7 +53,7 @@ export async function createAccountRecord(
   const parsed = parseAccountInput(input)
   if (!parsed) return null
 
-  const db = database ?? await getDb()
+  const db = database ?? (await getDb())
   const now = nowIso()
   const id = newId()
   await db.runAsync(
@@ -85,7 +79,7 @@ export async function patchAccountIdentity(
   patch: { name: string; institution: string | null; icon_key: string | null },
   database?: SQLiteDatabase,
 ): Promise<void> {
-  const db = database ?? await getDb()
+  const db = database ?? (await getDb())
   await db.runAsync(
     `UPDATE accounts
      SET name = ?, institution = ?, icon_key = ?, updated_at = ?
@@ -98,10 +92,7 @@ export async function patchAccountIdentity(
   )
 }
 
-export async function updateAccount(
-  id: string,
-  input: AccountInput,
-): Promise<AccountRecord[]> {
+export async function updateAccount(id: string, input: AccountInput): Promise<AccountRecord[]> {
   const parsed = parseAccountInput(input)
   if (!id || !parsed) return loadAccountRecords()
 
@@ -142,10 +133,7 @@ export async function deleteAccounts(ids: string[]): Promise<AccountRecord[]> {
       const row = await txn.getFirstAsync<{
         archived_at: string | null
         merged_into_id: string | null
-      }>(
-        'SELECT archived_at, merged_into_id FROM accounts WHERE id = ?',
-        id,
-      )
+      }>('SELECT archived_at, merged_into_id FROM accounts WHERE id = ?', id)
       // A merged account stays an alias of the keeper. Deleting the keeper handles it.
       if (!row || row.merged_into_id || row.archived_at) continue
 

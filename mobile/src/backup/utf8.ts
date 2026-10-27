@@ -7,9 +7,14 @@ export function decodeUtf8(bytes: Uint8Array): string {
       result += String.fromCharCode(first)
       continue
     }
-    const length = first >= 0xc2 && first <= 0xdf ? 2
-      : first >= 0xe0 && first <= 0xef ? 3
-      : first >= 0xf0 && first <= 0xf4 ? 4 : 0
+    const length =
+      first >= 0xc2 && first <= 0xdf
+        ? 2
+        : first >= 0xe0 && first <= 0xef
+          ? 3
+          : first >= 0xf0 && first <= 0xf4
+            ? 4
+            : 0
     if (length === 0 || i + length - 1 > bytes.length) throw new Error('Invalid UTF-8.')
     let codePoint = first & (0x7f >> length)
     for (let j = 1; j < length; j++) {
@@ -18,7 +23,11 @@ export function decodeUtf8(bytes: Uint8Array): string {
       codePoint = (codePoint << 6) | (next & 0x3f)
     }
     const minimum = length === 2 ? 0x80 : length === 3 ? 0x800 : 0x10000
-    if (codePoint < minimum || (codePoint >= 0xd800 && codePoint <= 0xdfff) || codePoint > 0x10ffff) {
+    if (
+      codePoint < minimum ||
+      (codePoint >= 0xd800 && codePoint <= 0xdfff) ||
+      codePoint > 0x10ffff
+    ) {
       throw new Error('Invalid UTF-8.')
     }
     result += String.fromCodePoint(codePoint)

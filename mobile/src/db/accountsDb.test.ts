@@ -80,7 +80,9 @@ describe('deleteAccounts', () => {
     expect((await loadAccountRecords()).map((account) => account.id)).toEqual(['hdfc'])
     expect((await deleteAccounts(['hdfc'])).map((account) => account.id)).toEqual([])
     expect(visibleIds()).toEqual([])
-    const tombstone = sqlite.prepare('SELECT archived_at, merged_into_id, last4 FROM accounts').get() as {
+    const tombstone = sqlite
+      .prepare('SELECT archived_at, merged_into_id, last4 FROM accounts')
+      .get() as {
       archived_at: string | null
       merged_into_id: string | null
       last4: string
@@ -88,22 +90,36 @@ describe('deleteAccounts', () => {
     expect(tombstone.archived_at).toBeTruthy()
     expect(tombstone.merged_into_id).toBeNull()
     expect(tombstone.last4).toBe('1111')
-    expect(sqlite.prepare('SELECT account_id FROM transactions').get()).toEqual({ account_id: null })
+    expect(sqlite.prepare('SELECT account_id FROM transactions').get()).toEqual({
+      account_id: null,
+    })
   })
 
   it('drops a deleted account from budgets but keeps it in saved filters', async () => {
     insertAccount('hdfc', '1111', 'hdfc')
     insertAccount('icici', '2222', 'icici')
     const json = JSON.stringify({ version: 1, kinds: ['spend'], accountIds: ['hdfc', 'icici'] })
-    sqlite.prepare(`INSERT INTO budgets
+    sqlite
+      .prepare(
+        `INSERT INTO budgets
       (id, amount_paise, starts_at, ends_at, repeats, every, color, filter_json, created_at, updated_at)
-      VALUES ('b1', 1, '2026-10-01', '2026-10-31', 1, 'month', '#0369a1', ?, '2026-10-01', '2026-10-01')`).run(json)
-    sqlite.prepare(`INSERT INTO saved_filters (id, name, filter_json, position, created_at, updated_at)
-      VALUES ('s1', 'Cards', ?, 0, '2026-10-01', '2026-10-01')`).run(json)
+      VALUES ('b1', 1, '2026-10-01', '2026-10-31', 1, 'month', '#0369a1', ?, '2026-10-01', '2026-10-01')`,
+      )
+      .run(json)
+    sqlite
+      .prepare(
+        `INSERT INTO saved_filters (id, name, filter_json, position, created_at, updated_at)
+      VALUES ('s1', 'Cards', ?, 0, '2026-10-01', '2026-10-01')`,
+      )
+      .run(json)
     const { deleteAccounts } = await import('./accounts')
     await deleteAccounts(['hdfc'])
-    const budget = sqlite.prepare("SELECT filter_json FROM budgets WHERE id = 'b1'").get() as { filter_json: string }
-    const saved = sqlite.prepare("SELECT filter_json FROM saved_filters WHERE id = 's1'").get() as { filter_json: string }
+    const budget = sqlite.prepare("SELECT filter_json FROM budgets WHERE id = 'b1'").get() as {
+      filter_json: string
+    }
+    const saved = sqlite.prepare("SELECT filter_json FROM saved_filters WHERE id = 's1'").get() as {
+      filter_json: string
+    }
     expect(JSON.parse(budget.filter_json).accountIds).toEqual(['icici'])
     expect(JSON.parse(saved.filter_json).accountIds).toEqual(['hdfc', 'icici'])
   })
@@ -130,9 +146,9 @@ describe('deleteAccounts', () => {
     const { deleteAccounts, mergeAccounts } = await import('./accounts')
     await mergeAccounts(['hdfc'], 'salary')
     await deleteAccounts(['hdfc'])
-    expect(
-      sqlite.prepare('SELECT merged_into_id FROM accounts WHERE id = ?').get('hdfc'),
-    ).toEqual({ merged_into_id: 'salary' })
+    expect(sqlite.prepare('SELECT merged_into_id FROM accounts WHERE id = ?').get('hdfc')).toEqual({
+      merged_into_id: 'salary',
+    })
     expect(visibleIds()).toEqual(['salary'])
   })
 })
@@ -149,13 +165,17 @@ describe('mergeAccounts', () => {
     await mergeAccounts(['icici'], 'salary')
     expect(visibleIds()).toEqual(['salary'])
     expect(
-      sqlite.prepare('SELECT id, merged_into_id FROM accounts WHERE id != ? ORDER BY id').all('salary'),
+      sqlite
+        .prepare('SELECT id, merged_into_id FROM accounts WHERE id != ? ORDER BY id')
+        .all('salary'),
     ).toEqual([
       { id: 'hdfc', merged_into_id: 'salary' },
       { id: 'icici', merged_into_id: 'salary' },
     ])
     expect(
-      sqlite.prepare('SELECT id, account_id, counterparty_account_id FROM transactions ORDER BY id').all(),
+      sqlite
+        .prepare('SELECT id, account_id, counterparty_account_id FROM transactions ORDER BY id')
+        .all(),
     ).toEqual([
       { id: 'from-hdfc', account_id: 'salary', counterparty_account_id: null },
       { id: 'to-hdfc', account_id: 'salary', counterparty_account_id: null },
@@ -186,9 +206,13 @@ describe('mergeAccounts', () => {
     await mergeAccounts(['hdfc'], 'salary')
     await deleteAccount('salary')
     expect(visibleIds()).toEqual([])
-    expect(sqlite.prepare('SELECT account_id FROM transactions').get()).toEqual({ account_id: null })
+    expect(sqlite.prepare('SELECT account_id FROM transactions').get()).toEqual({
+      account_id: null,
+    })
     const hidden = sqlite
-      .prepare('SELECT id, merged_into_id, archived_at IS NOT NULL AS hidden FROM accounts ORDER BY id')
+      .prepare(
+        'SELECT id, merged_into_id, archived_at IS NOT NULL AS hidden FROM accounts ORDER BY id',
+      )
       .all() as { id: string; merged_into_id: string | null; hidden: number }[]
     expect(hidden).toEqual([
       { id: 'hdfc', merged_into_id: null, hidden: 1 },

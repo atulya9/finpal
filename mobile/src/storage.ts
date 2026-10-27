@@ -23,8 +23,15 @@ export type { AppSettings } from './appSettings'
 export { getDb, newId } from './db/client'
 export { localMonthRange } from './db/util'
 export { loadSmsRules, saveUserSmsRules, type SmsRuleInput } from './db/smsRules'
-export { loadTransactionEditSnapshot, restoreTransactionEditSnapshot, type TransactionEditSnapshot } from './db/transactionEdits'
-export { loadMerchantPreferenceStatus, type MerchantPreferenceStatus } from './db/merchantPreferences'
+export {
+  loadTransactionEditSnapshot,
+  restoreTransactionEditSnapshot,
+  type TransactionEditSnapshot,
+} from './db/transactionEdits'
+export {
+  loadMerchantPreferenceStatus,
+  type MerchantPreferenceStatus,
+} from './db/merchantPreferences'
 export { undoMerchantPreference, type SaveEnrichmentOptions } from './db/smsEnrichment'
 export { differsFromPreference } from './merchantPreferenceDiff'
 export {
@@ -137,10 +144,7 @@ export function updateSettings(patch: SettingsPatch): Promise<AppSettings> {
  * Call after the ledger is open.
  */
 export async function noteExistingLedger(): Promise<AppSettings> {
-  const [settings, n] = await Promise.all([
-    loadSettings(),
-    countTransactions(),
-  ])
+  const [settings, n] = await Promise.all([loadSettings(), countTransactions()])
   if (n === 0 || (settings.hasSavedTransaction && settings.startSheetSeen)) {
     return settings
   }

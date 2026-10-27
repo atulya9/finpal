@@ -1,22 +1,13 @@
 import { clearAdvanceTaxValues, hasSavedAdvanceTaxValues } from '@/lib/advance-tax-storage'
-import {
-  clearCapitalGainsValues,
-  hasSavedCapitalGainsValues,
-} from '@/lib/capital-gains-storage'
+import { clearCapitalGainsValues, hasSavedCapitalGainsValues } from '@/lib/capital-gains-storage'
 import { clearFireValues, hasSavedFireValues } from '@/lib/fire-storage'
 import { clearHraValues, hasSavedHraValues } from '@/lib/hra-storage'
 import { clearCalculatorValues, hasSavedCalculatorValues } from '@/lib/income-tax-storage'
 import { clearCalculatorUiState } from '@/lib/income-tax-ui-storage'
 import { clearLoanEmiValues, hasSavedLoanEmiValues } from '@/lib/loan-emi-storage'
 import { clearLoanEmiUiState } from '@/lib/loan-emi-ui-storage'
-import {
-  clearStepUpSipValues,
-  hasSavedStepUpSipValues,
-} from '@/lib/step-up-sip-storage'
-import {
-  clearTakeHomeValues,
-  hasSavedTakeHomeValues,
-} from '@/lib/take-home-storage'
+import { clearStepUpSipValues, hasSavedStepUpSipValues } from '@/lib/step-up-sip-storage'
+import { clearTakeHomeValues, hasSavedTakeHomeValues } from '@/lib/take-home-storage'
 import { clearToolTransfer } from '@/lib/tool-transfer'
 import { TOOL_LABELS, TOOL_ORDER, type ToolId } from '@/tools/registry'
 
@@ -27,10 +18,7 @@ export type ToolStorageEntry = {
   clear: () => void
 }
 
-const STORAGE_BY_ID: Record<
-  ToolId,
-  { hasSaved: () => boolean; clear: () => void }
-> = {
+const STORAGE_BY_ID: Record<ToolId, { hasSaved: () => boolean; clear: () => void }> = {
   'income-tax': {
     hasSaved: hasSavedCalculatorValues,
     clear: clearCalculatorValues,

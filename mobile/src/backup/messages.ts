@@ -20,7 +20,10 @@ export type BackupPreview = {
 
 const WEAK_PASSPHRASE = `Use a passphrase with at least ${MIN_PASSPHRASE_LENGTH} characters.`
 
-export function passphraseValidationMessage(passphrase: string, confirmation: string): string | null {
+export function passphraseValidationMessage(
+  passphrase: string,
+  confirmation: string,
+): string | null {
   const normalized = passphrase.normalize('NFKC')
   if (!normalized.trim() || Array.from(normalized).length < MIN_PASSPHRASE_LENGTH) {
     return WEAK_PASSPHRASE
@@ -29,7 +32,8 @@ export function passphraseValidationMessage(passphrase: string, confirmation: st
 }
 
 export function backupErrorMessage(error: unknown): string {
-  if (!(error instanceof BackupError)) return "Finpal couldn't complete this step. Please try again."
+  if (!(error instanceof BackupError))
+    return "Finpal couldn't complete this step. Please try again."
   switch (error.code) {
     case 'not-a-backup':
       return 'This file is not a valid Finpal backup. Choose a Finpal backup file.'
@@ -94,14 +98,17 @@ export function formatBackupDate(value: string): string {
 export function formatBackupDateTime(value: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return 'Unknown date'
-  return date.toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).replaceAll('\u202f', ' ').replaceAll('\u00a0', ' ')
+  return date
+    .toLocaleString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+    .replaceAll('\u202f', ' ')
+    .replaceAll('\u00a0', ' ')
 }
 
 export function formatBackupDateRange(firstDate: string | null, lastDate: string | null): string {
