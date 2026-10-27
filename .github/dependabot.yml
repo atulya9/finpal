@@ -43,6 +43,9 @@ updates:
       - dependency-name: '@react-native-async-storage/*'
       - dependency-name: '@react-native-community/*'
       - dependency-name: '@sentry/react-native'
+      # TypeScript majors wait for Expo SDK support (TS 7 breaks the CommonJS plugin tests).
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
     groups:
       mobile-minor-and-patch:
         update-types: [minor, patch]
