@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  defaultCalculatorValues,
-  hasAdvancedItrAnswers,
-  toTaxEngineInput,
-} from './schema'
+import { defaultCalculatorValues, hasAdvancedItrAnswers, toTaxEngineInput } from './schema'
 
 describe('toTaxEngineInput', () => {
   it('maps RNOR through as rnor (not nonResident)', () => {
@@ -71,9 +67,7 @@ describe('hasAdvancedItrAnswers', () => {
   })
 
   it('detects business or CG', () => {
-    expect(
-      hasAdvancedItrAnswers({ ...defaultCalculatorValues, businessIncome: 1 }),
-    ).toBe(true)
+    expect(hasAdvancedItrAnswers({ ...defaultCalculatorValues, businessIncome: 1 })).toBe(true)
     expect(hasAdvancedItrAnswers({ ...defaultCalculatorValues, ltcg112A: 1 })).toBe(true)
   })
 

@@ -31,10 +31,12 @@ export const FOREIGN_KEY_DEPENDENTS: Readonly<Record<string, readonly string[]>>
 }
 
 /** The token after FROM or JOIN, and whether a comma follows it or its alias. */
-const READ_TABLE = /\b(?:FROM|JOIN)\s+([^\s,()]+)(?:\s+(?:AS\s+)?([A-Za-z_][A-Za-z0-9_]*))?\s*(,)?/gi
+const READ_TABLE =
+  /\b(?:FROM|JOIN)\s+([^\s,()]+)(?:\s+(?:AS\s+)?([A-Za-z_][A-Za-z0-9_]*))?\s*(,)?/gi
 const PLAIN_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 const WRITE_WORD = /\b(?:INSERT|UPDATE|DELETE|REPLACE)\b/i
-const WRITE_TABLE = /^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+([A-Za-z_][A-Za-z0-9_]*)/i
+const WRITE_TABLE =
+  /^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE(?:\s+OR\s+\w+)?|DELETE\s+FROM)\s+([A-Za-z_][A-Za-z0-9_]*)/i
 
 /**
  * Tables a read depends on. Null, so the read is never cached, when the statement
@@ -68,7 +70,8 @@ export function writtenTables(source: string): string[] | null {
 type CachedRead = { tables: readonly string[]; value: unknown }
 
 function copyRows(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map((row) => (row && typeof row === 'object' ? { ...row } : row))
+  if (Array.isArray(value))
+    return value.map((row) => (row && typeof row === 'object' ? { ...row } : row))
   return value && typeof value === 'object' ? { ...value } : value
 }
 
@@ -148,9 +151,17 @@ export function syncQueries(
   const view = Object.create(connection) as SQLiteDatabase
   Object.assign(view, {
     getAllAsync: async (source: string, ...params: unknown[]) =>
-      read('all', source, params, () => statement(source).executeSync(...(params as never[])).getAllSync()),
+      read('all', source, params, () =>
+        statement(source)
+          .executeSync(...(params as never[]))
+          .getAllSync(),
+      ),
     getFirstAsync: async (source: string, ...params: unknown[]) =>
-      read('first', source, params, () => statement(source).executeSync(...(params as never[])).getFirstSync()),
+      read('first', source, params, () =>
+        statement(source)
+          .executeSync(...(params as never[]))
+          .getFirstSync(),
+      ),
     runAsync: async (source: string, ...params: unknown[]): Promise<SQLiteRunResult> => {
       invalidate(source)
       const result = statement(source).executeSync(...(params as never[]))

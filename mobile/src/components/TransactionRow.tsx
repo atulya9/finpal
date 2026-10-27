@@ -91,18 +91,17 @@ export function TransactionRow({
   const held = item.confirmed === false && !item.ignored
   const quiet = item.ignored || held
   const accountCaption =
-    purpose === 'transfer'
-      ? formatAccountRoute(fromCaption, toCaption)
-      : fromCaption
+    purpose === 'transfer' ? formatAccountRoute(fromCaption, toCaption) : fromCaption
   const showAccount = Boolean(
-    item.accountId ||
-      item.accountName ||
-      item.accountLast4 ||
-      item.counterpartyAccountId,
+    item.accountId || item.accountName || item.accountLast4 || item.counterpartyAccountId,
   )
   // A transfer between two known accounts shows both marks: [from] 5544 → [to] 6321.
   const transferRoute =
-    purpose === 'transfer' && item.accountId && item.counterpartyAccountId && fromCaption && toCaption
+    purpose === 'transfer' &&
+    item.accountId &&
+    item.counterpartyAccountId &&
+    fromCaption &&
+    toCaption
       ? {
           from: fromCaption,
           to: toCaption,
@@ -140,9 +139,7 @@ export function TransactionRow({
       accessibilityLabel={
         item.ignored ? `${title}, ignored` : held ? `${title}, needs review` : title
       }
-      accessibilityHint={
-        selecting ? undefined : 'Opens the transaction. Hold to select.'
-      }
+      accessibilityHint={selecting ? undefined : 'Opens the transaction. Hold to select.'}
     >
       <View style={styles.rowEmoji} accessibilityElementsHidden>
         {mark.kind === 'emoji' ? (
@@ -170,9 +167,7 @@ export function TransactionRow({
           {title}
         </Text>
         <View style={styles.rowMeta}>
-          {held ? (
-            <Text style={[styles.rowMetaText, styles.rowMetaFixed]}>Review · </Text>
-          ) : null}
+          {held ? <Text style={[styles.rowMetaText, styles.rowMetaFixed]}>Review · </Text> : null}
           {showAccount ? (
             <>
               <AccountIcon
@@ -185,7 +180,8 @@ export function TransactionRow({
                 <>
                   <View style={styles.rowMetaAccount}>
                     <Text style={styles.rowMetaText} numberOfLines={1} ellipsizeMode="tail">
-                      {' '}{transferRoute.from}
+                      {' '}
+                      {transferRoute.from}
                     </Text>
                   </View>
                   <Text style={[styles.rowMetaText, styles.rowMetaFixed]}> → </Text>
@@ -197,18 +193,16 @@ export function TransactionRow({
                   />
                   <View style={styles.rowMetaAccount}>
                     <Text style={styles.rowMetaText} numberOfLines={1} ellipsizeMode="tail">
-                      {' '}{transferRoute.to}
+                      {' '}
+                      {transferRoute.to}
                     </Text>
                   </View>
                 </>
               ) : accountCaption ? (
                 <View style={styles.rowMetaAccount}>
-                  <Text
-                    style={styles.rowMetaText}
-                    numberOfLines={1}
-                    ellipsizeMode="tail"
-                  >
-                    {' '}{accountCaption}
+                  <Text style={styles.rowMetaText} numberOfLines={1} ellipsizeMode="tail">
+                    {' '}
+                    {accountCaption}
                   </Text>
                 </View>
               ) : null}
@@ -216,7 +210,11 @@ export function TransactionRow({
             </>
           ) : null}
           {/* The time gives way first, so the account stays readable. */}
-          <Text style={[styles.rowMetaText, styles.rowMetaTime]} numberOfLines={1} ellipsizeMode="tail">
+          <Text
+            style={[styles.rowMetaText, styles.rowMetaTime]}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
             {formatWhenRelative(item.createdAt)}
           </Text>
         </View>
@@ -250,9 +248,7 @@ export function TransactionRow({
       </Text>
       {selecting ? (
         <View style={[styles.checkbox, selected && styles.checkboxOn]}>
-          {selected ? (
-            <Ionicons name="checkmark" size={16} color={colors.onPrimary} />
-          ) : null}
+          {selected ? <Ionicons name="checkmark" size={16} color={colors.onPrimary} /> : null}
         </View>
       ) : null}
     </Pressable>

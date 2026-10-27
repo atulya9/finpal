@@ -6,7 +6,12 @@ import type { IncomingSms } from '../sms/capture'
 import { applyIncomingSms } from '../sms/applySms'
 import { SCHEMA_SQL, SEED_CATEGORIES } from './schema'
 import { refreshSmsEnrichment } from './smsEnrichment'
-import { latestReviewAt, loadTransactionById, setTransactionsIgnored, updateTransaction } from './transactions'
+import {
+  latestReviewAt,
+  loadTransactionById,
+  setTransactionsIgnored,
+  updateTransaction,
+} from './transactions'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock('./client', () => ({
@@ -22,8 +27,11 @@ beforeEach(() => {
   sqlite.exec('PRAGMA foreign_keys=ON')
   sqlite.exec(SCHEMA_SQL)
   for (const category of SEED_CATEGORIES) {
-    sqlite.prepare(`INSERT INTO categories
-      (id,name,emoji,kind,created_at,updated_at) VALUES (?,?,?,'spend','2026-10-01','2026-10-01')`)
+    sqlite
+      .prepare(
+        `INSERT INTO categories
+      (id,name,emoji,kind,created_at,updated_at) VALUES (?,?,?,'spend','2026-10-01','2026-10-01')`,
+      )
       .run(category.id, category.name, category.emoji)
   }
   sqlite.exec(`INSERT INTO accounts (id,name,type,last4,created_at,updated_at) VALUES
@@ -72,21 +80,27 @@ function reviewText(id: string): IncomingSms {
 }
 
 async function entry(message: IncomingSms) {
-  const id = sqlite.prepare('SELECT transaction_id FROM sms_messages WHERE message_id=?').get(message.id) as
-    | { transaction_id: string }
-    | undefined
+  const id = sqlite
+    .prepare('SELECT transaction_id FROM sms_messages WHERE message_id=?')
+    .get(message.id) as { transaction_id: string } | undefined
   if (!id) throw new Error(`no transaction for ${message.id}`)
   return (await loadTransactionById(id.transaction_id))!
 }
 
 function pins() {
-  return sqlite.prepare(`SELECT message_id, override_name, name_set, override_category_id, category_set,
+  return sqlite
+    .prepare(
+      `SELECT message_id, override_name, name_set, override_category_id, category_set,
     override_labels_json, override_kind, override_ignored
-    FROM sms_enrichments ORDER BY message_id`).all()
+    FROM sms_enrichments ORDER BY message_id`,
+    )
+    .all()
 }
 
 function stamp(id: string) {
-  return sqlite.prepare('SELECT ignored_at, confirmed_at, updated_at, kind, note FROM transactions WHERE id=?').get(id) as {
+  return sqlite
+    .prepare('SELECT ignored_at, confirmed_at, updated_at, kind, note FROM transactions WHERE id=?')
+    .get(id) as {
     ignored_at: string | null
     confirmed_at: string | null
     updated_at: string
@@ -96,18 +110,25 @@ function stamp(id: string) {
 }
 
 function insertManual(id: string, ignoredAt: string | null, confirmedAt: string | null) {
-  sqlite.prepare(`INSERT INTO transactions (
+  sqlite
+    .prepare(
+      `INSERT INTO transactions (
       id, amount_paise, direction, kind, origin, received_at, created_at, updated_at,
       note, confidence, confirmed_at, ignored_at
     ) VALUES (?, 15000, 'debit', 'spend', 'manual', '2026-10-08T01:00:00.000Z', '2026-10-08', '2026-10-08T01:00:00.000Z',
-      ?, 'high', ?, ?)`).run(id, id, confirmedAt, ignoredAt)
+      ?, 'high', ?, ?)`,
+    )
+    .run(id, id, confirmedAt, ignoredAt)
 }
 
 describe('setTransactionsIgnored', () => {
   it('does nothing for an empty selection', async () => {
     insertManual('open', null, '2026-10-08T01:00:00.000Z')
     await setTransactionsIgnored([], true)
-    expect(stamp('open')).toMatchObject({ ignored_at: null, updated_at: '2026-10-08T01:00:00.000Z' })
+    expect(stamp('open')).toMatchObject({
+      ignored_at: null,
+      updated_at: '2026-10-08T01:00:00.000Z',
+    })
   })
 
   it('ignores and unignores manual and SMS rows without a merchant rule', async () => {
@@ -136,8 +157,12 @@ describe('setTransactionsIgnored', () => {
       ignored_at: '2026-10-02T00:00:00.000Z',
       updated_at: '2026-10-08T01:00:00.000Z',
     })
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()).toEqual({ n: 0 })
-    const bookedPin = pins().find((row) => (row as { message_id: string }).message_id === 'booked') as {
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()).toEqual(
+      { n: 0 },
+    )
+    const bookedPin = pins().find(
+      (row) => (row as { message_id: string }).message_id === 'booked',
+    ) as {
       override_kind: string | null
       override_ignored: number | null
       name_set: number
@@ -149,19 +174,29 @@ describe('setTransactionsIgnored', () => {
 
     sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
     await refreshSmsEnrichment()
-    expect(await entry(booked)).toMatchObject({ ignored: true, kind: bookedRow.kind, note: bookedRow.note })
+    expect(await entry(booked)).toMatchObject({
+      ignored: true,
+      kind: bookedRow.kind,
+      note: bookedRow.note,
+    })
     expect(await entry(other)).toEqual(otherRow)
 
     await setTransactionsIgnored([bookedRow.id, 'open'], false)
     expect(await loadTransactionById('open')).toMatchObject({ ignored: false, confirmed: true })
     expect(await entry(booked)).toMatchObject({ ignored: false, confirmed: true })
-    expect(pins().find((row) => (row as { message_id: string }).message_id === 'booked')).toMatchObject({
+    expect(
+      pins().find((row) => (row as { message_id: string }).message_id === 'booked'),
+    ).toMatchObject({
       override_ignored: 0,
       override_kind: null,
     })
     sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
     await refreshSmsEnrichment()
-    expect(await entry(booked)).toMatchObject({ ignored: false, confirmed: true, kind: bookedRow.kind })
+    expect(await entry(booked)).toMatchObject({
+      ignored: false,
+      confirmed: true,
+      kind: bookedRow.kind,
+    })
   })
 
   it('keeps an already ignored timestamp and leaves other columns alone', async () => {
@@ -196,7 +231,12 @@ describe('setTransactionsIgnored', () => {
     sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
     await refreshSmsEnrichment()
     const refreshed = await entry(message)
-    expect(refreshed).toMatchObject({ confirmed: false, ignored: true, kind: before.kind, note: before.note })
+    expect(refreshed).toMatchObject({
+      confirmed: false,
+      ignored: true,
+      kind: before.kind,
+      note: before.note,
+    })
 
     await setTransactionsIgnored([before.id], false)
     const restored = await entry(message)
@@ -236,12 +276,20 @@ describe('setTransactionsIgnored', () => {
     expect(preferenceRevisionId).not.toBeNull()
     const pastRow = await entry(past)
     expect(pastRow.ignored).toBe(true)
-    const revisions = sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()
+    const revisions = sqlite
+      .prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions')
+      .get()
 
     await setTransactionsIgnored([(await entry(first)).id], false)
-    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()).toEqual(revisions)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()).toEqual(
+      revisions,
+    )
     expect(await entry(first)).toMatchObject({ ignored: false })
-    expect(await entry(past)).toMatchObject({ ignored: true, note: pastRow.note, kind: pastRow.kind })
+    expect(await entry(past)).toMatchObject({
+      ignored: true,
+      note: pastRow.note,
+      kind: pastRow.kind,
+    })
 
     sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
     await refreshSmsEnrichment()
@@ -259,10 +307,14 @@ describe('latestReviewAt', () => {
 
   it('returns the newest unconfirmed, unignored row', async () => {
     insertManual('old', null, null)
-    sqlite.prepare(`UPDATE transactions SET received_at='2026-09-01T00:00:00.000Z' WHERE id='old'`).run()
+    sqlite
+      .prepare(`UPDATE transactions SET received_at='2026-09-01T00:00:00.000Z' WHERE id='old'`)
+      .run()
     insertManual('new', null, null)
     insertManual('ignored', '2026-10-09T00:00:00.000Z', null)
-    sqlite.prepare(`UPDATE transactions SET received_at='2026-10-20T00:00:00.000Z' WHERE id='ignored'`).run()
+    sqlite
+      .prepare(`UPDATE transactions SET received_at='2026-10-20T00:00:00.000Z' WHERE id='ignored'`)
+      .run()
     expect(await latestReviewAt()).toBe('2026-10-08T01:00:00.000Z')
   })
 })

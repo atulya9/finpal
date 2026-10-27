@@ -19,9 +19,7 @@ describe('capital-gains-storage', () => {
   })
 
   it('returns defaults when empty', () => {
-    expect(loadCapitalGainsValues().lines.length).toBe(
-      defaultCapitalGainsValues.lines.length,
-    )
+    expect(loadCapitalGainsValues().lines.length).toBe(defaultCapitalGainsValues.lines.length)
     expect(hasSavedCapitalGainsValues()).toBe(false)
   })
 

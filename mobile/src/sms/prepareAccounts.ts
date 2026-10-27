@@ -55,11 +55,18 @@ export async function prepareSmsAccounts(
     const creditCard = parsed.outcome === 'reversal' ? false : parsed.creditCard
     if (parsed.outcome === 'movement' && action !== 'review') {
       const leg = {
-        institution: parsed.institution, creditCard, direction: parsed.direction, instrument: parsed.instrument,
-        amountPaise: parsed.amountPaise, upiRef: parsed.upiRef, receivedAt: message.receivedAt,
+        institution: parsed.institution,
+        creditCard,
+        direction: parsed.direction,
+        instrument: parsed.instrument,
+        amountPaise: parsed.amountPaise,
+        upiRef: parsed.upiRef,
+        receivedAt: message.receivedAt,
       }
-      if (parsed.accountLast4.length < 4 && parsed.institution) shortEnds.push({ ...leg, last4: parsed.accountLast4 })
-      if (parsed.counterpartyLast4?.length === 4) otherEnds.push({ ...leg, last4: parsed.counterpartyLast4 })
+      if (parsed.accountLast4.length < 4 && parsed.institution)
+        shortEnds.push({ ...leg, last4: parsed.accountLast4 })
+      if (parsed.counterpartyLast4?.length === 4)
+        otherEnds.push({ ...leg, last4: parsed.counterpartyLast4 })
     }
     await saveAccount(db, parsed.accountLast4, parsed.institution, creditCard)
   }
@@ -69,8 +76,11 @@ export async function prepareSmsAccounts(
   // More than one possible partner cannot say which payment this is, so pairing
   // would not merge them either.
   for (const other of otherEnds) {
-    const partners = shortEnds.filter((end) => other.last4.endsWith(end.last4) && samePayment(other, end))
-    if (partners.length === 1) await saveAccount(db, other.last4, partners[0]!.institution, partners[0]!.creditCard)
+    const partners = shortEnds.filter(
+      (end) => other.last4.endsWith(end.last4) && samePayment(other, end),
+    )
+    if (partners.length === 1)
+      await saveAccount(db, other.last4, partners[0]!.institution, partners[0]!.creditCard)
   }
   const created = new Set<string>()
   for (const row of await loadAccountLinkRows(db)) if (!before.has(row.id)) created.add(row.id)
@@ -93,7 +103,12 @@ function samePayment(left: Leg, right: Leg): boolean {
   if (left.direction === right.direction || left.amountPaise !== right.amountPaise) return false
   if (left.upiRef && right.upiRef) return left.upiRef === right.upiRef
   // Without a shared reference, legs pair only close in time and on the same rail.
-  if (left.instrument !== 'other' && right.instrument !== 'other' && left.instrument !== right.instrument) return false
+  if (
+    left.instrument !== 'other' &&
+    right.instrument !== 'other' &&
+    left.instrument !== right.instrument
+  )
+    return false
   return Math.abs(left.receivedAt - right.receivedAt) <= SMS_UNREFERENCED_PAIR_WINDOW_MS
 }
 
@@ -103,34 +118,41 @@ async function saveAccount(
   institution: AccountIconKey | null,
   creditCard: boolean,
 ): Promise<void> {
-  await linkBookAccounts({
-    action: 'book',
-    kind: 'spend',
-    direction: 'debit',
-    amountPaise: 0,
-    accountId: null,
-    counterpartyAccountId: null,
-    accountLast4: last4,
-    counterpartyLast4: null,
-    merchant: null,
-    instrument: 'other',
-    upiRef: null,
-    balanceAfterPaise: null,
-    institution,
-    counterpartyInstitution: null,
-    counterpartyIsCard: false,
-    creditCard,
-    confidence: 'low',
-  }, db)
+  await linkBookAccounts(
+    {
+      action: 'book',
+      kind: 'spend',
+      direction: 'debit',
+      amountPaise: 0,
+      accountId: null,
+      counterpartyAccountId: null,
+      accountLast4: last4,
+      counterpartyLast4: null,
+      merchant: null,
+      instrument: 'other',
+      upiRef: null,
+      balanceAfterPaise: null,
+      institution,
+      counterpartyInstitution: null,
+      counterpartyIsCard: false,
+      creditCard,
+      confidence: 'low',
+    },
+    db,
+  )
 }
 
 /** Delete accounts from `ids` that no transaction uses. Returns how many went. */
-export async function dropUnusedAccounts(ids: ReadonlySet<string>, db: SQLiteDatabase): Promise<number> {
+export async function dropUnusedAccounts(
+  ids: ReadonlySet<string>,
+  db: SQLiteDatabase,
+): Promise<number> {
   let dropped = 0
   for (const id of ids) {
     const used = await db.getFirstAsync<{ id: string }>(
       'SELECT id FROM transactions WHERE account_id = ? OR counterparty_account_id = ? LIMIT 1',
-      id, id,
+      id,
+      id,
     )
     if (used) continue
     const result = await db.runAsync('DELETE FROM accounts WHERE id = ?', id)

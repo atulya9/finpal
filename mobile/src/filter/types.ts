@@ -5,8 +5,7 @@ export const FILTER_VERSION = 1
 
 /** Relative presets resolve against "now" every time; custom stores fixed local days. */
 export type FilterDate =
-  | { preset: 'month' | 'lastMonth' | 'year' }
-  | { preset: 'custom'; from: string; to: string } // inclusive local days, 'YYYY-MM-DD'
+  { preset: 'month' | 'lastMonth' | 'year' } | { preset: 'custom'; from: string; to: string } // inclusive local days, 'YYYY-MM-DD'
 
 export type TextMatch = { op: 'is' | 'contains'; value: string }
 
@@ -49,9 +48,7 @@ export function emptyFilter(): Filter {
 }
 
 /** One distinct value constrains; empty or mixed values do not. */
-export function soleChoice<T extends string>(
-  values: readonly T[] | undefined,
-): T | undefined {
+export function soleChoice<T extends string>(values: readonly T[] | undefined): T | undefined {
   if (!values || values.length === 0) return undefined
   const first = values[0]
   if (first === undefined) return undefined

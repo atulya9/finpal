@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  defaultFilters,
-  filterRange,
-  monthRangeFromCursor,
-} from './activityFilters'
+import { defaultFilters, filterRange, monthRangeFromCursor } from './activityFilters'
 import { activityTotals } from './activityTotals'
 import type { BudgetRecord } from './db/budgets'
 import {
@@ -32,7 +28,9 @@ import type { ManualTransaction } from './types'
 
 const now = new Date(2026, 7, 15, 14, 0, 0)
 
-function tx(partial: Partial<ManualTransaction> & Pick<ManualTransaction, 'id'>): ManualTransaction {
+function tx(
+  partial: Partial<ManualTransaction> & Pick<ManualTransaction, 'id'>,
+): ManualTransaction {
   const direction = partial.direction ?? 'debit'
   return {
     amountPaise: 100_00,
@@ -67,9 +65,7 @@ function rows(id: number): ManualTransaction[] {
   return [tx({ id: String(id), note: String(id) })]
 }
 
-function budget(
-  partial: Partial<BudgetRecord> & Pick<BudgetRecord, 'id'>,
-): BudgetRecord {
+function budget(partial: Partial<BudgetRecord> & Pick<BudgetRecord, 'id'>): BudgetRecord {
   const categories = partial.categories ?? []
   return {
     name: null,
@@ -291,9 +287,11 @@ describe('shapeMonthPreview', () => {
       Array.from({ length: MONTH_PREVIEW_ROWS }, (_, index) => `row-${newestOther - 1 - index}`),
     )
     expect(shaped.rows.some((item) => item.id === `row-${newestOther}`)).toBe(false)
-    expect(shaped.totals).toEqual(activityTotals(
-      many.filter((item) => item.categoryId === 'cat-food' && item.note === 'coffee'),
-    ))
+    expect(shaped.totals).toEqual(
+      activityTotals(
+        many.filter((item) => item.categoryId === 'cat-food' && item.note === 'coffee'),
+      ),
+    )
     expect(shaped.reviewCount).toBe(0)
   })
 
@@ -424,10 +422,7 @@ describe('month prefetch gate', () => {
   })
 
   it('does not re-seed the generation that was on screen when the cache was cleared', () => {
-    const gate = invalidatePrefetchGate(
-      { blockedGeneration: 0, epoch: 3 },
-      4,
-    )
+    const gate = invalidatePrefetchGate({ blockedGeneration: 0, epoch: 3 }, 4)
     expect(gate).toEqual({ blockedGeneration: 4, epoch: 4 })
     const stale = {
       enabled: true,
@@ -437,8 +432,16 @@ describe('month prefetch gate', () => {
       blockedGeneration: gate.blockedGeneration,
     }
     expect(canSeedMonthCache(stale)).toBe(false)
-    expect(canSeedMonthCache({ ...stale, loaded: { rangeKey: augustKey, generation: 5 } })).toBe(true)
-    expect(canSeedMonthCache({ ...stale, budgetsReady: false, loaded: { rangeKey: augustKey, generation: 5 } })).toBe(false)
+    expect(canSeedMonthCache({ ...stale, loaded: { rangeKey: augustKey, generation: 5 } })).toBe(
+      true,
+    )
+    expect(
+      canSeedMonthCache({
+        ...stale,
+        budgetsReady: false,
+        loaded: { rangeKey: augustKey, generation: 5 },
+      }),
+    ).toBe(false)
     // A focus that runs before any rows exist must not raise the block.
     expect(invalidatePrefetchGate({ blockedGeneration: 0, epoch: 0 }, null)).toEqual({
       blockedGeneration: 0,
@@ -468,7 +471,9 @@ describe('month prefetch gate', () => {
     expect(acceptPrefetchResult({ ...base, epoch: 3 })).toBe(false)
     expect(acceptPrefetchResult({ ...base, cursor: '2026-06' })).toBe(false)
     expect(acceptPrefetchResult({ ...base, enabled: false })).toBe(false)
-    expect(acceptPrefetchResult({ ...base, key: monthRangeFromCursor('2026-05').from.getTime() })).toBe(false)
+    expect(
+      acceptPrefetchResult({ ...base, key: monthRangeFromCursor('2026-05').from.getTime() }),
+    ).toBe(false)
 
     let cache = emptyMonthCache()
     expect(missingNeighbourKeys('2026-08', cache, now)).toEqual([julyKey])

@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  ADVANCE_TAX_THRESHOLD,
-  computeAdvanceTax,
-  cumulativePaidByDueDate,
-} from './compute'
+import { ADVANCE_TAX_THRESHOLD, computeAdvanceTax, cumulativePaidByDueDate } from './compute'
 import type { AdvanceTaxInput } from './types'
 
 const base = (over: Partial<AdvanceTaxInput> = {}): AdvanceTaxInput => ({
@@ -20,9 +16,7 @@ const base = (over: Partial<AdvanceTaxInput> = {}): AdvanceTaxInput => ({
 
 describe('cumulativePaidByDueDate', () => {
   it('forces non-decreasing totals so early excess carries forward', () => {
-    expect(cumulativePaidByDueDate([50_000, 0, 0, 0])).toEqual([
-      50_000, 50_000, 50_000, 50_000,
-    ])
+    expect(cumulativePaidByDueDate([50_000, 0, 0, 0])).toEqual([50_000, 50_000, 50_000, 50_000])
   })
 
   it('does not reduce an earlier total when a later field is lower', () => {
@@ -45,9 +39,7 @@ describe('computeAdvanceTax', () => {
   })
 
   it('requires advance tax when net liability is exactly ₹10,000', () => {
-    const r = computeAdvanceTax(
-      base({ estimatedTotalTax: ADVANCE_TAX_THRESHOLD, tdsTcsCredit: 0 }),
-    )
+    const r = computeAdvanceTax(base({ estimatedTotalTax: ADVANCE_TAX_THRESHOLD, tdsTcsCredit: 0 }))
     expect(r.advanceTaxRequired).toBe(true)
     expect(r.advanceTaxBase).toBe(10_000)
     expect(r.instalments[0].instalmentRequired).toBe(1_500)
@@ -65,9 +57,7 @@ describe('computeAdvanceTax', () => {
   })
 
   it('subtracts TDS from advance tax base', () => {
-    const r = computeAdvanceTax(
-      base({ estimatedTotalTax: 200_000, tdsTcsCredit: 50_000 }),
-    )
+    const r = computeAdvanceTax(base({ estimatedTotalTax: 200_000, tdsTcsCredit: 50_000 }))
     expect(r.netTaxLiability).toBe(150_000)
     expect(r.instalments[0].cumulativeRequired).toBe(22_500)
   })
@@ -97,9 +87,7 @@ describe('computeAdvanceTax', () => {
     expect(r.instalments[1].remaining).toBe(0)
     expect(r.instalments[2].remaining).toBe(25_000)
     expect(r.instalments[3].remaining).toBe(25_000)
-    expect(r.instalments.map((i) => i.cumulativePaid)).toEqual([
-      50_000, 50_000, 50_000, 50_000,
-    ])
+    expect(r.instalments.map((i) => i.cumulativePaid)).toEqual([50_000, 50_000, 50_000, 50_000])
     expect(r.totalRemaining).toBe(50_000)
   })
 
@@ -139,9 +127,7 @@ describe('computeAdvanceTax', () => {
 
   it('eases first instalment 234C when at least 12% paid by June', () => {
     const unpaid = computeAdvanceTax(base({ estimatedTotalTax: 100_000 }))
-    const paid12 = computeAdvanceTax(
-      base({ estimatedTotalTax: 100_000, paidByJune: 12_000 }),
-    )
+    const paid12 = computeAdvanceTax(base({ estimatedTotalTax: 100_000, paidByJune: 12_000 }))
     expect(paid12.instalments[0].shortfallFor234C).toBe(0)
     expect(paid12.instalments[0].easePercentApplied).toBe(12)
     expect(paid12.instalments[0].interest234C).toBe(0)

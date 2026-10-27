@@ -50,7 +50,9 @@ function legacy(repeat: string, startsAt: string, endsAt: string | null): Budget
   })
 }
 
-function schedule(partial: Partial<BudgetSchedule> & Pick<BudgetSchedule, 'startsAt' | 'endsAt' | 'every'>): BudgetSchedule {
+function schedule(
+  partial: Partial<BudgetSchedule> & Pick<BudgetSchedule, 'startsAt' | 'endsAt' | 'every'>,
+): BudgetSchedule {
   return {
     repeats: true,
     activeFrom: null,
@@ -76,7 +78,9 @@ describe('currentBudgetWindow', () => {
 
   it('applies a recurring monthly budget before its reference month', () => {
     expect(currentBudgetWindow(legacy('monthly', iso(2026, 8, 1), null), now)).toMatchObject({
-      from: new Date(2026, 7, 1), to: new Date(2026, 8, 1), label: 'This month',
+      from: new Date(2026, 7, 1),
+      to: new Date(2026, 8, 1),
+      label: 'This month',
     })
   })
 
@@ -87,7 +91,9 @@ describe('currentBudgetWindow', () => {
   })
 
   it('omits a monthly budget after its end date', () => {
-    expect(currentBudgetWindow(legacy('monthly', iso(2026, 7, 1), iso(2026, 7, 10)), now)).toBeNull()
+    expect(
+      currentBudgetWindow(legacy('monthly', iso(2026, 7, 1), iso(2026, 7, 10)), now),
+    ).toBeNull()
   })
 
   it('includes the end date of a monthly series', () => {
@@ -149,11 +155,16 @@ describe('currentBudgetWindow', () => {
   })
 
   it('returns null for an unreadable start', () => {
-    expect(currentBudgetWindow(schedule({
-      startsAt: 'not-a-date',
-      endsAt: iso(2026, 7, 31),
-      every: 'month',
-    }), now)).toBeNull()
+    expect(
+      currentBudgetWindow(
+        schedule({
+          startsAt: 'not-a-date',
+          endsAt: iso(2026, 7, 31),
+          every: 'month',
+        }),
+        now,
+      ),
+    ).toBeNull()
   })
 
   it('keeps a February month active through the last day of March', () => {
@@ -231,43 +242,121 @@ describe('currentBudgetWindow', () => {
     expect(range.startsAt.getDay()).toBe(1)
     expect(range.endsAt.getDay()).toBe(0)
     const stored = schedule({
-      startsAt: iso(range.startsAt.getFullYear(), range.startsAt.getMonth(), range.startsAt.getDate()),
+      startsAt: iso(
+        range.startsAt.getFullYear(),
+        range.startsAt.getMonth(),
+        range.startsAt.getDate(),
+      ),
       endsAt: iso(range.endsAt.getFullYear(), range.endsAt.getMonth(), range.endsAt.getDate()),
       every: 'week',
     })
     const window = currentBudgetWindow(stored, now)
     expect(window?.from).toEqual(range.startsAt)
-    expect(window?.to).toEqual(new Date(range.endsAt.getFullYear(), range.endsAt.getMonth(), range.endsAt.getDate() + 1))
+    expect(window?.to).toEqual(
+      new Date(range.endsAt.getFullYear(), range.endsAt.getMonth(), range.endsAt.getDate() + 1),
+    )
     const next = currentBudgetWindow(stored, new Date(2026, 7, 22))
-    expect(next?.from).toEqual(new Date(range.startsAt.getFullYear(), range.startsAt.getMonth(), range.startsAt.getDate() + 7))
+    expect(next?.from).toEqual(
+      new Date(
+        range.startsAt.getFullYear(),
+        range.startsAt.getMonth(),
+        range.startsAt.getDate() + 7,
+      ),
+    )
   })
 })
 
 describe('recurring budgets before their reference dates', () => {
   it.each([
-    { name: 'whole month before a February reference', every: 'month' as const, start: iso(2026, 1, 1), end: iso(2026, 1, 28), day: new Date(2026, 0, 31), from: new Date(2026, 0, 1), to: new Date(2026, 1, 1) },
-    { name: 'leap February two years earlier', every: 'month' as const, start: iso(2026, 9, 1), end: iso(2026, 9, 31), day: new Date(2024, 1, 29), from: new Date(2024, 1, 1), to: new Date(2024, 2, 1) },
-    { name: 'partial monthly pattern', every: 'month' as const, start: iso(2026, 9, 10), end: iso(2026, 9, 20), day: new Date(2025, 8, 15), from: new Date(2025, 8, 10), to: new Date(2025, 8, 21) },
-    { name: 'calendar year in a past leap year', every: 'year' as const, start: iso(2026, 0, 1), end: iso(2026, 11, 31), day: new Date(2024, 1, 29), from: new Date(2024, 0, 1), to: new Date(2025, 0, 1) },
-    { name: 'weekly pattern', every: 'week' as const, start: iso(2026, 9, 12), end: iso(2026, 9, 18), day: new Date(2026, 9, 6), from: new Date(2026, 9, 5), to: new Date(2026, 9, 12) },
-    { name: 'six-day custom pattern', every: 'span' as const, start: iso(2026, 9, 10), end: iso(2026, 9, 15), day: new Date(2026, 9, 9), from: new Date(2026, 9, 4), to: new Date(2026, 9, 10) },
+    {
+      name: 'whole month before a February reference',
+      every: 'month' as const,
+      start: iso(2026, 1, 1),
+      end: iso(2026, 1, 28),
+      day: new Date(2026, 0, 31),
+      from: new Date(2026, 0, 1),
+      to: new Date(2026, 1, 1),
+    },
+    {
+      name: 'leap February two years earlier',
+      every: 'month' as const,
+      start: iso(2026, 9, 1),
+      end: iso(2026, 9, 31),
+      day: new Date(2024, 1, 29),
+      from: new Date(2024, 1, 1),
+      to: new Date(2024, 2, 1),
+    },
+    {
+      name: 'partial monthly pattern',
+      every: 'month' as const,
+      start: iso(2026, 9, 10),
+      end: iso(2026, 9, 20),
+      day: new Date(2025, 8, 15),
+      from: new Date(2025, 8, 10),
+      to: new Date(2025, 8, 21),
+    },
+    {
+      name: 'calendar year in a past leap year',
+      every: 'year' as const,
+      start: iso(2026, 0, 1),
+      end: iso(2026, 11, 31),
+      day: new Date(2024, 1, 29),
+      from: new Date(2024, 0, 1),
+      to: new Date(2025, 0, 1),
+    },
+    {
+      name: 'weekly pattern',
+      every: 'week' as const,
+      start: iso(2026, 9, 12),
+      end: iso(2026, 9, 18),
+      day: new Date(2026, 9, 6),
+      from: new Date(2026, 9, 5),
+      to: new Date(2026, 9, 12),
+    },
+    {
+      name: 'six-day custom pattern',
+      every: 'span' as const,
+      start: iso(2026, 9, 10),
+      end: iso(2026, 9, 15),
+      day: new Date(2026, 9, 9),
+      from: new Date(2026, 9, 4),
+      to: new Date(2026, 9, 10),
+    },
   ])('applies the $name backwards', ({ every, start, end, day, from, to }) => {
-    expect(currentBudgetWindow(schedule({ every, startsAt: start, endsAt: end }), day)).toMatchObject({ from, to })
+    expect(
+      currentBudgetWindow(schedule({ every, startsAt: start, endsAt: end }), day),
+    ).toMatchObject({ from, to })
   })
 
   it('keeps gaps in a partial monthly pattern when looking backwards', () => {
-    expect(currentBudgetWindow(schedule({ every: 'month', startsAt: iso(2026, 9, 10), endsAt: iso(2026, 9, 20) }), new Date(2026, 8, 5))).toBeNull()
+    expect(
+      currentBudgetWindow(
+        schedule({ every: 'month', startsAt: iso(2026, 9, 10), endsAt: iso(2026, 9, 20) }),
+        new Date(2026, 8, 5),
+      ),
+    ).toBeNull()
   })
 
   it('respects a stop date even when it is earlier than the reference dates', () => {
-    const stored = schedule({ every: 'month', startsAt: iso(2026, 9, 1), endsAt: iso(2026, 9, 31), untilAt: iso(2026, 5, 15) })
-    expect(monthBudgetWindow(stored, new Date(2026, 5, 1), now)).toMatchObject({ from: new Date(2026, 5, 1), to: new Date(2026, 5, 16) })
+    const stored = schedule({
+      every: 'month',
+      startsAt: iso(2026, 9, 1),
+      endsAt: iso(2026, 9, 31),
+      untilAt: iso(2026, 5, 15),
+    })
+    expect(monthBudgetWindow(stored, new Date(2026, 5, 1), now)).toMatchObject({
+      from: new Date(2026, 5, 1),
+      to: new Date(2026, 5, 16),
+    })
     expect(monthBudgetWindow(stored, new Date(2026, 6, 1), now)).toBeNull()
   })
 
   it('uses the selected past year for yearly progress', () => {
     const stored = schedule({ every: 'year', startsAt: iso(2026, 0, 1), endsAt: iso(2026, 11, 31) })
-    expect(monthBudgetWindow(stored, new Date(2024, 8, 1), now)).toMatchObject({ from: new Date(2024, 0, 1), to: new Date(2024, 9, 1) })
+    expect(monthBudgetWindow(stored, new Date(2024, 8, 1), now)).toMatchObject({
+      from: new Date(2024, 0, 1),
+      to: new Date(2024, 9, 1),
+    })
   })
 })
 
@@ -294,7 +383,9 @@ describe('monthBudgetWindow', () => {
 
   it('applies a recurring monthly budget to an earlier selected month', () => {
     expect(monthBudgetWindow(legacy('monthly', iso(2026, 8, 1), null), august, now)).toMatchObject({
-      from: august, to: new Date(2026, 8, 1), label: 'This month',
+      from: august,
+      to: new Date(2026, 8, 1),
+      label: 'This month',
     })
   })
 
@@ -322,11 +413,9 @@ describe('monthBudgetWindow', () => {
   })
 
   it('omits a custom range that ended before the month', () => {
-    expect(monthBudgetWindow(
-      legacy('none', iso(2026, 5, 1), iso(2026, 6, 31)),
-      august,
-      now,
-    )).toBeNull()
+    expect(
+      monthBudgetWindow(legacy('none', iso(2026, 5, 1), iso(2026, 6, 31)), august, now),
+    ).toBeNull()
   })
 })
 
@@ -350,8 +439,12 @@ describe('inferEvery', () => {
 describe('schedule copy', () => {
   it('describes presets, a partial month, a span, and a migrated clip', () => {
     const month = presetRange('month', now)
-    expect(describeSchedule(month.startsAt, month.endsAt, true)).toBe('Repeats each month. Also applies to past periods.')
-    expect(describeSchedule(month.startsAt, month.endsAt, false)).toBe('One window from start to end.')
+    expect(describeSchedule(month.startsAt, month.endsAt, true)).toBe(
+      'Repeats each month. Also applies to past periods.',
+    )
+    expect(describeSchedule(month.startsAt, month.endsAt, false)).toBe(
+      'One window from start to end.',
+    )
     expect(describeSchedule(new Date(2026, 7, 1), new Date(2026, 7, 20), true)).toBe(
       'Repeats each month, from the 1st to the 20th. Also applies to past periods.',
     )
@@ -359,10 +452,12 @@ describe('schedule copy', () => {
       'Repeats every 16 days. Also applies to past periods.',
     )
     const migrated = legacy('monthly', iso(2026, 7, 12), iso(2026, 8, 10))
-    expect(describeSchedule(new Date(migrated.startsAt), new Date(migrated.endsAt), true, {
-      activeFrom: migrated.activeFrom,
-      untilAt: migrated.untilAt,
-    })).toBe('Repeats each month. The first month starts 12 Aug 2026. Stops 10 Sept 2026.')
+    expect(
+      describeSchedule(new Date(migrated.startsAt), new Date(migrated.endsAt), true, {
+        activeFrom: migrated.activeFrom,
+        untilAt: migrated.untilAt,
+      }),
+    ).toBe('Repeats each month. The first month starts 12 Aug 2026. Stops 10 Sept 2026.')
   })
 
   it('summarises a budget for the list', () => {
@@ -370,11 +465,15 @@ describe('schedule copy', () => {
     expect(formatBudgetWhen(legacy('monthly', iso(2026, 7, 12), null))).toBe(
       'Each month · from 12 Aug 2026',
     )
-    expect(formatBudgetWhen(schedule({
-      startsAt: iso(2026, 7, 1),
-      endsAt: iso(2026, 7, 20),
-      every: 'month',
-    }))).toBe('Each month · 1st–20th')
+    expect(
+      formatBudgetWhen(
+        schedule({
+          startsAt: iso(2026, 7, 1),
+          endsAt: iso(2026, 7, 20),
+          every: 'month',
+        }),
+      ),
+    ).toBe('Each month · 1st–20th')
     expect(formatBudgetWhen(legacy('none', iso(2026, 7, 1), iso(2026, 7, 31)))).toBe(
       '1 Aug 2026 – 31 Aug 2026',
     )

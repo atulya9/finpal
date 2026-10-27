@@ -22,7 +22,9 @@ const count = (n: number) => n.toLocaleString('en-IN')
  * Slim strip text. Only `reading` is named; every other phase (`booking`,
  * `linking`, anything a later rebuild adds) reads as adding.
  */
-export function scanStripLabel(progress: Pick<SmsReloadProgress, 'done' | 'total'> & { phase?: string }): string {
+export function scanStripLabel(
+  progress: Pick<SmsReloadProgress, 'done' | 'total'> & { phase?: string },
+): string {
   if (progress.total <= 0) return 'Opening your texts…'
   const of = `${count(Math.min(progress.done, progress.total))} / ${count(progress.total)}`
   return progress.phase === 'reading' ? `Reading texts… ${of}` : `Adding transactions… ${of}`
@@ -39,9 +41,10 @@ export function scanResult(counts: SmsReloadCounts): { added: number; review: nu
 
 /** "Added 839 from texts · 14 need review" */
 export function scanDoneLabel(result: { added: number; review: number }): string {
-  const added = result.added === 0
-    ? 'No transactions found in your texts'
-    : `Added ${count(result.added)} from texts`
+  const added =
+    result.added === 0
+      ? 'No transactions found in your texts'
+      : `Added ${count(result.added)} from texts`
   if (result.review === 0) return added
   return `${added} · ${count(result.review)} need${result.review === 1 ? 's' : ''} review`
 }

@@ -19,25 +19,39 @@ vi.mock('react-native', () => ({ Platform: mocks.platform }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: async (key: string) => mocks.storage.get(key) ?? null,
-    setItem: async (key: string, value: string) => { mocks.storage.set(key, value) },
-    removeItem: async (key: string) => { mocks.storage.delete(key) },
+    setItem: async (key: string, value: string) => {
+      mocks.storage.set(key, value)
+    },
+    removeItem: async (key: string) => {
+      mocks.storage.delete(key)
+    },
   },
 }))
 vi.mock('@react-native-google-signin/google-signin', () => ({
   GoogleSignin: mocks.sdk,
   isErrorWithCode: (error: unknown) => !!error && typeof error === 'object' && 'code' in error,
   isSuccessResponse: (response: { type: string }) => response.type === 'success',
-  statusCodes: { SIGN_IN_CANCELLED: 'SIGN_IN_CANCELLED', IN_PROGRESS: 'IN_PROGRESS', PLAY_SERVICES_NOT_AVAILABLE: 'PLAY', SIGN_IN_REQUIRED: 'SIGN_IN_REQUIRED' },
+  statusCodes: {
+    SIGN_IN_CANCELLED: 'SIGN_IN_CANCELLED',
+    IN_PROGRESS: 'IN_PROGRESS',
+    PLAY_SERVICES_NOT_AVAILABLE: 'PLAY',
+    SIGN_IN_REQUIRED: 'SIGN_IN_REQUIRED',
+  },
 }))
 
-const noUi = vi.hoisted(() => ({ source: null as null | ((email: string, scope: string, forceRefresh: boolean) => Promise<string>) }))
+const noUi = vi.hoisted(() => ({
+  source: null as null | ((email: string, scope: string, forceRefresh: boolean) => Promise<string>),
+}))
 vi.mock('./googleTokenNative', () => ({ noUiTokenSource: () => noUi.source }))
 
-const { disconnectDrive, getDriveAccessToken, getDriveAccessTokenUnattended, restoreDriveAccount } = await import('./googleAuth')
+const { disconnectDrive, getDriveAccessToken, getDriveAccessTokenUnattended, restoreDriveAccount } =
+  await import('./googleAuth')
 
 function deferred<T>() {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>((r) => { resolve = r })
+  const promise = new Promise<T>((r) => {
+    resolve = r
+  })
   return { promise, resolve }
 }
 
@@ -76,20 +90,28 @@ describe('getDriveAccessToken', () => {
   })
 
   it('keeps serving tokens after a failed call', async () => {
-    mocks.sdk.getTokens.mockRejectedValueOnce(Object.assign(new Error('boom'), { code: 'getTokens' }))
-    await expect(getDriveAccessToken({ forceRefresh: false })).rejects.toMatchObject({ code: 'auth-required' })
+    mocks.sdk.getTokens.mockRejectedValueOnce(
+      Object.assign(new Error('boom'), { code: 'getTokens' }),
+    )
+    await expect(getDriveAccessToken({ forceRefresh: false })).rejects.toMatchObject({
+      code: 'auth-required',
+    })
     mocks.sdk.getTokens.mockResolvedValueOnce({ accessToken: 'next', idToken: '' })
     expect(await getDriveAccessToken({ forceRefresh: false })).toBe('next')
   })
 
   it('maps network failures to offline', async () => {
     mocks.sdk.getTokens.mockRejectedValueOnce(new Error('A network error occurred'))
-    await expect(getDriveAccessToken({ forceRefresh: false })).rejects.toMatchObject({ code: 'offline' })
+    await expect(getDriveAccessToken({ forceRefresh: false })).rejects.toMatchObject({
+      code: 'offline',
+    })
   })
 
   it('asks iOS users to reconnect when a token is rejected', async () => {
     mocks.platform.OS = 'ios'
-    await expect(getDriveAccessToken({ forceRefresh: true })).rejects.toMatchObject({ code: 'auth-required' })
+    await expect(getDriveAccessToken({ forceRefresh: true })).rejects.toMatchObject({
+      code: 'auth-required',
+    })
     expect(mocks.sdk.getTokens).not.toHaveBeenCalled()
   })
 })
@@ -112,31 +134,46 @@ describe('connection state', () => {
 describe('restoreDriveAccount', () => {
   it('reports offline for a saved connection so the screen can still offer Disconnect', async () => {
     mocks.storage.set('finpal-drive-connected', '1')
-    mocks.sdk.signInSilently.mockRejectedValueOnce(new Error('The Internet connection appears to be offline.'))
+    mocks.sdk.signInSilently.mockRejectedValueOnce(
+      new Error('The Internet connection appears to be offline.'),
+    )
     await expect(restoreDriveAccount()).rejects.toMatchObject({ code: 'offline' })
   })
 
   it('returns null without throwing when the saved sign-in is no longer valid', async () => {
     mocks.storage.set('finpal-drive-connected', '1')
-    mocks.sdk.signInSilently.mockRejectedValueOnce(Object.assign(new Error('revoked'), { code: 'SIGN_IN_REQUIRED' }))
+    mocks.sdk.signInSilently.mockRejectedValueOnce(
+      Object.assign(new Error('revoked'), { code: 'SIGN_IN_REQUIRED' }),
+    )
     expect(await restoreDriveAccount()).toBeNull()
   })
 })
 
 describe('getDriveAccessTokenUnattended', () => {
-  beforeEach(() => { noUi.source = null })
-  const driveUser = { user: { email: 'a@example.com' }, scopes: ['https://www.googleapis.com/auth/drive.appdata'] }
+  beforeEach(() => {
+    noUi.source = null
+  })
+  const driveUser = {
+    user: { email: 'a@example.com' },
+    scopes: ['https://www.googleapis.com/auth/drive.appdata'],
+  }
 
   it('never asks for a token without a saved connection on this install', async () => {
-    await expect(getDriveAccessTokenUnattended({ forceRefresh: false })).rejects.toMatchObject({ code: 'auth-required' })
+    await expect(getDriveAccessTokenUnattended({ forceRefresh: false })).rejects.toMatchObject({
+      code: 'auth-required',
+    })
     expect(mocks.sdk.signInSilently).not.toHaveBeenCalled()
     expect(mocks.sdk.getTokens).not.toHaveBeenCalled()
   })
 
   it('stops before getTokens (which can open a consent screen) when the silent sign-in fails', async () => {
     mocks.storage.set('finpal-drive-connected', '1')
-    mocks.sdk.signInSilently.mockRejectedValueOnce(Object.assign(new Error('revoked'), { code: 'SIGN_IN_REQUIRED' }))
-    await expect(getDriveAccessTokenUnattended({ forceRefresh: false })).rejects.toMatchObject({ code: 'auth-required' })
+    mocks.sdk.signInSilently.mockRejectedValueOnce(
+      Object.assign(new Error('revoked'), { code: 'SIGN_IN_REQUIRED' }),
+    )
+    await expect(getDriveAccessTokenUnattended({ forceRefresh: false })).rejects.toMatchObject({
+      code: 'auth-required',
+    })
     expect(mocks.sdk.getTokens).not.toHaveBeenCalled()
   })
 
@@ -166,7 +203,10 @@ describe('getDriveAccessTokenUnattended', () => {
 })
 
 describe('getDriveAccessTokenUnattended on Android with the no-UI token call', () => {
-  const driveUser = { user: { email: 'a@example.com' }, scopes: ['https://www.googleapis.com/auth/drive.appdata'] }
+  const driveUser = {
+    user: { email: 'a@example.com' },
+    scopes: ['https://www.googleapis.com/auth/drive.appdata'],
+  }
   beforeEach(() => {
     mocks.storage.set('finpal-drive-connected', '1')
     mocks.sdk.signInSilently.mockResolvedValue({ type: 'success', data: driveUser })
@@ -176,14 +216,26 @@ describe('getDriveAccessTokenUnattended on Android with the no-UI token call', (
     const source = vi.fn(async () => 'native-token')
     noUi.source = source
     expect(await getDriveAccessTokenUnattended({ forceRefresh: true })).toBe('native-token')
-    expect(source).toHaveBeenCalledWith('a@example.com', 'https://www.googleapis.com/auth/drive.appdata', true)
+    expect(source).toHaveBeenCalledWith(
+      'a@example.com',
+      'https://www.googleapis.com/auth/drive.appdata',
+      true,
+    )
     expect(mocks.sdk.getTokens).not.toHaveBeenCalled()
   })
 
   it('maps consent-needed to sign-in and network failures to offline', async () => {
-    noUi.source = async () => { throw Object.assign(new Error('consent'), { code: 'ERR_GOOGLE_CONSENT' }) }
-    await expect(getDriveAccessTokenUnattended({ forceRefresh: false })).rejects.toMatchObject({ code: 'auth-required' })
-    noUi.source = async () => { throw Object.assign(new Error('net'), { code: 'ERR_GOOGLE_NETWORK' }) }
-    await expect(getDriveAccessTokenUnattended({ forceRefresh: false })).rejects.toMatchObject({ code: 'offline' })
+    noUi.source = async () => {
+      throw Object.assign(new Error('consent'), { code: 'ERR_GOOGLE_CONSENT' })
+    }
+    await expect(getDriveAccessTokenUnattended({ forceRefresh: false })).rejects.toMatchObject({
+      code: 'auth-required',
+    })
+    noUi.source = async () => {
+      throw Object.assign(new Error('net'), { code: 'ERR_GOOGLE_NETWORK' })
+    }
+    await expect(getDriveAccessTokenUnattended({ forceRefresh: false })).rejects.toMatchObject({
+      code: 'offline',
+    })
   })
 })

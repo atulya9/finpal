@@ -9,11 +9,7 @@ import type { StepUpSipFormValues } from '@/components/step-up-sip/schema'
 import type { TakeHomeFormValues } from '@/components/take-home/schema'
 import { formatInr, formatMonthsAsYearsMonths } from '@/lib/format'
 import type { LoanPrepaymentInput, PrepaymentImpact } from '@/loan-emi'
-import type {
-  FireTransferExpense,
-  FireTransferInvestment,
-  ToolTransfer,
-} from './types'
+import type { FireTransferExpense, FireTransferInvestment, ToolTransfer } from './types'
 
 type AdvanceTaxHandoff = Extract<ToolTransfer, { target: 'advance-tax' }>
 type IncomeTaxHandoff = Extract<ToolTransfer, { target: 'income-tax' }>
@@ -61,10 +57,7 @@ export function buildCapitalGainsToIncomeTaxTransfer(
   breakdown: CapitalGainsBreakdown,
 ): IncomeTaxHandoff {
   const ltcg112A = Math.max(0, Math.round(breakdown.equityLtcg))
-  const otherCapitalGains = Math.max(
-    0,
-    Math.round(breakdown.equityStcg + breakdown.otherLtcg),
-  )
+  const otherCapitalGains = Math.max(0, Math.round(breakdown.equityStcg + breakdown.otherLtcg))
   const slabCapitalGains = Math.max(0, Math.round(breakdown.otherStcg))
   return {
     version: 1,
@@ -292,9 +285,7 @@ export function buildLoanEmiToFireTransfer(input: LoanEmiToFireTransferInput): F
   const summaryParts: string[] = []
   if (emi > 0) {
     if (horizon != null) {
-      summaryParts.push(
-        `Loan EMI ${formatInr(emi)}/mo for ${formatMonthsAsYearsMonths(horizon)}`,
-      )
+      summaryParts.push(`Loan EMI ${formatInr(emi)}/mo for ${formatMonthsAsYearsMonths(horizon)}`)
     } else {
       summaryParts.push(`Loan EMI ${formatInr(emi)}/mo`)
     }

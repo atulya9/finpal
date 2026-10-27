@@ -65,7 +65,10 @@ function rangeLabel(window: TimeWindow): string {
   const startText = dayLabel(window.from)
   const endText = dayLabel(end)
   if (startText === endText) return startText
-  if (window.from.getMonth() === end.getMonth() && window.from.getFullYear() === end.getFullYear()) {
+  if (
+    window.from.getMonth() === end.getMonth() &&
+    window.from.getFullYear() === end.getFullYear()
+  ) {
     return `${window.from.getDate()}–${end.getDate()} ${MONTHS[end.getMonth()]}`
   }
   return `${startText}–${endText}`

@@ -9,9 +9,15 @@ import {
 
 describe('onboarding scan', () => {
   it('labels reading, any other phase, and the opening moment', () => {
-    expect(scanStripLabel({ phase: 'reading', done: 1240, total: 2967 })).toBe('Reading texts… 1,240 / 2,967')
-    expect(scanStripLabel({ phase: 'booking', done: 10, total: 20 })).toBe('Adding transactions… 10 / 20')
-    expect(scanStripLabel({ phase: 'linking', done: 30, total: 20 })).toBe('Adding transactions… 20 / 20')
+    expect(scanStripLabel({ phase: 'reading', done: 1240, total: 2967 })).toBe(
+      'Reading texts… 1,240 / 2,967',
+    )
+    expect(scanStripLabel({ phase: 'booking', done: 10, total: 20 })).toBe(
+      'Adding transactions… 10 / 20',
+    )
+    expect(scanStripLabel({ phase: 'linking', done: 30, total: 20 })).toBe(
+      'Adding transactions… 20 / 20',
+    )
     expect(scanStripLabel({ done: 0, total: 0 })).toBe('Opening your texts…')
   })
 
@@ -23,7 +29,14 @@ describe('onboarding scan', () => {
 
   it('counts booked rows apart from reviews', () => {
     const result = scanResult({
-      messages: 2967, kept: 900, skipped: 2000, spend: 700, income: 100, transfer: 39, review: 14, ignored: 3,
+      messages: 2967,
+      kept: 900,
+      skipped: 2000,
+      spend: 700,
+      income: 100,
+      transfer: 39,
+      review: 14,
+      ignored: 3,
     })
     expect(result).toEqual({ added: 839, review: 14 })
     expect(scanDoneLabel(result)).toBe('Added 839 from texts · 14 need review')
@@ -35,8 +48,12 @@ describe('onboarding scan', () => {
   it('picks the Getting started variant', () => {
     expect(gettingStartedTour('manual', { status: 'idle' })).toBe('getting-started')
     expect(gettingStartedTour('sms', { status: 'running', done: 1, total: 2 })).toBeNull()
-    expect(gettingStartedTour('sms', { status: 'done', added: 3, review: 2, reviewMonth: '2026-10' })).toBe('getting-started-sms')
-    expect(gettingStartedTour('sms', { status: 'done', added: 3, review: 0, reviewMonth: null })).toBe('getting-started-sms-done')
+    expect(
+      gettingStartedTour('sms', { status: 'done', added: 3, review: 2, reviewMonth: '2026-10' }),
+    ).toBe('getting-started-sms')
+    expect(
+      gettingStartedTour('sms', { status: 'done', added: 3, review: 0, reviewMonth: null }),
+    ).toBe('getting-started-sms-done')
     expect(gettingStartedTour('sms', { status: 'failed' })).toBe('none')
   })
 

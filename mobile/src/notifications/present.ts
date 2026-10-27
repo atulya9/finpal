@@ -63,9 +63,21 @@ export async function findRegisteredSms(messageId: string): Promise<RegisteredTx
   if (!row) return null
   const direction = row.direction === 'credit' ? 'credit' : 'debit'
   const kind = parseKind(row.kind, direction)
-  const from = accountCaption(row.account_name, row.account_institution, row.account_last4, row.account_icon_key, row.account_type)
-  const to = accountCaption(row.counterparty_name, row.counterparty_institution, row.counterparty_last4, row.counterparty_icon_key, row.counterparty_type)
-  const accountLabel = kind === 'transfer' ? formatAccountRoute(from, to) ?? from ?? to : from
+  const from = accountCaption(
+    row.account_name,
+    row.account_institution,
+    row.account_last4,
+    row.account_icon_key,
+    row.account_type,
+  )
+  const to = accountCaption(
+    row.counterparty_name,
+    row.counterparty_institution,
+    row.counterparty_last4,
+    row.counterparty_icon_key,
+    row.counterparty_type,
+  )
+  const accountLabel = kind === 'transfer' ? (formatAccountRoute(from, to) ?? from ?? to) : from
   return {
     id: row.id,
     amountPaise: row.amount_paise,
@@ -87,16 +99,22 @@ function accountCaption(
   type: string | null,
 ): string | null {
   if (!name && !last4 && !iconKey) return null
-  return formatTxnAccount({
-    name: name ?? '',
-    institution,
-    last4,
-    iconKey,
-    type: type && isAccountType(type) ? type : null,
-  }, { fallback: 'bank' })
+  return formatTxnAccount(
+    {
+      name: name ?? '',
+      institution,
+      last4,
+      iconKey,
+      type: type && isAccountType(type) ? type : null,
+    },
+    { fallback: 'bank' },
+  )
 }
 
-export async function presentTransaction(row: RegisteredTxn, notificationKey = row.id): Promise<void> {
+export async function presentTransaction(
+  row: RegisteredTxn,
+  notificationKey = row.id,
+): Promise<void> {
   const alert = transactionAlert(row)
   if (!alert) return
   await presentNative({

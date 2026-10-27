@@ -1,25 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  AppState,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from 'react-native'
+import { AppState, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
-import {
-  debugLogSnapshot,
-  debugReportsConfigured,
-  setDebugLogEnabled,
-} from '../debug/capture'
+import { debugLogSnapshot, debugReportsConfigured, setDebugLogEnabled } from '../debug/capture'
 import { pumpSmsCapture, smsListenerInstalled } from '../sms/inbox'
-import {
-  openSmsSettings,
-  readSmsAccess,
-  type SmsAccess,
-} from '../sms/permissions'
+import { openSmsSettings, readSmsAccess, type SmsAccess } from '../sms/permissions'
 import { loadSettings, updateSettings } from '../storage'
 import { font, space, type ThemeColors } from '../theme'
 import { BackButton, Card } from '../ui'
@@ -50,13 +35,15 @@ export function PrivacyScreen({ onBack }: Props) {
   const refresh = useCallback(() => {
     void readSmsAccess().then(setAccess)
     const seen = debugWrite.current
-    void loadSettings().then((settings) => {
-      if (seen !== debugWrite.current) return
-      setDebugOn(settings.debugLog)
-    }).catch(() => {
-      if (seen !== debugWrite.current) return
-      setDebugOn(debugLogSnapshot().enabled)
-    })
+    void loadSettings()
+      .then((settings) => {
+        if (seen !== debugWrite.current) return
+        setDebugOn(settings.debugLog)
+      })
+      .catch(() => {
+        if (seen !== debugWrite.current) return
+        setDebugOn(debugLogSnapshot().enabled)
+      })
   }, [])
 
   useFocusEffect(
@@ -79,27 +66,30 @@ export function PrivacyScreen({ onBack }: Props) {
     }, [onBack]),
   )
 
-  const onDebugToggle = useCallback(async (next: boolean) => {
-    if (debugBusy) return
-    const mine = ++debugWrite.current
-    setDebugBusy(true)
-    try {
-      await updateSettings({ debugLog: next })
-      // A stale toggle must not change logging.
-      if (mine !== debugWrite.current) return
-      setDebugLogEnabled(next)
-      setDebugOn(next)
-    } catch {
-      toast.show({ message: 'Could not save the debug log setting', durationMs: 2000 })
-      if (mine !== debugWrite.current) return
-      setDebugOn((current) => {
-        if (current !== null) return current
-        return debugLogSnapshot().enabled
-      })
-    } finally {
-      setDebugBusy(false)
-    }
-  }, [debugBusy, toast])
+  const onDebugToggle = useCallback(
+    async (next: boolean) => {
+      if (debugBusy) return
+      const mine = ++debugWrite.current
+      setDebugBusy(true)
+      try {
+        await updateSettings({ debugLog: next })
+        // A stale toggle must not change logging.
+        if (mine !== debugWrite.current) return
+        setDebugLogEnabled(next)
+        setDebugOn(next)
+      } catch {
+        toast.show({ message: 'Could not save the debug log setting', durationMs: 2000 })
+        if (mine !== debugWrite.current) return
+        setDebugOn((current) => {
+          if (current !== null) return current
+          return debugLogSnapshot().enabled
+        })
+      } finally {
+        setDebugBusy(false)
+      }
+    },
+    [debugBusy, toast],
+  )
 
   const onToggle = useCallback(
     async (next: boolean) => {

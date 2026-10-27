@@ -14,7 +14,12 @@ import {
 } from '../db/client'
 import { BASELINE_SCHEMA_VERSION, SCHEMA_VERSION } from '../db/schema'
 import { openBackup } from './format'
-import { createPreMigrationHooks, preMigrationFileName, type PreMigrationDeps, type PreMigrationFiles } from './preMigration'
+import {
+  createPreMigrationHooks,
+  preMigrationFileName,
+  type PreMigrationDeps,
+  type PreMigrationFiles,
+} from './preMigration'
 
 const state = vi.hoisted(() => ({ open: vi.fn() }))
 vi.mock('expo-sqlite', () => ({ openDatabaseAsync: state.open }))
@@ -31,7 +36,9 @@ function createHarness(directory: string) {
     sqlite.exec('PRAGMA foreign_keys = ON')
     databases.push(sqlite)
     const db = {
-      execAsync: async (sql: string) => { sqlite.exec(sql) },
+      execAsync: async (sql: string) => {
+        sqlite.exec(sql)
+      },
       getFirstAsync: async (sql: string, ...params: (string | number | null)[]) =>
         sqlite.prepare(sql).get(...params) ?? null,
       getAllAsync: async (sql: string, ...params: (string | number | null)[]) =>
@@ -49,7 +56,9 @@ function createHarness(directory: string) {
           throw error
         }
       },
-      closeAsync: async () => { sqlite.close() },
+      closeAsync: async () => {
+        sqlite.close()
+      },
     }
     handles.set(db, { sqlite, path })
     return db as unknown as SQLiteDatabase
@@ -104,7 +113,9 @@ function memoryFiles() {
     },
   }
   return {
-    saved, store, reads,
+    saved,
+    store,
+    reads,
     written: () => written,
     readBuf: () => readBuf,
   }
@@ -123,7 +134,10 @@ async function labelNames(db: SQLiteDatabase): Promise<string[]> {
 async function insertLabel(db: SQLiteDatabase, name: string): Promise<void> {
   await db.runAsync(
     'INSERT INTO labels (id, name, sort_order, created_at, updated_at) VALUES (?, ?, 0, ?, ?)',
-    `label:${name}`, name, '2026-10-20', '2026-10-20',
+    `label:${name}`,
+    name,
+    '2026-10-20',
+    '2026-10-20',
   )
 }
 
@@ -139,7 +153,11 @@ afterEach(() => {
   rmSync(directory, { recursive: true, force: true })
 })
 
-function useHooks(files: PreMigrationFiles, now: () => Date, overrides: Partial<PreMigrationDeps> = {}) {
+function useHooks(
+  files: PreMigrationFiles,
+  now: () => Date,
+  overrides: Partial<PreMigrationDeps> = {},
+) {
   let serial: Uint8Array | undefined
   let image: Uint8Array | undefined
   const deps: PreMigrationDeps = {
@@ -169,8 +187,12 @@ it('runs each pending step inside its own transaction and lands on baseline + st
   const { hooks, serial } = useHooks(files.store, () => createdAt)
   const order: number[] = []
   const steps: Migration[] = [
-    async () => { order.push(sqlite.isTransaction ? 1 : -1) },
-    async () => { order.push(sqlite.isTransaction ? 2 : -2) },
+    async () => {
+      order.push(sqlite.isTransaction ? 1 : -1)
+    },
+    async () => {
+      order.push(sqlite.isTransaction ? 2 : -2)
+    },
   ]
   await migrate(db, hooks, steps)
   expect(order).toEqual([1, 2])
@@ -184,7 +206,9 @@ it('runs each pending step inside its own transaction and lands on baseline + st
     minSchemaVersion: BASELINE_SCHEMA_VERSION,
   })
   expect(opened.header).toMatchObject({
-    encryption: 'none', schemaVersion: BASELINE_SCHEMA_VERSION, createdAt: createdAt.toISOString(),
+    encryption: 'none',
+    schemaVersion: BASELINE_SCHEMA_VERSION,
+    createdAt: createdAt.toISOString(),
   })
   expect(opened.contents.settings).toEqual({ startupView: 'activity' })
   expect(serial()?.every((byte) => byte === 0)).toBe(true)
@@ -206,12 +230,24 @@ it('restores the backup from this run when a later step throws', async () => {
   const ran: number[] = []
   const boom = new Error('step 2 failed')
   const steps: Migration[] = [
-    async (database) => { ran.push(1); await insertLabel(database, 'step-1') },
-    async (database) => { ran.push(2); await insertLabel(database, 'step-2'); throw boom },
-    async () => { ran.push(3) },
+    async (database) => {
+      ran.push(1)
+      await insertLabel(database, 'step-1')
+    },
+    async (database) => {
+      ran.push(2)
+      await insertLabel(database, 'step-2')
+      throw boom
+    },
+    async () => {
+      ran.push(3)
+    },
   ]
   await expect(migrate(db, hooks, steps)).rejects.toMatchObject({
-    name: 'SchemaError', code: 'migration-failed', message: MIGRATION_FAILED_MESSAGE, cause: boom,
+    name: 'SchemaError',
+    code: 'migration-failed',
+    message: MIGRATION_FAILED_MESSAGE,
+    cause: boom,
   })
   expect(ran).toEqual([1, 2])
   expect(await userVersion(db)).toBe(BASELINE_SCHEMA_VERSION)
@@ -231,12 +267,20 @@ it('keeps the failed upgrade in place when the backup cannot be copied back', as
   const files = memoryFiles()
   const copyError = new Error('copy failed')
   const { hooks } = useHooks(files.store, () => new Date('2026-10-20T10:15:00.123Z'), {
-    copyDatabase: async () => { throw copyError },
+    copyDatabase: async () => {
+      throw copyError
+    },
   })
   const steps: Migration[] = [
-    async (database) => { await insertLabel(database, 'step-1') },
-    async () => { throw new Error('step 2 failed') },
-    async () => { throw new Error('step 3 ran') },
+    async (database) => {
+      await insertLabel(database, 'step-1')
+    },
+    async () => {
+      throw new Error('step 2 failed')
+    },
+    async () => {
+      throw new Error('step 3 ran')
+    },
   ]
   await expect(migrate(db, hooks, steps)).rejects.toMatchObject({
     name: 'SchemaError',
@@ -256,10 +300,24 @@ it('does not run a step when the pre-migration backup cannot be written', async 
   let steps = 0
   const diskFull = new Error('disk full')
   const { hooks, serial } = useHooks(files.store, () => new Date('2026-10-20T10:15:00.123Z'), {
-    files: { ...files.store, write() { throw diskFull } },
+    files: {
+      ...files.store,
+      write() {
+        throw diskFull
+      },
+    },
   })
-  await expect(migrate(db, hooks, [async () => { steps += 1 }])).rejects.toMatchObject({
-    name: 'SchemaError', code: 'migration-failed', message: MIGRATION_BACKUP_FAILED_MESSAGE, cause: diskFull,
+  await expect(
+    migrate(db, hooks, [
+      async () => {
+        steps += 1
+      },
+    ]),
+  ).rejects.toMatchObject({
+    name: 'SchemaError',
+    code: 'migration-failed',
+    message: MIGRATION_BACKUP_FAILED_MESSAGE,
+    cause: diskFull,
   })
   expect(steps).toBe(0)
   expect(await userVersion(db)).toBe(BASELINE_SCHEMA_VERSION)
@@ -284,7 +342,9 @@ it('keeps only the newest three pre-migration backups', async () => {
     await migrate(db, hooks, [async () => {}])
     nowMs += 1000
   }
-  expect([...files.saved.keys()].filter((name) => expected.includes(name)).sort()).toEqual(expected.slice(1).sort())
+  expect([...files.saved.keys()].filter((name) => expected.includes(name)).sort()).toEqual(
+    expected.slice(1).sort(),
+  )
   expect(files.saved.has(expected[0])).toBe(false)
   expect(files.saved.has('notes.txt')).toBe(true)
   expect(files.saved.has('finpal-v20-not-a-stamp.finpal')).toBe(true)
@@ -295,7 +355,11 @@ it('does not back up a fresh database or one that is already current', async () 
   const { hooks } = useHooks(files.store, () => new Date('2026-10-20T10:15:00.123Z'))
   const fresh = harness.open('fresh.db')
   let steps = 0
-  await migrate(fresh, hooks, [async () => { steps += 1 }])
+  await migrate(fresh, hooks, [
+    async () => {
+      steps += 1
+    },
+  ])
   expect(steps).toBe(1)
   expect(await userVersion(fresh)).toBe(BASELINE_SCHEMA_VERSION + 1)
   expect([...files.saved.keys()]).toEqual([])
@@ -336,10 +400,16 @@ it('does not restore a fresh database when a migration step fails', async () => 
   const beforeMigrate = vi.fn(async () => {})
   const onMigrationFailed = vi.fn(async () => {})
   const boom = new Error('fresh step failed')
-  await expect(migrate(fresh, { beforeMigrate, onMigrationFailed }, [
-    async (db) => { await db.execAsync('CREATE TABLE step_marker (id INTEGER)') },
-    async () => { throw boom },
-  ])).rejects.toMatchObject({
+  await expect(
+    migrate(fresh, { beforeMigrate, onMigrationFailed }, [
+      async (db) => {
+        await db.execAsync('CREATE TABLE step_marker (id INTEGER)')
+      },
+      async () => {
+        throw boom
+      },
+    ]),
+  ).rejects.toMatchObject({
     name: 'SchemaError',
     code: 'migration-failed',
     cause: boom,
@@ -347,8 +417,11 @@ it('does not restore a fresh database when a migration step fails', async () => 
   expect(beforeMigrate).not.toHaveBeenCalled()
   expect(onMigrationFailed).not.toHaveBeenCalled()
   expect(await userVersion(fresh)).toBe(BASELINE_SCHEMA_VERSION + 1)
-  expect(await fresh.getFirstAsync("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'step_marker'"))
-    .toEqual({ name: 'step_marker' })
+  expect(
+    await fresh.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'step_marker'",
+    ),
+  ).toEqual({ name: 'step_marker' })
 })
 
 describe('getDb', () => {
@@ -362,7 +435,9 @@ describe('getDb', () => {
       const sqlite = new DatabaseSync(join(dbDirectory, 'ledger.db'))
       databases.push(sqlite)
       const db = {
-        execAsync: async (sql: string) => { sqlite.exec(sql) },
+        execAsync: async (sql: string) => {
+          sqlite.exec(sql)
+        },
         getFirstAsync: async (sql: string, ...params: (string | number | null)[]) =>
           sqlite.prepare(sql).get(...params) ?? null,
         getAllAsync: async (sql: string, ...params: (string | number | null)[]) =>
@@ -380,7 +455,9 @@ describe('getDb', () => {
             throw error
           }
         },
-        closeAsync: vi.fn(async () => { sqlite.close() }),
+        closeAsync: vi.fn(async () => {
+          sqlite.close()
+        }),
       }
       return db
     })
@@ -406,13 +483,19 @@ describe('getDb', () => {
     expect(beforeMigrate).toHaveBeenCalledOnce()
     expect(beforeMigrate).toHaveBeenCalledWith(upgraded, fromVersion)
     expect(onMigrationFailed).not.toHaveBeenCalled()
-    expect(await upgraded.getFirstAsync('PRAGMA user_version')).toEqual({ user_version: fromVersion + 1 })
+    expect(await upgraded.getFirstAsync('PRAGMA user_version')).toEqual({
+      user_version: fromVersion + 1,
+    })
     setMigrationHooks(null)
   })
 
   it('reports a failed step through the installed hooks', async () => {
     const {
-      getDb, setMigrationHooks, closeDbForRestore, MIGRATIONS, MIGRATION_FAILED_MESSAGE: failedMessage,
+      getDb,
+      setMigrationHooks,
+      closeDbForRestore,
+      MIGRATIONS,
+      MIGRATION_FAILED_MESSAGE: failedMessage,
     } = await import('../db/client')
     const stepError = new Error('step failed')
     const beforeMigrate = vi.fn(async () => {})
@@ -421,9 +504,14 @@ describe('getDb', () => {
     await getDb()
     await closeDbForRestore()
     const fromVersion = BASELINE_SCHEMA_VERSION + MIGRATIONS.length
-    ;(MIGRATIONS as Migration[]).push(async () => { throw stepError })
+    ;(MIGRATIONS as Migration[]).push(async () => {
+      throw stepError
+    })
     await expect(getDb()).rejects.toMatchObject({
-      name: 'SchemaError', code: 'migration-failed', message: failedMessage, cause: stepError,
+      name: 'SchemaError',
+      code: 'migration-failed',
+      message: failedMessage,
+      cause: stepError,
     })
     expect(beforeMigrate).toHaveBeenCalledOnce()
     expect(onMigrationFailed).toHaveBeenCalledOnce()
@@ -457,7 +545,12 @@ it('does not block an upgrade when an old backup cannot be removed', async () =>
   const files = memoryFiles()
   let nowMs = Date.parse('2026-10-20T10:15:00.123Z')
   const { hooks } = useHooks(files.store, () => new Date(nowMs), {
-    files: { ...files.store, remove() { throw new Error('locked') } },
+    files: {
+      ...files.store,
+      remove() {
+        throw new Error('locked')
+      },
+    },
   })
   for (let run = 0; run < 4; run += 1) {
     if (run > 0) await db.execAsync(`PRAGMA user_version = ${BASELINE_SCHEMA_VERSION}`)
@@ -475,7 +568,8 @@ it('runs steps with foreign keys off so a table rebuild does not cascade', async
   await db.execAsync(`INSERT INTO budgets (id, amount_paise, starts_at, ends_at, repeats, every, color, created_at, updated_at)
     VALUES ('b1', 100, '2026-10-01', '2026-10-31', 1, 'month', '#000', '2026-10-01', '2026-10-01');
     INSERT INTO budget_labels SELECT 'b1', id FROM labels`)
-  const rebuildLabels = async (txn: typeof db) => txn.execAsync(`CREATE TABLE labels_new (
+  const rebuildLabels = async (txn: typeof db) =>
+    txn.execAsync(`CREATE TABLE labels_new (
       id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0,
       created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL, UNIQUE (name));
     INSERT INTO labels_new SELECT * FROM labels;
@@ -490,8 +584,12 @@ it('rolls back a step that leaves broken references', async () => {
   await migrate(db, {}, [])
   const files = memoryFiles()
   const { hooks } = useHooks(files.store, () => new Date('2026-10-20T10:15:00.123Z'))
-  const orphan = async (txn: typeof db) => txn.execAsync("INSERT INTO budget_labels VALUES ('missing', 'missing')")
-  await expect(migrate(db, hooks, [orphan])).rejects.toMatchObject({ name: 'SchemaError', code: 'migration-failed' })
+  const orphan = async (txn: typeof db) =>
+    txn.execAsync("INSERT INTO budget_labels VALUES ('missing', 'missing')")
+  await expect(migrate(db, hooks, [orphan])).rejects.toMatchObject({
+    name: 'SchemaError',
+    code: 'migration-failed',
+  })
   expect(await userVersion(db)).toBe(BASELINE_SCHEMA_VERSION)
   expect(await db.getFirstAsync('SELECT COUNT(*) AS n FROM budget_labels')).toEqual({ n: 0 })
 })
@@ -505,7 +603,8 @@ it('upgrades a ledger that already held a dangling reference', async () => {
   const step = async (txn: typeof db) => txn.execAsync('CREATE TABLE step_ran (id TEXT)')
   await migrate(db, {}, [step])
   expect(await userVersion(db)).toBe(BASELINE_SCHEMA_VERSION + 1)
-  const orphan = async (txn: typeof db) => txn.execAsync("INSERT INTO budget_labels VALUES ('new-missing', 'new-missing')")
+  const orphan = async (txn: typeof db) =>
+    txn.execAsync("INSERT INTO budget_labels VALUES ('new-missing', 'new-missing')")
   await expect(migrate(db, {}, [step, orphan])).rejects.toMatchObject({ code: 'migration-failed' })
   expect(await userVersion(db)).toBe(BASELINE_SCHEMA_VERSION + 1)
 })

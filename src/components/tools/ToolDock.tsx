@@ -108,10 +108,7 @@ export function ToolDock({
           </div>
           {note ? <p className="text-xs font-medium leading-snug">{note}</p> : null}
           {weightTotal > 0 ? (
-            <div
-              className="flex h-1.5 overflow-hidden rounded-full bg-background/15"
-              aria-hidden
-            >
+            <div className="flex h-1.5 overflow-hidden rounded-full bg-background/15" aria-hidden>
               {weighted.map((share) => (
                 <div
                   key={share.id}
@@ -128,9 +125,7 @@ export function ToolDock({
                   <span
                     className={cn(
                       'size-1.5 shrink-0 rounded-full',
-                      share.weight > 0
-                        ? shareTone(listed, weighted, share)
-                        : 'bg-background/25',
+                      share.weight > 0 ? shareTone(listed, weighted, share) : 'bg-background/25',
                     )}
                     aria-hidden
                   />

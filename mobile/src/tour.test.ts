@@ -59,7 +59,12 @@ function listedIds(sms: boolean): string[] {
 
 describe('tours', () => {
   it('groups listed tours by section', () => {
-    expect(toursBySection(false).map((section) => [section.title, section.tours.map((tour) => tour.title)])).toEqual([
+    expect(
+      toursBySection(false).map((section) => [
+        section.title,
+        section.tours.map((tour) => tour.title),
+      ]),
+    ).toEqual([
       ['Getting started', ['Getting started']],
       ['Track spending', ['Log cash fast', 'Keep totals right']],
       ['Organize your money', ['Accounts', 'Categories', 'Labels', 'Budgets']],
@@ -82,9 +87,7 @@ describe('tours', () => {
   it('builds place keys the navigation state can match', () => {
     expect(tourPlaceKey({ tab: 'Add' })).toBe('Add')
     expect(tourPlaceKey({ tab: 'Activity' })).toBe('Activity:ActivityHome')
-    expect(tourPlaceKey({ tab: 'Settings', screen: 'Accounts' })).toBe(
-      'Settings:Accounts',
-    )
+    expect(tourPlaceKey({ tab: 'Settings', screen: 'Accounts' })).toBe('Settings:Accounts')
     expect(
       currentPlaceKey({
         index: 0,
@@ -129,12 +132,8 @@ describe('tours', () => {
 
   it('asks for an amount during the totals tour', () => {
     const anchors = TOURS.totals.steps.map((step) => step.anchor)
-    expect(anchors.indexOf('entry-amount')).toBeGreaterThan(
-      anchors.indexOf('entry-purpose'),
-    )
-    expect(anchors.indexOf('entry-amount')).toBeLessThan(
-      anchors.indexOf('entry-accounts'),
-    )
+    expect(anchors.indexOf('entry-amount')).toBeGreaterThan(anchors.indexOf('entry-purpose'))
+    expect(anchors.indexOf('entry-amount')).toBeLessThan(anchors.indexOf('entry-accounts'))
   })
 
   it('follows the account form, then the list after save', () => {
@@ -143,8 +142,7 @@ describe('tours', () => {
     const type = steps.findIndex((step) => step.anchor === 'account-type')
     const save = steps.findIndex((step) => step.anchor === 'account-save')
     const listed = steps.findIndex(
-      (step, index) =>
-        index > save && tourPlaceKey(step.place) === 'Settings:Accounts',
+      (step, index) => index > save && tourPlaceKey(step.place) === 'Settings:Accounts',
     )
     expect(type).toBe(add + 1)
     expect(listed).toBeGreaterThan(save)
@@ -207,7 +205,9 @@ describe('tours', () => {
   })
 
   it('leaves the list usable while waiting for a review', () => {
-    const wait = TOURS['getting-started-sms'].steps.find((step) => step.advanceOn === 'review-confirmed')
+    const wait = TOURS['getting-started-sms'].steps.find(
+      (step) => step.advanceOn === 'review-confirmed',
+    )
     expect(wait && stepBlocksScreen(wait)).toBe(false)
     expect(stepBlocksScreen(TOURS['getting-started'].steps[1])).toBe(true)
   })
@@ -221,7 +221,9 @@ describe('tours', () => {
     const last = steps[steps.length - 1]
     expect(last && tourPlaceKey(last.place)).toBe('Activity:ActivityHome')
     expect(last?.body.toLowerCase()).toContain('ignored')
-    expect(steps.every((step) => step.place.tab !== 'Settings' || step.place.screen !== 'AccountEditor')).toBe(true)
+    expect(
+      steps.every((step) => step.place.tab !== 'Settings' || step.place.screen !== 'AccountEditor'),
+    ).toBe(true)
     expect(steps.some((step) => step.anchor === 'entry-save')).toBe(true)
   })
 

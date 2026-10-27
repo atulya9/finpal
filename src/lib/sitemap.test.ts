@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
-import {
-  buildRobotsTxt,
-  buildSitemapXml,
-  publicSitemapPaths,
-} from '@/lib/sitemap'
+import { buildRobotsTxt, buildSitemapXml, publicSitemapPaths } from '@/lib/sitemap'
 import { SITE_ORIGIN } from '@/lib/site'
 
 describe('publicSitemapPaths', () => {

@@ -1,8 +1,4 @@
-import {
-  formatPaiseAsInr,
-  formatPaiseForInput,
-  parseRupeesToPaise,
-} from './format'
+import { formatPaiseAsInr, formatPaiseForInput, parseRupeesToPaise } from './format'
 import type { ManualTransaction } from './types'
 
 /** Case-insensitive substring; empty needle does not match. */
@@ -49,10 +45,7 @@ function tokenMatches(item: ManualTransaction, token: string): boolean {
 }
 
 /** True when every whitespace token hits note, category, account, a label, or amount. */
-export function transactionMatchesSearch(
-  item: ManualTransaction,
-  query: string,
-): boolean {
+export function transactionMatchesSearch(item: ManualTransaction, query: string): boolean {
   const tokens = query.trim().split(/\s+/).filter(Boolean)
   if (tokens.length === 0) return true
   return tokens.every((token) => tokenMatches(item, token))

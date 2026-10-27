@@ -76,8 +76,7 @@ export function FireChart({
       return row
     })
 
-    const reachMarkers: Array<{ age: number; corpus: number; color: string; label: string }> =
-      []
+    const reachMarkers: Array<{ age: number; corpus: number; color: string; label: string }> = []
     for (let i = 0; i < targets.length; i++) {
       const t = targets[i]!
       if (t.yearsToReach == null) continue
@@ -97,9 +96,7 @@ export function FireChart({
   }, [projection, targets, currentAge, chartEndAge])
 
   if (data.length < 2) {
-    return (
-      <p className="text-sm text-muted-foreground">Add investments to see the growth path.</p>
-    )
+    return <p className="text-sm text-muted-foreground">Add investments to see the growth path.</p>
   }
 
   return (
@@ -141,9 +138,7 @@ export function FireChart({
                     {corpus != null && (
                       <p className="mt-1 flex justify-between gap-4 tabular-nums">
                         <span className="text-muted-foreground">Corpus</span>
-                        <span className="font-medium">
-                          {formatInr(Number(corpus.value ?? 0))}
-                        </span>
+                        <span className="font-medium">{formatInr(Number(corpus.value ?? 0))}</span>
                       </p>
                     )}
                     {needs.map((n) => (
@@ -161,9 +156,7 @@ export function FireChart({
             />
             <Legend
               wrapperStyle={{ fontSize: 11, paddingTop: 4 }}
-              formatter={(value) => (
-                <span className="text-muted-foreground">{value}</span>
-              )}
+              formatter={(value) => <span className="text-muted-foreground">{value}</span>}
             />
 
             {targetFireAge != null ? (
@@ -241,8 +234,8 @@ export function FireChart({
       </ul>
 
       <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
-        Hover the chart for exact values. Ends at expected life when set; otherwise 5 years after
-        FI at the lowest withdrawal rate.
+        Hover the chart for exact values. Ends at expected life when set; otherwise 5 years after FI
+        at the lowest withdrawal rate.
       </p>
     </div>
   )

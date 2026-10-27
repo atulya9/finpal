@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { SHIPPED_MERCHANT_RULES, blockedSenderPrefixes, enrichSms, merchantTokens, type SmsRule } from './enrich'
+import {
+  SHIPPED_MERCHANT_RULES,
+  blockedSenderPrefixes,
+  enrichSms,
+  merchantTokens,
+  type SmsRule,
+} from './enrich'
 
 const facts = {
   family: 'HDFC' as string | null,
@@ -12,8 +18,15 @@ const facts = {
   amountPaise: 50000 as number | null,
 }
 
-function rule(partial: Pick<SmsRule, 'id' | 'when' | 'then'> & { source?: SmsRule['source'] }): SmsRule {
-  return { source: partial.source ?? 'user', id: partial.id, when: partial.when, then: partial.then }
+function rule(
+  partial: Pick<SmsRule, 'id' | 'when' | 'then'> & { source?: SmsRule['source'] },
+): SmsRule {
+  return {
+    source: partial.source ?? 'user',
+    id: partial.id,
+    when: partial.when,
+    then: partial.then,
+  }
 }
 
 describe('merchantTokens', () => {
@@ -25,11 +38,14 @@ describe('merchantTokens', () => {
 
 describe('enrichSms', () => {
   it('renames a legal name and a VPA without changing the amount', () => {
-    const legal = enrichSms({
-      ...facts,
-      merchant: 'Innovative Retail Pvt. Ltd.',
-      body: 'Rs.500.00 debited at Innovative Retail Pvt. Ltd.',
-    }, [])
+    const legal = enrichSms(
+      {
+        ...facts,
+        merchant: 'Innovative Retail Pvt. Ltd.',
+        body: 'Rs.500.00 debited at Innovative Retail Pvt. Ltd.',
+      },
+      [],
+    )
     expect(legal).toMatchObject({
       action: 'keep',
       displayMerchant: 'BigBasket',
@@ -38,9 +54,7 @@ describe('enrichSms', () => {
     })
     expect(legal).not.toHaveProperty('amountPaise')
 
-    expect(
-      enrichSms({ ...facts, merchant: 'swiggy@ybl' }, []).displayMerchant,
-    ).toBe('Swiggy')
+    expect(enrichSms({ ...facts, merchant: 'swiggy@ybl' }, []).displayMerchant).toBe('Swiggy')
     expect(
       enrichSms({ ...facts, merchant: 'FSN E-Commerce Ventures Pvt. Ltd.' }, []).displayMerchant,
     ).toBe('Nykaa')
@@ -141,7 +155,11 @@ describe('enrichSms', () => {
         when: { senderPrefixes: ['SBI'], merchantContains: ['swiggy'] },
         then: { action: 'ignore' },
       }),
-      rule({ id: 'label', when: { senderPrefixes: ['AXIS'] }, then: { action: 'label', merchant: 'Axis' } }),
+      rule({
+        id: 'label',
+        when: { senderPrefixes: ['AXIS'] },
+        then: { action: 'label', merchant: 'Axis' },
+      }),
     ]
     expect(blockedSenderPrefixes(rules)).toEqual(['HDFC'])
   })

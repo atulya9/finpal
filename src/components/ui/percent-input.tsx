@@ -4,8 +4,10 @@ import { cn } from '@/lib/utils'
 
 const TYPING = /^\d*\.?\d*$/
 
-export interface PercentInputProps
-  extends Omit<React.ComponentProps<'input'>, 'value' | 'onChange' | 'type' | 'defaultValue'> {
+export interface PercentInputProps extends Omit<
+  React.ComponentProps<'input'>,
+  'value' | 'onChange' | 'type' | 'defaultValue'
+> {
   value: number | null
   onChange: (value: number | null) => void
 }
@@ -20,11 +22,7 @@ export const PercentInput = React.forwardRef<HTMLInputElement, PercentInputProps
     const [focused, setFocused] = React.useState(false)
     const [draft, setDraft] = React.useState('')
 
-    const display = focused
-      ? draft
-      : value == null || !Number.isFinite(value)
-        ? ''
-        : String(value)
+    const display = focused ? draft : value == null || !Number.isFinite(value) ? '' : String(value)
 
     return (
       <div className="relative">

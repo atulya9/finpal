@@ -4,16 +4,9 @@ import type { Plugin, ResolvedConfig } from 'vite'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import {
-  buildLlmsFullTxt,
-  buildLlmsTxt,
-  buildToolsJson,
-} from './src/lib/agent-files'
+import { buildLlmsFullTxt, buildLlmsTxt, buildToolsJson } from './src/lib/agent-files'
 import { buildSitemapXml } from './src/lib/sitemap'
-import {
-  buildPrerenderedHtml,
-  publicPrerenderPaths,
-} from './src/lib/prerender'
+import { buildPrerenderedHtml, publicPrerenderPaths } from './src/lib/prerender'
 
 /**
  * Write unique HTML shells for public routes under the build output dir.
@@ -94,10 +87,7 @@ function seoAssetsPlugin(): Plugin {
       // Vitest loads this config and may fire closeBundle against a leftover outDir.
       const isVitest = Boolean(process.env.VITEST)
       shouldPrerender =
-        config.command === 'build' &&
-        config.mode === 'production' &&
-        !config.build.ssr &&
-        !isVitest
+        config.command === 'build' && config.mode === 'production' && !config.build.ssr && !isVitest
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {

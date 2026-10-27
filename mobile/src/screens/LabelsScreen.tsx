@@ -38,10 +38,7 @@ type Props = {
   onBack: () => void
 }
 
-type Editor =
-  | { kind: 'closed' }
-  | { kind: 'create' }
-  | { kind: 'edit'; label: LabelRecord }
+type Editor = { kind: 'closed' } | { kind: 'create' } | { kind: 'edit'; label: LabelRecord }
 
 /**
  * Create / rename / delete labels. Multi-select only swaps row actions
@@ -173,9 +170,7 @@ export function LabelsScreen({ onBack }: Props) {
 
     const others = (labels ?? [])
       .map((l) => l.name)
-      .filter((n) =>
-        editor.kind === 'edit' ? !namesMatch(n, editor.label.name) : true,
-      )
+      .filter((n) => (editor.kind === 'edit' ? !namesMatch(n, editor.label.name) : true))
 
     if (editor.kind === 'create') {
       if (others.some((n) => namesMatch(n, key))) {
@@ -239,9 +234,7 @@ export function LabelsScreen({ onBack }: Props) {
     if (list.length === 0) return
     const rules = await ruleCountFor(list)
     const preview =
-      list.length <= 3
-        ? list.map((n) => `"${n}"`).join(', ')
-        : `${list.length} labels`
+      list.length <= 3 ? list.map((n) => `"${n}"`).join(', ') : `${list.length} labels`
     Alert.alert(
       list.length === 1 ? 'Delete label?' : `Delete ${list.length} labels?`,
       `${preview} will be removed and cleared on past transactions${rulesNote(rules)}. This cannot be undone.`,
@@ -272,50 +265,47 @@ export function LabelsScreen({ onBack }: Props) {
 
   const editorTitle = editor.kind === 'edit' ? 'Rename label' : 'New label'
   const editorCard = (
-      <View
-        ref={cardRef}
-        collapsable={false}
-        style={[
-          styles.modalWrap,
-          androidLift > 0 && { transform: [{ translateY: -androidLift }] },
-        ]}
-      >
-        <Card style={styles.modalCard}>
-          <Text style={styles.modalTitle}>{editorTitle}</Text>
-          <TextInput
-            ref={inputRef}
-            value={draft}
-            onChangeText={setDraft}
-            placeholder="weekend"
-            placeholderTextColor={colors.textMuted}
-            style={styles.modalInput}
-            autoFocus
-            showSoftInputOnFocus
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="done"
-            onSubmitEditing={() => void saveEditor()}
+    <View
+      ref={cardRef}
+      collapsable={false}
+      style={[styles.modalWrap, androidLift > 0 && { transform: [{ translateY: -androidLift }] }]}
+    >
+      <Card style={styles.modalCard}>
+        <Text style={styles.modalTitle}>{editorTitle}</Text>
+        <TextInput
+          ref={inputRef}
+          value={draft}
+          onChangeText={setDraft}
+          placeholder="weekend"
+          placeholderTextColor={colors.textMuted}
+          style={styles.modalInput}
+          autoFocus
+          showSoftInputOnFocus
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="done"
+          onSubmitEditing={() => void saveEditor()}
+        />
+        <View style={styles.modalActions}>
+          {/* Muted dismiss. Button `text` is always primary. */}
+          <Pressable
+            onPress={closeEditor}
+            style={styles.modalCancel}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel"
+          >
+            <Text style={styles.modalCancelText}>Cancel</Text>
+          </Pressable>
+          <Button
+            size="sm"
+            label="Save"
+            onPress={() => void saveEditor()}
+            accessibilityLabel="Save label"
+            style={styles.modalSave}
           />
-          <View style={styles.modalActions}>
-            {/* Muted dismiss. Button `text` is always primary. */}
-            <Pressable
-              onPress={closeEditor}
-              style={styles.modalCancel}
-              accessibilityRole="button"
-              accessibilityLabel="Cancel"
-            >
-              <Text style={styles.modalCancelText}>Cancel</Text>
-            </Pressable>
-            <Button
-              size="sm"
-              label="Save"
-              onPress={() => void saveEditor()}
-              accessibilityLabel="Save label"
-              style={styles.modalSave}
-            />
-          </View>
-        </Card>
-      </View>
+        </View>
+      </Card>
+    </View>
   )
 
   return (
@@ -336,8 +326,7 @@ export function LabelsScreen({ onBack }: Props) {
         </View>
         <Text style={styles.heading}>Labels</Text>
         <Text style={styles.subheading}>
-          Extra names on a transaction. Create, rename, or delete. Long-press
-          to multi-select.
+          Extra names on a transaction. Create, rename, or delete. Long-press to multi-select.
         </Text>
       </View>
 
@@ -346,16 +335,12 @@ export function LabelsScreen({ onBack }: Props) {
       <FlatList
         data={labels ?? []}
         keyExtractor={(item) => item.id}
-        contentContainerStyle={
-          labels && labels.length === 0 ? styles.listEmpty : styles.list
-        }
+        contentContainerStyle={labels && labels.length === 0 ? styles.listEmpty : styles.list}
         ListEmptyComponent={
           labels === null ? null : (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>No labels yet</Text>
-              <Text style={styles.emptyBody}>
-                Add one to tag transactions later.
-              </Text>
+              <Text style={styles.emptyBody}>Add one to tag transactions later.</Text>
             </View>
           )
         }
@@ -376,24 +361,15 @@ export function LabelsScreen({ onBack }: Props) {
               accessibilityRole={selecting ? 'checkbox' : 'button'}
               accessibilityState={selecting ? { checked: isOn } : undefined}
               accessibilityLabel={item.name}
-              accessibilityHint={
-                selecting ? undefined : 'Renames the label'
-              }
+              accessibilityHint={selecting ? undefined : 'Renames the label'}
             >
               <Text style={styles.rowTitle} numberOfLines={1}>
                 {item.name}
               </Text>
-              <View
-                style={[
-                  styles.rowActions,
-                  selecting && styles.rowActionsSelect,
-                ]}
-              >
+              <View style={[styles.rowActions, selecting && styles.rowActionsSelect]}>
                 {selecting ? (
                   <View style={[styles.checkbox, isOn && styles.checkboxOn]}>
-                    {isOn ? (
-                      <Ionicons name="checkmark" size={16} color={colors.onPrimary} />
-                    ) : null}
+                    {isOn ? <Ionicons name="checkmark" size={16} color={colors.onPrimary} /> : null}
                   </View>
                 ) : (
                   <IconButton
@@ -420,7 +396,7 @@ export function LabelsScreen({ onBack }: Props) {
           />
         ) : (
           <TourAnchor id="labels-add">
-          <Button label="New label" icon="add" iconSize={22} onPress={openCreate} />
+            <Button label="New label" icon="add" iconSize={22} onPress={openCreate} />
           </TourAnchor>
         )}
       </View>
@@ -439,153 +415,153 @@ export function LabelsScreen({ onBack }: Props) {
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    paddingBottom: space.lg,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    gap: space.xs,
-  },
-  headerTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  selectToggle: {
-    alignSelf: 'center',
-  },
-  heading: {
-    fontSize: font.title,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  subheading: {
-    fontSize: font.small,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  list: {
-    paddingVertical: space.sm,
-    paddingBottom: space.xl,
-  },
-  listEmpty: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: space.xl,
-  },
-  empty: {
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  emptyTitle: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  emptyBody: {
-    fontSize: font.small,
-    color: colors.textMuted,
-    textAlign: 'center',
-  },
-  row: {
-    minHeight: touchMin + space.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: space.lg,
-    paddingVertical: space.sm,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    gap: space.md,
-  },
-  rowPressed: {
-    opacity: opacity.pressed,
-  },
-  rowTitle: {
-    flex: 1,
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  rowActions: {
-    width: touchMin,
-    minHeight: touchMin,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  rowActionsSelect: {
-    justifyContent: 'center',
-  },
-  checkbox: {
-    width: CHECKBOX_SIZE,
-    height: CHECKBOX_SIZE,
-    borderRadius: radius.sm,
-    borderWidth: 2,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surface,
-  },
-  checkboxOn: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
-  },
-  footer: {
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  modalWrap: {
-    zIndex: 1,
-  },
-  modalCard: {
-    borderRadius: radius.xl,
-    gap: space.md,
-  },
-  modalTitle: {
-    fontSize: font.body,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  modalInput: {
-    minHeight: touchMin,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: space.md,
-    fontSize: font.body,
-    color: colors.text,
-    backgroundColor: colors.surfaceMuted,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    gap: space.sm,
-  },
-  modalCancel: {
-    minHeight: touchMin,
-    paddingHorizontal: space.md,
-    justifyContent: 'center',
-  },
-  modalCancelText: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  modalSave: {
-    alignSelf: 'center',
-  },
-})
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      paddingHorizontal: space.lg,
+      paddingTop: space.sm,
+      paddingBottom: space.lg,
+      backgroundColor: colors.surface,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+      gap: space.xs,
+    },
+    headerTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    selectToggle: {
+      alignSelf: 'center',
+    },
+    heading: {
+      fontSize: font.title,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    subheading: {
+      fontSize: font.small,
+      color: colors.textMuted,
+      lineHeight: 18,
+    },
+    list: {
+      paddingVertical: space.sm,
+      paddingBottom: space.xl,
+    },
+    listEmpty: {
+      flexGrow: 1,
+      justifyContent: 'center',
+      padding: space.xl,
+    },
+    empty: {
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    emptyTitle: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    emptyBody: {
+      fontSize: font.small,
+      color: colors.textMuted,
+      textAlign: 'center',
+    },
+    row: {
+      minHeight: touchMin + space.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: space.lg,
+      paddingVertical: space.sm,
+      backgroundColor: colors.surface,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+      gap: space.md,
+    },
+    rowPressed: {
+      opacity: opacity.pressed,
+    },
+    rowTitle: {
+      flex: 1,
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    rowActions: {
+      width: touchMin,
+      minHeight: touchMin,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+    },
+    rowActionsSelect: {
+      justifyContent: 'center',
+    },
+    checkbox: {
+      width: CHECKBOX_SIZE,
+      height: CHECKBOX_SIZE,
+      borderRadius: radius.sm,
+      borderWidth: 2,
+      borderColor: colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colors.surface,
+    },
+    checkboxOn: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primary,
+    },
+    footer: {
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    modalWrap: {
+      zIndex: 1,
+    },
+    modalCard: {
+      borderRadius: radius.xl,
+      gap: space.md,
+    },
+    modalTitle: {
+      fontSize: font.body,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    modalInput: {
+      minHeight: touchMin,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: space.md,
+      fontSize: font.body,
+      color: colors.text,
+      backgroundColor: colors.surfaceMuted,
+    },
+    modalActions: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    modalCancel: {
+      minHeight: touchMin,
+      paddingHorizontal: space.md,
+      justifyContent: 'center',
+    },
+    modalCancelText: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.textMuted,
+    },
+    modalSave: {
+      alignSelf: 'center',
+    },
+  })
 }
 
 /** Rules that set a deleted label stop setting it; a rule that did nothing else is removed. */

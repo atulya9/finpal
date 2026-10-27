@@ -1,9 +1,4 @@
-import type {
-  ItrDisqualification,
-  ItrForm,
-  ItrProfileInput,
-  ItrRecommendation,
-} from './types'
+import type { ItrDisqualification, ItrForm, ItrProfileInput, ItrRecommendation } from './types'
 
 const TOTAL_INCOME_LIMIT = 5_000_000
 const LTCG_112A_ITR1_LIMIT = 125_000
@@ -46,7 +41,10 @@ function estimateTotalIncome(input: ItrProfileInput): number {
   )
 }
 
-function collectDisqualifications(input: ItrProfileInput, totalIncome: number): ItrDisqualification[] {
+function collectDisqualifications(
+  input: ItrProfileInput,
+  totalIncome: number,
+): ItrDisqualification[] {
   const d: ItrDisqualification[] = []
   const residency = input.residency ?? 'resident'
   const houseCount = input.housePropertyCount ?? 0
@@ -208,23 +206,37 @@ export function recommendItr(input: ItrProfileInput): ItrRecommendation {
     reasons.push(
       'Income appears limited to salary/pension, up to two house properties, other sources, and/or LTCG u/s 112A within ₹1.25 lakh.',
     )
-    reasons.push('No business income, foreign assets/income, directorship, or other ITR-1 blockers indicated.')
-  } else if (!isBlocked('ITR-4', disqualifications) && hasBusiness && input.usesPresumptiveTaxation) {
+    reasons.push(
+      'No business income, foreign assets/income, directorship, or other ITR-1 blockers indicated.',
+    )
+  } else if (
+    !isBlocked('ITR-4', disqualifications) &&
+    hasBusiness &&
+    input.usesPresumptiveTaxation
+  ) {
     recommended = 'ITR-4'
-    reasons.push('Business/profession income under presumptive taxation (Section 44AD / 44ADA / 44AE).')
-    reasons.push('Resident with estimated total income within ₹50 lakh and no ITR-4 disqualifiers indicated.')
+    reasons.push(
+      'Business/profession income under presumptive taxation (Section 44AD / 44ADA / 44AE).',
+    )
+    reasons.push(
+      'Resident with estimated total income within ₹50 lakh and no ITR-4 disqualifiers indicated.',
+    )
     reasons.push('ITR-4 (Sugam) is optional — you may still use ITR-3 if preferred.')
   } else if (!isBlocked('ITR-2', disqualifications) && !hasBusiness) {
     recommended = 'ITR-2'
     reasons.push('Not eligible for ITR-1 based on the details provided.')
-    reasons.push('No business or profession income — ITR-2 covers capital gains, multiple properties, foreign assets, etc.')
+    reasons.push(
+      'No business or profession income — ITR-2 covers capital gains, multiple properties, foreign assets, etc.',
+    )
     const blockers = disqualifications.filter((d) => d.blocks.includes('ITR-1'))
     for (const b of blockers.slice(0, 4)) {
       reasons.push(`ITR-1 blocked: ${b.message}`)
     }
   } else {
     recommended = 'ITR-3'
-    reasons.push('Income includes business/profession, or simpler forms are not available for this profile.')
+    reasons.push(
+      'Income includes business/profession, or simpler forms are not available for this profile.',
+    )
     if (isBusinessLoss(input.businessIncome)) {
       reasons.push(
         'A business/profession loss is reported in ITR-3; ITR-4 only covers presumptive profits.',
@@ -241,10 +253,7 @@ export function recommendItr(input: ItrProfileInput): ItrRecommendation {
   }
 
   // Ensure recommended is listed first in eligibleForms
-  const orderedEligible = [
-    recommended,
-    ...eligibleForms.filter((f) => f !== recommended),
-  ]
+  const orderedEligible = [recommended, ...eligibleForms.filter((f) => f !== recommended)]
   // ITR-3 is almost always available for individuals with complex income
   if (!orderedEligible.includes('ITR-3')) {
     orderedEligible.push('ITR-3')

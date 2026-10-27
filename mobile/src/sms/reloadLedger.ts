@@ -99,7 +99,9 @@ async function rebuildSmsLedger(
   messages: readonly IncomingSms[],
   onProgress: (progress: SmsReloadProgress) => void,
 ): Promise<number> {
-  const ordered = messages.slice().sort((a, b) => a.receivedAt - b.receivedAt || a.id.localeCompare(b.id))
+  const ordered = messages
+    .slice()
+    .sort((a, b) => a.receivedAt - b.receivedAt || a.id.localeCompare(b.id))
   const db = await getDb()
   let booked = 0
   await db.withExclusiveTransactionAsync(async (connection) => {
@@ -121,7 +123,8 @@ async function rebuildSmsLedger(
         let shownAt = Date.now()
         for (let index = 0; index < ordered.length; index++) {
           const message = ordered[index]
-          if (message && await applySmsInTransaction(message, txn, { replay: true, rules })) booked += 1
+          if (message && (await applySmsInTransaction(message, txn, { replay: true, rules })))
+            booked += 1
           // Sync queries never give the JS thread back; let the screen draw progress.
           if (Date.now() - shownAt >= PROGRESS_EVERY_MS) {
             onProgress({ phase, done: index + 1, total: ordered.length })
@@ -232,8 +235,8 @@ export function describeSmsReload(source: SmsReloadSource, counts: SmsReloadCoun
     source === 'combined'
       ? `Read ${phrase(counts.messages, 'text', 'texts')} from this phone and Finpal's saved messages.`
       : source === 'inbox'
-      ? `Read ${phrase(counts.messages, 'message', 'messages')} on this phone.`
-      : `Read ${phrase(counts.messages, 'text', 'texts')} already saved in Finpal. This install could not open the phone inbox.`,
+        ? `Read ${phrase(counts.messages, 'message', 'messages')} on this phone.`
+        : `Read ${phrase(counts.messages, 'text', 'texts')} already saved in Finpal. This install could not open the phone inbox.`,
   ]
   const kinds = [
     counts.spend ? phrase(counts.spend, 'spend', 'spends') : '',
@@ -247,10 +250,14 @@ export function describeSmsReload(source: SmsReloadSource, counts: SmsReloadCoun
       : `Activity now has ${joinAnd(kinds)} from these texts.`,
   )
   if (counts.review > 0) {
-    lines.push('Reviews stay in the list and do not count as spend or income until you confirm them.')
+    lines.push(
+      'Reviews stay in the list and do not count as spend or income until you confirm them.',
+    )
   }
   if (counts.ignored > 0) {
-    lines.push(`${phrase(counts.ignored, 'reversal was', 'reversals were')} marked ignored and left out of spend.`)
+    lines.push(
+      `${phrase(counts.ignored, 'reversal was', 'reversals were')} marked ignored and left out of spend.`,
+    )
   }
   if (counts.skipped > 0) {
     lines.push(

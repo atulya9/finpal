@@ -6,10 +6,7 @@ export type SpendProgress = {
   ratio: number
 }
 
-export function progressFromSpend(
-  limitPaise: number,
-  spentPaise: number,
-): SpendProgress {
+export function progressFromSpend(limitPaise: number, spentPaise: number): SpendProgress {
   const spent = Math.max(0, Math.trunc(spentPaise))
   const limit = Math.max(0, Math.trunc(limitPaise))
   const remainingPaise = limit - spent

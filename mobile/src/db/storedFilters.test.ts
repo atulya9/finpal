@@ -42,26 +42,44 @@ beforeEach(() => {
 afterEach(() => sqlite.close())
 
 function insertCategory(id: string, name: string) {
-  sqlite.prepare(`INSERT INTO categories (id, name, kind, created_at, updated_at)
-    VALUES (?, ?, 'spend', '2026-10-01', '2026-10-01')`).run(id, name)
+  sqlite
+    .prepare(
+      `INSERT INTO categories (id, name, kind, created_at, updated_at)
+    VALUES (?, ?, 'spend', '2026-10-01', '2026-10-01')`,
+    )
+    .run(id, name)
 }
 
 function insertLabel(id: string, name: string) {
-  sqlite.prepare(`INSERT INTO labels (id, name, created_at, updated_at)
-    VALUES (?, ?, '2026-10-01', '2026-10-01')`).run(id, name)
+  sqlite
+    .prepare(
+      `INSERT INTO labels (id, name, created_at, updated_at)
+    VALUES (?, ?, '2026-10-01', '2026-10-01')`,
+    )
+    .run(id, name)
 }
 
 function putFilter(id: string, filter: unknown) {
   const json = JSON.stringify(filter)
-  sqlite.prepare(`INSERT INTO budgets
+  sqlite
+    .prepare(
+      `INSERT INTO budgets
     (id, amount_paise, starts_at, ends_at, repeats, every, color, filter_json, created_at, updated_at)
-    VALUES (?, 1, '2026-10-01', '2026-10-31', 1, 'month', '#0369a1', ?, '2026-10-01', '2026-10-01')`).run(id, json)
-  sqlite.prepare(`INSERT INTO saved_filters (id, name, filter_json, position, created_at, updated_at)
-    VALUES (?, ?, ?, 0, '2026-10-01', '2026-10-01')`).run(`saved:${id}`, id, json)
+    VALUES (?, 1, '2026-10-01', '2026-10-31', 1, 'month', '#0369a1', ?, '2026-10-01', '2026-10-01')`,
+    )
+    .run(id, json)
+  sqlite
+    .prepare(
+      `INSERT INTO saved_filters (id, name, filter_json, position, created_at, updated_at)
+    VALUES (?, ?, ?, 0, '2026-10-01', '2026-10-01')`,
+    )
+    .run(`saved:${id}`, id, json)
 }
 
 function stored(table: 'budgets' | 'saved_filters', id: string): unknown {
-  const row = sqlite.prepare(`SELECT filter_json FROM ${table} WHERE id = ?`).get(id) as { filter_json: string }
+  const row = sqlite.prepare(`SELECT filter_json FROM ${table} WHERE id = ?`).get(id) as {
+    filter_json: string
+  }
   return JSON.parse(row.filter_json)
 }
 
@@ -88,7 +106,9 @@ describe('retargetStoredFilters', () => {
     }
     expect(stored('budgets', 'b1')).toEqual(expected)
     expect(stored('saved_filters', 'saved:b1')).toEqual(expected)
-    expect(sqlite.prepare("SELECT COUNT(*) AS n FROM categories WHERE id = 'cat:alpha'").get()).toEqual({ n: 0 })
+    expect(
+      sqlite.prepare("SELECT COUNT(*) AS n FROM categories WHERE id = 'cat:alpha'").get(),
+    ).toEqual({ n: 0 })
   })
 
   it('drops deleted category ids from budgets but keeps them in saved filters', async () => {
@@ -98,7 +118,11 @@ describe('retargetStoredFilters', () => {
     putFilter('b2', { version: 1, categoryIds: ['cat:alpha'] })
     await deleteCategories(['alpha'])
     expect(stored('budgets', 'b1')).toEqual({ version: 1, merchants, categoryIds: ['cat:bills'] })
-    expect(stored('saved_filters', 'saved:b1')).toEqual({ version: 1, merchants, categoryIds: ['cat:alpha', 'cat:bills'] })
+    expect(stored('saved_filters', 'saved:b1')).toEqual({
+      version: 1,
+      merchants,
+      categoryIds: ['cat:alpha', 'cat:bills'],
+    })
     expect(stored('budgets', 'b2')).toEqual({ version: 1 })
     // A saved "alpha only" list now matches nothing rather than every transaction.
     expect(stored('saved_filters', 'saved:b2')).toEqual({ version: 1, categoryIds: ['cat:alpha'] })
@@ -107,7 +131,12 @@ describe('retargetStoredFilters', () => {
   it('repoints label ids when labels merge', async () => {
     insertLabel('lab:a', 'alpha')
     insertLabel('lab:b', 'beta')
-    const filter = { version: 1, merchants, labelIds: ['lab:a', 'lab:b'], categoryIds: ['cat:food'] }
+    const filter = {
+      version: 1,
+      merchants,
+      labelIds: ['lab:a', 'lab:b'],
+      categoryIds: ['cat:food'],
+    }
     putFilter('b1', filter)
     await updateLabel('alpha', 'beta')
     const expected = { version: 1, merchants, labelIds: ['lab:b'], categoryIds: ['cat:food'] }
@@ -121,7 +150,10 @@ describe('retargetStoredFilters', () => {
     putFilter('b1', { version: 1, labelIds: ['lab:a', 'lab:b'] })
     await deleteLabels(['alpha'])
     expect(stored('budgets', 'b1')).toEqual({ version: 1, labelIds: ['lab:b'] })
-    expect(stored('saved_filters', 'saved:b1')).toEqual({ version: 1, labelIds: ['lab:a', 'lab:b'] })
+    expect(stored('saved_filters', 'saved:b1')).toEqual({
+      version: 1,
+      labelIds: ['lab:a', 'lab:b'],
+    })
   })
 
   it('repoints account ids when accounts merge', async () => {
@@ -136,12 +168,32 @@ describe('retargetStoredFilters', () => {
     insertLabel('lab:a', 'alpha-label')
     const filter = { version: 1, categoryIds: ['cat:alpha'], labelIds: ['lab:a'] }
     putFilter('b1', filter)
-    const before = (sqlite.prepare("SELECT filter_json FROM budgets WHERE id = 'b1'").get() as { filter_json: string }).filter_json
-    const savedBefore = (sqlite.prepare("SELECT filter_json FROM saved_filters WHERE id = 'saved:b1'").get() as { filter_json: string }).filter_json
+    const before = (
+      sqlite.prepare("SELECT filter_json FROM budgets WHERE id = 'b1'").get() as {
+        filter_json: string
+      }
+    ).filter_json
+    const savedBefore = (
+      sqlite.prepare("SELECT filter_json FROM saved_filters WHERE id = 'saved:b1'").get() as {
+        filter_json: string
+      }
+    ).filter_json
     await updateCategory('alpha', { name: 'alpha two', emoji: '🥗', kind: 'either' })
     await updateLabel('alpha-label', 'renamed')
-    expect((sqlite.prepare("SELECT filter_json FROM budgets WHERE id = 'b1'").get() as { filter_json: string }).filter_json).toBe(before)
-    expect((sqlite.prepare("SELECT filter_json FROM saved_filters WHERE id = 'saved:b1'").get() as { filter_json: string }).filter_json).toBe(savedBefore)
+    expect(
+      (
+        sqlite.prepare("SELECT filter_json FROM budgets WHERE id = 'b1'").get() as {
+          filter_json: string
+        }
+      ).filter_json,
+    ).toBe(before)
+    expect(
+      (
+        sqlite.prepare("SELECT filter_json FROM saved_filters WHERE id = 'saved:b1'").get() as {
+          filter_json: string
+        }
+      ).filter_json,
+    ).toBe(savedBefore)
     expect(stored('budgets', 'b1')).toEqual(filter)
   })
 
@@ -153,7 +205,9 @@ describe('retargetStoredFilters', () => {
     await expect(deleteCategories(['alpha'])).rejects.toThrow('delete failed')
     expect(stored('budgets', 'b1')).toEqual({ version: 1, categoryIds: ['cat:alpha'] })
     expect(stored('saved_filters', 'saved:b1')).toEqual({ version: 1, categoryIds: ['cat:alpha'] })
-    expect(sqlite.prepare("SELECT COUNT(*) AS n FROM categories WHERE id = 'cat:alpha'").get()).toEqual({ n: 1 })
+    expect(
+      sqlite.prepare("SELECT COUNT(*) AS n FROM categories WHERE id = 'cat:alpha'").get(),
+    ).toEqual({ n: 1 })
   })
 
   it('skips invalid json and does not rewrite filters that lack the id', async () => {
@@ -161,11 +215,27 @@ describe('retargetStoredFilters', () => {
     putFilter('b1', { version: 1, categoryIds: ['cat:alpha'] })
     const pretty = '{ "version": 1, "labelIds": ["lab:keep"] }'
     sqlite.prepare('UPDATE budgets SET filter_json = ? WHERE id = ?').run('{', 'b1')
-    sqlite.prepare(`INSERT INTO saved_filters (id, name, filter_json, position, created_at, updated_at)
-      VALUES ('pretty', 'Pretty', ?, 1, '2026-10-02', '2026-10-02')`).run(pretty)
+    sqlite
+      .prepare(
+        `INSERT INTO saved_filters (id, name, filter_json, position, created_at, updated_at)
+      VALUES ('pretty', 'Pretty', ?, 1, '2026-10-02', '2026-10-02')`,
+      )
+      .run(pretty)
     await retargetStoredFilters(db, 'category', 'cat:alpha', null)
-    expect((sqlite.prepare("SELECT filter_json FROM budgets WHERE id = 'b1'").get() as { filter_json: string }).filter_json).toBe('{')
-    expect((sqlite.prepare("SELECT filter_json FROM saved_filters WHERE id = 'pretty'").get() as { filter_json: string }).filter_json).toBe(pretty)
+    expect(
+      (
+        sqlite.prepare("SELECT filter_json FROM budgets WHERE id = 'b1'").get() as {
+          filter_json: string
+        }
+      ).filter_json,
+    ).toBe('{')
+    expect(
+      (
+        sqlite.prepare("SELECT filter_json FROM saved_filters WHERE id = 'pretty'").get() as {
+          filter_json: string
+        }
+      ).filter_json,
+    ).toBe(pretty)
     expect(stored('saved_filters', 'saved:b1')).toEqual({ version: 1, categoryIds: ['cat:alpha'] })
   })
 })

@@ -33,11 +33,7 @@ export function AdvanceTaxResultSummary({
         <ResultHero
           badge="Estimate"
           badgeIcon={Landmark}
-          label={
-            result.advanceTaxRequired
-              ? 'Net tax for advance tax'
-              : 'Advance tax not required'
-          }
+          label={result.advanceTaxRequired ? 'Net tax for advance tax' : 'Advance tax not required'}
           amount={formatInr(result.advanceTaxBase)}
           subtitle={
             result.advanceTaxRequired
@@ -68,9 +64,7 @@ export function AdvanceTaxResultDetails({ result }: { result: AdvanceTaxBreakdow
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-base">Quarterly instalments</CardTitle>
-          <CardDescription>
-            Non-company schedule: 15% · 45% · 75% · 100% of net tax
-          </CardDescription>
+          <CardDescription>Non-company schedule: 15% · 45% · 75% · 100% of net tax</CardDescription>
         </CardHeader>
         <CardContent>
           <ul className="space-y-3 lg:hidden">
@@ -123,57 +117,57 @@ export function AdvanceTaxResultDetails({ result }: { result: AdvanceTaxBreakdow
             ))}
           </ul>
           <div className="hidden overflow-x-auto lg:block lg:overflow-visible">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b text-xs text-muted-foreground">
-                <th className="pb-2 pr-3 font-medium">Due date</th>
-                <th className="pb-2 pr-3 font-medium">Need (cum.)</th>
-                <th className="pb-2 pr-3 font-medium">Paid (cum.)</th>
-                <th className="pb-2 pr-3 font-medium">This slice</th>
-                <th className="pb-2 pr-3 font-medium">Still due</th>
-                <th className="pb-2 font-medium">§234C</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.instalments.map((row) => (
-                <tr key={row.id} className="border-b border-border/60 last:border-0">
-                  <td className="py-2.5 pr-3 font-medium">
-                    {row.dueDateLabel}
-                    <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">
-                      {row.cumulativePercent}% cumulative
-                    </span>
-                  </td>
-                  <td className="py-2.5 pr-3 tabular-nums text-muted-foreground">
-                    {formatInr(row.cumulativeRequired)}
-                  </td>
-                  <td className="py-2.5 pr-3 tabular-nums text-muted-foreground">
-                    {formatInr(row.cumulativePaid)}
-                  </td>
-                  <td className="py-2.5 pr-3 tabular-nums">
-                    {formatInr(row.instalmentRequired)}
-                  </td>
-                  <td
-                    className={cn(
-                      'py-2.5 pr-3 tabular-nums font-medium',
-                      row.remaining > 0 ? 'text-foreground' : 'text-muted-foreground',
-                    )}
-                  >
-                    {formatInr(row.remaining)}
-                  </td>
-                  <td
-                    className={cn(
-                      'py-2.5 tabular-nums font-medium',
-                      row.interest234C > 0
-                        ? 'text-amber-700 dark:text-amber-400'
-                        : 'text-muted-foreground',
-                    )}
-                  >
-                    {formatInr(row.interest234C)}
-                  </td>
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b text-xs text-muted-foreground">
+                  <th className="pb-2 pr-3 font-medium">Due date</th>
+                  <th className="pb-2 pr-3 font-medium">Need (cum.)</th>
+                  <th className="pb-2 pr-3 font-medium">Paid (cum.)</th>
+                  <th className="pb-2 pr-3 font-medium">This slice</th>
+                  <th className="pb-2 pr-3 font-medium">Still due</th>
+                  <th className="pb-2 font-medium">§234C</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {result.instalments.map((row) => (
+                  <tr key={row.id} className="border-b border-border/60 last:border-0">
+                    <td className="py-2.5 pr-3 font-medium">
+                      {row.dueDateLabel}
+                      <span className="mt-0.5 block text-[11px] font-normal text-muted-foreground">
+                        {row.cumulativePercent}% cumulative
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-3 tabular-nums text-muted-foreground">
+                      {formatInr(row.cumulativeRequired)}
+                    </td>
+                    <td className="py-2.5 pr-3 tabular-nums text-muted-foreground">
+                      {formatInr(row.cumulativePaid)}
+                    </td>
+                    <td className="py-2.5 pr-3 tabular-nums">
+                      {formatInr(row.instalmentRequired)}
+                    </td>
+                    <td
+                      className={cn(
+                        'py-2.5 pr-3 tabular-nums font-medium',
+                        row.remaining > 0 ? 'text-foreground' : 'text-muted-foreground',
+                      )}
+                    >
+                      {formatInr(row.remaining)}
+                    </td>
+                    <td
+                      className={cn(
+                        'py-2.5 tabular-nums font-medium',
+                        row.interest234C > 0
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-muted-foreground',
+                      )}
+                    >
+                      {formatInr(row.interest234C)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </CardContent>
       </Card>
@@ -192,8 +186,8 @@ export function AdvanceTaxResultDetails({ result }: { result: AdvanceTaxBreakdow
             </p>
             <p className="text-xs text-muted-foreground">
               For each due date: if cumulative paid &lt; required, interest ≈ shortfall × 1% ×
-              months (3 for Jun / Sep / Dec, 1 for Mar). No 234C if you paid at least 12% by
-              15 Jun or 36% by 15 Sep (targets stay 15% / 45%).
+              months (3 for Jun / Sep / Dec, 1 for Mar). No 234C if you paid at least 12% by 15 Jun
+              or 36% by 15 Sep (targets stay 15% / 45%).
             </p>
             <div className="hidden overflow-x-auto rounded-lg border lg:block lg:overflow-visible">
               <table className="w-full text-left text-sm">
@@ -209,10 +203,7 @@ export function AdvanceTaxResultDetails({ result }: { result: AdvanceTaxBreakdow
                 </thead>
                 <tbody>
                   {result.instalments.map((row) => (
-                    <tr
-                      key={`int-${row.id}`}
-                      className="border-b border-border/60 last:border-0"
-                    >
+                    <tr key={`int-${row.id}`} className="border-b border-border/60 last:border-0">
                       <td className="px-3 py-2.5 font-medium">{row.dueDateLabel}</td>
                       <td className="px-3 py-2.5 tabular-nums">
                         {formatInr(row.shortfallFor234C)}
@@ -249,9 +240,7 @@ export function AdvanceTaxResultDetails({ result }: { result: AdvanceTaxBreakdow
                     <td className="px-3 py-2.5" colSpan={4}>
                       Total §234C
                     </td>
-                    <td className="px-3 py-2.5 tabular-nums">
-                      {formatInr(result.interest234C)}
-                    </td>
+                    <td className="px-3 py-2.5 tabular-nums">{formatInr(result.interest234C)}</td>
                     <td />
                   </tr>
                 </tfoot>
@@ -264,8 +253,8 @@ export function AdvanceTaxResultDetails({ result }: { result: AdvanceTaxBreakdow
               Section 234B — shortfall for the year
             </p>
             <p className="text-xs text-muted-foreground">
-              If advance tax paid by 15 Mar is under 90% of net tax, interest ≈ unpaid tax ×
-              1% × {b.months} months (simplified from 1 Apr of the assessment year).
+              If advance tax paid by 15 Mar is under 90% of net tax, interest ≈ unpaid tax × 1% ×{' '}
+              {b.months} months (simplified from 1 Apr of the assessment year).
             </p>
             <div className="grid gap-2 rounded-lg border bg-muted/20 p-3 text-sm sm:grid-cols-2">
               <DetailRow label="90% of net tax" value={formatInr(b.ninetyPercentThreshold)} />
@@ -276,17 +265,9 @@ export function AdvanceTaxResultDetails({ result }: { result: AdvanceTaxBreakdow
               />
               <DetailRow
                 label="Calculation"
-                value={
-                  b.waived
-                    ? 'Paid ≥ 90%'
-                    : `${formatInr(b.unpaidAmount)} × 1% × ${b.months}`
-                }
+                value={b.waived ? 'Paid ≥ 90%' : `${formatInr(b.unpaidAmount)} × 1% × ${b.months}`}
               />
-              <DetailRow
-                label="§234B interest"
-                value={formatInr(b.interest)}
-                strong
-              />
+              <DetailRow label="§234B interest" value={formatInr(b.interest)} strong />
             </div>
           </div>
 

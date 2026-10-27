@@ -42,8 +42,7 @@ export function useTheme(): {
     return () => mq.removeEventListener('change', onChange)
   }, [])
 
-  const resolved: 'light' | 'dark' =
-    theme === 'system' ? (systemDark ? 'dark' : 'light') : theme
+  const resolved: 'light' | 'dark' = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme
 
   return { theme, setTheme, resolved }
 }

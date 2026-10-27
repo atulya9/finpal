@@ -114,8 +114,10 @@ export function scrubStack(stack: string): string {
   const mark = COMPONENT_MARK.exec(stack)
   const js = mark?.index == null ? stack : stack.slice(0, mark.index)
   const component = mark?.index == null ? '' : stack.slice(mark.index)
-  return [...scrubLines(js.split('\n'), MAX_STACK_LINES), ...scrubLines(component.split('\n'), MAX_COMPONENT_LINES)]
-    .join('\n')
+  return [
+    ...scrubLines(js.split('\n'), MAX_STACK_LINES),
+    ...scrubLines(component.split('\n'), MAX_COMPONENT_LINES),
+  ].join('\n')
 }
 
 const FRAME_FILE = /^[\w.+@~-]+\.(?:tsx?|jsx?|mjs|cjs|js|kt|swift|m|mm|bundle)$/
@@ -136,7 +138,8 @@ function frameLocation(location: string): Pick<DebugFrame, 'filename' | 'lineno'
   if (!loc) return null
   const lineno = Number(loc[2])
   const colno = Number(loc[3])
-  if (!Number.isSafeInteger(lineno) || !Number.isSafeInteger(colno) || lineno < 0 || colno < 0) return null
+  if (!Number.isSafeInteger(lineno) || !Number.isSafeInteger(colno) || lineno < 0 || colno < 0)
+    return null
   let file = loc[1]
   const query = file.indexOf('?')
   if (query >= 0) file = file.slice(0, query)
@@ -198,7 +201,10 @@ export function renderReportStack(entry: Pick<DebugEntry, 'frames' | 'stack'>): 
   const frames = entry.frames?.length ? entry.frames : reportFramesFromStack(entry.stack)
   if (!frames.length) return ''
   return frames
-    .map((frame) => `    at ${frame.function ?? '<anonymous>'} (${frame.filename}:${frame.lineno}:${frame.colno})`)
+    .map(
+      (frame) =>
+        `    at ${frame.function ?? '<anonymous>'} (${frame.filename}:${frame.lineno}:${frame.colno})`,
+    )
     .join('\n')
 }
 
@@ -210,12 +216,22 @@ function parseStoredFrames(value: unknown): DebugFrame[] | undefined {
     if (!item || typeof item !== 'object') continue
     const frame = item as Partial<DebugFrame>
     if (typeof frame.filename !== 'string' || !FRAME_FILE.test(frame.filename)) continue
-    if (typeof frame.lineno !== 'number' || !Number.isSafeInteger(frame.lineno) || frame.lineno < 0) continue
-    if (typeof frame.colno !== 'number' || !Number.isSafeInteger(frame.colno) || frame.colno < 0) continue
-    const functionName = typeof frame.function === 'string' ? frameFunction(frame.function) : undefined
-    frames.push(functionName
-      ? { filename: frame.filename, function: functionName, lineno: frame.lineno, colno: frame.colno }
-      : { filename: frame.filename, lineno: frame.lineno, colno: frame.colno })
+    if (typeof frame.lineno !== 'number' || !Number.isSafeInteger(frame.lineno) || frame.lineno < 0)
+      continue
+    if (typeof frame.colno !== 'number' || !Number.isSafeInteger(frame.colno) || frame.colno < 0)
+      continue
+    const functionName =
+      typeof frame.function === 'string' ? frameFunction(frame.function) : undefined
+    frames.push(
+      functionName
+        ? {
+            filename: frame.filename,
+            function: functionName,
+            lineno: frame.lineno,
+            colno: frame.colno,
+          }
+        : { filename: frame.filename, lineno: frame.lineno, colno: frame.colno },
+    )
   }
   return frames.length ? frames : undefined
 }
@@ -269,9 +285,10 @@ export function debugEntryFromError(
 
 export function appendDebugEntry(file: DebugLogFile, entry: DebugEntry): DebugLogFile {
   if (!file.enabled) return file
-  const entries = file.entries.length < DEBUG_LOG_LIMIT
-    ? [...file.entries, entry]
-    : [...file.entries.slice(file.entries.length - DEBUG_LOG_LIMIT + 1), entry]
+  const entries =
+    file.entries.length < DEBUG_LOG_LIMIT
+      ? [...file.entries, entry]
+      : [...file.entries.slice(file.entries.length - DEBUG_LOG_LIMIT + 1), entry]
   return { enabled: true, entries }
 }
 

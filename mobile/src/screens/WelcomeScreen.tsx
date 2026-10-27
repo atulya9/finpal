@@ -85,9 +85,7 @@ export function WelcomeScreen({ onChoose, busy = false }: Props) {
             />
           ) : null}
         </View>
-        <Text style={styles.note}>
-          You can change this later in Customize → Privacy.
-        </Text>
+        <Text style={styles.note}>You can change this later in Customize → Privacy.</Text>
       </ScrollView>
     </SafeAreaView>
   )

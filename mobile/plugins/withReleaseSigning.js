@@ -7,7 +7,8 @@ function applyReleaseSigning(gradleText) {
   if (gradleText.includes(marker)) return gradleText
 
   const signingConfigs = /^([ \t]*)signingConfigs[ \t]*\{/m
-  const releaseSigning = /(\bbuildTypes\s*\{[\s\S]*?\brelease\s*\{[^{}]*?\bsigningConfig\s+)signingConfigs\.debug\b/
+  const releaseSigning =
+    /(\bbuildTypes\s*\{[\s\S]*?\brelease\s*\{[^{}]*?\bsigningConfig\s+)signingConfigs\.debug\b/
   const match = signingConfigs.exec(gradleText)
   if (!match || !releaseSigning.test(gradleText)) {
     throw new Error(
@@ -28,7 +29,9 @@ function applyReleaseSigning(gradleText) {
     "        keyPassword(findProperty('FINPAL_UPLOAD_KEY_PASSWORD') ?: System.getenv('FINPAL_UPLOAD_KEY_PASSWORD'))",
     '    }',
     '}',
-  ].map((line) => `${indent}    ${line}`).join(newline)
+  ]
+    .map((line) => `${indent}    ${line}`)
+    .join(newline)
 
   return gradleText
     .replace(

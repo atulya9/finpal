@@ -88,28 +88,24 @@ describe('applyDocumentSeo', () => {
     applyDocumentSeo(seo)
 
     expect(document.title).toBe(TOOL_META.hra.seoTitle)
+    expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(
+      TOOL_META.hra.seoDescription,
+    )
+    expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      `${SITE_ORIGIN}/tools/hra`,
+    )
+    expect(document.head.querySelector('meta[property="og:title"]')?.getAttribute('content')).toBe(
+      TOOL_META.hra.seoTitle,
+    )
+    expect(document.head.querySelector('meta[property="og:url"]')?.getAttribute('content')).toBe(
+      `${SITE_ORIGIN}/tools/hra`,
+    )
     expect(
-      document.head.querySelector('meta[name="description"]')?.getAttribute('content'),
+      document.head.querySelector('meta[name="twitter:description"]')?.getAttribute('content'),
     ).toBe(TOOL_META.hra.seoDescription)
-    expect(
-      document.head.querySelector('link[rel="canonical"]')?.getAttribute('href'),
-    ).toBe(`${SITE_ORIGIN}/tools/hra`)
-    expect(
-      document.head.querySelector('meta[property="og:title"]')?.getAttribute('content'),
-    ).toBe(TOOL_META.hra.seoTitle)
-    expect(
-      document.head
-        .querySelector('meta[property="og:url"]')
-        ?.getAttribute('content'),
-    ).toBe(`${SITE_ORIGIN}/tools/hra`)
-    expect(
-      document.head
-        .querySelector('meta[name="twitter:description"]')
-        ?.getAttribute('content'),
-    ).toBe(TOOL_META.hra.seoDescription)
-    expect(
-      document.head.querySelector('meta[name="robots"]')?.getAttribute('content'),
-    ).toBe('index, follow')
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe(
+      'index, follow',
+    )
 
     const jsonLd = document.getElementById('finpal-json-ld') as HTMLScriptElement | null
     expect(jsonLd?.type).toBe('application/ld+json')
@@ -125,19 +121,19 @@ describe('applyDocumentSeo', () => {
     const seo = routeSeoForPath('/privacy')
     applyDocumentSeo(seo)
     expect(document.title).toBe(seo.title)
-    expect(
-      document.head.querySelector('meta[name="description"]')?.getAttribute('content'),
-    ).toBe(seo.description)
-    expect(
-      document.head.querySelector('link[rel="canonical"]')?.getAttribute('href'),
-    ).toBe(`${SITE_ORIGIN}/privacy`)
+    expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(
+      seo.description,
+    )
+    expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      `${SITE_ORIGIN}/privacy`,
+    )
     expect(document.getElementById('finpal-json-ld')).toBeNull()
   })
 
   it('sets noindex robots on settings', () => {
     applyDocumentSeo(routeSeoForPath('/settings'))
-    expect(
-      document.head.querySelector('meta[name="robots"]')?.getAttribute('content'),
-    ).toBe('noindex, nofollow')
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe(
+      'noindex, nofollow',
+    )
   })
 })

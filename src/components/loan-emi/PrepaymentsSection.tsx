@@ -43,9 +43,7 @@ export function PrepaymentsSection({
     prepayments.replace(getValues('prepayments').filter((_, i) => i !== index))
   }
   const prepaymentAmounts = useWatch({ control, name: 'prepayments' })
-  const configuredPrepayCount = (prepaymentAmounts ?? []).filter(
-    (p) => (p?.amount ?? 0) > 0,
-  ).length
+  const configuredPrepayCount = (prepaymentAmounts ?? []).filter((p) => (p?.amount ?? 0) > 0).length
   // Classify from field-array defaults (`schedule` is not a visible input).
   const recurringIdx = prepayIndicesOfKind(prepayments.fields, 'every')
   const onceIdx = prepayIndicesOfKind(prepayments.fields, 'after')
@@ -73,9 +71,7 @@ export function PrepaymentsSection({
           {!prepayOpen && (
             <span className="mt-0.5 block text-xs font-normal normal-case tracking-normal text-muted-foreground">
               Optional prepayments — recurring or one-time
-              {configuredPrepayCount > 0
-                ? ` · ${configuredPrepayCount} configured`
-                : ''}
+              {configuredPrepayCount > 0 ? ` · ${configuredPrepayCount} configured` : ''}
             </span>
           )}
         </span>

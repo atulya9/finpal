@@ -39,9 +39,7 @@ const SOURCES: Record<AccountIconKey, ImageSourcePropType> = {
   whatsapp: require('../assets/accounts/whatsapp.png'),
 }
 
-export function accountIconSource(
-  iconKey: string | null | undefined,
-): ImageSourcePropType | null {
+export function accountIconSource(iconKey: string | null | undefined): ImageSourcePropType | null {
   if (!iconKey) return null
   return iconKey in SOURCES ? SOURCES[iconKey as AccountIconKey] : null
 }

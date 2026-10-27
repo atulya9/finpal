@@ -36,9 +36,7 @@ export function ActivityBudgets({
   const visibleInactive = expanded ? inactive : glance.inactive
   const extra = glance.extra
   const totalCount = active.length + inactive.length
-  const inactiveMessage = periodLabel
-    ? `Not active in ${periodLabel}`
-    : 'Not in a current period'
+  const inactiveMessage = periodLabel ? `Not active in ${periodLabel}` : 'Not in a current period'
 
   if (totalCount === 0) return null
 
@@ -63,9 +61,7 @@ export function ActivityBudgets({
           accessibilityState={{ expanded }}
           accessibilityLabel={toggleLabel(expanded, totalCount)}
         >
-          <Text style={styles.toggleText}>
-            {toggleLabel(expanded, totalCount)}
-          </Text>
+          <Text style={styles.toggleText}>{toggleLabel(expanded, totalCount)}</Text>
           <Ionicons
             name={expanded ? 'chevron-up' : 'chevron-down'}
             size={18}
@@ -95,9 +91,7 @@ function InactiveRow({ item, message }: { item: BudgetRecord; message: string })
         </Text>
         <Text style={styles.inactiveMeta}>{message}</Text>
       </View>
-      <Text style={styles.inactiveAmount}>
-        {formatPaiseAsInr(item.amountPaise)}
-      </Text>
+      <Text style={styles.inactiveAmount}>{formatPaiseAsInr(item.amountPaise)}</Text>
     </View>
   )
 }
@@ -110,73 +104,73 @@ function toggleLabel(expanded: boolean, totalCount: number): string {
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  block: {
-    marginTop: space.md,
-    marginBottom: space.md,
-    paddingHorizontal: space.lg,
-    paddingTop: space.md,
-    paddingBottom: space.md,
-    gap: space.md,
-  },
-  inactiveSection: {
-    gap: space.sm,
-    marginHorizontal: -space.lg,
-  },
-  sectionTitle: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    fontSize: font.small,
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  inactiveRow: {
-    minHeight: touchMin,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: space.lg,
-    gap: space.sm,
-  },
-  dot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5, // design-exempt: circle, half of the 10px dot; radius.xs would square it
-  },
-  inactiveMain: {
-    flex: 1,
-    minWidth: 0,
-  },
-  inactiveTitle: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  inactiveMeta: {
-    marginTop: space.xxs,
-    fontSize: font.caption,
-    color: colors.textMuted,
-  },
-  inactiveAmount: {
-    fontSize: font.body,
-    fontWeight: '700',
-    color: colors.textMuted,
-  },
-  toggle: {
-    minHeight: touchMin,
-    marginHorizontal: -space.sm,
-    paddingHorizontal: space.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  toggleText: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.primary,
-  },
-  pressed: {
-    opacity: opacity.pressed,
-  },
+    block: {
+      marginTop: space.md,
+      marginBottom: space.md,
+      paddingHorizontal: space.lg,
+      paddingTop: space.md,
+      paddingBottom: space.md,
+      gap: space.md,
+    },
+    inactiveSection: {
+      gap: space.sm,
+      marginHorizontal: -space.lg,
+    },
+    sectionTitle: {
+      paddingHorizontal: space.lg,
+      paddingTop: space.sm,
+      fontSize: font.small,
+      fontWeight: '700',
+      color: colors.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.4,
+    },
+    inactiveRow: {
+      minHeight: touchMin,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: space.lg,
+      gap: space.sm,
+    },
+    dot: {
+      width: 10,
+      height: 10,
+      borderRadius: 5, // design-exempt: circle, half of the 10px dot; radius.xs would square it
+    },
+    inactiveMain: {
+      flex: 1,
+      minWidth: 0,
+    },
+    inactiveTitle: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    inactiveMeta: {
+      marginTop: space.xxs,
+      fontSize: font.caption,
+      color: colors.textMuted,
+    },
+    inactiveAmount: {
+      fontSize: font.body,
+      fontWeight: '700',
+      color: colors.textMuted,
+    },
+    toggle: {
+      minHeight: touchMin,
+      marginHorizontal: -space.sm,
+      paddingHorizontal: space.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    toggleText: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.primary,
+    },
+    pressed: {
+      opacity: opacity.pressed,
+    },
   })
 }

@@ -73,7 +73,11 @@ const LIST_FIELDS = 'nextPageToken,files(id,name,createdTime,size,appProperties)
 const FILE_FIELDS = 'id,name,createdTime,size,appProperties'
 const PAGE_CAP = 10
 
-const SCOPE_REASONS = new Set(['insufficientPermissions', 'ACCESS_TOKEN_SCOPE_INSUFFICIENT', 'insufficientScopes'])
+const SCOPE_REASONS = new Set([
+  'insufficientPermissions',
+  'ACCESS_TOKEN_SCOPE_INSUFFICIENT',
+  'insufficientScopes',
+])
 const STORAGE_REASONS = new Set(['storageQuotaExceeded', 'quotaExceeded'])
 const RATE_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded', 'dailyLimitExceeded'])
 
@@ -139,28 +143,38 @@ export function createDriveClient(deps: { fetch: DriveFetch; getToken: TokenSour
 
   async function uploadBackup(file: UploadFile): Promise<DriveBackupFile> {
     if (file.bytes.length > MAX_BACKUP_FILE_BYTES) throw driveFail('too-large')
-    const started = await requestOk('POST', withQuery(UPLOAD_URL, {
-      uploadType: 'resumable',
-      fields: FILE_FIELDS,
-    }), {
-      'Content-Type': 'application/json; charset=UTF-8',
-      'X-Upload-Content-Type': 'application/octet-stream',
-      'X-Upload-Content-Length': String(file.bytes.length),
-    }, JSON.stringify({
-      name: file.name,
-      parents: ['appDataFolder'],
-      mimeType: 'application/octet-stream',
-      appProperties: {
-        finpal: '1',
-        encrypted: file.encrypted ? 'yes' : 'no',
-        schemaVersion: String(file.schemaVersion),
+    const started = await requestOk(
+      'POST',
+      withQuery(UPLOAD_URL, {
+        uploadType: 'resumable',
+        fields: FILE_FIELDS,
+      }),
+      {
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': 'application/octet-stream',
+        'X-Upload-Content-Length': String(file.bytes.length),
       },
-    }))
+      JSON.stringify({
+        name: file.name,
+        parents: ['appDataFolder'],
+        mimeType: 'application/octet-stream',
+        appProperties: {
+          finpal: '1',
+          encrypted: file.encrypted ? 'yes' : 'no',
+          schemaVersion: String(file.schemaVersion),
+        },
+      }),
+    )
     const location = sessionUri(started)
-    const uploaded = await requestOk('PUT', location, {
-      // The HTTP stack sets Content-Length from the body.
-      'Content-Type': 'application/octet-stream',
-    }, file.bytes)
+    const uploaded = await requestOk(
+      'PUT',
+      location,
+      {
+        // The HTTP stack sets Content-Length from the body.
+        'Content-Type': 'application/octet-stream',
+      },
+      file.bytes,
+    )
     return requiredFile(await readJson(uploaded), uploaded.status)
   }
 
@@ -188,7 +202,10 @@ export function createDriveClient(deps: { fetch: DriveFetch; getToken: TokenSour
 
   async function downloadBackup(file: Pick<DriveBackupFile, 'id' | 'size'>): Promise<Uint8Array> {
     if (file.size > MAX_BACKUP_FILE_BYTES) throw driveFail('too-large')
-    const response = await requestOk('GET', withQuery(`${FILES_URL}/${encodeURIComponent(file.id)}`, { alt: 'media' }))
+    const response = await requestOk(
+      'GET',
+      withQuery(`${FILES_URL}/${encodeURIComponent(file.id)}`, { alt: 'media' }),
+    )
     const bytes = await readBytes(response)
     if (bytes.length > MAX_BACKUP_FILE_BYTES) throw driveFail('too-large')
     return bytes
@@ -260,7 +277,9 @@ async function toDriveError(response: DriveResponse): Promise<DriveError> {
   return driveFail(codeFor(response.status, details.reason, details.status), response.status)
 }
 
-async function errorDetails(response: DriveResponse): Promise<{ reason?: string; status?: string }> {
+async function errorDetails(
+  response: DriveResponse,
+): Promise<{ reason?: string; status?: string }> {
   let body: unknown
   try {
     body = await response.json()
@@ -273,15 +292,24 @@ async function errorDetails(response: DriveResponse): Promise<{ reason?: string;
   const record = error as { status?: unknown; errors?: unknown }
   const status = typeof record.status === 'string' ? record.status : undefined
   const first = Array.isArray(record.errors) ? record.errors[0] : undefined
-  const reason = first && typeof first === 'object' && !Array.isArray(first) &&
+  const reason =
+    first &&
+    typeof first === 'object' &&
+    !Array.isArray(first) &&
     typeof (first as { reason?: unknown }).reason === 'string'
-    ? (first as { reason: string }).reason
-    : undefined
+      ? (first as { reason: string }).reason
+      : undefined
   return { reason, status }
 }
 
-function hasReason(reason: string | undefined, status: string | undefined, reasons: Set<string>): boolean {
-  return (reason !== undefined && reasons.has(reason)) || (status !== undefined && reasons.has(status))
+function hasReason(
+  reason: string | undefined,
+  status: string | undefined,
+  reasons: Set<string>,
+): boolean {
+  return (
+    (reason !== undefined && reasons.has(reason)) || (status !== undefined && reasons.has(status))
+  )
 }
 
 function codeFor(httpStatus: number, reason?: string, statusText?: string): DriveErrorCode {
@@ -318,7 +346,11 @@ function encryptedOf(value: unknown): boolean | null {
 function readFile(value: unknown): DriveBackupFile | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const record = value as Record<string, unknown>
-  if (typeof record.id !== 'string' || typeof record.name !== 'string' || typeof record.createdTime !== 'string') {
+  if (
+    typeof record.id !== 'string' ||
+    typeof record.name !== 'string' ||
+    typeof record.createdTime !== 'string'
+  ) {
     return null
   }
   return {
@@ -336,18 +368,23 @@ function requiredFile(value: unknown, status: number): DriveBackupFile {
   return file
 }
 
-function parsePage(value: unknown, status: number): { files: DriveBackupFile[]; nextPageToken?: string } {
+function parsePage(
+  value: unknown,
+  status: number,
+): { files: DriveBackupFile[]; nextPageToken?: string } {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw driveFail('server', status)
   const page = value as Record<string, unknown>
   const rawFiles = page.files === undefined ? [] : page.files
   if (!Array.isArray(rawFiles)) throw driveFail('server', status)
-  if (page.nextPageToken !== undefined && typeof page.nextPageToken !== 'string') throw driveFail('server', status)
+  if (page.nextPageToken !== undefined && typeof page.nextPageToken !== 'string')
+    throw driveFail('server', status)
   const files: DriveBackupFile[] = []
   for (const item of rawFiles) {
     const file = listedFile(item, status)
     if (file) files.push(file)
   }
-  const nextPageToken = typeof page.nextPageToken === 'string' && page.nextPageToken ? page.nextPageToken : undefined
+  const nextPageToken =
+    typeof page.nextPageToken === 'string' && page.nextPageToken ? page.nextPageToken : undefined
   return { files, nextPageToken }
 }
 

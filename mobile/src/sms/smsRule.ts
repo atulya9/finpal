@@ -70,7 +70,12 @@ export type SmsEnrichment = {
   suggestedKind?: TxPurpose
   ignored?: boolean
   sourceDirection?: 'debit' | 'credit' | null
-  fields?: Partial<Record<'displayMerchant' | 'category' | 'label' | 'account' | 'kind' | 'ignored', EnrichmentEvidence>>
+  fields?: Partial<
+    Record<
+      'displayMerchant' | 'category' | 'label' | 'account' | 'kind' | 'ignored',
+      EnrichmentEvidence
+    >
+  >
 }
 
 export type EnrichmentEvidence = {

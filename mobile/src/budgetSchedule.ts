@@ -68,10 +68,7 @@ export function inferEvery(start: Date, end: Date): BudgetEvery {
   return 'span'
 }
 
-export function currentBudgetWindow(
-  budget: BudgetSchedule,
-  now: Date,
-): BudgetWindow | null {
+export function currentBudgetWindow(budget: BudgetSchedule, now: Date): BudgetWindow | null {
   const parsed = parseSchedule(budget)
   if (!parsed) return null
   if (!parsed.repeats) {
@@ -153,7 +150,10 @@ export function formatBudgetWhen(budget: BudgetSchedule): string {
   if (!budget.repeats) {
     return `${startLabel} – ${formatLong(startOfLocalDay(end))}`
   }
-  if (budget.every === 'month' && !isFullMonth(startOfLocalDay(templateStart), startOfLocalDay(end))) {
+  if (
+    budget.every === 'month' &&
+    !isFullMonth(startOfLocalDay(templateStart), startOfLocalDay(end))
+  ) {
     return `Each month · ${ordinal(templateStart.getDate())}–${ordinal(end.getDate())}${fromLabel}${untilLabel}`
   }
   if (budget.every === 'month') return `Each month${fromLabel}${untilLabel}`
@@ -230,8 +230,10 @@ function periodOverlapping(parsed: Parsed, rangeFrom: Date, rangeTo: Date): DayW
 
 function guessIndex(parsed: Parsed, day: Date): number {
   if (parsed.every === 'month') {
-    return (day.getFullYear() - parsed.start.getFullYear()) * 12
-      + (day.getMonth() - parsed.start.getMonth())
+    return (
+      (day.getFullYear() - parsed.start.getFullYear()) * 12 +
+      (day.getMonth() - parsed.start.getMonth())
+    )
   }
   if (parsed.every === 'year') return day.getFullYear() - parsed.start.getFullYear()
   const step = parsed.every === 'week' ? 7 : inclusiveDays(parsed.start, parsed.end)
@@ -295,22 +297,26 @@ function repeatSentence(every: BudgetEvery, from: Date, to: Date): string {
 }
 
 function windowLabel(from: Date, toExclusive: Date, now: Date): string {
-  const fullMonth = from.getDate() === 1
-    && toExclusive.getTime() === new Date(from.getFullYear(), from.getMonth() + 1, 1).getTime()
+  const fullMonth =
+    from.getDate() === 1 &&
+    toExclusive.getTime() === new Date(from.getFullYear(), from.getMonth() + 1, 1).getTime()
   if (fullMonth) {
     const current = from.getFullYear() === now.getFullYear() && from.getMonth() === now.getMonth()
     if (current) return 'This month'
     return from.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })
   }
-  const fullYear = from.getMonth() === 0 && from.getDate() === 1
-    && toExclusive.getTime() === new Date(from.getFullYear() + 1, 0, 1).getTime()
+  const fullYear =
+    from.getMonth() === 0 &&
+    from.getDate() === 1 &&
+    toExclusive.getTime() === new Date(from.getFullYear() + 1, 0, 1).getTime()
   if (fullYear) return String(from.getFullYear())
   return formatRangeLabel(from, toExclusive, now)
 }
 
 function formatRangeLabel(from: Date, toExclusive: Date, now: Date): string {
   const last = addLocalDays(toExclusive, -1)
-  const thisYear = from.getFullYear() === now.getFullYear() && last.getFullYear() === now.getFullYear()
+  const thisYear =
+    from.getFullYear() === now.getFullYear() && last.getFullYear() === now.getFullYear()
   if (from.getTime() === last.getTime()) return formatDay(from, !thisYear)
   if (from.getFullYear() === last.getFullYear() && thisYear) {
     return `${formatDay(from, false)} – ${formatDay(last, false)}`
@@ -335,9 +341,11 @@ function isCalendarWeek(from: Date, to: Date): boolean {
 }
 
 function isFullMonth(from: Date, to: Date): boolean {
-  return sameMonth(from, to)
-    && from.getDate() === 1
-    && to.getDate() === new Date(from.getFullYear(), from.getMonth() + 1, 0).getDate()
+  return (
+    sameMonth(from, to) &&
+    from.getDate() === 1 &&
+    to.getDate() === new Date(from.getFullYear(), from.getMonth() + 1, 0).getDate()
+  )
 }
 
 function isAnniversaryYear(from: Date, to: Date): boolean {

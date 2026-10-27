@@ -19,14 +19,16 @@ export const EMPTY_ACCOUNT_SIDE: AccountSide = {
   type: null,
 }
 
-export function accountSideFrom(record: {
-  id: string
-  name: string
-  institution: string | null
-  icon_key: string | null
-  last4: string | null
-  type: AccountType
-} | null): AccountSide {
+export function accountSideFrom(
+  record: {
+    id: string
+    name: string
+    institution: string | null
+    icon_key: string | null
+    last4: string | null
+    type: AccountType
+  } | null,
+): AccountSide {
   if (!record) return EMPTY_ACCOUNT_SIDE
   return {
     id: record.id,
@@ -56,8 +58,7 @@ export function applyAccountSides(
   | 'counterpartyAccountLast4'
   | 'counterpartyAccountType'
 > {
-  const dest =
-    from.id && to.id && from.id === to.id ? EMPTY_ACCOUNT_SIDE : to
+  const dest = from.id && to.id && from.id === to.id ? EMPTY_ACCOUNT_SIDE : to
   return {
     accountId: from.id,
     accountName: from.id ? from.name : '',
@@ -74,15 +75,9 @@ export function applyAccountSides(
   }
 }
 
-export const TX_PURPOSES: readonly TxPurpose[] = [
-  'spend',
-  'income',
-  'transfer',
-] as const
+export const TX_PURPOSES: readonly TxPurpose[] = ['spend', 'income', 'transfer'] as const
 
-export function purposeOf(
-  row: Pick<ManualTransaction, 'kind' | 'direction'>,
-): TxPurpose {
+export function purposeOf(row: Pick<ManualTransaction, 'kind' | 'direction'>): TxPurpose {
   if (row.kind === 'spend' || row.kind === 'income' || row.kind === 'transfer') {
     return row.kind
   }
@@ -98,26 +93,45 @@ export function directionForPurpose(purpose: TxPurpose): TxDirection {
 }
 
 /** Transfers store source → destination; credits start with the receiving account. */
-export function classificationForPurpose<T extends {
-  kind: TxKind; direction: TxDirection; accountId: string | null; counterpartyAccountId: string | null;
-  accountLast4: string | null; counterpartyLast4: string | null;
-}>(row: T, purpose: TxPurpose): T {
+export function classificationForPurpose<
+  T extends {
+    kind: TxKind
+    direction: TxDirection
+    accountId: string | null
+    counterpartyAccountId: string | null
+    accountLast4: string | null
+    counterpartyLast4: string | null
+  },
+>(row: T, purpose: TxPurpose): T {
   if (row.kind === purpose) return row
   const swap = purpose === 'transfer' && row.kind !== 'transfer' && row.direction === 'credit'
-  const bankSide = row.kind === 'transfer' && purpose !== 'transfer'
-    ? purpose === 'income' ? row.counterpartyAccountId ?? row.accountId : row.accountId ?? row.counterpartyAccountId
-    : null
+  const bankSide =
+    row.kind === 'transfer' && purpose !== 'transfer'
+      ? purpose === 'income'
+        ? (row.counterpartyAccountId ?? row.accountId)
+        : (row.accountId ?? row.counterpartyAccountId)
+      : null
   return {
-    ...row, kind: purpose, direction: directionForPurpose(purpose),
-    ...(swap ? {
-      accountId: row.counterpartyAccountId, counterpartyAccountId: row.accountId,
-      accountLast4: row.counterpartyLast4, counterpartyLast4: row.accountLast4,
-    } : {}),
-    ...(row.kind === 'transfer' && purpose !== 'transfer' ? {
-      accountId: bankSide,
-      accountLast4: bankSide === row.counterpartyAccountId ? row.counterpartyLast4 : row.accountLast4,
-      counterpartyAccountId: null, counterpartyLast4: null,
-    } : {}),
+    ...row,
+    kind: purpose,
+    direction: directionForPurpose(purpose),
+    ...(swap
+      ? {
+          accountId: row.counterpartyAccountId,
+          counterpartyAccountId: row.accountId,
+          accountLast4: row.counterpartyLast4,
+          counterpartyLast4: row.accountLast4,
+        }
+      : {}),
+    ...(row.kind === 'transfer' && purpose !== 'transfer'
+      ? {
+          accountId: bankSide,
+          accountLast4:
+            bankSide === row.counterpartyAccountId ? row.counterpartyLast4 : row.accountLast4,
+          counterpartyAccountId: null,
+          counterpartyLast4: null,
+        }
+      : {}),
   }
 }
 

@@ -3,10 +3,10 @@
 Hand-copy these into the store consoles (store forms are manual; nothing is
 generated from the codebase).
 
-| File | For | Expected outcome |
-| --- | --- | --- |
-| [`play-data-safety.md`](./play-data-safety.md) | Google Play — **Data safety**, **SMS and Call Log permissions**, and **Foreground service permissions** | Do not paste "No user data collected or shared" until that file's Google Drive checklist is confirmed. Still request the "SMS-based money management" exception (approval is up to Play). |
-| [`app-store-privacy.md`](./app-store-privacy.md) | App Store Connect — **App Privacy** questionnaire | Do not paste "Data Not Collected" until that file's Google Drive checklist is confirmed. |
+| File                                             | For                                                                                                     | Expected outcome                                                                                                                                                                          |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`play-data-safety.md`](./play-data-safety.md)   | Google Play — **Data safety**, **SMS and Call Log permissions**, and **Foreground service permissions** | Do not paste "No user data collected or shared" until that file's Google Drive checklist is confirmed. Still request the "SMS-based money management" exception (approval is up to Play). |
+| [`app-store-privacy.md`](./app-store-privacy.md) | App Store Connect — **App Privacy** questionnaire                                                       | Do not paste "Data Not Collected" until that file's Google Drive checklist is confirmed.                                                                                                  |
 
 Shared premise (checked against `mobile/` on 2026-10-21): no analytics or
 ad SDK. Customize → Privacy is where the debug log lives. It is optional and off by default. While it is

@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatMonthsAsYearsMonths } from '@/lib/format'
-import {
-  computeLoanEmi,
-  computeMonthlyEmi,
-  prepaymentByMonth,
-  prepaymentWarnings,
-} from './compute'
+import { computeLoanEmi, computeMonthlyEmi, prepaymentByMonth, prepaymentWarnings } from './compute'
 
 describe('computeMonthlyEmi', () => {
   it('returns 0 for zero principal or tenure', () => {
@@ -124,10 +119,7 @@ describe('computeLoanEmi', () => {
     expect(r.monthly).toHaveLength(60)
     expect(r.monthly[59]!.balanceAfter).toBe(0)
     expect(r.totalPayment).toBe(r.totalInterest + 1_000_000 + r.totalPrepayments)
-    const prinSum = r.monthly.reduce(
-      (s, m) => s + m.principalComponent + m.prepayment,
-      0,
-    )
+    const prinSum = r.monthly.reduce((s, m) => s + m.principalComponent + m.prepayment, 0)
     expect(Math.abs(prinSum - 1_000_000)).toBeLessThan(5)
   })
 
@@ -138,10 +130,7 @@ describe('computeLoanEmi', () => {
       tenureMonths: 36,
     })
     expect(r.yearly).toHaveLength(3)
-    const prinYears = r.yearly.reduce(
-      (s, y) => s + y.principalPaid + y.prepaymentPaid,
-      0,
-    )
+    const prinYears = r.yearly.reduce((s, y) => s + y.principalPaid + y.prepaymentPaid, 0)
     expect(Math.abs(prinYears - 500_000)).toBeLessThan(10)
     expect(r.yearly[2]!.balanceAfter).toBe(0)
   })

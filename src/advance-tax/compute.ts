@@ -106,8 +106,7 @@ export function computeAdvanceTax(input: AdvanceTaxInput): AdvanceTaxBreakdown {
     const cumulativeRequired = roundRupee((advanceTaxBase * cumulativePercent) / 100)
     const instalmentRequired = Math.max(0, cumulativeRequired - priorCumulativeRequired)
     const cumulativePaid = paidByDate[i]
-    const paidInWindow =
-      i === 0 ? cumulativePaid : Math.max(0, cumulativePaid - paidByDate[i - 1])
+    const paidInWindow = i === 0 ? cumulativePaid : Math.max(0, cumulativePaid - paidByDate[i - 1])
 
     const availableForThisInstalment = Math.max(0, cumulativePaid - priorCumulativeRequired)
     const appliedToThisInstalment = Math.min(instalmentRequired, availableForThisInstalment)
@@ -181,7 +180,9 @@ export function computeAdvanceTax(input: AdvanceTaxInput): AdvanceTaxBreakdown {
         `§234B: paid ${totalPaid.toLocaleString('en-IN')} is below 90% threshold ${ninetyPercentThreshold.toLocaleString('en-IN')}; interest ≈ unpaid × 1% × ${INTEREST_234B_MONTHS} months (sketch from 1 Apr ${meta.assessmentYear.slice(0, 4)}).`,
       )
     } else {
-      notes.push('§234B: not charged in this sketch because advance tax paid is at least 90% of net tax.')
+      notes.push(
+        '§234B: not charged in this sketch because advance tax paid is at least 90% of net tax.',
+      )
     }
   }
 

@@ -82,13 +82,15 @@ describe('sms conditions', () => {
       filter: {},
       sms: { bodyIs: 'paid' },
     })
-    expect(smsConditionFromWhen({
-      amountMinPaise: 1,
-      amountMaxPaise: 2,
-      amountLessThanPaise: 3,
-      amountGreaterThanPaise: 4,
-      amountIsPaise: 5,
-    })).toEqual({
+    expect(
+      smsConditionFromWhen({
+        amountMinPaise: 1,
+        amountMaxPaise: 2,
+        amountLessThanPaise: 3,
+        amountGreaterThanPaise: 4,
+        amountIsPaise: 5,
+      }),
+    ).toEqual({
       filter: {
         amount: {
           minPaise: 1,
@@ -174,20 +176,26 @@ describe('sms conditions', () => {
   })
 
   it('drops empty lists and blank strings, which are not conditions', () => {
-    expect(smsConditionFromWhen({
-      senderPrefixes: [],
-      merchantContains: [],
-      merchantIs: '',
-      accountLast4: '',
-      bodyContains: '',
-      bodyIs: '',
-    })).toEqual({ filter: {}, sms: {} })
-    expect(smsWhenFromCondition({
-      filter: { amount: {}, instruments: [], kinds: [] },
-      sms: {},
-    })).toEqual({})
+    expect(
+      smsConditionFromWhen({
+        senderPrefixes: [],
+        merchantContains: [],
+        merchantIs: '',
+        accountLast4: '',
+        bodyContains: '',
+        bodyIs: '',
+      }),
+    ).toEqual({ filter: {}, sms: {} })
+    expect(
+      smsWhenFromCondition({
+        filter: { amount: {}, instruments: [], kinds: [] },
+        sms: {},
+      }),
+    ).toEqual({})
     expect(smsWhenFromCondition({ filter: { instruments: ['upi', 'card'] }, sms: {} })).toBeNull()
-    expect(smsWhenFromCondition({ filter: { kinds: ['transfer'] }, sms: { bodyContains: 'x' } })).toBeNull()
+    expect(
+      smsWhenFromCondition({ filter: { kinds: ['transfer'] }, sms: { bodyContains: 'x' } }),
+    ).toBeNull()
     expect(smsWhenFromCondition({ filter: { kinds: ['spend', 'income'] }, sms: {} })).toBeNull()
   })
 
@@ -204,32 +212,58 @@ describe('sms conditions', () => {
       clause({ ifField: 'sender', condition: 'is', ifValue: 'HDFC' }),
       clause({ ifField: 'direction', condition: 'is', ifValue: 'debit' }),
       clause({ ifField: 'direction', condition: 'is', ifValue: 'credit' }),
-      ...(['upi', 'card', 'imps', 'neft', 'cash', 'other'] as const).map((instrument) => (
-        clause({ ifField: 'instrument', condition: 'is', ifValue: instrument })
-      )),
+      ...(['upi', 'card', 'imps', 'neft', 'cash', 'other'] as const).map((instrument) =>
+        clause({ ifField: 'instrument', condition: 'is', ifValue: instrument }),
+      ),
     ]
     for (const row of rows) expect(roundTrip(storedWhen(row))).toEqual(storedWhen(row))
 
-    expect(smsConditionFromWhen(storedWhen(clause({
-      ifField: 'direction', condition: 'is', ifValue: 'debit',
-    }))).filter.kinds).toEqual(['spend'])
-    expect(smsConditionFromWhen(storedWhen(clause({
-      ifField: 'direction', condition: 'is', ifValue: 'credit',
-    }))).filter.kinds).toEqual(['income'])
+    expect(
+      smsConditionFromWhen(
+        storedWhen(
+          clause({
+            ifField: 'direction',
+            condition: 'is',
+            ifValue: 'debit',
+          }),
+        ),
+      ).filter.kinds,
+    ).toEqual(['spend'])
+    expect(
+      smsConditionFromWhen(
+        storedWhen(
+          clause({
+            ifField: 'direction',
+            condition: 'is',
+            ifValue: 'credit',
+          }),
+        ),
+      ).filter.kinds,
+    ).toEqual(['income'])
 
     const less = storedWhen(clause({ ifField: 'amount', condition: 'less', ifValue: '100' }))
-    expect(smsConditionFromWhen(less).filter.amount).toEqual({ lessThanPaise: less.amountLessThanPaise })
-    const greater = storedWhen(clause({ ifField: 'amount', condition: 'greater', ifValue: '99.50' }))
+    expect(smsConditionFromWhen(less).filter.amount).toEqual({
+      lessThanPaise: less.amountLessThanPaise,
+    })
+    const greater = storedWhen(
+      clause({ ifField: 'amount', condition: 'greater', ifValue: '99.50' }),
+    )
     expect(smsConditionFromWhen(greater).filter.amount).toEqual({
       greaterThanPaise: greater.amountGreaterThanPaise,
     })
     const exact = storedWhen(clause({ ifField: 'amount', condition: 'is', ifValue: '1' }))
     expect(smsConditionFromWhen(exact).filter.amount).toEqual({ isPaise: exact.amountIsPaise })
-    const merchant = storedWhen(clause({
-      ifField: 'merchant', condition: 'contains', ifValue: 'innovative retail',
-    }))
+    const merchant = storedWhen(
+      clause({
+        ifField: 'merchant',
+        condition: 'contains',
+        ifValue: 'innovative retail',
+      }),
+    )
     expect(smsConditionFromWhen(merchant).sms.merchantWords).toEqual(merchant.merchantContains)
-    const instrument = storedWhen(clause({ ifField: 'instrument', condition: 'is', ifValue: 'upi' }))
+    const instrument = storedWhen(
+      clause({ ifField: 'instrument', condition: 'is', ifValue: 'upi' }),
+    )
     expect(smsConditionFromWhen(instrument).filter.instruments).toEqual([instrument.instrument])
 
     // What normalizeSmsRule keeps: trimmed lists, a digit last-4, and positive rounded paise.

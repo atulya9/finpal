@@ -38,16 +38,51 @@ type BankFamily = {
  */
 const BANK_FAMILIES: readonly BankFamily[] = [
   { prefix: 'HDFC', headers: ['HDFC', 'HDFCBK', 'HDFCBANK', 'HDFCBN'], iconKey: 'hdfc' },
-  { prefix: 'ICICI', headers: ['ICICI', 'ICICIB', 'ICICIBK', 'ICICIBANK', 'ICICIT', 'ICICIS', 'ICICIO', 'ICICBK', 'ICIBNK'], iconKey: 'icici' },
+  {
+    prefix: 'ICICI',
+    headers: [
+      'ICICI',
+      'ICICIB',
+      'ICICIBK',
+      'ICICIBANK',
+      'ICICIT',
+      'ICICIS',
+      'ICICIO',
+      'ICICBK',
+      'ICIBNK',
+    ],
+    iconKey: 'icici',
+  },
   { prefix: 'ICBANK', iconKey: 'icici' },
   { prefix: 'ATMSBI', iconKey: 'sbi' },
   { prefix: 'CBSSBI', iconKey: 'sbi' },
-  { prefix: 'SBI', headers: ['SBI', 'SBIBK', 'SBIBNK', 'SBIINB', 'SBIUPI', 'SBIPSG', 'SBICMP', 'SBICRD', 'SBICGV', 'SBIDGT', 'SBIISD', 'SBYONO'], iconKey: 'sbi' },
+  {
+    prefix: 'SBI',
+    headers: [
+      'SBI',
+      'SBIBK',
+      'SBIBNK',
+      'SBIINB',
+      'SBIUPI',
+      'SBIPSG',
+      'SBICMP',
+      'SBICRD',
+      'SBICGV',
+      'SBIDGT',
+      'SBIISD',
+      'SBYONO',
+    ],
+    iconKey: 'sbi',
+  },
   { prefix: 'AXIS', headers: ['AXIS', 'AXISBK', 'AXISB', 'AXISMR'], iconKey: 'axis' },
   { prefix: 'AXSFIN', iconKey: 'axis' },
   { prefix: 'KOTAK', headers: ['KOTAK', 'KOTAKB', 'KOTAKBANK'], iconKey: 'kotak' },
   { prefix: 'KTKREM', iconKey: 'kotak' },
-  { prefix: 'IDFC', headers: ['IDFC', 'IDFCBK', 'IDFCFB', 'IDFCIT', 'IDFCTS', 'IDFCCM'], iconKey: 'idfc' },
+  {
+    prefix: 'IDFC',
+    headers: ['IDFC', 'IDFCBK', 'IDFCFB', 'IDFCIT', 'IDFCTS', 'IDFCCM'],
+    iconKey: 'idfc',
+  },
   { prefix: 'YESBNK', iconKey: 'yesbank' },
   { prefix: 'YESBK', iconKey: 'yesbank' },
   { prefix: 'INDUS', headers: ['INDUS', 'INDUSA', 'INDUSB', 'INDUSO'], iconKey: 'indusind' },
@@ -119,24 +154,28 @@ export function senderMatchesPrefix(sender: SenderClass, prefix: string): boolea
 export function classifySender(sender?: string | null): SenderClass {
   const raw = sender?.trim() ?? ''
   if (!raw) return ABSENT
-  if (BARE_NUMBER.test(raw)) return { trust: 'untrusted', iconKey: null, header: null, family: null }
+  if (BARE_NUMBER.test(raw))
+    return { trust: 'untrusted', iconKey: null, header: null, family: null }
 
   const upper = raw.toUpperCase()
   if (DLT_HYPHENATED.test(upper)) {
     const parts = upper.split('-')
-    if (parts[2] === 'P') return { trust: 'untrusted', iconKey: null, header: parts[1] ?? null, family: null }
+    if (parts[2] === 'P')
+      return { trust: 'untrusted', iconKey: null, header: parts[1] ?? null, family: null }
     return classifyHeader(parts[1] ?? upper)
   }
 
   if (DLT_HEADER_ONLY.test(upper) && upper.includes('-')) {
     const [header, suffix] = upper.split('-')
-    if (suffix === 'P') return { trust: 'untrusted', iconKey: null, header: header ?? null, family: null }
+    if (suffix === 'P')
+      return { trust: 'untrusted', iconKey: null, header: header ?? null, family: null }
     return classifyHeader(header ?? upper)
   }
 
   if (DLT_HEADER_ONLY.test(upper) && familyFor(upper)) return classifyHeader(upper)
 
-  if (!DLT_LEGACY.test(upper)) return { trust: 'untrusted', iconKey: null, header: null, family: null }
+  if (!DLT_LEGACY.test(upper))
+    return { trust: 'untrusted', iconKey: null, header: null, family: null }
 
   const stripped = upper.slice(2)
   return familyFor(upper) ? classifyHeader(upper) : classifyHeader(stripped)

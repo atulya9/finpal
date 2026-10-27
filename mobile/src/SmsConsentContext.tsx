@@ -70,9 +70,7 @@ export function SmsConsentProvider({ children }: { children: ReactNode }) {
     void new Promise((resolve) => setTimeout(resolve, MODAL_CLOSE_MS)).then(requestSmsAccess).then(
       (access) => {
         finish(
-          access.receive && access.read
-            ? { kind: 'granted', access }
-            : { kind: 'denied', access },
+          access.receive && access.read ? { kind: 'granted', access } : { kind: 'denied', access },
         )
       },
       (error: unknown) => fail(error),
@@ -89,10 +87,7 @@ export function SmsConsentProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
-  const api = useMemo(
-    () => ({ requestSmsWithDisclosure }),
-    [requestSmsWithDisclosure],
-  )
+  const api = useMemo(() => ({ requestSmsWithDisclosure }), [requestSmsWithDisclosure])
 
   return (
     <SmsConsentContext.Provider value={api}>

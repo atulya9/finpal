@@ -1,22 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { BottomSheet } from '../components/BottomSheet'
 import { NetYearChart } from '../components/NetYearChart'
 import { StepChevron } from '../components/StepChevron'
 import { formatPaiseAsInr, formatPaiseCompact } from '../format'
-import {
-  summarizeMonth,
-  yearBuckets,
-  type MonthSummary,
-} from '../monthSummary'
+import { summarizeMonth, yearBuckets, type MonthSummary } from '../monthSummary'
 import { loadTransactions, loadTransactionYears } from '../storage'
 import { font, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
@@ -95,9 +84,7 @@ export function HistoryScreen({ year: yearProp, onBack, onOpenMonth }: Props) {
   }, [months])
 
   const selectedKey =
-    year === currentYear
-      ? `${currentYear}-${String(now.getMonth() + 1).padStart(2, '0')}`
-      : null
+    year === currentYear ? `${currentYear}-${String(now.getMonth() + 1).padStart(2, '0')}` : null
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -149,11 +136,7 @@ export function HistoryScreen({ year: yearProp, onBack, onOpenMonth }: Props) {
               {' · '}
               <Text style={styles.debit}>{formatPaiseCompact(totals.spend)} out</Text>
             </Text>
-            <NetYearChart
-              months={months}
-              selectedKey={selectedKey}
-              onSelect={onOpenMonth}
-            />
+            <NetYearChart months={months} selectedKey={selectedKey} onSelect={onOpenMonth} />
             {months.map((month) => (
               <Pressable
                 key={month.bucket.key}
@@ -164,10 +147,7 @@ export function HistoryScreen({ year: yearProp, onBack, onOpenMonth }: Props) {
               >
                 <View style={styles.rowCopy}>
                   <Text
-                    style={[
-                      styles.rowTitle,
-                      month.bucket.key === selectedKey && styles.rowTitleOn,
-                    ]}
+                    style={[styles.rowTitle, month.bucket.key === selectedKey && styles.rowTitleOn]}
                   >
                     {month.bucket.title.replace(/ \d{4}$/, '')}
                   </Text>
@@ -179,11 +159,7 @@ export function HistoryScreen({ year: yearProp, onBack, onOpenMonth }: Props) {
                 <Text
                   style={[
                     styles.rowAmt,
-                    month.netPaise > 0
-                      ? styles.credit
-                      : month.netPaise < 0
-                        ? styles.debit
-                        : null,
+                    month.netPaise > 0 ? styles.credit : month.netPaise < 0 ? styles.debit : null,
                   ]}
                 >
                   {signedCompact(month.netPaise)}
@@ -209,9 +185,7 @@ export function HistoryScreen({ year: yearProp, onBack, onOpenMonth }: Props) {
               accessibilityState={{ selected: item === year }}
             >
               <Text style={styles.pickYear}>{item}</Text>
-              <Text style={styles.pickMeta}>
-                {item === currentYear ? 'This year' : '›'}
-              </Text>
+              <Text style={styles.pickMeta}>{item === currentYear ? 'This year' : '›'}</Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -278,7 +252,12 @@ function makeStyles(colors: ThemeColors) {
     rowCopy: { flex: 1, minWidth: 0 },
     rowTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
     rowTitleOn: { color: colors.primary },
-    rowMeta: { marginTop: space.xxs, fontSize: font.caption, color: colors.textMuted, fontWeight: '600' },
+    rowMeta: {
+      marginTop: space.xxs,
+      fontSize: font.caption,
+      color: colors.textMuted,
+      fontWeight: '600',
+    },
     rowAmt: { fontSize: font.body, fontWeight: '700', color: colors.text },
     yearList: { maxHeight: 320 },
     sheetLabel: {

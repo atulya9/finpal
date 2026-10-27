@@ -59,13 +59,20 @@ describe('saved filters', () => {
     expect(second.position).toBe(1)
     expect(await loadSavedFilters()).toEqual([
       expect.objectContaining({ id: first.id, name: 'Dinner', position: 0, filter: spend }),
-      expect.objectContaining({ id: second.id, name: 'Fuel', position: 1, filter: { version: 1, kinds: ['income'] } }),
+      expect.objectContaining({
+        id: second.id,
+        name: 'Fuel',
+        position: 1,
+        filter: { version: 1, kinds: ['income'] },
+      }),
     ])
   })
 
   it('rejects a blank name or an invalid filter without writing', async () => {
     await expect(createSavedFilter('   ', spend)).rejects.toThrow('Name is required')
-    await expect(createSavedFilter('Ok', { version: 2 } as unknown as Filter)).rejects.toThrow('Invalid filter')
+    await expect(createSavedFilter('Ok', { version: 2 } as unknown as Filter)).rejects.toThrow(
+      'Invalid filter',
+    )
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM saved_filters').get()).toEqual({ n: 0 })
   })
 
@@ -86,17 +93,23 @@ describe('saved filters', () => {
       updated_at: string
     }
     await updateSavedFilter(created.id, {})
-    expect(sqlite.prepare('SELECT filter_json, updated_at FROM saved_filters').get()).toEqual(before)
+    expect(sqlite.prepare('SELECT filter_json, updated_at FROM saved_filters').get()).toEqual(
+      before,
+    )
 
     await updateSavedFilter(created.id, { name: '  Lunch  ' })
     expect((await loadSavedFilters())[0]).toMatchObject({ name: 'Lunch', filter: spend })
-    const named = (sqlite.prepare('SELECT filter_json FROM saved_filters').get() as { filter_json: string }).filter_json
+    const named = (
+      sqlite.prepare('SELECT filter_json FROM saved_filters').get() as { filter_json: string }
+    ).filter_json
     expect(named).toBe(before.filter_json)
 
     await expect(updateSavedFilter(created.id, { name: ' ' })).rejects.toThrow('Name is required')
     expect((await loadSavedFilters())[0]?.name).toBe('Lunch')
 
-    await updateSavedFilter(created.id, { filter: { version: 1, kinds: ['transfer'], accountIds: ['acct:cash'] } })
+    await updateSavedFilter(created.id, {
+      filter: { version: 1, kinds: ['transfer'], accountIds: ['acct:cash'] },
+    })
     expect((await loadSavedFilters())[0]?.filter).toEqual({
       version: 1,
       kinds: ['transfer'],

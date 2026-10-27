@@ -19,7 +19,12 @@ afterEach(() => {
 })
 
 function entry(message: string) {
-  return debugEntryFromError(new Error(message), 'error', 'js', new Date('2026-10-21T00:00:00.000Z'))
+  return debugEntryFromError(
+    new Error(message),
+    'error',
+    'js',
+    new Date('2026-10-21T00:00:00.000Z'),
+  )
 }
 
 describe('debugReportDsn', () => {
@@ -46,20 +51,24 @@ describe('scrubReportEvent', () => {
       attachments: [{ filename: 'screenshot.png' }],
       tags: { finpal_where: 'js', path: '/Users/atulya/dev/App.tsx' },
       exception: {
-        values: [{
-          type: 'Error',
-          value: 'merchant=Swiggy India, amount=₹20.00',
-          stacktrace: {
-            frames: [{
-              filename: '/Users/atulya/dev/App.tsx',
-              abs_path: '/Users/atulya/dev/App.tsx',
-              function: 'pay',
-              lineno: 12,
-              colno: 3,
-            }],
+        values: [
+          {
+            type: 'Error',
+            value: 'merchant=Swiggy India, amount=₹20.00',
+            stacktrace: {
+              frames: [
+                {
+                  filename: '/Users/atulya/dev/App.tsx',
+                  abs_path: '/Users/atulya/dev/App.tsx',
+                  function: 'pay',
+                  lineno: 12,
+                  colno: 3,
+                },
+              ],
+            },
+            mechanism: { type: 'generic', handled: false, data: { raw: 'otp 123456' } },
           },
-          mechanism: { type: 'generic', handled: false, data: { raw: 'otp 123456' } },
-        }],
+        ],
       },
     }
     const scrubbed = scrubReportEvent(event)
@@ -98,7 +107,8 @@ describe('scrubReportEvent', () => {
 describe('exceptionForReport', () => {
   it('keeps the original error so Sentry can parse its stack', () => {
     const error = new Error('boom')
-    error.stack = 'Error: boom\n    at save (http://10.0.2.2:8081/index.bundle?platform=android&dev=true:120:4)'
+    error.stack =
+      'Error: boom\n    at save (http://10.0.2.2:8081/index.bundle?platform=android&dev=true:120:4)'
     const item = entry('boom')
     expect(exceptionForReport(item, error)).toBe(error)
     const { frames: _frames, ...withoutFrames } = item
@@ -145,15 +155,19 @@ describe('captureDebugEntry', () => {
     bindReportSender(fake.report)
     const item = entry('boom')
     let marked = 0
-    expect(captureDebugEntry(item, () => {
-      marked += 1
-    })).toBe(true)
+    expect(
+      captureDebugEntry(item, () => {
+        marked += 1
+      }),
+    ).toBe(true)
     expect(fake.captured).toEqual(['boom'])
     expect(marked).toBe(0)
     item.sent = true
-    expect(captureDebugEntry(item, () => {
-      marked += 1
-    })).toBe(true)
+    expect(
+      captureDebugEntry(item, () => {
+        marked += 1
+      }),
+    ).toBe(true)
     expect(fake.captured).toEqual(['boom'])
     expect(marked).toBe(0)
   })
@@ -167,9 +181,11 @@ describe('captureDebugEntry', () => {
       async close() {},
     })
     let marked = 0
-    expect(captureDebugEntry(entry('boom'), () => {
-      marked += 1
-    })).toBe(false)
+    expect(
+      captureDebugEntry(entry('boom'), () => {
+        marked += 1
+      }),
+    ).toBe(false)
     expect(marked).toBe(0)
   })
 
@@ -177,9 +193,11 @@ describe('captureDebugEntry', () => {
     const captured: string[] = []
     const pending = bindPendingReportSender()
     let marked = 0
-    expect(captureDebugEntry(entry('boom'), () => {
-      marked += 1
-    })).toBe(false)
+    expect(
+      captureDebugEntry(entry('boom'), () => {
+        marked += 1
+      }),
+    ).toBe(false)
     expect(captured).toEqual([])
     pending.resolve({
       init() {},
@@ -197,9 +215,11 @@ describe('captureDebugEntry', () => {
     const captured: string[] = []
     const pending = bindPendingReportSender()
     let marked = 0
-    expect(captureDebugEntry(entry('boom'), () => {
-      marked += 1
-    })).toBe(false)
+    expect(
+      captureDebugEntry(entry('boom'), () => {
+        marked += 1
+      }),
+    ).toBe(false)
     stopDebugReports()
     pending.resolve({
       init() {},

@@ -1,8 +1,4 @@
-import {
-  computeChapterVia,
-  computeSalaryExemptions,
-  computeSection80Ccd2,
-} from './deductions'
+import { computeChapterVia, computeSalaryExemptions, computeSection80Ccd2 } from './deductions'
 import { getRules } from './fy2026-27/rules'
 import {
   apply87AMarginalRelief,
@@ -143,8 +139,7 @@ export function computeTax(input: TaxInput): TaxResult {
     // New regime: HRA/LTA/PT/most VIA ignored; 80CCD(2) allowed
     section80Ccd2Applied = ccd2.amount
     notes.push(...ccd2.notes)
-    const claimedOldOnly =
-      salaryEx.total > 0 || chapterVia.total > 0 || (input.deductions ?? 0) > 0
+    const claimedOldOnly = salaryEx.total > 0 || chapterVia.total > 0 || (input.deductions ?? 0) > 0
     if (claimedOldOnly) {
       notes.push(
         'HRA, LTA, professional tax, and most Chapter VI-A deductions (80C, 80D, etc.) are not available under the new tax regime and were ignored.',
@@ -195,17 +190,13 @@ export function computeTax(input: TaxInput): TaxResult {
     slabs,
   )
 
-  const taxOnLtcg112A = taxLtcg112A(
-    ltcg112A,
-    rules.ltcg112A.rate,
-    rules.ltcg112A.exemption,
-  )
+  const taxOnLtcg112A = taxLtcg112A(ltcg112A, rules.ltcg112A.rate, rules.ltcg112A.exemption)
   const taxOnOtherCg = taxOtherCapitalGains(otherCapitalGains, rules.otherCapitalGainsRate)
   const taxOnCapitalGains = taxOnLtcg112A + taxOnOtherCg
 
   if (ltcg112A > 0) {
     notes.push(
-      `LTCG u/s 112A: ${((rules.ltcg112A.rate) * 100).toFixed(1)}% on gains above ₹${rules.ltcg112A.exemption.toLocaleString('en-IN')} (tax ₹${taxOnLtcg112A.toLocaleString('en-IN')}).`,
+      `LTCG u/s 112A: ${(rules.ltcg112A.rate * 100).toFixed(1)}% on gains above ₹${rules.ltcg112A.exemption.toLocaleString('en-IN')} (tax ₹${taxOnLtcg112A.toLocaleString('en-IN')}).`,
     )
   }
   if (slabCapitalGains > 0) {

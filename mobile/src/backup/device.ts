@@ -9,7 +9,14 @@ import { BASELINE_SCHEMA_VERSION, SCHEMA_VERSION } from '../db/schema'
 import { loadSettings, saveSettings } from '../storage'
 import { BackupFolderError, type BackupFolder } from './autoBackup'
 import { stopScheduledBackups } from './autoBackupSettings'
-import { BACKUP_FILE_EXTENSION, BackupError, backupFileName, createBackup, openBackup, type BackupContents } from './format'
+import {
+  BACKUP_FILE_EXTENSION,
+  BackupError,
+  backupFileName,
+  createBackup,
+  openBackup,
+  type BackupContents,
+} from './format'
 import { corruptDatabase, deserializeBackup, validateLedger } from './ledger'
 import { BACKUP_TABLE_LABELS, MAX_BACKUP_FILE_BYTES, type BackupPreview } from './messages'
 import { toRollbackJournalImage } from './sqliteImage'
@@ -18,7 +25,9 @@ type OnProgress = (fraction: number) => void
 type BackupOptions = { passphrase?: string; onProgress?: OnProgress }
 export type PickedBackupFile = { name: string; bytes: Uint8Array }
 
-export async function buildBackupFile(options: BackupOptions): Promise<{ name: string; bytes: Uint8Array }> {
+export async function buildBackupFile(
+  options: BackupOptions,
+): Promise<{ name: string; bytes: Uint8Array }> {
   const db = await getDb()
   const dbBytes = await db.serializeAsync()
   const createdAt = new Date()
@@ -34,7 +43,9 @@ export async function buildBackupFile(options: BackupOptions): Promise<{ name: s
       schemaVersion: version?.user_version ?? 0,
       passphrase: options.passphrase,
       createdAt: createdAt.toISOString(),
-      ...(options.passphrase !== undefined ? { randomBytes: (n: number) => Crypto.getRandomBytes(n) } : {}),
+      ...(options.passphrase !== undefined
+        ? { randomBytes: (n: number) => Crypto.getRandomBytes(n) }
+        : {}),
       onProgress: options.onProgress,
     })
   } finally {
@@ -51,7 +62,13 @@ export async function pickBackupFolder(): Promise<BackupFolder | null> {
     dir = await Directory.pickDirectoryAsync()
   } catch (error) {
     // Expo's Android PickerCancelledException rejects with this code.
-    if (error && typeof error === 'object' && 'code' in error && error.code === 'ERR_PICKER_CANCELLED') return null
+    if (
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      error.code === 'ERR_PICKER_CANCELLED'
+    )
+      return null
     throw error
   }
   if (!dir) return null
@@ -67,7 +84,8 @@ function isFinpalBackupName(name: string): boolean {
 /** Keep the newest backups Finpal wrote; never touch other files in the folder. */
 export function pruneFolderBackups(dir: Directory, keep = KEEP_FOLDER_BACKUPS): void {
   try {
-    const backups = dir.list()
+    const backups = dir
+      .list()
       .filter((entry): entry is File => entry instanceof File && isFinpalBackupName(entry.name))
       .map((file) => ({ file, time: file.modificationTime ?? 0 }))
       .sort((a, b) => b.time - a.time || b.file.name.localeCompare(a.file.name))
@@ -83,12 +101,15 @@ export function pruneFolderBackups(dir: Directory, keep = KEEP_FOLDER_BACKUPS): 
   }
 }
 
-export async function backupToFolder(folder: BackupFolder | null, options: BackupOptions & {
-  /** Wraps only the ledger snapshot (e.g. trackDbWork). */
-  trackBuild?: <T>(fn: () => Promise<T>) => Promise<T>
-  /** Checked after the file is built; throw to stop before anything is written. */
-  beforeWrite?: () => Promise<void>
-}): Promise<{ name: string }> {
+export async function backupToFolder(
+  folder: BackupFolder | null,
+  options: BackupOptions & {
+    /** Wraps only the ledger snapshot (e.g. trackDbWork). */
+    trackBuild?: <T>(fn: () => Promise<T>) => Promise<T>
+    /** Checked after the file is built; throw to stop before anything is written. */
+    beforeWrite?: () => Promise<void>
+  },
+): Promise<{ name: string }> {
   if (!folder) throw new BackupFolderError()
   let dir: Directory
   try {
@@ -97,7 +118,8 @@ export async function backupToFolder(folder: BackupFolder | null, options: Backu
   } catch {
     throw new BackupFolderError()
   }
-  const build = () => buildBackupFile({ passphrase: options.passphrase, onProgress: options.onProgress })
+  const build = () =>
+    buildBackupFile({ passphrase: options.passphrase, onProgress: options.onProgress })
   const { name, bytes } = await (options.trackBuild ? options.trackBuild(build) : build())
   try {
     await options.beforeWrite?.()
@@ -118,7 +140,11 @@ export async function backupToFolder(folder: BackupFolder | null, options: Backu
 export function cleanupOldBackupFiles(): void {
   try {
     for (const file of Paths.cache.list()) {
-      if (file instanceof File && file.name.startsWith('finpal-backup-') && file.name.endsWith(BACKUP_FILE_EXTENSION)) {
+      if (
+        file instanceof File &&
+        file.name.startsWith('finpal-backup-') &&
+        file.name.endsWith(BACKUP_FILE_EXTENSION)
+      ) {
         deleteCacheFile(file)
       }
     }
@@ -134,7 +160,8 @@ export async function pickBackupFile(): Promise<PickedBackupFile | null> {
   const asset = result.assets[0]
   const file = new File(asset.uri)
   try {
-    const tooLarge = () => new BackupError('not-a-backup', 'This file is too large to be a Finpal backup.')
+    const tooLarge = () =>
+      new BackupError('not-a-backup', 'This file is too large to be a Finpal backup.')
     if (asset.size !== undefined && asset.size > MAX_BACKUP_FILE_BYTES) throw tooLarge()
     const bytes = await file.bytes()
     if (bytes.length > MAX_BACKUP_FILE_BYTES) throw tooLarge()
@@ -152,28 +179,46 @@ function deleteCacheFile(file: File): void {
   }
 }
 
-export async function previewBackup(file: Uint8Array, passphrase?: string, onProgress?: OnProgress) {
+export async function previewBackup(
+  file: Uint8Array,
+  passphrase?: string,
+  onProgress?: OnProgress,
+) {
   const { header, contents } = await openBackup({
-    file, passphrase, maxSchemaVersion: SCHEMA_VERSION, minSchemaVersion: BASELINE_SCHEMA_VERSION, onProgress,
+    file,
+    passphrase,
+    maxSchemaVersion: SCHEMA_VERSION,
+    minSchemaVersion: BASELINE_SCHEMA_VERSION,
+    onProgress,
   })
   try {
     const db = await deserializeBackup(contents.dbBytes, deserializeDatabaseAsync)
     try {
       await validateLedger(db)
       const counts = {} as BackupPreview['counts']
-      for (const table of Object.keys(BACKUP_TABLE_LABELS) as (keyof typeof BACKUP_TABLE_LABELS)[]) {
+      for (const table of Object.keys(
+        BACKUP_TABLE_LABELS,
+      ) as (keyof typeof BACKUP_TABLE_LABELS)[]) {
         const exists = await db.getFirstAsync(
-          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", table,
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+          table,
         )
-        const row = exists ? await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`) : null
+        const row = exists
+          ? await db.getFirstAsync<{ n: number }>(`SELECT COUNT(*) AS n FROM ${table}`)
+          : null
         counts[table] = row?.n ?? 0
       }
-      const dates = counts.transactions > 0
-        ? await db.getFirstAsync<{ firstDate: string | null; lastDate: string | null }>(
-          'SELECT MIN(received_at) AS firstDate, MAX(received_at) AS lastDate FROM transactions',
-        )
-        : null
-      const preview: BackupPreview = { counts, firstDate: dates?.firstDate ?? null, lastDate: dates?.lastDate ?? null }
+      const dates =
+        counts.transactions > 0
+          ? await db.getFirstAsync<{ firstDate: string | null; lastDate: string | null }>(
+              'SELECT MIN(received_at) AS firstDate, MAX(received_at) AS lastDate FROM transactions',
+            )
+          : null
+      const preview: BackupPreview = {
+        counts,
+        firstDate: dates?.firstDate ?? null,
+        lastDate: dates?.lastDate ?? null,
+      }
       return { header, contents, preview }
     } finally {
       await db.closeAsync()
@@ -203,7 +248,10 @@ export async function restoreBackup(contents: BackupContents): Promise<{ reloade
       if (error instanceof Error && error.name === 'SchemaError') {
         throw new BackupError('migration-failed', error.message)
       }
-      throw new BackupError('wrong-passphrase-or-corrupt', 'This backup could not be upgraded to this version of Finpal.')
+      throw new BackupError(
+        'wrong-passphrase-or-corrupt',
+        'This backup could not be upgraded to this version of Finpal.',
+      )
     }
     const main = await getDb()
     const cancelRestore = beginRestore()

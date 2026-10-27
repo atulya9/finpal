@@ -21,12 +21,7 @@ import {
 const width = 400
 const now = new Date(2026, 7, 15)
 
-function swipe(
-  dx: number,
-  velocityX: number,
-  atCurrentMonth: boolean,
-  pageWidth = width,
-) {
+function swipe(dx: number, velocityX: number, atCurrentMonth: boolean, pageWidth = width) {
   return decideMonthSwipe({ dx, velocityX, width: pageWidth, atCurrentMonth })
 }
 
@@ -556,9 +551,15 @@ describe('month pager after a net-zero return', () => {
     const forward = press(back.state, 1, shift)
     // May's rows land mid-flight, so June's key no longer matches.
     const stale = reduceMonthPager(forward.state, { type: 'rows', rangeKey: keyOf('2026-05') })
-    const left = reduceMonthPager(stale.state, { type: 'leave-finished', generation: stale.state.generation })
+    const left = reduceMonthPager(stale.state, {
+      type: 'leave-finished',
+      generation: stale.state.generation,
+    })
     expect(left.state.phase).toBe('returning')
-    const rest = reduceMonthPager(left.state, { type: 'return-finished', generation: left.state.generation })
+    const rest = reduceMonthPager(left.state, {
+      type: 'return-finished',
+      generation: left.state.generation,
+    })
     expect(rest.state.phase).toBe('waiting')
     expect(rest.state.net).toBe(0)
 

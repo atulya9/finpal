@@ -2,14 +2,8 @@
  * Client document head application + re-exports of pure route SEO.
  */
 
-import {
-  SITE_NAME,
-  siteOgImageUrl,
-} from '@/lib/site'
-import {
-  routeSeoForPath,
-  type RouteSeo,
-} from '@/lib/seo-route'
+import { SITE_NAME, siteOgImageUrl } from '@/lib/site'
+import { routeSeoForPath, type RouteSeo } from '@/lib/seo-route'
 
 export type { RouteSeo }
 export { routeSeoForPath }
@@ -28,9 +22,7 @@ function ensureMetaByName(name: string): HTMLMetaElement {
 }
 
 function ensureMetaByProperty(property: string): HTMLMetaElement {
-  let el = document.head.querySelector<HTMLMetaElement>(
-    `meta[property="${property}"]`,
-  )
+  let el = document.head.querySelector<HTMLMetaElement>(`meta[property="${property}"]`)
   if (!el) {
     el = document.createElement('meta')
     el.setAttribute('property', property)

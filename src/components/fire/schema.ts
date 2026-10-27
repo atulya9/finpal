@@ -134,18 +134,13 @@ function resolveFrequency(
     return {
       frequency: 'every',
       everyMonths:
-        typeof everyMonths === 'number' && everyMonths >= 1
-          ? Math.floor(everyMonths)
-          : 12,
+        typeof everyMonths === 'number' && everyMonths >= 1 ? Math.floor(everyMonths) : 12,
     }
   }
   // every (or unknown → treat as every)
   return {
     frequency: 'every',
-    everyMonths:
-      typeof everyMonths === 'number' && everyMonths >= 1
-        ? Math.floor(everyMonths)
-        : 1,
+    everyMonths: typeof everyMonths === 'number' && everyMonths >= 1 ? Math.floor(everyMonths) : 1,
   }
 }
 
@@ -212,9 +207,7 @@ export function durationMonthsFromEndAfter(
   return total > 0 ? total : null
 }
 
-export function newWithdrawalRate(
-  partial?: Partial<WithdrawalRateForm>,
-): WithdrawalRateForm {
+export function newWithdrawalRate(partial?: Partial<WithdrawalRateForm>): WithdrawalRateForm {
   return {
     id: partial?.id ?? newId('wr'),
     label: partial?.label ?? '',
@@ -299,11 +292,7 @@ export function toFireInput(values: FireFormValues): FireInput {
         everyMonths: frequency === 'every' ? Math.max(1, Math.floor(n(l.everyMonths, 1))) : 1,
         returnPercent: n(l.returnPercent, 0),
         stepUpPercent: frequency === 'once' ? 0 : n(l.stepUpPercent, 0),
-        durationMonths: durationMonthsFromEndAfter(
-          frequency,
-          l.endAfterYears,
-          l.endAfterMonths,
-        ),
+        durationMonths: durationMonthsFromEndAfter(frequency, l.endAfterYears, l.endAfterMonths),
       }
     }),
     expenses: values.expenses.map((e) => {
@@ -316,11 +305,7 @@ export function toFireInput(values: FireFormValues): FireInput {
         everyMonths: frequency === 'every' ? Math.max(1, Math.floor(n(e.everyMonths, 1))) : 1,
         inflationPercent: n(e.inflationPercent, 0),
         yearsFromNow: frequency === 'once' ? n(e.yearsFromNow, 0) : 0,
-        durationMonths: durationMonthsFromEndAfter(
-          frequency,
-          e.endAfterYears,
-          e.endAfterMonths,
-        ),
+        durationMonths: durationMonthsFromEndAfter(frequency, e.endAfterYears, e.endAfterMonths),
       }
     }),
     withdrawalRates: values.withdrawalRates

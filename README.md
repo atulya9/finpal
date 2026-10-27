@@ -4,16 +4,16 @@ Private, **on-device** finance toolkit for Indian taxpayers. Calculations run in
 
 ## Tools (FY 2026–27)
 
-| Tool | Description |
-|------|-------------|
-| [Income tax](/tools/income-tax) | Old vs new regime, Chapter VI-A deductions, ITR form suggestion |
-| [Take-home salary](/tools/take-home) | CTC → monthly in-hand (PF, ESI, professional tax, new-regime TDS) |
-| [HRA exemption](/tools/hra) | §10(13A) / Rule 2A for metro and non-metro cities |
-| [Capital gains](/tools/capital-gains) | Asset-class holding periods, §111A/§112A, loss set-off, grandfathering guidance |
-| [FIRE calculator](/tools/fire) | Multi-line investments & expenses (optional end dates), multiple withdrawal rates, growth chart |
-| [Step-up SIP](/tools/step-up-sip) | Monthly SIP with annual step-up, maturity projection, year-by-year table |
-| [Loan EMI](/tools/loan-emi) | Fixed EMI, total interest, principal vs interest, year-wise schedule |
-| [Advance tax](/tools/advance-tax) | Quarterly instalments with §234B / §234C interest sketch |
+| Tool                                  | Description                                                                                     |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| [Income tax](/tools/income-tax)       | Old vs new regime, Chapter VI-A deductions, ITR form suggestion                                 |
+| [Take-home salary](/tools/take-home)  | CTC → monthly in-hand (PF, ESI, professional tax, new-regime TDS)                               |
+| [HRA exemption](/tools/hra)           | §10(13A) / Rule 2A for metro and non-metro cities                                               |
+| [Capital gains](/tools/capital-gains) | Asset-class holding periods, §111A/§112A, loss set-off, grandfathering guidance                 |
+| [FIRE calculator](/tools/fire)        | Multi-line investments & expenses (optional end dates), multiple withdrawal rates, growth chart |
+| [Step-up SIP](/tools/step-up-sip)     | Monthly SIP with annual step-up, maturity projection, year-by-year table                        |
+| [Loan EMI](/tools/loan-emi)           | Fixed EMI, total interest, principal vs interest, year-wise schedule                            |
+| [Advance tax](/tools/advance-tax)     | Quarterly instalments with §234B / §234C interest sketch                                        |
 
 ## Stack
 
@@ -105,13 +105,13 @@ Production builds run TypeScript check + Vite (`npm run build`). Pushes to the p
 
 Crawl and social baseline (Phase A):
 
-| Asset | How it is produced |
-|-------|--------------------|
-| `https://finpal.site/robots.txt` | Static file in `public/robots.txt` |
-| `https://finpal.site/sitemap.xml` | Generated at build (and in dev) from `TOOL_META` via the `seoAssetsPlugin` in `vite.config.ts` |
-| Homepage OG / Twitter / canonical | Tags in root `index.html` + `public/og-image.png` |
-| Per-route HTML (Phase D) | `seoAssetsPlugin` prerenders home, `/tools`, and each tool into `dist/**/index.html` after Vite build |
-| `llms.txt` / `llms-full.txt` / `tools.json` (Phase E) | Generated at build (and in dev) from `TOOL_META` + content via `src/lib/agent-files.ts` |
+| Asset                                                 | How it is produced                                                                                    |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `https://finpal.site/robots.txt`                      | Static file in `public/robots.txt`                                                                    |
+| `https://finpal.site/sitemap.xml`                     | Generated at build (and in dev) from `TOOL_META` via the `seoAssetsPlugin` in `vite.config.ts`        |
+| Homepage OG / Twitter / canonical                     | Tags in root `index.html` + `public/og-image.png`                                                     |
+| Per-route HTML (Phase D)                              | `seoAssetsPlugin` prerenders home, `/tools`, and each tool into `dist/**/index.html` after Vite build |
+| `llms.txt` / `llms-full.txt` / `tools.json` (Phase E) | Generated at build (and in dev) from `TOOL_META` + content via `src/lib/agent-files.ts`               |
 
 Constants and builders live in `src/lib/site.ts`, `src/lib/sitemap.ts`, `src/lib/seo*.ts`, `src/lib/prerender.ts`, and `src/lib/agent-files.ts`. Adding a tool in the registry automatically includes it in the next build’s sitemap, prerendered HTML, and agent discovery files.
 
@@ -124,7 +124,6 @@ The share image is designed in `scripts/og-image.html` (logo, title, tagline). R
   --screenshot=public/og-image.png \
   "file://$(pwd)/scripts/og-image.html"
 ```
-
 
 ### After deploy (manual)
 
@@ -157,14 +156,14 @@ head -20 dist/llms.txt
 
 Some tools can pass results into another without re-typing (all on this device):
 
-| From | To | What moves |
-|------|-----|------------|
-| Income tax | Advance tax | Recommended regime **total tax** → estimated annual tax |
-| HRA exemption | Income tax | HRA received, rent, basic+DA, metro flag → salary exemptions |
-| Capital gains | Income tax | Equity LTCG (after set-off) + other CG buckets |
-| Take-home salary | Income tax | CTC as salary, age, professional tax, employer NPS (80CCD(2)) |
-| Step-up SIP | FIRE | Monthly SIP (+ optional corpus) appended as investment lines |
-| Loan EMI | FIRE | Monthly EMI until loan close + prepayments as expense lines |
+| From             | To          | What moves                                                    |
+| ---------------- | ----------- | ------------------------------------------------------------- |
+| Income tax       | Advance tax | Recommended regime **total tax** → estimated annual tax       |
+| HRA exemption    | Income tax  | HRA received, rent, basic+DA, metro flag → salary exemptions  |
+| Capital gains    | Income tax  | Equity LTCG (after set-off) + other CG buckets                |
+| Take-home salary | Income tax  | CTC as salary, age, professional tax, employer NPS (80CCD(2)) |
+| Step-up SIP      | FIRE        | Monthly SIP (+ optional corpus) appended as investment lines  |
+| Loan EMI         | FIRE        | Monthly EMI until loan close + prepayments as expense lines   |
 
 On the main result card, use the **Next step** callout (e.g. “Open income tax”). The target shows a one-time banner and pre-fills fields; you can edit or ignore. Nothing is uploaded.
 

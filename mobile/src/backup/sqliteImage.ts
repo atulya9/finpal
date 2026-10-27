@@ -4,7 +4,10 @@ const SQLITE_MAGIC = 'SQLite format 3\0'
 
 /** In-memory SQLite databases cannot open a serialized image marked as WAL. */
 export function toRollbackJournalImage(bytes: Uint8Array): Uint8Array {
-  if (bytes.length < 20 || !Array.from(SQLITE_MAGIC).every((char, index) => bytes[index] === char.charCodeAt(0))) {
+  if (
+    bytes.length < 20 ||
+    !Array.from(SQLITE_MAGIC).every((char, index) => bytes[index] === char.charCodeAt(0))
+  ) {
     throw new BackupError('wrong-passphrase-or-corrupt', 'The backup database is damaged.')
   }
   const image = new Uint8Array(bytes)

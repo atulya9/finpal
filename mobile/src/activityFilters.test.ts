@@ -45,9 +45,7 @@ function facet(
   }
 }
 
-function tx(
-  partial: Partial<ManualTransaction>,
-): ManualTransaction {
+function tx(partial: Partial<ManualTransaction>): ManualTransaction {
   const direction = partial.direction ?? 'debit'
   return {
     id: 't1',
@@ -79,9 +77,7 @@ function tx(
   }
 }
 
-function budget(
-  partial: Partial<BudgetRecord> & Pick<BudgetRecord, 'id'>,
-): BudgetRecord {
+function budget(partial: Partial<BudgetRecord> & Pick<BudgetRecord, 'id'>): BudgetRecord {
   const categories = partial.categories ?? []
   const accounts = partial.accounts ?? []
   const labels = partial.labels ?? []
@@ -147,9 +143,7 @@ describe('filterRange', () => {
 
 describe('normalizeCustomRange', () => {
   it('swaps inverted dates', () => {
-    expect(
-      normalizeCustomRange(new Date(2026, 7, 20), new Date(2026, 7, 10)),
-    ).toEqual({
+    expect(normalizeCustomRange(new Date(2026, 7, 20), new Date(2026, 7, 10))).toEqual({
       from: startOfLocalDay(new Date(2026, 7, 10)),
       to: startOfLocalDay(new Date(2026, 7, 20)),
     })
@@ -180,25 +174,14 @@ describe('month cursor', () => {
 
   it('treats only this calendar month as the current view', () => {
     expect(isCurrentMonthView(defaultFilters(now), now)).toBe(true)
-    expect(
-      isCurrentMonthView(facet({}, { monthCursor: '2026-08' }), now),
-    ).toBe(true)
-    expect(
-      isCurrentMonthView(facet({}, { monthCursor: '2026-07' }), now),
-    ).toBe(false)
-    expect(
-      isCurrentMonthView(facet({ date: { preset: 'lastMonth' } }), now),
-    ).toBe(false)
-    expect(
-      isCurrentMonthView(facet({ date: { preset: 'year' } }), now),
-    ).toBe(false)
+    expect(isCurrentMonthView(facet({}, { monthCursor: '2026-08' }), now)).toBe(true)
+    expect(isCurrentMonthView(facet({}, { monthCursor: '2026-07' }), now)).toBe(false)
+    expect(isCurrentMonthView(facet({ date: { preset: 'lastMonth' } }), now)).toBe(false)
+    expect(isCurrentMonthView(facet({ date: { preset: 'year' } }), now)).toBe(false)
   })
 
   it('returns to this month without clearing other filters', () => {
-    const filters = facet(
-      { categoryIds: ['cat-food'] },
-      { monthCursor: '2025-10' },
-    )
+    const filters = facet({ categoryIds: ['cat-food'] }, { monthCursor: '2025-10' })
     const next = withCurrentMonth(filters, now)
     expect(next.filter.date).toEqual({ preset: 'month' })
     expect(next.monthCursor).toBeNull()
@@ -211,9 +194,7 @@ describe('month cursor', () => {
 describe('rangeCaption', () => {
   it('names the default month and year', () => {
     expect(rangeCaption(defaultFilters(now), now)).toBe('August 2026')
-    expect(
-      rangeCaption(facet({ date: { preset: 'lastMonth' } }), now),
-    ).toBe('Last month')
+    expect(rangeCaption(facet({ date: { preset: 'lastMonth' } }), now)).toBe('Last month')
     expect(rangeCaption(facet({ date: { preset: 'year' } }), now)).toBe('2026')
   })
 
@@ -309,63 +290,42 @@ describe('transactionMatchesBudget', () => {
 
   it('does not count ignored spend toward a budget', () => {
     expect(
-      transactionMatchesBudget(
-        tx({ category: 'Dining', categoryId: 'c1', ignored: true }),
-        dining,
-      ),
+      transactionMatchesBudget(tx({ category: 'Dining', categoryId: 'c1', ignored: true }), dining),
     ).toBe(false)
   })
 
   it('counts only spend toward a budget', () => {
-    expect(
-      transactionMatchesBudget(tx({ direction: 'credit' }), overall),
-    ).toBe(false)
-    expect(transactionMatchesBudget(tx({ category: 'Fuel' }), overall)).toBe(
-      true,
-    )
-    expect(transactionMatchesBudget(tx({ kind: 'transfer' }), overall)).toBe(
-      false,
-    )
+    expect(transactionMatchesBudget(tx({ direction: 'credit' }), overall)).toBe(false)
+    expect(transactionMatchesBudget(tx({ category: 'Fuel' }), overall)).toBe(true)
+    expect(transactionMatchesBudget(tx({ kind: 'transfer' }), overall)).toBe(false)
   })
 
   it('scopes by category and labels', () => {
-    expect(
-      transactionMatchesBudget(tx({ category: 'Dining', categoryId: 'c1' }), dining),
-    ).toBe(true)
-    expect(
-      transactionMatchesBudget(tx({ category: 'Fuel', categoryId: 'c-fuel' }), dining),
-    ).toBe(false)
-    expect(
-      transactionMatchesBudget(tx({ labels: ['weekend'], labelIds: ['l1'] }), tagged),
-    ).toBe(true)
-    expect(
-      transactionMatchesBudget(tx({ labels: ['work'], labelIds: ['l-work'] }), tagged),
-    ).toBe(false)
+    expect(transactionMatchesBudget(tx({ category: 'Dining', categoryId: 'c1' }), dining)).toBe(
+      true,
+    )
+    expect(transactionMatchesBudget(tx({ category: 'Fuel', categoryId: 'c-fuel' }), dining)).toBe(
+      false,
+    )
+    expect(transactionMatchesBudget(tx({ labels: ['weekend'], labelIds: ['l1'] }), tagged)).toBe(
+      true,
+    )
+    expect(transactionMatchesBudget(tx({ labels: ['work'], labelIds: ['l-work'] }), tagged)).toBe(
+      false,
+    )
   })
 
   it('ORs selected budgets', () => {
     const filters = facet({}, { budgetIds: ['b-food', 'b-tag'] })
     const list = [overall, dining, tagged]
     expect(
-      transactionMatchesFilters(
-        tx({ category: 'Dining', categoryId: 'c1' }),
-        filters,
-        list,
-      ),
+      transactionMatchesFilters(tx({ category: 'Dining', categoryId: 'c1' }), filters, list),
     ).toBe(true)
     expect(
-      transactionMatchesFilters(
-        tx({ labels: ['weekend'], labelIds: ['l1'] }),
-        filters,
-        list,
-      ),
+      transactionMatchesFilters(tx({ labels: ['weekend'], labelIds: ['l1'] }), filters, list),
     ).toBe(true)
     expect(
-      transactionMatchesFilters(
-        tx({ category: 'Fuel', categoryId: 'c-fuel' }),
-        filters,
-        list,
-      ),
+      transactionMatchesFilters(tx({ category: 'Fuel', categoryId: 'c-fuel' }), filters, list),
     ).toBe(false)
   })
 
@@ -449,11 +409,7 @@ describe('filtersForHistoryFacet', () => {
 
   it('selects a category by id', () => {
     const base = october()
-    const next = filtersForHistoryFacet(
-      base,
-      { kind: 'category', id: 'cat-food' },
-      catalogs,
-    )
+    const next = filtersForHistoryFacet(base, { kind: 'category', id: 'cat-food' }, catalogs)
     expect(next.filter.categoryIds).toEqual(['cat-food'])
     expect(next.filter.labelIds).toEqual(['lab-keep'])
     expect(next.filter.accountIds).toBeUndefined()
@@ -463,22 +419,14 @@ describe('filtersForHistoryFacet', () => {
   })
 
   it('selects a label by id', () => {
-    const next = filtersForHistoryFacet(
-      october(),
-      { kind: 'label', id: 'lab-trip' },
-      catalogs,
-    )
+    const next = filtersForHistoryFacet(october(), { kind: 'label', id: 'lab-trip' }, catalogs)
     expect(next.filter.labelIds).toEqual(['lab-trip'])
     expect(next.filter.categoryIds).toBeUndefined()
     expect(next.monthCursor).toBe('2026-10')
   })
 
   it('selects an account by id', () => {
-    const next = filtersForHistoryFacet(
-      october(),
-      { kind: 'account', id: 'acct-hdfc' },
-      catalogs,
-    )
+    const next = filtersForHistoryFacet(october(), { kind: 'account', id: 'acct-hdfc' }, catalogs)
     expect(next.filter.accountIds).toEqual(['acct-hdfc'])
     expect(next.filter.categoryIds).toBeUndefined()
     expect(next.filter.labelIds).toEqual(['lab-keep'])
@@ -487,22 +435,18 @@ describe('filtersForHistoryFacet', () => {
 
   it('ignores an unknown category or label id', () => {
     const base = october()
-    expect(
-      filtersForHistoryFacet(base, { kind: 'category', id: 'cat-missing' }, catalogs),
-    ).toBe(base)
-    expect(
-      filtersForHistoryFacet(base, { kind: 'label', id: 'lab-missing' }, catalogs),
-    ).toBe(base)
-    expect(
-      filtersForHistoryFacet(base, { kind: 'category', id: '' }, catalogs),
-    ).toBe(base)
+    expect(filtersForHistoryFacet(base, { kind: 'category', id: 'cat-missing' }, catalogs)).toBe(
+      base,
+    )
+    expect(filtersForHistoryFacet(base, { kind: 'label', id: 'lab-missing' }, catalogs)).toBe(base)
+    expect(filtersForHistoryFacet(base, { kind: 'category', id: '' }, catalogs)).toBe(base)
   })
 
   it('ignores a missing account id', () => {
     const base = october()
-    expect(
-      filtersForHistoryFacet(base, { kind: 'account', id: 'acct-missing' }, catalogs),
-    ).toBe(base)
+    expect(filtersForHistoryFacet(base, { kind: 'account', id: 'acct-missing' }, catalogs)).toBe(
+      base,
+    )
   })
 })
 
@@ -521,9 +465,10 @@ describe('historyFacetForRow', () => {
   }
 
   it('resolves a category by trimmed case-insensitive name', () => {
-    expect(
-      historyFacetForRow({ kind: 'category', name: '  food ' }, catalogs),
-    ).toEqual({ kind: 'category', id: 'cat-food' })
+    expect(historyFacetForRow({ kind: 'category', name: '  food ' }, catalogs)).toEqual({
+      kind: 'category',
+      id: 'cat-food',
+    })
   })
 
   it('uses the first matching catalog name', () => {
@@ -549,27 +494,23 @@ describe('historyFacetForRow', () => {
   })
 
   it('resolves an account id that is still in the catalog', () => {
-    expect(
-      historyFacetForRow({ kind: 'account', id: 'acct-hdfc' }, catalogs),
-    ).toEqual({ kind: 'account', id: 'acct-hdfc' })
+    expect(historyFacetForRow({ kind: 'account', id: 'acct-hdfc' }, catalogs)).toEqual({
+      kind: 'account',
+      id: 'acct-hdfc',
+    })
   })
 
   it('does not make the Unknown category pressable', () => {
-    expect(
-      historyFacetForRow({ kind: 'category', name: UNKNOWN_CATEGORY }, catalogs),
-    ).toBeNull()
-    expect(
-      historyFacetForRow({ kind: 'category', name: ' unknown ' }, catalogs),
-    ).toBeNull()
-    expect(
-      historyFacetForRow({ kind: 'category', name: 'UNKNOWN' }, catalogs),
-    ).toBeNull()
+    expect(historyFacetForRow({ kind: 'category', name: UNKNOWN_CATEGORY }, catalogs)).toBeNull()
+    expect(historyFacetForRow({ kind: 'category', name: ' unknown ' }, catalogs)).toBeNull()
+    expect(historyFacetForRow({ kind: 'category', name: 'UNKNOWN' }, catalogs)).toBeNull()
   })
 
   it('still resolves a label named Unknown', () => {
-    expect(
-      historyFacetForRow({ kind: 'label', name: UNKNOWN_CATEGORY }, catalogs),
-    ).toEqual({ kind: 'label', id: 'lab-unknown' })
+    expect(historyFacetForRow({ kind: 'label', name: UNKNOWN_CATEGORY }, catalogs)).toEqual({
+      kind: 'label',
+      id: 'lab-unknown',
+    })
   })
 
   it('returns null when the name is unknown or blank', () => {
@@ -580,16 +521,17 @@ describe('historyFacetForRow', () => {
 
   it('returns null when the account id is missing or archived', () => {
     expect(historyFacetForRow({ kind: 'account', id: null }, catalogs)).toBeNull()
-    expect(
-      historyFacetForRow({ kind: 'account', id: 'acct-missing' }, catalogs),
-    ).toBeNull()
+    expect(historyFacetForRow({ kind: 'account', id: 'acct-missing' }, catalogs)).toBeNull()
   })
 })
 
 describe('pruneMissingIds', () => {
   it('drops ids missing from the catalogs and keeps the same object when nothing changes', () => {
     const base = defaultFilters(new Date(2026, 9, 15))
-    const filters = { ...base, filter: { ...base.filter, categoryIds: ['a', 'gone'], labelIds: ['x'] } }
+    const filters = {
+      ...base,
+      filter: { ...base.filter, categoryIds: ['a', 'gone'], labelIds: ['x'] },
+    }
     const pruned = pruneMissingIds(filters, new Set(['a']), new Set(['x']))
     expect(pruned.filter.categoryIds).toEqual(['a'])
     expect(pruned.filter.labelIds).toEqual(['x'])

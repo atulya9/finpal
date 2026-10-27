@@ -3,8 +3,10 @@ import { Input } from '@/components/ui/input'
 import { formatInrPlain, parseMoneyInput } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-export interface CurrencyInputProps
-  extends Omit<React.ComponentProps<'input'>, 'value' | 'onChange' | 'type' | 'defaultValue'> {
+export interface CurrencyInputProps extends Omit<
+  React.ComponentProps<'input'>,
+  'value' | 'onChange' | 'type' | 'defaultValue'
+> {
   value: number
   onChange: (value: number) => void
   onBlur?: React.FocusEventHandler<HTMLInputElement>

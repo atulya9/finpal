@@ -29,24 +29,13 @@ import { TourAnchor } from '../components/TourAnchor'
 import { normalizeLast4 } from '../db/accountFields'
 import { normalizeName } from '../parseEntry'
 import { ACCOUNT_TYPE_LABELS, accountDisplayEmoji } from '../format'
-import {
-  createAccount,
-  updateAccount,
-  type AccountRecord,
-  type AccountType,
-} from '../storage'
+import { createAccount, updateAccount, type AccountRecord, type AccountType } from '../storage'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { BackButton, Button, Card, Chip } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
-const TYPE_OPTIONS: AccountType[] = [
-  'cash',
-  'bank',
-  'credit_card',
-  'wallet',
-  'other',
-]
+const TYPE_OPTIONS: AccountType[] = ['cash', 'bank', 'credit_card', 'wallet', 'other']
 
 type Props = {
   mode: { kind: 'create' } | { kind: 'edit'; account: AccountRecord }
@@ -59,7 +48,7 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
   const editing = mode.kind === 'edit' ? mode.account : null
   const [type, setType] = useState<AccountType>(editing?.type ?? 'bank')
   const [pickedKey, setPickedKey] = useState<string | null>(() =>
-    editing ? findCatalogItem(editing.type, editing.icon_key)?.icon_key ?? null : null,
+    editing ? (findCatalogItem(editing.type, editing.icon_key)?.icon_key ?? null) : null,
   )
   const [useCustom, setUseCustom] = useState(() => {
     if (!editing || !catalogAllowsCustom(editing.type)) return false
@@ -190,9 +179,7 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
       return
     }
 
-    const key = custom
-      ? normalizeName(name)
-      : normalizeName(name) || picked?.name || ''
+    const key = custom ? normalizeName(name) : normalizeName(name) || picked?.name || ''
     if (!key) {
       Alert.alert('Account', 'Enter a name for this account.')
       return
@@ -233,165 +220,149 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
       >
         <View
           ref={bodyRef}
-          style={[
-            styles.flex,
-            keyboardInset > 0 && { paddingBottom: keyboardInset },
-          ]}
+          style={[styles.flex, keyboardInset > 0 && { paddingBottom: keyboardInset }]}
         >
-        <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-        >
-          <Card style={styles.preview}>
-            <AccountIcon
-              iconKey={picked?.icon_key}
-              emoji={custom ? typeEmoji : null}
-              type={type}
-              name={previewName}
-              size={40}
-            />
-            <View style={styles.previewCopy}>
-              <Text style={styles.previewName} numberOfLines={1}>
-                {previewName}
-              </Text>
-              <Text style={styles.previewMeta} numberOfLines={1}>
-                {ACCOUNT_TYPE_LABELS[type]}
-                {showLast4 && last4.length === 4 ? ` · ••••${last4}` : ''}
-              </Text>
-            </View>
-          </Card>
-
-          <TourAnchor id="account-type">
-            <View style={styles.field}>
-              <Text style={styles.label}>Type</Text>
-              <View style={styles.chipCloud}>
-                {TYPE_OPTIONS.map((opt) => {
-                  const on = type === opt
-                  return (
-                    <Chip
-                      key={opt}
-                      label={ACCOUNT_TYPE_LABELS[opt]}
-                      selected={on}
-                      onPress={() => applyType(opt)}
-                    />
-                  )
-                })}
+          <ScrollView
+            ref={scrollRef}
+            contentContainerStyle={styles.scroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Card style={styles.preview}>
+              <AccountIcon
+                iconKey={picked?.icon_key}
+                emoji={custom ? typeEmoji : null}
+                type={type}
+                name={previewName}
+                size={40}
+              />
+              <View style={styles.previewCopy}>
+                <Text style={styles.previewName} numberOfLines={1}>
+                  {previewName}
+                </Text>
+                <Text style={styles.previewMeta} numberOfLines={1}>
+                  {ACCOUNT_TYPE_LABELS[type]}
+                  {showLast4 && last4.length === 4 ? ` · ••••${last4}` : ''}
+                </Text>
               </View>
-            </View>
-          </TourAnchor>
+            </Card>
 
-          {showCatalog || showName ? (
-            <TourAnchor id="account-who">
-              {showCatalog ? (
-                <View style={styles.field}>
-                  <Text style={styles.label}>{catalogPickerTitle(type)}</Text>
-                  {type === 'cash' ? (
-                    <Text style={styles.hint}>Physical cash you spend from.</Text>
-                  ) : null}
-                  <Pressable
-                    onPress={() => setPickerOpen(true)}
-                    style={styles.dropdown}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${catalogPickerTitle(type)} picker`}
-                    accessibilityHint="Opens the list of institutions"
-                  >
-                    {picked ? (
-                      <>
-                        <AccountIcon
-                          iconKey={picked.icon_key}
-                          type={type}
-                          name={picked.name}
-                          size={32}
-                        />
-                        <Text style={styles.dropdownValue} numberOfLines={1}>
-                          {picked.name}
+            <TourAnchor id="account-type">
+              <View style={styles.field}>
+                <Text style={styles.label}>Type</Text>
+                <View style={styles.chipCloud}>
+                  {TYPE_OPTIONS.map((opt) => {
+                    const on = type === opt
+                    return (
+                      <Chip
+                        key={opt}
+                        label={ACCOUNT_TYPE_LABELS[opt]}
+                        selected={on}
+                        onPress={() => applyType(opt)}
+                      />
+                    )
+                  })}
+                </View>
+              </View>
+            </TourAnchor>
+
+            {showCatalog || showName ? (
+              <TourAnchor id="account-who">
+                {showCatalog ? (
+                  <View style={styles.field}>
+                    <Text style={styles.label}>{catalogPickerTitle(type)}</Text>
+                    {type === 'cash' ? (
+                      <Text style={styles.hint}>Physical cash you spend from.</Text>
+                    ) : null}
+                    <Pressable
+                      onPress={() => setPickerOpen(true)}
+                      style={styles.dropdown}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${catalogPickerTitle(type)} picker`}
+                      accessibilityHint="Opens the list of institutions"
+                    >
+                      {picked ? (
+                        <>
+                          <AccountIcon
+                            iconKey={picked.icon_key}
+                            type={type}
+                            name={picked.name}
+                            size={32}
+                          />
+                          <Text style={styles.dropdownValue} numberOfLines={1}>
+                            {picked.name}
+                          </Text>
+                        </>
+                      ) : useCustom ? (
+                        <>
+                          <AccountIcon emoji={typeEmoji} type={type} name={previewName} size={32} />
+                          <Text style={styles.dropdownValue} numberOfLines={1}>
+                            {catalogCustomLabel(type)}
+                          </Text>
+                        </>
+                      ) : (
+                        <Text style={styles.dropdownPlaceholder} numberOfLines={1}>
+                          Select a {catalogPickerTitle(type).toLowerCase()}
                         </Text>
-                      </>
-                    ) : useCustom ? (
-                      <>
-                        <AccountIcon
-                          emoji={typeEmoji}
-                          type={type}
-                          name={previewName}
-                          size={32}
-                        />
-                        <Text style={styles.dropdownValue} numberOfLines={1}>
-                          {catalogCustomLabel(type)}
-                        </Text>
-                      </>
-                    ) : (
-                      <Text style={styles.dropdownPlaceholder} numberOfLines={1}>
-                        Select a {catalogPickerTitle(type).toLowerCase()}
+                      )}
+                      <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+                    </Pressable>
+                    {catalogAllowsCustom(type) && !useCustom ? (
+                      <Text style={styles.hint}>
+                        Not in the list? Choose {catalogCustomLabel(type).toLowerCase()}.
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+                {showName ? (
+                  <View style={styles.field}>
+                    <Text style={styles.label}>{custom ? 'Name' : 'Label'}</Text>
+                    {custom ? null : (
+                      <Text style={styles.hint}>
+                        Optional. Defaults to {picked?.name}. Change it if you keep more than one.
                       </Text>
                     )}
-                    <Ionicons
-                      name="chevron-down"
-                      size={18}
-                      color={colors.textMuted}
+                    <TextInput
+                      value={name}
+                      onChangeText={setName}
+                      placeholder={
+                        custom ? catalogCustomPlaceholder(type) : (picked?.name ?? 'Account')
+                      }
+                      placeholderTextColor={colors.textMuted}
+                      style={styles.input}
+                      autoCapitalize="words"
+                      autoCorrect={false}
+                      autoFocus={custom && !editing}
                     />
-                  </Pressable>
-                  {catalogAllowsCustom(type) && !useCustom ? (
-                    <Text style={styles.hint}>
-                      Not in the list? Choose {catalogCustomLabel(type).toLowerCase()}.
-                    </Text>
-                  ) : null}
-                </View>
-              ) : null}
-              {showName ? (
-                <View style={styles.field}>
-                  <Text style={styles.label}>{custom ? 'Name' : 'Label'}</Text>
-                  {custom ? null : (
-                    <Text style={styles.hint}>
-                      Optional. Defaults to {picked?.name}. Change it if you keep
-                      more than one.
-                    </Text>
-                  )}
-                  <TextInput
-                    value={name}
-                    onChangeText={setName}
-                    placeholder={
-                      custom
-                        ? catalogCustomPlaceholder(type)
-                        : (picked?.name ?? 'Account')
-                    }
-                    placeholderTextColor={colors.textMuted}
-                    style={styles.input}
-                    autoCapitalize="words"
-                    autoCorrect={false}
-                    autoFocus={custom && !editing}
-                  />
-                </View>
-              ) : null}
-            </TourAnchor>
-          ) : null}
+                  </View>
+                ) : null}
+              </TourAnchor>
+            ) : null}
 
-          {showLast4 ? (
-            <View style={styles.field}>
-              <Text style={styles.label}>Last 4 digits</Text>
-              <Text style={styles.hint}>
-                Optional. Helps tell two of the same {catalogPickerTitle(type).toLowerCase()} apart.
-              </Text>
-              <TextInput
-                value={last4}
-                onChangeText={(next) =>
-                  setLast4(next.replace(/\D/g, '').slice(0, 4))
-                }
-                placeholder="4321"
-                placeholderTextColor={colors.textMuted}
-                style={styles.input}
-                keyboardType="number-pad"
-                maxLength={4}
-              />
+            {showLast4 ? (
+              <View style={styles.field}>
+                <Text style={styles.label}>Last 4 digits</Text>
+                <Text style={styles.hint}>
+                  Optional. Helps tell two of the same {catalogPickerTitle(type).toLowerCase()}{' '}
+                  apart.
+                </Text>
+                <TextInput
+                  value={last4}
+                  onChangeText={(next) => setLast4(next.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="4321"
+                  placeholderTextColor={colors.textMuted}
+                  style={styles.input}
+                  keyboardType="number-pad"
+                  maxLength={4}
+                />
+              </View>
+            ) : null}
+          </ScrollView>
+
+          <TourAnchor id="account-save">
+            <View style={styles.footer}>
+              <Button label={editing ? 'Save' : 'Add account'} onPress={() => void save()} />
             </View>
-          ) : null}
-        </ScrollView>
-
-        <TourAnchor id="account-save">
-          <View style={styles.footer}>
-            <Button label={editing ? 'Save' : 'Add account'} onPress={() => void save()} />
-          </View>
-        </TourAnchor>
+          </TourAnchor>
         </View>
       </KeyboardAvoidingView>
 
@@ -400,95 +371,73 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
         onRequestClose={() => setPickerOpen(false)}
         accessibilityLabel="Close picker"
       >
-          <Card padded={false} style={styles.modalCard}>
-            <Text style={styles.modalTitle}>{catalogPickerTitle(type)}</Text>
-            <FlatList
-              data={catalog}
-              keyExtractor={(item) => item.icon_key}
-              keyboardShouldPersistTaps="handled"
-              style={styles.modalList}
-              renderItem={({ item, index }) => {
-                const on = !useCustom && pickedKey === item.icon_key
-                const last =
-                  index === catalog.length - 1 && !catalogAllowsCustom(type)
-                return (
-                  <Pressable
-                    onPress={() => applyItem(item)}
-                    style={[
-                      styles.catalogRow,
-                      last && styles.catalogRowLast,
-                      on && styles.catalogRowOn,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: on }}
-                    accessibilityLabel={item.name}
-                  >
-                    <AccountIcon
-                      iconKey={item.icon_key}
-                      type={type}
-                      name={item.name}
-                      size={36}
-                    />
-                    <Text style={styles.catalogName} numberOfLines={2}>
-                      {item.name}
-                    </Text>
-                    {on ? (
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={20}
-                        color={colors.primary}
-                      />
-                    ) : (
-                      <View style={styles.catalogCheckSpacer} />
-                    )}
-                  </Pressable>
-                )
-              }}
-              ListFooterComponent={
-                catalogAllowsCustom(type) ? (
-                  <Pressable
-                    onPress={applyCustom}
-                    style={[
-                      styles.catalogRow,
-                      styles.catalogRowLast,
-                      useCustom && styles.catalogRowOn,
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: useCustom }}
-                    accessibilityLabel={catalogCustomLabel(type)}
-                  >
-                    <AccountIcon
-                      emoji={typeEmoji}
-                      type={type}
-                      size={36}
-                    />
-                    <Text style={styles.catalogName} numberOfLines={2}>
-                      {catalogCustomLabel(type)}
-                    </Text>
-                    {useCustom ? (
-                      <Ionicons
-                        name="checkmark-circle"
-                        size={20}
-                        color={colors.primary}
-                      />
-                    ) : (
-                      <View style={styles.catalogCheckSpacer} />
-                    )}
-                  </Pressable>
-                ) : null
-              }
-            />
-          </Card>
+        <Card padded={false} style={styles.modalCard}>
+          <Text style={styles.modalTitle}>{catalogPickerTitle(type)}</Text>
+          <FlatList
+            data={catalog}
+            keyExtractor={(item) => item.icon_key}
+            keyboardShouldPersistTaps="handled"
+            style={styles.modalList}
+            renderItem={({ item, index }) => {
+              const on = !useCustom && pickedKey === item.icon_key
+              const last = index === catalog.length - 1 && !catalogAllowsCustom(type)
+              return (
+                <Pressable
+                  onPress={() => applyItem(item)}
+                  style={[
+                    styles.catalogRow,
+                    last && styles.catalogRowLast,
+                    on && styles.catalogRowOn,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={item.name}
+                >
+                  <AccountIcon iconKey={item.icon_key} type={type} name={item.name} size={36} />
+                  <Text style={styles.catalogName} numberOfLines={2}>
+                    {item.name}
+                  </Text>
+                  {on ? (
+                    <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
+                  ) : (
+                    <View style={styles.catalogCheckSpacer} />
+                  )}
+                </Pressable>
+              )
+            }}
+            ListFooterComponent={
+              catalogAllowsCustom(type) ? (
+                <Pressable
+                  onPress={applyCustom}
+                  style={[
+                    styles.catalogRow,
+                    styles.catalogRowLast,
+                    useCustom && styles.catalogRowOn,
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: useCustom }}
+                  accessibilityLabel={catalogCustomLabel(type)}
+                >
+                  <AccountIcon emoji={typeEmoji} type={type} size={36} />
+                  <Text style={styles.catalogName} numberOfLines={2}>
+                    {catalogCustomLabel(type)}
+                  </Text>
+                  {useCustom ? (
+                    <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
+                  ) : (
+                    <View style={styles.catalogCheckSpacer} />
+                  )}
+                </Pressable>
+              ) : null
+            }
+          />
+        </Card>
       </FadeScaleModal>
     </SafeAreaView>
   )
 }
 
-function catalogNameLocked(
-  name: string,
-  type: AccountType,
-  iconKey: string | null,
-): boolean {
+function catalogNameLocked(name: string, type: AccountType, iconKey: string | null): boolean {
   const current = findCatalogItem(type, iconKey)
   if (!current) return true
   return normalizeName(name) === current.name
@@ -496,149 +445,149 @@ function catalogNameLocked(
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  flex: {
-    flex: 1,
-  },
-  header: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.sm,
-    paddingBottom: space.lg,
-    backgroundColor: colors.surface,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    gap: space.xs,
-  },
-  heading: {
-    fontSize: font.title,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  scroll: {
-    padding: space.lg,
-    paddingBottom: space.xl,
-    gap: space.lg,
-  },
-  preview: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    padding: space.md,
-  },
-  previewCopy: {
-    flex: 1,
-    gap: space.xxs,
-  },
-  previewName: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  previewMeta: {
-    fontSize: font.small,
-    color: colors.textMuted,
-  },
-  field: {
-    gap: space.sm,
-  },
-  label: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  hint: {
-    fontSize: font.small,
-    color: colors.textMuted,
-    lineHeight: 18,
-  },
-  input: {
-    minHeight: touchMin,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: space.md,
-    fontSize: font.body,
-    color: colors.text,
-    backgroundColor: colors.surface,
-  },
-  chipCloud: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.sm,
-  },
-  dropdown: {
-    minHeight: touchMin,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: space.md,
-    backgroundColor: colors.surface,
-  },
-  dropdownValue: {
-    flex: 1,
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  dropdownPlaceholder: {
-    flex: 1,
-    fontSize: font.body,
-    color: colors.textMuted,
-  },
-  modalCard: {
-    maxHeight: '70%',
-    borderRadius: radius.xl,
-    zIndex: 1,
-  },
-  modalTitle: {
-    fontSize: font.body,
-    fontWeight: '700',
-    color: colors.text,
-    paddingHorizontal: space.lg,
-    paddingTop: space.lg,
-    paddingBottom: space.sm,
-  },
-  modalList: {
-    flexGrow: 0,
-  },
-  catalogRow: {
-    minHeight: touchMin + space.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: space.md,
-    paddingVertical: space.sm,
-    gap: space.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  catalogRowLast: {
-    borderBottomWidth: 0,
-  },
-  catalogRowOn: {
-    backgroundColor: colors.primaryMuted,
-  },
-  catalogName: {
-    flex: 1,
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  catalogCheckSpacer: {
-    width: 20,
-    height: 20,
-  },
-  footer: {
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-})
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    flex: {
+      flex: 1,
+    },
+    header: {
+      paddingHorizontal: space.lg,
+      paddingTop: space.sm,
+      paddingBottom: space.lg,
+      backgroundColor: colors.surface,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+      gap: space.xs,
+    },
+    heading: {
+      fontSize: font.title,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    scroll: {
+      padding: space.lg,
+      paddingBottom: space.xl,
+      gap: space.lg,
+    },
+    preview: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.md,
+      padding: space.md,
+    },
+    previewCopy: {
+      flex: 1,
+      gap: space.xxs,
+    },
+    previewName: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    previewMeta: {
+      fontSize: font.small,
+      color: colors.textMuted,
+    },
+    field: {
+      gap: space.sm,
+    },
+    label: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    hint: {
+      fontSize: font.small,
+      color: colors.textMuted,
+      lineHeight: 18,
+    },
+    input: {
+      minHeight: touchMin,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: space.md,
+      fontSize: font.body,
+      color: colors.text,
+      backgroundColor: colors.surface,
+    },
+    chipCloud: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: space.sm,
+    },
+    dropdown: {
+      minHeight: touchMin,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: space.md,
+      backgroundColor: colors.surface,
+    },
+    dropdownValue: {
+      flex: 1,
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    dropdownPlaceholder: {
+      flex: 1,
+      fontSize: font.body,
+      color: colors.textMuted,
+    },
+    modalCard: {
+      maxHeight: '70%',
+      borderRadius: radius.xl,
+      zIndex: 1,
+    },
+    modalTitle: {
+      fontSize: font.body,
+      fontWeight: '700',
+      color: colors.text,
+      paddingHorizontal: space.lg,
+      paddingTop: space.lg,
+      paddingBottom: space.sm,
+    },
+    modalList: {
+      flexGrow: 0,
+    },
+    catalogRow: {
+      minHeight: touchMin + space.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: space.md,
+      paddingVertical: space.sm,
+      gap: space.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
+    },
+    catalogRowLast: {
+      borderBottomWidth: 0,
+    },
+    catalogRowOn: {
+      backgroundColor: colors.primaryMuted,
+    },
+    catalogName: {
+      flex: 1,
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    catalogCheckSpacer: {
+      width: 20,
+      height: 20,
+    },
+    footer: {
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+  })
 }

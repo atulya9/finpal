@@ -41,7 +41,10 @@ export function createAutosaver<Row>(base: Row, deps: AutosaveDeps<Row>) {
         requested = false
         if (!dirty) continue
         const row = deps.getCurrent(lastSaved)
-        if (!row) { ok = false; continue }
+        if (!row) {
+          ok = false
+          continue
+        }
         if (!deps.hasChanges(lastSaved, row)) {
           dirty = false
           ok = true
@@ -95,9 +98,15 @@ export function createAutosaver<Row>(base: Row, deps: AutosaveDeps<Row>) {
       dirty = false
       emit({ saved: false, error: false })
     },
-    setError(error: boolean) { emit({ error }) },
-    get hasSaved() { return hasSaved },
-    get lastSaved() { return lastSaved },
+    setError(error: boolean) {
+      emit({ error })
+    },
+    get hasSaved() {
+      return hasSaved
+    },
+    get lastSaved() {
+      return lastSaved
+    },
   }
 }
 

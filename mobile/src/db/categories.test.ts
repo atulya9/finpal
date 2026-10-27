@@ -40,16 +40,22 @@ beforeEach(() => {
 afterEach(() => sqlite.close())
 
 function category(id: string, sortOrder: number, archivedAt: string | null = null) {
-  sqlite.prepare(`INSERT INTO categories
+  sqlite
+    .prepare(
+      `INSERT INTO categories
     (id, name, emoji, kind, sort_order, archived_at, created_at, updated_at)
-    VALUES (?, ?, '🍽️', 'either', ?, ?, '2026-10-01', '2026-10-01')`).run(
-    id, id, sortOrder, archivedAt,
-  )
+    VALUES (?, ?, '🍽️', 'either', ?, ?, '2026-10-01', '2026-10-01')`,
+    )
+    .run(id, id, sortOrder, archivedAt)
 }
 
 function order() {
-  return sqlite.prepare(`SELECT id, sort_order FROM categories
-    WHERE archived_at IS NULL ORDER BY sort_order ASC, name ASC`).all()
+  return sqlite
+    .prepare(
+      `SELECT id, sort_order FROM categories
+    WHERE archived_at IS NULL ORDER BY sort_order ASC, name ASC`,
+    )
+    .all()
 }
 
 describe('setCategoryOrder', () => {

@@ -45,17 +45,11 @@ export type ActivityStackParamList = {
 export type SettingsStackParamList = {
   SettingsHome: undefined
   Categories: undefined
-  CategoryEditor:
-    | { kind: 'create' }
-    | { kind: 'edit'; category: CategoryRecord }
+  CategoryEditor: { kind: 'create' } | { kind: 'edit'; category: CategoryRecord }
   Accounts: undefined
-  AccountEditor:
-    | { kind: 'create' }
-    | { kind: 'edit'; account: AccountRecord }
+  AccountEditor: { kind: 'create' } | { kind: 'edit'; account: AccountRecord }
   Budgets: undefined
-  BudgetEditor:
-    | { kind: 'create' }
-    | { kind: 'edit'; budget: BudgetRecord }
+  BudgetEditor: { kind: 'create' } | { kind: 'edit'; budget: BudgetRecord }
   Labels: undefined
   Backup: undefined
   SmsRules: undefined

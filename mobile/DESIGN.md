@@ -8,11 +8,11 @@ import it into `mobile/`.
 
 ## Layers
 
-| Layer | Where | What |
-|---|---|---|
-| Tokens | `src/theme.ts` | Palettes, accents, `space`, `radius`, `font`, `touchMin`, `control`, `opacity` |
-| Components | `src/ui/` | `Button`, `BackButton`, `IconButton`, `Chip`, `SegmentedControl`, `ListRow`, `Card`, `Section` |
-| Patterns | this file | When to use which, and the rules for a screen |
+| Layer      | Where          | What                                                                                           |
+| ---------- | -------------- | ---------------------------------------------------------------------------------------------- |
+| Tokens     | `src/theme.ts` | Palettes, accents, `space`, `radius`, `font`, `touchMin`, `control`, `opacity`                 |
+| Components | `src/ui/`      | `Button`, `BackButton`, `IconButton`, `Chip`, `SegmentedControl`, `ListRow`, `Card`, `Section` |
+| Patterns   | this file      | When to use which, and the rules for a screen                                                  |
 
 ## Tokens
 
@@ -79,8 +79,12 @@ A bare icon with a 44pt hit area, for row actions and header overflow menus.
 `accessibilityLabel` is required.
 
 ```tsx
-<IconButton icon="trash-outline" tone="danger"
-  accessibilityLabel={`Delete ${item.name}`} onPress={() => confirmDelete(item)} />
+<IconButton
+  icon="trash-outline"
+  tone="danger"
+  accessibilityLabel={`Delete ${item.name}`}
+  onPress={() => confirmDelete(item)}
+/>
 ```
 
 ### `Chip`
@@ -189,17 +193,17 @@ A settings-style row.
 
 These stay local on purpose, until a shared component grows the prop they need:
 
-| Where | What | Missing in `src/ui/` |
-|---|---|---|
-| Entry | Add button | `Button` can't paint a kind-coloured fill with a background label |
-| Entry, TransactionEditor | "(new)" category chip | Dashed border |
-| Entry, TransactionEditor, BudgetEditor | Date fields | They are inputs, not buttons |
-| TransactionEditor | Sheet action rows, SMS expander | `ListRow` would change their layout |
-| Activity | Filter Reset / Done, row label pills, `MonthPager` | No matching variant |
-| Notifications | Location / frequency control | `SegmentedControl` has no disabled state or hugging segments |
-| Budgets, Categories, Labels | Drag lists, weekday chips, day grid | Long-press, flex and inverted-fill props |
-| Backup | Passphrase / Restore rows, preview counts | Compact two-column metrics |
-| CategoryEditor | Emoji tiles | A 20pt glyph in a 44pt tile |
-| Charts (`components/*Chart.tsx`, donuts) | Axis and legend type at 10–11pt, 2–3pt radii | Chart-scale tokens; not covered by the test |
-| Everywhere | `lineHeight` literals | No line-height tokens yet |
-| `SegmentedControl` | No group `accessibilityLabel` | A label prop |
+| Where                                    | What                                               | Missing in `src/ui/`                                              |
+| ---------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- |
+| Entry                                    | Add button                                         | `Button` can't paint a kind-coloured fill with a background label |
+| Entry, TransactionEditor                 | "(new)" category chip                              | Dashed border                                                     |
+| Entry, TransactionEditor, BudgetEditor   | Date fields                                        | They are inputs, not buttons                                      |
+| TransactionEditor                        | Sheet action rows, SMS expander                    | `ListRow` would change their layout                               |
+| Activity                                 | Filter Reset / Done, row label pills, `MonthPager` | No matching variant                                               |
+| Notifications                            | Location / frequency control                       | `SegmentedControl` has no disabled state or hugging segments      |
+| Budgets, Categories, Labels              | Drag lists, weekday chips, day grid                | Long-press, flex and inverted-fill props                          |
+| Backup                                   | Passphrase / Restore rows, preview counts          | Compact two-column metrics                                        |
+| CategoryEditor                           | Emoji tiles                                        | A 20pt glyph in a 44pt tile                                       |
+| Charts (`components/*Chart.tsx`, donuts) | Axis and legend type at 10–11pt, 2–3pt radii       | Chart-scale tokens; not covered by the test                       |
+| Everywhere                               | `lineHeight` literals                              | No line-height tokens yet                                         |
+| `SegmentedControl`                       | No group `accessibilityLabel`                      | A label prop                                                      |

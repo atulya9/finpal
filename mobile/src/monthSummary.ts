@@ -1,11 +1,6 @@
 import type { AccountType } from './db/types'
 import type { ManualTransaction } from './types'
-import {
-  countsAsIncome,
-  countsAsSpend,
-  countsAsTransfer,
-  purposeOf,
-} from './txnKind'
+import { countsAsIncome, countsAsSpend, countsAsTransfer, purposeOf } from './txnKind'
 
 export const UNKNOWN_CATEGORY = 'Unknown'
 
@@ -122,10 +117,7 @@ export function yearBuckets(year: number, now = new Date()): MonthBucket[] {
 }
 
 /** Inclusive first month through inclusive last month. */
-export function monthsThrough(
-  first: Date,
-  last: Date,
-): MonthBucket[] {
+export function monthsThrough(first: Date, last: Date): MonthBucket[] {
   const cursor = new Date(first.getFullYear(), first.getMonth(), 1)
   const end = new Date(last.getFullYear(), last.getMonth(), 1)
   const out: MonthBucket[] = []
@@ -149,10 +141,7 @@ function daysCovered(from: Date, to: Date, now: Date): number {
   return Math.max(1, Math.round(ms / 86_400_000) + 1)
 }
 
-export function buildMonthSummaries(
-  txns: ManualTransaction[],
-  now = new Date(),
-): MonthSummary[] {
+export function buildMonthSummaries(txns: ManualTransaction[], now = new Date()): MonthSummary[] {
   const active = txns.filter((t) => t.confirmed !== false && !t.ignored)
   if (active.length === 0) return []
 
@@ -215,10 +204,7 @@ export function summarizeMonth(
   }
 }
 
-function addCategory(
-  map: Map<string, CategorySpend>,
-  t: ManualTransaction,
-): void {
+function addCategory(map: Map<string, CategorySpend>, t: ManualTransaction): void {
   const name = t.category.trim() || UNKNOWN_CATEGORY
   const key = categoryKey(name)
   const row = map.get(key) ?? {
@@ -233,11 +219,7 @@ function addCategory(
   map.set(key, row)
 }
 
-function addLabel(
-  map: Map<string, LabelSpend>,
-  name: string,
-  t: ManualTransaction,
-): void {
+function addLabel(map: Map<string, LabelSpend>, name: string, t: ManualTransaction): void {
   const trimmed = name.trim()
   if (!trimmed) return
   const key = trimmed.toLocaleLowerCase()
@@ -251,10 +233,7 @@ function addLabel(
   map.set(key, row)
 }
 
-function addAccount(
-  map: Map<string, AccountSpend>,
-  t: ManualTransaction,
-): void {
+function addAccount(map: Map<string, AccountSpend>, t: ManualTransaction): void {
   const key = t.accountId ?? '__none__'
   const row = map.get(key) ?? {
     id: t.accountId,
@@ -275,9 +254,7 @@ function categoryKey(name: string): string {
   return name === UNKNOWN_CATEGORY ? 'unknown' : name.toLocaleLowerCase()
 }
 
-function finalizeCategories(
-  map: Map<string, CategorySpend>,
-): CategorySpend[] {
+function finalizeCategories(map: Map<string, CategorySpend>): CategorySpend[] {
   if (!map.has('unknown')) {
     map.set('unknown', {
       name: UNKNOWN_CATEGORY,
@@ -291,9 +268,9 @@ function finalizeCategories(
   return [...sortMoney(map), unknown]
 }
 
-function sortMoney<
-  T extends { name: string; spendPaise: number; incomePaise: number },
->(map: Map<string, T>): T[] {
+function sortMoney<T extends { name: string; spendPaise: number; incomePaise: number }>(
+  map: Map<string, T>,
+): T[] {
   return [...map.values()].sort((a, b) => {
     const total = b.spendPaise + b.incomePaise - (a.spendPaise + a.incomePaise)
     if (total !== 0) return total

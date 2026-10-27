@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+  Alert,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
@@ -104,15 +113,8 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
   const reloadSummaryKind = useRef<'success' | 'error' | null>(null)
   const mounted = useRef(true)
   const { styles } = useThemedStyles(makeStyles)
-  const {
-    appearance,
-    scheme,
-    themeLight,
-    themeDark,
-    setAppearance,
-    setPalette,
-    setAccent,
-  } = useTheme()
+  const { appearance, scheme, themeLight, themeDark, setAppearance, setPalette, setAccent } =
+    useTheme()
   const { requestSmsWithDisclosure } = useSmsConsent()
 
   useFocusEffect(
@@ -129,7 +131,10 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
       void loadLastBackup().then((record) => {
         if (active) setLastBackup(record)
       })
-      return () => { active = false; unsubscribe() }
+      return () => {
+        active = false
+        unsubscribe()
+      }
     }, []),
   )
 
@@ -174,14 +179,17 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
     }, RELOAD_SUMMARY_MS)
   }, [clearReloadTimer])
 
-  const presentReloadSummary = useCallback((lines: string[], autoDismiss: boolean) => {
-    if (!mounted.current) return
-    clearReloadTimer()
-    setReload(null)
-    setReloadLines(lines)
-    reloadSummaryKind.current = autoDismiss ? 'success' : 'error'
-    if (autoDismiss) scheduleReloadSummary()
-  }, [clearReloadTimer, scheduleReloadSummary])
+  const presentReloadSummary = useCallback(
+    (lines: string[], autoDismiss: boolean) => {
+      if (!mounted.current) return
+      clearReloadTimer()
+      setReload(null)
+      setReloadLines(lines)
+      reloadSummaryKind.current = autoDismiss ? 'success' : 'error'
+      if (autoDismiss) scheduleReloadSummary()
+    },
+    [clearReloadTimer, scheduleReloadSummary],
+  )
 
   useFocusEffect(
     useCallback(() => {
@@ -301,13 +309,19 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
               .then((outcome) => {
                 if (generation !== reloadGeneration.current) return
                 const lines = describeSmsReload(outcome.source, outcome.counts)
-                presentReloadSummary(outcome.timing ? [...lines, describeReloadTiming(outcome.timing)] : lines, true)
+                presentReloadSummary(
+                  outcome.timing ? [...lines, describeReloadTiming(outcome.timing)] : lines,
+                  true,
+                )
               })
               .catch(() => {
                 if (generation !== reloadGeneration.current) return
-                presentReloadSummary([
-                  'Reload stopped before it finished. Allow SMS access in Privacy if this phone blocked it, then try again.',
-                ], false)
+                presentReloadSummary(
+                  [
+                    'Reload stopped before it finished. Allow SMS access in Privacy if this phone blocked it, then try again.',
+                  ],
+                  false,
+                )
               })
           },
         },
@@ -324,15 +338,23 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
         : reload.phase === 'linking'
           ? `Linking accounts: ${reload.done.toLocaleString('en-IN')} of ${reload.total.toLocaleString('en-IN')} messages`
           : `Processed ${reload.done.toLocaleString('en-IN')} of ${reload.total.toLocaleString('en-IN')} messages`
-  const textPlatform = Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'other'
+  const textPlatform =
+    Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'other'
   const autoBackupTime = autoBackup.lastSuccessAt
     ? `last ${new Date(autoBackup.lastSuccessAt).toLocaleString('en-IN', {
-      day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true,
-    })}`
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      })}`
     : 'not yet'
-  const backupDetail = autoBackup.lastError ? 'Backup needs attention'
+  const backupDetail = autoBackup.lastError
+    ? 'Backup needs attention'
     : autoBackup.frequency === 'off'
-      ? lastBackup ? backupAgeTitle(lastBackup.at, new Date()) : 'Google Drive or this phone'
+      ? lastBackup
+        ? backupAgeTitle(lastBackup.at, new Date())
+        : 'Google Drive or this phone'
       : `${autoBackup.frequency === 'daily' ? 'Daily' : 'Weekly'} · ${autoBackupTime}`
 
   return (
@@ -440,14 +462,18 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
             {reload ? (
               <View style={styles.reloadStatus} accessibilityRole="progressbar">
                 <View style={styles.progressTrack}>
-                  <View style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]} />
+                  <View
+                    style={[styles.progressFill, { width: `${Math.round(progress * 100)}%` }]}
+                  />
                 </View>
                 <Text style={styles.progressLabel}>{progressLabel}</Text>
               </View>
             ) : reloadLines ? (
               <View style={styles.reloadStatus}>
                 {reloadLines.map((line) => (
-                  <Text key={line} style={styles.reloadNote}>{line}</Text>
+                  <Text key={line} style={styles.reloadNote}>
+                    {line}
+                  </Text>
                 ))}
               </View>
             ) : null}
@@ -466,9 +492,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
             <ListRow
               title="Appearance"
               subtitle={appearanceDetail(scheme, scheme === 'light' ? themeLight : themeDark)}
-              value={
-                appearance === 'system' ? 'System' : appearance === 'light' ? 'Light' : 'Dark'
-              }
+              value={appearance === 'system' ? 'System' : appearance === 'light' ? 'Light' : 'Dark'}
               onPress={() => setSheet('appearance')}
               accessibilityLabel="Appearance"
               divider
@@ -498,40 +522,40 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
       </ScrollView>
 
       <BottomSheet visible={sheet != null} onClose={() => setSheet(null)} scroll inline>
-            {sheet === 'startup' ? (
-              <>
-                <Text style={styles.sheetTitle}>Opens to</Text>
-                <SegmentedControl
-                  style={styles.sheetSegment}
-                  options={[
-                    { value: 'entry', label: 'Add' },
-                    { value: 'activity', label: 'Activity' },
-                  ]}
-                  value={settings?.startupView ?? 'entry'}
-                  onChange={(value) => void setStartup(value)}
-                />
-              </>
-            ) : (
-              <>
-                <Text style={styles.sheetTitle}>Appearance</Text>
-                <SegmentedControl
-                  style={styles.sheetSegment}
-                  options={[
-                    { value: 'system', label: 'System' },
-                    { value: 'light', label: 'Light' },
-                    { value: 'dark', label: 'Dark' },
-                  ]}
-                  value={appearance}
-                  onChange={setAppearance}
-                />
-                <ThemeChoices
-                  scheme={scheme}
-                  choice={scheme === 'light' ? themeLight : themeDark}
-                  onPalette={(id) => setPalette(scheme, id)}
-                  onAccent={(id) => setAccent(scheme, id)}
-                />
-              </>
-            )}
+        {sheet === 'startup' ? (
+          <>
+            <Text style={styles.sheetTitle}>Opens to</Text>
+            <SegmentedControl
+              style={styles.sheetSegment}
+              options={[
+                { value: 'entry', label: 'Add' },
+                { value: 'activity', label: 'Activity' },
+              ]}
+              value={settings?.startupView ?? 'entry'}
+              onChange={(value) => void setStartup(value)}
+            />
+          </>
+        ) : (
+          <>
+            <Text style={styles.sheetTitle}>Appearance</Text>
+            <SegmentedControl
+              style={styles.sheetSegment}
+              options={[
+                { value: 'system', label: 'System' },
+                { value: 'light', label: 'Light' },
+                { value: 'dark', label: 'Dark' },
+              ]}
+              value={appearance}
+              onChange={setAppearance}
+            />
+            <ThemeChoices
+              scheme={scheme}
+              choice={scheme === 'light' ? themeLight : themeDark}
+              onPalette={(id) => setPalette(scheme, id)}
+              onAccent={(id) => setAccent(scheme, id)}
+            />
+          </>
+        )}
       </BottomSheet>
     </SafeAreaView>
   )
@@ -648,16 +672,12 @@ function ThemeChoices({
     <View style={styles.themeSection}>
       <View style={styles.themeBlock}>
         <Text style={styles.accentLabel}>Theme</Text>
-        <View
-          style={styles.paletteRow}
-          accessibilityRole="radiogroup"
-          accessibilityLabel="Theme"
-        >
+        <View style={styles.paletteRow} accessibilityRole="radiogroup" accessibilityLabel="Theme">
           {palettes.map((palette) => {
             const on = palette.id === choice.palette
             // The open palette shows its real accent. Others preview the accent
             // picking them would keep: the chosen one, or that palette's suggestion.
-            const dotAccent = (on || choice.accentChosen) ? choice.accent : palette.suggestedAccent
+            const dotAccent = on || choice.accentChosen ? choice.accent : palette.suggestedAccent
             const dot = accentTokensFor(palette.id, dotAccent).primary
             return (
               <Pressable
@@ -677,9 +697,7 @@ function ThemeChoices({
                     },
                   ]}
                 >
-                  <View
-                    style={[styles.paletteChip, { backgroundColor: palette.colors.surface }]}
-                  >
+                  <View style={[styles.paletteChip, { backgroundColor: palette.colors.surface }]}>
                     <View style={[styles.paletteBar, { backgroundColor: palette.colors.text }]} />
                   </View>
                   <View style={[styles.paletteDot, { backgroundColor: dot }]} />
@@ -716,9 +734,7 @@ function ThemeChoices({
               >
                 <View style={[styles.swatchRing, on && { borderColor: active.colors.text }]}>
                   <View style={[styles.swatch, { backgroundColor: tokens.primary }]}>
-                    {on ? (
-                      <Ionicons name="checkmark" size={14} color={tokens.onPrimary} />
-                    ) : null}
+                    {on ? <Ionicons name="checkmark" size={14} color={tokens.onPrimary} /> : null}
                   </View>
                 </View>
               </Pressable>
@@ -737,197 +753,197 @@ function ThemeChoices({
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    paddingHorizontal: space.lg,
-    paddingTop: space.lg,
-    paddingBottom: space.sm,
-    backgroundColor: colors.background,
-    gap: space.xs,
-  },
-  lead: {
-    marginHorizontal: space.lg,
-    marginBottom: space.sm,
-    color: colors.textMuted,
-    fontSize: font.small,
-    lineHeight: 20,
-  },
-  groupSection: {
-    marginHorizontal: space.lg,
-    marginTop: space.lg,
-  },
-  reloadStatus: {
-    paddingHorizontal: space.lg,
-    paddingVertical: space.md,
-    gap: space.sm,
-  },
-  reloadNote: {
-    color: colors.text,
-    fontSize: font.small,
-    lineHeight: 20,
-  },
-  sheetTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
-  sheetSegment: { marginTop: space.sm },
-  progressTrack: {
-    height: PROGRESS_HEIGHT,
-    borderRadius: radius.xs,
-    backgroundColor: colors.segmentTrack,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: PROGRESS_HEIGHT,
-    borderRadius: radius.xs,
-    backgroundColor: colors.primary,
-  },
-  progressLabel: {
-    fontSize: font.small,
-    color: colors.textMuted,
-  },
-  heading: {
-    fontSize: font.title,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scroll: {
-    paddingBottom: space.xl,
-  },
-  prompt: {
-    marginHorizontal: space.lg,
-    marginTop: space.lg,
-    padding: space.lg,
-    borderRadius: radius.lg,
-    backgroundColor: colors.primaryMuted,
-    gap: space.sm,
-  },
-  promptActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    marginTop: space.xs,
-  },
-  promptPrimary: {
-    alignSelf: 'center',
-  },
-  promptQuiet: {
-    minHeight: control.back,
-    paddingHorizontal: space.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  promptQuietText: {
-    fontSize: font.small,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  cardTitle: {
-    fontSize: font.body,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  cardBody: {
-    fontSize: font.small,
-    lineHeight: 20,
-    color: colors.textMuted,
-  },
-  themeSection: {
-    marginTop: space.md,
-    gap: space.md,
-  },
-  themeBlock: {
-    gap: space.xs,
-  },
-  paletteRow: {
-    flexDirection: 'row',
-    gap: space.sm,
-  },
-  paletteHit: {
-    flex: 1,
-    minWidth: 0,
-    alignItems: 'center',
-    gap: space.xs,
-  },
-  palettePreview: {
-    alignSelf: 'stretch',
-    height: PALETTE_PREVIEW_HEIGHT,
-    borderRadius: radius.md,
-    borderWidth: 2,
-    paddingHorizontal: space.xs,
-    paddingVertical: space.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-  },
-  paletteChip: {
-    flex: 1,
-    // Miniature card inside the theme preview. No token is 26.
-    height: 26,
-    borderRadius: radius.xs,
-    justifyContent: 'center',
-    paddingHorizontal: space.xs,
-  },
-  paletteBar: {
-    height: PALETTE_BAR_HEIGHT,
-    width: '72%',
-    borderRadius: radius.xs,
-  },
-  paletteDot: {
-    width: PALETTE_DOT_SIZE,
-    height: PALETTE_DOT_SIZE,
-    borderRadius: radius.xs,
-  },
-  paletteLabel: {
-    fontSize: font.caption,
-    fontWeight: '600',
-    color: colors.textMuted,
-    textAlign: 'center',
-  },
-  paletteLabelOn: {
-    color: colors.text,
-    fontWeight: '700',
-  },
-  themeHint: {
-    fontSize: font.caption,
-    color: colors.textMuted,
-  },
-  accentLabel: {
-    fontSize: font.caption,
-    fontWeight: '600',
-    color: colors.text,
-  },
-  swatchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: radius.lg,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  swatchHit: {
-    flex: 1,
-    minHeight: touchMin,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  swatchRing: {
-    // Accent ring. 32 keeps a 2pt gap around the 24pt swatch.
-    width: 32,
-    height: 32,
-    borderRadius: radius.xl,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  swatch: {
-    width: SWATCH_SIZE,
-    height: SWATCH_SIZE,
-    borderRadius: radius.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+    safe: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      paddingHorizontal: space.lg,
+      paddingTop: space.lg,
+      paddingBottom: space.sm,
+      backgroundColor: colors.background,
+      gap: space.xs,
+    },
+    lead: {
+      marginHorizontal: space.lg,
+      marginBottom: space.sm,
+      color: colors.textMuted,
+      fontSize: font.small,
+      lineHeight: 20,
+    },
+    groupSection: {
+      marginHorizontal: space.lg,
+      marginTop: space.lg,
+    },
+    reloadStatus: {
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+      gap: space.sm,
+    },
+    reloadNote: {
+      color: colors.text,
+      fontSize: font.small,
+      lineHeight: 20,
+    },
+    sheetTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
+    sheetSegment: { marginTop: space.sm },
+    progressTrack: {
+      height: PROGRESS_HEIGHT,
+      borderRadius: radius.xs,
+      backgroundColor: colors.segmentTrack,
+      overflow: 'hidden',
+    },
+    progressFill: {
+      height: PROGRESS_HEIGHT,
+      borderRadius: radius.xs,
+      backgroundColor: colors.primary,
+    },
+    progressLabel: {
+      fontSize: font.small,
+      color: colors.textMuted,
+    },
+    heading: {
+      fontSize: font.title,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    scrollView: {
+      flex: 1,
+    },
+    scroll: {
+      paddingBottom: space.xl,
+    },
+    prompt: {
+      marginHorizontal: space.lg,
+      marginTop: space.lg,
+      padding: space.lg,
+      borderRadius: radius.lg,
+      backgroundColor: colors.primaryMuted,
+      gap: space.sm,
+    },
+    promptActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      marginTop: space.xs,
+    },
+    promptPrimary: {
+      alignSelf: 'center',
+    },
+    promptQuiet: {
+      minHeight: control.back,
+      paddingHorizontal: space.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    promptQuietText: {
+      fontSize: font.small,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    cardTitle: {
+      fontSize: font.body,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    cardBody: {
+      fontSize: font.small,
+      lineHeight: 20,
+      color: colors.textMuted,
+    },
+    themeSection: {
+      marginTop: space.md,
+      gap: space.md,
+    },
+    themeBlock: {
+      gap: space.xs,
+    },
+    paletteRow: {
+      flexDirection: 'row',
+      gap: space.sm,
+    },
+    paletteHit: {
+      flex: 1,
+      minWidth: 0,
+      alignItems: 'center',
+      gap: space.xs,
+    },
+    palettePreview: {
+      alignSelf: 'stretch',
+      height: PALETTE_PREVIEW_HEIGHT,
+      borderRadius: radius.md,
+      borderWidth: 2,
+      paddingHorizontal: space.xs,
+      paddingVertical: space.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.xs,
+    },
+    paletteChip: {
+      flex: 1,
+      // Miniature card inside the theme preview. No token is 26.
+      height: 26,
+      borderRadius: radius.xs,
+      justifyContent: 'center',
+      paddingHorizontal: space.xs,
+    },
+    paletteBar: {
+      height: PALETTE_BAR_HEIGHT,
+      width: '72%',
+      borderRadius: radius.xs,
+    },
+    paletteDot: {
+      width: PALETTE_DOT_SIZE,
+      height: PALETTE_DOT_SIZE,
+      borderRadius: radius.xs,
+    },
+    paletteLabel: {
+      fontSize: font.caption,
+      fontWeight: '600',
+      color: colors.textMuted,
+      textAlign: 'center',
+    },
+    paletteLabelOn: {
+      color: colors.text,
+      fontWeight: '700',
+    },
+    themeHint: {
+      fontSize: font.caption,
+      color: colors.textMuted,
+    },
+    accentLabel: {
+      fontSize: font.caption,
+      fontWeight: '600',
+      color: colors.text,
+    },
+    swatchRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      borderRadius: radius.lg,
+      borderWidth: StyleSheet.hairlineWidth,
+    },
+    swatchHit: {
+      flex: 1,
+      minHeight: touchMin,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    swatchRing: {
+      // Accent ring. 32 keeps a 2pt gap around the 24pt swatch.
+      width: 32,
+      height: 32,
+      borderRadius: radius.xl,
+      borderWidth: 2,
+      borderColor: 'transparent',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    swatch: {
+      width: SWATCH_SIZE,
+      height: SWATCH_SIZE,
+      borderRadius: radius.lg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
   })
 }

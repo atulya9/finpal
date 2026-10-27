@@ -9,13 +9,7 @@ export type DetailRowProps = {
   className?: string
 }
 
-export function DetailRow({
-  label,
-  value,
-  strong,
-  highlight,
-  className,
-}: DetailRowProps) {
+export function DetailRow({ label, value, strong, highlight, className }: DetailRowProps) {
   return (
     <div
       className={cn(

@@ -10,7 +10,12 @@ import {
   type DriveResponse,
   type TokenSource,
 } from './drive'
-import { DRIVE_APPDATA_SCOPE as SCOPE_EXPORT, DRIVE_BACKUP_KEEP as KEEP_EXPORT, DriveError as DriveErrorExport, createDriveClient as createDriveClientExport } from './index'
+import {
+  DRIVE_APPDATA_SCOPE as SCOPE_EXPORT,
+  DRIVE_BACKUP_KEEP as KEEP_EXPORT,
+  DriveError as DriveErrorExport,
+  createDriveClient as createDriveClientExport,
+} from './index'
 import { MAX_BACKUP_FILE_BYTES } from './messages'
 
 const TOKEN = 'ya29.secret-token'
@@ -39,7 +44,9 @@ function response(
   body: unknown,
   extra: { headers?: Record<string, string>; bytes?: Uint8Array; jsonThrows?: boolean } = {},
 ): DriveResponse {
-  const headers = new Map(Object.entries(extra.headers ?? {}).map(([name, value]) => [name.toLowerCase(), value]))
+  const headers = new Map(
+    Object.entries(extra.headers ?? {}).map(([name, value]) => [name.toLowerCase(), value]),
+  )
   const bytes = extra.bytes ?? new Uint8Array()
   return {
     ok: status >= 200 && status < 300,
@@ -58,7 +65,10 @@ function response(
   }
 }
 
-function harness(scripts: Array<DriveResponse | Error>, options?: { tokenError?: Error; refreshError?: Error }) {
+function harness(
+  scripts: Array<DriveResponse | Error>,
+  options?: { tokenError?: Error; refreshError?: Error },
+) {
   const tokenCalls: Array<{ forceRefresh: boolean }> = []
   const seen: Call[] = []
   calls = seen
@@ -96,13 +106,15 @@ function driveFile(
 ): Record<string, unknown> {
   const file: Record<string, unknown> = { id, name, createdTime }
   if (extra.size !== undefined) file.size = extra.size
-  if (extra.encrypted === 'yes' || extra.encrypted === 'no') file.appProperties = { encrypted: extra.encrypted }
+  if (extra.encrypted === 'yes' || extra.encrypted === 'no')
+    file.appProperties = { encrypted: extra.encrypted }
   if (extra.encrypted === 'absent') file.appProperties = { finpal: '1' }
   return file
 }
 
 const backupName = 'finpal-backup-2026-10-20-1200.finpal'
-const session = 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=abc'
+const session =
+  'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=abc'
 const uploaded = {
   id: 'file-1',
   name: backupName,
@@ -123,11 +135,17 @@ describe('drive client', () => {
 
   it('uploads through a resumable session and parses the file', async () => {
     const bytes = new Uint8Array([1, 2, 3, 4])
-    const { client, calls: sent, tokenCalls } = harness([
-      response(200, null, { headers: { Location: session } }),
-      response(200, uploaded),
-    ])
-    const file = await client.uploadBackup({ name: backupName, bytes, encrypted: true, schemaVersion: 20 })
+    const {
+      client,
+      calls: sent,
+      tokenCalls,
+    } = harness([response(200, null, { headers: { Location: session } }), response(200, uploaded)])
+    const file = await client.uploadBackup({
+      name: backupName,
+      bytes,
+      encrypted: true,
+      schemaVersion: 20,
+    })
 
     expect(file).toEqual({
       id: 'file-1',
@@ -140,7 +158,9 @@ describe('drive client', () => {
 
     const start = new URL(sent[0].url)
     expect(sent[0].init.method).toBe('POST')
-    expect(`${start.origin}${start.pathname}`).toBe('https://www.googleapis.com/upload/drive/v3/files')
+    expect(`${start.origin}${start.pathname}`).toBe(
+      'https://www.googleapis.com/upload/drive/v3/files',
+    )
     expect(start.searchParams.get('uploadType')).toBe('resumable')
     expect(start.searchParams.get('fields')).toBe('id,name,createdTime,size,appProperties')
     expect(sent[0].init.headers).toEqual({
@@ -183,12 +203,31 @@ describe('drive client', () => {
   it('rejects a missing or foreign upload location without sending the file', async () => {
     const bytes = new Uint8Array([1, 2, 3])
     const missing = harness([response(200, {})])
-    expect((await failure(missing.client.uploadBackup({ name: backupName, bytes, encrypted: true, schemaVersion: 1 }))).code).toBe('server')
+    expect(
+      (
+        await failure(
+          missing.client.uploadBackup({
+            name: backupName,
+            bytes,
+            encrypted: true,
+            schemaVersion: 1,
+          }),
+        )
+      ).code,
+    ).toBe('server')
     expect(missing.calls).toHaveLength(1)
 
-    for (const location of ['https://evil.example/upload', 'https://www.googleapis.com.evil/upload', 'http://www.googleapis.com/upload']) {
-      const { client, calls: sent } = harness([response(200, null, { headers: { Location: location } })])
-      const error = await failure(client.uploadBackup({ name: backupName, bytes, encrypted: false, schemaVersion: 1 }))
+    for (const location of [
+      'https://evil.example/upload',
+      'https://www.googleapis.com.evil/upload',
+      'http://www.googleapis.com/upload',
+    ]) {
+      const { client, calls: sent } = harness([
+        response(200, null, { headers: { Location: location } }),
+      ])
+      const error = await failure(
+        client.uploadBackup({ name: backupName, bytes, encrypted: false, schemaVersion: 1 }),
+      )
       expect(error.code).toBe('server')
       expect(sent).toHaveLength(1)
       expect(sent[0].init.method).toBe('POST')
@@ -208,12 +247,14 @@ describe('drive client', () => {
         return TOKEN
       },
     })
-    const error = await failure(client.uploadBackup({
-      name: backupName,
-      bytes: new Uint8Array(MAX_BACKUP_FILE_BYTES + 1),
-      encrypted: true,
-      schemaVersion: 20,
-    }))
+    const error = await failure(
+      client.uploadBackup({
+        name: backupName,
+        bytes: new Uint8Array(MAX_BACKUP_FILE_BYTES + 1),
+        encrypted: true,
+        schemaVersion: 20,
+      }),
+    )
     expect(error.code).toBe('too-large')
     expect(error.status).toBeUndefined()
     expect(fetches).toBe(0)
@@ -221,7 +262,11 @@ describe('drive client', () => {
   })
 
   it('retries a 401 once with a refreshed token', async () => {
-    const { client, calls: sent, tokenCalls } = harness([
+    const {
+      client,
+      calls: sent,
+      tokenCalls,
+    } = harness([
       response(401, { error: { code: 401, message: 'expired ya29.secret-token' } }),
       response(200, { files: [] }),
     ])
@@ -235,13 +280,21 @@ describe('drive client', () => {
 
   it('retries the upload step that was rejected and does not reuse the token', async () => {
     const bytes = new Uint8Array([9])
-    const { client, calls: sent, tokenCalls } = harness([
+    const {
+      client,
+      calls: sent,
+      tokenCalls,
+    } = harness([
       response(200, null, { headers: { Location: session } }),
       response(401, {}),
       response(200, uploaded),
     ])
     await client.uploadBackup({ name: backupName, bytes, encrypted: true, schemaVersion: 20 })
-    expect(tokenCalls).toEqual([{ forceRefresh: false }, { forceRefresh: false }, { forceRefresh: true }])
+    expect(tokenCalls).toEqual([
+      { forceRefresh: false },
+      { forceRefresh: false },
+      { forceRefresh: true },
+    ])
     expect(sent.map((call) => call.init.method)).toEqual(['POST', 'PUT', 'PUT'])
     expect(sent[1].url).toBe(session)
     expect(sent[2].url).toBe(session)
@@ -251,7 +304,11 @@ describe('drive client', () => {
   })
 
   it('stops after a second 401', async () => {
-    const { client, calls: sent, tokenCalls } = harness([
+    const {
+      client,
+      calls: sent,
+      tokenCalls,
+    } = harness([
       response(401, {}),
       response(401, { error: { message: 'still ya29.secret-token' } }),
     ])
@@ -276,11 +333,23 @@ describe('drive client', () => {
   })
 
   it.each([
-    [403, { error: { errors: [{ reason: 'insufficientPermissions', message: 'ya29.secret-token' }] } }, 'insufficient-scope'],
-    [403, { error: { errors: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }] } }, 'insufficient-scope'],
+    [
+      403,
+      { error: { errors: [{ reason: 'insufficientPermissions', message: 'ya29.secret-token' }] } },
+      'insufficient-scope',
+    ],
+    [
+      403,
+      { error: { errors: [{ reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }] } },
+      'insufficient-scope',
+    ],
     [403, { error: { status: 'insufficientScopes' } }, 'insufficient-scope'],
     [403, { error: { errors: [{ reason: 'storageQuotaExceeded' }] } }, 'storage-full'],
-    [403, { error: { status: 'quotaExceeded', message: 'full ya29.secret-token' } }, 'storage-full'],
+    [
+      403,
+      { error: { status: 'quotaExceeded', message: 'full ya29.secret-token' } },
+      'storage-full',
+    ],
     [403, { error: { errors: [{ reason: 'rateLimitExceeded' }] } }, 'rate-limited'],
     [403, { error: { errors: [{ reason: 'userRateLimitExceeded' }] } }, 'rate-limited'],
     [403, { error: { errors: [{ reason: 'dailyLimitExceeded' }] } }, 'rate-limited'],
@@ -321,16 +390,27 @@ describe('drive client', () => {
     const pageOne = {
       nextPageToken: 'page/2',
       files: [
-        driveFile('same-a', 'finpal-backup-2024-01-01-0000.finpal', '2024-01-01T00:00:00.000Z', { encrypted: 'no' }),
-        driveFile('same-b', 'finpal-backup-2024-01-01-0001.finpal', '2024-01-01T00:00:00.000Z', { encrypted: 'absent', size: 'nope' }),
+        driveFile('same-a', 'finpal-backup-2024-01-01-0000.finpal', '2024-01-01T00:00:00.000Z', {
+          encrypted: 'no',
+        }),
+        driveFile('same-b', 'finpal-backup-2024-01-01-0001.finpal', '2024-01-01T00:00:00.000Z', {
+          encrypted: 'absent',
+          size: 'nope',
+        }),
         driveFile('notes', 'finpal-backup-notes.txt', '2026-06-01T00:00:00.000Z', { size: '5' }),
         driveFile('other', 'random.finpal', '2026-08-01T00:00:00.000Z'),
-        driveFile('old', 'finpal-backup-2020-01-01-0000.finpal', '2020-01-01T00:00:00.000Z', { size: '15', encrypted: 'no' }),
+        driveFile('old', 'finpal-backup-2020-01-01-0000.finpal', '2020-01-01T00:00:00.000Z', {
+          size: '15',
+          encrypted: 'no',
+        }),
       ],
     }
     const pageTwo = {
       files: [
-        driveFile('newer', 'finpal-backup-2026-10-20-1200.finpal', '2026-10-20T12:00:00.000Z', { size: '2048', encrypted: 'yes' }),
+        driveFile('newer', 'finpal-backup-2026-10-20-1200.finpal', '2026-10-20T12:00:00.000Z', {
+          size: '2048',
+          encrypted: 'yes',
+        }),
         driveFile('prefix', 'x-finpal-backup-y.finpal', '2026-11-01T00:00:00.000Z'),
       ],
     }
@@ -338,10 +418,34 @@ describe('drive client', () => {
     const files = await client.listBackups()
 
     expect(files).toEqual<DriveBackupFile[]>([
-      { id: 'newer', name: 'finpal-backup-2026-10-20-1200.finpal', createdTime: '2026-10-20T12:00:00.000Z', size: 2048, encrypted: true },
-      { id: 'same-a', name: 'finpal-backup-2024-01-01-0000.finpal', createdTime: '2024-01-01T00:00:00.000Z', size: 0, encrypted: false },
-      { id: 'same-b', name: 'finpal-backup-2024-01-01-0001.finpal', createdTime: '2024-01-01T00:00:00.000Z', size: 0, encrypted: null },
-      { id: 'old', name: 'finpal-backup-2020-01-01-0000.finpal', createdTime: '2020-01-01T00:00:00.000Z', size: 15, encrypted: false },
+      {
+        id: 'newer',
+        name: 'finpal-backup-2026-10-20-1200.finpal',
+        createdTime: '2026-10-20T12:00:00.000Z',
+        size: 2048,
+        encrypted: true,
+      },
+      {
+        id: 'same-a',
+        name: 'finpal-backup-2024-01-01-0000.finpal',
+        createdTime: '2024-01-01T00:00:00.000Z',
+        size: 0,
+        encrypted: false,
+      },
+      {
+        id: 'same-b',
+        name: 'finpal-backup-2024-01-01-0001.finpal',
+        createdTime: '2024-01-01T00:00:00.000Z',
+        size: 0,
+        encrypted: null,
+      },
+      {
+        id: 'old',
+        name: 'finpal-backup-2020-01-01-0000.finpal',
+        createdTime: '2020-01-01T00:00:00.000Z',
+        size: 15,
+        encrypted: false,
+      },
     ])
 
     const first = new URL(sent[0].url)
@@ -362,14 +466,34 @@ describe('drive client', () => {
   })
 
   it('stops after 10 list pages', async () => {
-    const scripts = Array.from({ length: 11 }, (_, index) => response(200, {
-      nextPageToken: `page-${index + 1}`,
-      files: [driveFile(`id-${index}`, `finpal-backup-${index}.finpal`, `2026-01-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`, { size: '1' })],
-    }))
+    const scripts = Array.from({ length: 11 }, (_, index) =>
+      response(200, {
+        nextPageToken: `page-${index + 1}`,
+        files: [
+          driveFile(
+            `id-${index}`,
+            `finpal-backup-${index}.finpal`,
+            `2026-01-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`,
+            { size: '1' },
+          ),
+        ],
+      }),
+    )
     const { client, calls: sent } = harness(scripts)
     const files = await client.listBackups()
     expect(sent).toHaveLength(10)
-    expect(files.map((file) => file.id)).toEqual(['id-9', 'id-8', 'id-7', 'id-6', 'id-5', 'id-4', 'id-3', 'id-2', 'id-1', 'id-0'])
+    expect(files.map((file) => file.id)).toEqual([
+      'id-9',
+      'id-8',
+      'id-7',
+      'id-6',
+      'id-5',
+      'id-4',
+      'id-3',
+      'id-2',
+      'id-1',
+      'id-0',
+    ])
   })
 
   it('treats a malformed list as a server error', async () => {
@@ -382,7 +506,9 @@ describe('drive client', () => {
     const payload = new Uint8Array([9, 8, 7])
     const { client, calls: sent } = harness([response(200, null, { bytes: payload })])
     await expect(client.downloadBackup({ id, size: payload.length })).resolves.toEqual(payload)
-    expect(sent[0].url).toBe(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`)
+    expect(sent[0].url).toBe(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`,
+    )
     expect(sent[0].init.method).toBe('GET')
     expect(sent[0].init.headers).toEqual({ Authorization: `Bearer ${TOKEN}` })
   })
@@ -396,11 +522,15 @@ describe('drive client', () => {
       },
       getToken: async () => TOKEN,
     })
-    const error = await failure(client.downloadBackup({ id: 'big', size: MAX_BACKUP_FILE_BYTES + 1 }))
+    const error = await failure(
+      client.downloadBackup({ id: 'big', size: MAX_BACKUP_FILE_BYTES + 1 }),
+    )
     expect(error.code).toBe('too-large')
     expect(fetches).toBe(0)
     const allowed = harness([response(200, null, { bytes: new Uint8Array([1]) })])
-    await expect(allowed.client.downloadBackup({ id: 'edge', size: MAX_BACKUP_FILE_BYTES })).resolves.toEqual(new Uint8Array([1]))
+    await expect(
+      allowed.client.downloadBackup({ id: 'edge', size: MAX_BACKUP_FILE_BYTES }),
+    ).resolves.toEqual(new Uint8Array([1]))
   })
 
   it('rejects a download whose body exceeds 100 MB', async () => {
@@ -416,7 +546,9 @@ describe('drive client', () => {
     const { client, calls: sent } = harness([response(404, { error: { message: 'not found' } })])
     await expect(client.deleteBackup('gone/id')).resolves.toBeUndefined()
     expect(sent[0].init.method).toBe('DELETE')
-    expect(sent[0].url).toBe(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent('gone/id')}`)
+    expect(sent[0].url).toBe(
+      `https://www.googleapis.com/drive/v3/files/${encodeURIComponent('gone/id')}`,
+    )
   })
 
   it('keeps the 5 newest backups and continues past a failed delete', async () => {
@@ -445,7 +577,14 @@ describe('drive client', () => {
     const { client, calls: sent } = harness([
       response(200, null, { headers: { Location: session } }),
       response(200, uploaded),
-      response(200, { files: [driveFile('file-1', backupName, '2026-10-20T12:00:00.000Z', { size: '1', encrypted: 'yes' })] }),
+      response(200, {
+        files: [
+          driveFile('file-1', backupName, '2026-10-20T12:00:00.000Z', {
+            size: '1',
+            encrypted: 'yes',
+          }),
+        ],
+      }),
       response(200, null, { bytes }),
       response(204, null),
     ])

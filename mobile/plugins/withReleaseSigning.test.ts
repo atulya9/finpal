@@ -33,11 +33,17 @@ const fixture = `android {
 describe('applyReleaseSigning', () => {
   it('adds release signing using Gradle properties with environment fallbacks', () => {
     const result = applyReleaseSigning(fixture)
-    expect(result).toContain('signingConfigs {\n        // @finpal/release-signing\n        release {')
+    expect(result).toContain(
+      'signingConfigs {\n        // @finpal/release-signing\n        release {',
+    )
     for (const name of ['STORE_FILE', 'STORE_PASSWORD', 'KEY_ALIAS', 'KEY_PASSWORD']) {
-      expect(result).toContain(`findProperty('FINPAL_UPLOAD_${name}') ?: System.getenv('FINPAL_UPLOAD_${name}')`)
+      expect(result).toContain(
+        `findProperty('FINPAL_UPLOAD_${name}') ?: System.getenv('FINPAL_UPLOAD_${name}')`,
+      )
     }
-    expect(result).toContain('if (uploadStoreFile) {\n                storeFile file(uploadStoreFile)')
+    expect(result).toContain(
+      'if (uploadStoreFile) {\n                storeFile file(uploadStoreFile)',
+    )
     expect(result).toContain("storePassword(findProperty('FINPAL_UPLOAD_STORE_PASSWORD')")
     expect(result).toContain("keyAlias(findProperty('FINPAL_UPLOAD_KEY_ALIAS')")
     expect(result).toContain("keyPassword(findProperty('FINPAL_UPLOAD_KEY_PASSWORD')")

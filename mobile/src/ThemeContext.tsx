@@ -111,9 +111,7 @@ export function ThemeProvider({ initial, children }: Props) {
   }, [])
 
   useEffect(() => {
-    Appearance.setColorScheme(
-      appearance === 'system' ? 'unspecified' : appearance,
-    )
+    Appearance.setColorScheme(appearance === 'system' ? 'unspecified' : appearance)
   }, [appearance])
 
   useEffect(() => {
@@ -138,15 +136,7 @@ export function ThemeProvider({ initial, children }: Props) {
       setPalette,
       setAccent,
     }),
-    [
-      appearance,
-      themeLight,
-      themeDark,
-      resolved,
-      setAppearance,
-      setPalette,
-      setAccent,
-    ],
+    [appearance, themeLight, themeDark, resolved, setAppearance, setPalette, setAccent],
   )
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>

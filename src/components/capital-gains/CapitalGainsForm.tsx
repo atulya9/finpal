@@ -85,9 +85,8 @@ export function CapitalGainsInputsCard() {
         >
           Listed equity / equity MF: long-term if held more than 12 months. Unlisted shares,
           property, gold/bonds: more than 24 months. Debt funds bought on or after 1 Apr 2023 are
-          always short-term.
-          Enter both dates to auto-lock short/long. On older equity, a tip may ask you to use the
-          grandfathering cost in Cost.
+          always short-term. Enter both dates to auto-lock short/long. On older equity, a tip may
+          ask you to use the grandfathering cost in Cost.
         </div>
 
         {isLg ? (
@@ -155,9 +154,7 @@ export function CapitalGainsInputsCard() {
 
         <div className="grid gap-4 border-t pt-4 sm:grid-cols-2 lg:grid-cols-3">
           <div className="grid gap-2">
-            <Label htmlFor="otherEquityLtcgThisYear">
-              Other equity LTCG this year (optional)
-            </Label>
+            <Label htmlFor="otherEquityLtcgThisYear">Other equity LTCG this year (optional)</Label>
             <MoneyField control={control} name="otherEquityLtcgThisYear" />
             <p className="text-xs text-muted-foreground">
               §112A pool + set-off with equity / equity-MF LTCG above.

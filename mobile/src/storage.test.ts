@@ -133,13 +133,17 @@ describe('parseAppSettings', () => {
     expect(parseAppSettings({ tourSeen: 'yes' }).toursSeen).toEqual({})
     expect(parseAppSettings({ tutorialSeen: 'yes' }).toursSeen).toEqual({})
     expect(parseAppSettings({ tourSeen: true, toursSeen: null }).toursSeen).toEqual({})
-    expect(parseAppSettings({
-      tutorialSeen: true,
-      toursSeen: { categories: 1, logging: 'nope', budgets: 2, backup: true },
-    }).toursSeen).toEqual({ categories: 1, budgets: 2 })
-    expect(parseAppSettings({
-      hintsSeen: { 'Settings:Budgets': true, 'Settings:Labels': false, n: 1 },
-    }).hintsSeen).toEqual({ 'Settings:Budgets': true })
+    expect(
+      parseAppSettings({
+        tutorialSeen: true,
+        toursSeen: { categories: 1, logging: 'nope', budgets: 2, backup: true },
+      }).toursSeen,
+    ).toEqual({ categories: 1, budgets: 2 })
+    expect(
+      parseAppSettings({
+        hintsSeen: { 'Settings:Budgets': true, 'Settings:Labels': false, n: 1 },
+      }).hintsSeen,
+    ).toEqual({ 'Settings:Budgets': true })
   })
 
   it('maps tutorialSeen, tutorialPromptDismissed, exploreTutorialOffered, and exploreTutorialDismissed', () => {
@@ -211,7 +215,10 @@ describe('applySettingsPatch', () => {
   })
 
   it('merges one tour or hint without dropping the others', () => {
-    const current = parseAppSettings({ toursSeen: { accounts: 1 }, hintsSeen: { 'Settings:Accounts': true } })
+    const current = parseAppSettings({
+      toursSeen: { accounts: 1 },
+      hintsSeen: { 'Settings:Accounts': true },
+    })
     const next = applySettingsPatch(current, {
       toursSeen: { logging: 1 },
       hintsSeen: { 'Settings:Budgets': true },
@@ -228,7 +235,9 @@ describe('applySettingsPatch', () => {
 
 describe('gettingStartedPending', () => {
   it('keeps a pending choice and drops anything else', () => {
-    expect(parseAppSettings({ gettingStartedPending: 'manual' }).gettingStartedPending).toBe('manual')
+    expect(parseAppSettings({ gettingStartedPending: 'manual' }).gettingStartedPending).toBe(
+      'manual',
+    )
     expect(parseAppSettings({ gettingStartedPending: 'sms' }).gettingStartedPending).toBe('sms')
     expect(parseAppSettings({ gettingStartedPending: 'other' }).gettingStartedPending).toBeNull()
     // Existing users have no flag, so Getting started never runs for them.

@@ -46,9 +46,7 @@ const storage = createFormStorage<CapitalGainsFormValues>({
       broughtForwardStcl?: number
       broughtForwardLtcl?: number
     }
-    const lines = (obj.lines ?? defaultCapitalGainsValues.lines).map((line) =>
-      migrateLine(line),
-    )
+    const lines = (obj.lines ?? defaultCapitalGainsValues.lines).map((line) => migrateLine(line))
     return {
       ...defaultCapitalGainsValues,
       otherEquityLtcgThisYear: obj.otherEquityLtcgThisYear ?? 0,

@@ -6,11 +6,12 @@ import { isEncrypted, readBackupHeader } from './format'
 import { getDriveAccessToken, getDriveAccessTokenUnattended } from './googleAuth'
 
 // expo/fetch accepts a Uint8Array body. The cast only satisfies BodyInit's ArrayBuffer generic.
-const driveFetch: DriveFetch = (url, init) => expoFetch(url, {
-  method: init.method,
-  headers: init.headers,
-  body: init.body as BodyInit | undefined,
-})
+const driveFetch: DriveFetch = (url, init) =>
+  expoFetch(url, {
+    method: init.method,
+    headers: init.headers,
+    body: init.body as BodyInit | undefined,
+  })
 
 let client: ReturnType<typeof createDriveClient> | undefined
 let unattendedClient: ReturnType<typeof createDriveClient> | undefined
@@ -22,7 +23,11 @@ function getDriveClient() {
 
 /** Automatic backups: tokens come without any sign-in or consent UI. */
 function getUnattendedDriveClient() {
-  if (!unattendedClient) unattendedClient = createDriveClient({ fetch: driveFetch, getToken: getDriveAccessTokenUnattended })
+  if (!unattendedClient)
+    unattendedClient = createDriveClient({
+      fetch: driveFetch,
+      getToken: getDriveAccessTokenUnattended,
+    })
   return unattendedClient
 }
 
@@ -35,7 +40,8 @@ export async function backupToDrive(options: {
   /** Checked after the file is built; throw to stop before anything is uploaded. */
   beforeUpload?: () => Promise<void>
 }): Promise<DriveBackupFile> {
-  const build = () => buildBackupFile({ passphrase: options.passphrase, onProgress: options.onProgress })
+  const build = () =>
+    buildBackupFile({ passphrase: options.passphrase, onProgress: options.onProgress })
   const { name, bytes } = await (options.trackBuild ? options.trackBuild(build) : build())
   try {
     await options.beforeUpload?.()

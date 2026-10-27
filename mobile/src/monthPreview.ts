@@ -83,9 +83,7 @@ export function budgetViewedMonthForKey(rangeKey: number, now = new Date()): Dat
 }
 
 /** Newest `createdAt` first. Already-ordered input is returned as-is. */
-export function sortMonthRows(
-  rows: readonly ManualTransaction[],
-): readonly ManualTransaction[] {
+export function sortMonthRows(rows: readonly ManualTransaction[]): readonly ManualTransaction[] {
   if (rows.length < 2) return rows
   let prev = new Date(rows[0]!.createdAt).getTime()
   for (let i = 1; i < rows.length; i++) {
@@ -145,10 +143,7 @@ function allowedKeys(keepKeys: readonly number[]): number[] {
 }
 
 /** Drop entries outside `keepKeys` (first {@link MONTH_CACHE_LIMIT} unique keys). */
-export function retainMonthCache(
-  cache: MonthCache,
-  keepKeys: readonly number[],
-): MonthCache {
+export function retainMonthCache(cache: MonthCache, keepKeys: readonly number[]): MonthCache {
   const allow = new Set(allowedKeys(keepKeys))
   const keys = cache.keys.filter((key) => allow.has(key))
   if (keys.length === cache.keys.length) return cache
@@ -208,8 +203,7 @@ export function writeMonthCache(
   keys.push(key)
   const sameRows = cache.rows[key] === storedRows
   const sameBudgets = sameBudgetSnapshot(cache.budgets[key], budgets)
-  const sameSet =
-    cache.keys.length === keys.length && cache.keys.every((item) => allow.has(item))
+  const sameSet = cache.keys.length === keys.length && cache.keys.every((item) => allow.has(item))
   if (sameRows && sameBudgets && sameSet) return cache
   const nextRows: Record<number, readonly ManualTransaction[]> = {}
   const nextBudgets: Record<number, MonthBudgetSnapshot> = {}
