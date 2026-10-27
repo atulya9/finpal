@@ -219,11 +219,7 @@ export function computeLoanEmi(input: LoanEmiInput): LoanEmiBreakdown {
       `Despite reduce-EMI mode, prepayments clear the loan early in ${formatMonthsAsYearsMonths(result.monthsToClose)}.`,
     )
   }
-  if (
-    prepaymentImpact === 'reduceEmi' &&
-    result.revisedEmi > 0 &&
-    result.revisedEmi < emi
-  ) {
+  if (prepaymentImpact === 'reduceEmi' && result.revisedEmi > 0 && result.revisedEmi < emi) {
     notes.push(
       `EMI reduces from ₹${emi.toLocaleString('en-IN')} to ₹${result.revisedEmi.toLocaleString('en-IN')} after prepayments.`,
     )
@@ -310,9 +306,7 @@ function amortize(args: {
       if (args.impact === 'reduceEmi' && balance > 0) {
         const remainingMonths = args.tenureMonths - m
         if (remainingMonths > 0) {
-          currentEmi = roundRupee(
-            computeMonthlyEmi(balance, args.monthlyRate, remainingMonths),
-          )
+          currentEmi = roundRupee(computeMonthlyEmi(balance, args.monthlyRate, remainingMonths))
         }
       }
     }

@@ -340,11 +340,7 @@ export async function loadAllBudgetProgress(
   }
 }
 
-async function sumSpendInWindow(
-  fromIso: string,
-  toIso: string,
-  filter: Filter,
-): Promise<number> {
+async function sumSpendInWindow(fromIso: string, toIso: string, filter: Filter): Promise<number> {
   const db = await getDb()
   const { where, params } = buildFilterSql(withoutDate(filter))
   const row = await db.getFirstAsync<{ spent: number }>(
@@ -358,20 +354,13 @@ async function sumSpendInWindow(
   return Math.trunc(row?.spent ?? 0)
 }
 
-export async function createBudget(
-  input: BudgetInput,
-): Promise<BudgetRecord[]> {
+export async function createBudget(input: BudgetInput): Promise<BudgetRecord[]> {
   const db = await getDb()
   const now = nowIso()
   const existing = await loadBudgetRecords()
   const color = input.color || pickUnusedBudgetColor(existing.map((b) => b.color))
   const id = newId()
-  const filter = withScope(
-    spendFilter(),
-    input.categoryIds,
-    input.labelIds,
-    input.accountIds,
-  )
+  const filter = withScope(spendFilter(), input.categoryIds, input.labelIds, input.accountIds)
   await db.withExclusiveTransactionAsync(async (txn) => {
     await txn.runAsync(
       `INSERT INTO budgets
@@ -397,10 +386,7 @@ export async function createBudget(
   return loadBudgetRecords()
 }
 
-export async function updateBudget(
-  id: string,
-  input: BudgetInput,
-): Promise<BudgetRecord[]> {
+export async function updateBudget(id: string, input: BudgetInput): Promise<BudgetRecord[]> {
   const db = await getDb()
   const now = nowIso()
   await db.withExclusiveTransactionAsync(async (txn) => {
@@ -440,9 +426,7 @@ export async function updateBudget(
 }
 
 /** `pinnedIds` are the pinned budgets, in order. Everyone else is unpinned. */
-export async function setBudgetPinOrder(
-  pinnedIds: string[],
-): Promise<BudgetRecord[]> {
+export async function setBudgetPinOrder(pinnedIds: string[]): Promise<BudgetRecord[]> {
   const db = await getDb()
   const now = nowIso()
   await db.withExclusiveTransactionAsync(async (txn) => {

@@ -9,19 +9,13 @@ import {
   AdvanceTaxResultDetails,
   AdvanceTaxResultSummary,
 } from '@/components/advance-tax/AdvanceTaxResults'
-import {
-  toAdvanceTaxInput,
-  type AdvanceTaxFormValues,
-} from '@/components/advance-tax/schema'
+import { toAdvanceTaxInput, type AdvanceTaxFormValues } from '@/components/advance-tax/schema'
 import { ToolDock } from '@/components/tools/ToolDock'
 import { ToolExplainer } from '@/components/tools/ToolExplainer'
 import { ToolSplit } from '@/components/tools/ToolSplit'
 import { ToolPageHeader } from '@/components/tools/ToolPageHeader'
 import { TransferAppliedBanner } from '@/components/tools/TransferAppliedBanner'
-import {
-  loadAdvanceTaxValues,
-  saveAdvanceTaxValues,
-} from '@/lib/advance-tax-storage'
+import { loadAdvanceTaxValues, saveAdvanceTaxValues } from '@/lib/advance-tax-storage'
 import { formatInr } from '@/lib/format'
 import {
   applyAdvanceTaxTransfer,
@@ -50,10 +44,13 @@ export function AdvanceTaxPage() {
 
   const saveDebounced = useDebouncedSave(saveAdvanceTaxValues)
 
-  const handleChange = useCallback((next: AdvanceTaxFormValues) => {
-    setValues(next)
-    saveDebounced(next)
-  }, [saveDebounced])
+  const handleChange = useCallback(
+    (next: AdvanceTaxFormValues) => {
+      setValues(next)
+      saveDebounced(next)
+    },
+    [saveDebounced],
+  )
 
   const result = useMemo(() => computeAdvanceTax(toAdvanceTaxInput(values)), [values])
   const hasTax = values.estimatedTotalTax > 0
@@ -66,8 +63,8 @@ export function AdvanceTaxPage() {
           description={
             <>
               Plan quarterly advance tax for FY {result.financialYear} (AY {result.assessmentYear}).
-              See instalments and a line-by-line interest estimate under Sections 234B and 234C. Get a
-              tax figure from the{' '}
+              See instalments and a line-by-line interest estimate under Sections 234B and 234C. Get
+              a tax figure from the{' '}
               <Link
                 to="/tools/income-tax"
                 className="font-medium text-primary underline-offset-4 hover:underline"
@@ -100,4 +97,3 @@ export function AdvanceTaxPage() {
     </AdvanceTaxFormProvider>
   )
 }
-

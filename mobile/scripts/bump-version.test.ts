@@ -32,15 +32,25 @@ describe('bumpVersion', () => {
   })
 
   it('uses the Android code as the build counter, not the previous iOS build number', () => {
-    const result = bumpVersion({
-      expo: { android: { versionCode: 41 }, ios: { buildNumber: '100' } },
-    }, packageJson, '2.0.0')
+    const result = bumpVersion(
+      {
+        expo: { android: { versionCode: 41 }, ios: { buildNumber: '100' } },
+      },
+      packageJson,
+      '2.0.0',
+    )
     expect(result.appConfig.expo.android.versionCode).toBe(42)
     expect(result.appConfig.expo.ios.buildNumber).toBe('42')
   })
 
-  it.each([['1.2.3-rc.1', '1.2.3'], ['1.2.3+build.2', '1.2.3'], ['1.2.3-rc.1+build.2', '1.2.3'], ['10.0.0', '10.0.0']])(
-    'keeps %s for Android/tags but writes numeric ios.version %s for Apple', (version, iosVersion) => {
+  it.each([
+    ['1.2.3-rc.1', '1.2.3'],
+    ['1.2.3+build.2', '1.2.3'],
+    ['1.2.3-rc.1+build.2', '1.2.3'],
+    ['10.0.0', '10.0.0'],
+  ])(
+    'keeps %s for Android/tags but writes numeric ios.version %s for Apple',
+    (version, iosVersion) => {
       const result = bumpVersion(appConfig, packageJson, version)
       expect(result.appConfig.expo.version).toBe(version)
       expect(result.appConfig.expo.ios.version).toBe(iosVersion)
@@ -54,21 +64,38 @@ describe('bumpVersion', () => {
   })
 
   it.each(['0.0.0', '10.20.30', '1.2.3-beta.1', '1.2.3+build.01', '1.2.3-rc.1+build.2'])(
-    'accepts valid semver %s', (version) => {
+    'accepts valid semver %s',
+    (version) => {
       expect(bumpVersion(appConfig, packageJson, version).packageJson.version).toBe(version)
     },
   )
 
-  it.each(['', 'v1.2.3', '1.2', '1.2.3.4', '01.2.3', '1.02.3', '1.2.03', '1.2.3-01', '1.2.3-beta.01', '1.2.3-', '1.2.3+', ' 1.2.3', '1.2.3\n'])(
-    'rejects invalid semver %j', (version) => {
-      expect(() => bumpVersion(appConfig, packageJson, version)).toThrow('Expected a semver version')
+  it.each([
+    '',
+    'v1.2.3',
+    '1.2',
+    '1.2.3.4',
+    '01.2.3',
+    '1.02.3',
+    '1.2.03',
+    '1.2.3-01',
+    '1.2.3-beta.01',
+    '1.2.3-',
+    '1.2.3+',
+    ' 1.2.3',
+    '1.2.3\n',
+  ])('rejects invalid semver %j', (version) => {
+    expect(() => bumpVersion(appConfig, packageJson, version)).toThrow('Expected a semver version')
+  })
+
+  it.each([-1, 1.5, NaN, Infinity, 2100000000])(
+    'rejects invalid Android build counter %s',
+    (versionCode) => {
+      expect(() =>
+        bumpVersion({ expo: { android: { versionCode } } }, packageJson, '1.1.0'),
+      ).toThrow('expo.android.versionCode must be an integer')
     },
   )
-
-  it.each([-1, 1.5, NaN, Infinity, 2100000000])('rejects invalid Android build counter %s', (versionCode) => {
-    expect(() => bumpVersion({ expo: { android: { versionCode } } }, packageJson, '1.1.0'))
-      .toThrow('expo.android.versionCode must be an integer')
-  })
 })
 
 const appText = `{
@@ -113,19 +140,25 @@ describe('bumpVersionFiles', () => {
 }
 `
     const result = bumpVersionFiles(source, packageText, lockText, '1.3.0-rc.2')
-    expect(result.appText).toBe(source
-      .replace('"version": "1.0.0",\n    "ios"', '"version": "1.3.0-rc.2",\n    "ios"')
-      .replace('"version": "1.0.0",\n      "buildNumber": "1"', '"version": "1.3.0",\n      "buildNumber": "2"')
-      .replace('"versionCode": 1', '"versionCode": 2'))
+    expect(result.appText).toBe(
+      source
+        .replace('"version": "1.0.0",\n    "ios"', '"version": "1.3.0-rc.2",\n    "ios"')
+        .replace(
+          '"version": "1.0.0",\n      "buildNumber": "1"',
+          '"version": "1.3.0",\n      "buildNumber": "2"',
+        )
+        .replace('"versionCode": 1', '"versionCode": 2'),
+    )
   })
-
 
   it('replaces only app version values, preserving inline arrays and all other formatting', () => {
     const result = bumpVersionFiles(appText, packageText, lockText, '1.1.0')
-    expect(result.appText).toBe(appText
-      .replace('"version": "1.0.0"', '"version": "1.1.0"')
-      .replace('"versionCode": 1', '"versionCode": 2')
-      .replace('"buildNumber": "1"', '"version": "1.1.0", "buildNumber": "2"'))
+    expect(result.appText).toBe(
+      appText
+        .replace('"version": "1.0.0"', '"version": "1.1.0"')
+        .replace('"versionCode": 1', '"versionCode": 2')
+        .replace('"buildNumber": "1"', '"version": "1.1.0", "buildNumber": "2"'),
+    )
     expect(JSON.parse(result.packageText)).toEqual({ ...packageJson, version: '1.1.0' })
   })
 
@@ -145,15 +178,19 @@ describe('bumpVersionFiles', () => {
   })
 
   it('preserves CRLF, unusual spacing, and no trailing newline while bumping multi-digit counters', () => {
-    const source = appText.trimEnd().replaceAll('\n', '\r\n')
+    const source = appText
+      .trimEnd()
+      .replaceAll('\n', '\r\n')
       .replace('"version": "1.0.0"', '"version" :   "1.0.0"')
       .replace('"versionCode": 1', '"versionCode" :  19')
       .replace('"buildNumber": "1"', '"buildNumber": "15"')
     const result = bumpVersionFiles(source, packageText, lockText, '1.2.0+build.2')
-    expect(result.appText).toBe(source
-      .replace('"1.0.0"', '"1.2.0+build.2"')
-      .replace(':  19', ':  20')
-      .replace('"buildNumber": "15"', '"version": "1.2.0", "buildNumber": "20"'))
+    expect(result.appText).toBe(
+      source
+        .replace('"1.0.0"', '"1.2.0+build.2"')
+        .replace(':  19', ':  20')
+        .replace('"buildNumber": "15"', '"version": "1.2.0", "buildNumber": "20"'),
+    )
   })
 
   it('increments counters again when given the previous output', () => {
@@ -167,20 +204,27 @@ describe('bumpVersionFiles', () => {
   })
 
   it('rejects invalid semver without writing files', () => {
-    expect(() => bumpVersionFiles(appText, packageText, lockText, 'v1.1.0'))
-      .toThrow('Expected a semver version')
+    expect(() => bumpVersionFiles(appText, packageText, lockText, 'v1.1.0')).toThrow(
+      'Expected a semver version',
+    )
   })
 
-  it.each(['version', 'versionCode', 'buildNumber'])('fails clearly for missing or ambiguous %s anchors', (key) => {
-    expect(() => bumpVersionFiles(appText.replace(`"${key}"`, '"other"'), packageText, lockText, '1.1.0'))
-      .toThrow(`Expected exactly one "${key}" field in mobile/app.json`)
-    const source = appText.replace('"name": "Finpal",', `"name": "Finpal", "${key}": "1",`)
-    expect(() => bumpVersionFiles(source, packageText, lockText, '1.1.0'))
-      .toThrow(`Expected exactly one "${key}" field in mobile/app.json`)
-  })
+  it.each(['version', 'versionCode', 'buildNumber'])(
+    'fails clearly for missing or ambiguous %s anchors',
+    (key) => {
+      expect(() =>
+        bumpVersionFiles(appText.replace(`"${key}"`, '"other"'), packageText, lockText, '1.1.0'),
+      ).toThrow(`Expected exactly one "${key}" field in mobile/app.json`)
+      const source = appText.replace('"name": "Finpal",', `"name": "Finpal", "${key}": "1",`)
+      expect(() => bumpVersionFiles(source, packageText, lockText, '1.1.0')).toThrow(
+        `Expected exactly one "${key}" field in mobile/app.json`,
+      )
+    },
+  )
 
   it('fails clearly if the lockfile has no root package', () => {
-    expect(() => bumpVersionFiles(appText, packageText, '{"packages": {}}', '1.1.0'))
-      .toThrow('Expected packages[""] in mobile/package-lock.json')
+    expect(() => bumpVersionFiles(appText, packageText, '{"packages": {}}', '1.1.0')).toThrow(
+      'Expected packages[""] in mobile/package-lock.json',
+    )
   })
 })

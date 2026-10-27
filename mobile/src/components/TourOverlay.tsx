@@ -22,8 +22,20 @@ const CARD_GAP = 12
 
 /** Dims the screen around the current step and lets taps through the highlighted control. */
 export function TourOverlay() {
-  const { step, tourId, title, index, count, anchorRect, onPlace, fromList, start, next, back, skip } =
-    useTour()
+  const {
+    step,
+    tourId,
+    title,
+    index,
+    count,
+    anchorRect,
+    onPlace,
+    fromList,
+    start,
+    next,
+    back,
+    skip,
+  } = useTour()
   const { colors, styles } = useThemedStyles(makeStyles)
   const insets = useSafeAreaInsets()
   const { width: windowW, height: windowH } = useWindowDimensions()
@@ -76,7 +88,11 @@ export function TourOverlay() {
   if (!step || !onPlace) return null
 
   const hole = anchorRect
-    ? clampHole({ ...anchorRect, x: anchorRect.x - origin.x, y: anchorRect.y - origin.y }, windowW, windowH)
+    ? clampHole(
+        { ...anchorRect, x: anchorRect.x - origin.x, y: anchorRect.y - origin.y },
+        windowW,
+        windowH,
+      )
     : null
   // Wide enough that the frame's border covers the screen from any hole.
   const frame = Math.max(windowW, windowH) * 2
@@ -84,17 +100,16 @@ export function TourOverlay() {
   const waiting = step.advanceOn != null
   const nextId = !waiting && tourId != null && index + 1 === count ? TOURS[tourId].next : undefined
   const nextTitle = nextId ? TOURS[nextId].title : null
-  const cardPosition = !hole && !stepBlocksScreen(step)
-    ? { left: space.lg, right: space.lg, top: insets.top + space.lg }
-    : placeCard(hole, windowH, Math.max(insets.bottom, keyboard))
+  const cardPosition =
+    !hole && !stepBlocksScreen(step)
+      ? { left: space.lg, right: space.lg, top: insets.top + space.lg }
+      : placeCard(hole, windowH, Math.max(insets.bottom, keyboard))
 
   return (
     <View ref={rootRef} onLayout={measureRoot} style={styles.root} pointerEvents="box-none">
       {hole ? (
         <>
-          <View
-            style={[styles.block, { top: 0, left: 0, right: 0, height: hole.y }]}
-          />
+          <View style={[styles.block, { top: 0, left: 0, right: 0, height: hole.y }]} />
           <View
             style={[
               styles.block,
@@ -228,11 +243,7 @@ export function TourOverlay() {
   )
 }
 
-function clampHole(
-  rect: TourRect,
-  windowW: number,
-  windowH: number,
-): TourRect {
+function clampHole(rect: TourRect, windowW: number, windowH: number): TourRect {
   const x = Math.max(4, rect.x - HOLE_PAD)
   const y = Math.max(4, rect.y - HOLE_PAD)
   const right = Math.min(windowW - 4, rect.x + rect.width + HOLE_PAD)

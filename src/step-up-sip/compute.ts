@@ -44,10 +44,7 @@ export function deflateToToday(
 export function computeStepUpSip(input: StepUpSipInput): StepUpSipBreakdown {
   const monthlySip = clampNonNeg(input.monthlySip)
   const annualReturnPercent = clampNonNeg(input.annualReturnPercent)
-  const years = Math.min(
-    STEP_UP_SIP_MAX_YEARS,
-    Math.max(0, Math.floor(clampNonNeg(input.years))),
-  )
+  const years = Math.min(STEP_UP_SIP_MAX_YEARS, Math.max(0, Math.floor(clampNonNeg(input.years))))
   const stepUpPercent = clampNonNeg(input.stepUpPercent)
   const initialCorpus = clampNonNeg(input.initialCorpus ?? 0)
   const inflationPercent = clampNonNeg(input.inflationPercent ?? 0)
@@ -110,9 +107,7 @@ export function computeStepUpSip(input: StepUpSipInput): StepUpSipBreakdown {
   })
 
   const maturityValue = roundRupee(projected.corpus)
-  const maturityValueReal = roundRupee(
-    deflateToToday(projected.corpus, inflationPercent, years),
-  )
+  const maturityValueReal = roundRupee(deflateToToday(projected.corpus, inflationPercent, years))
   const invested = roundRupee(projected.totalInvested)
   const investedReal = roundRupee(projected.totalInvestedReal)
   const outlay = roundRupee(initialCorpus + projected.totalInvested)
@@ -183,18 +178,12 @@ function project(args: {
       totalInvested += sipThisYear
       monthIndex += 1
       // End-of-month payment: m months from t=0 → yearsFromNow = monthIndex/12
-      totalInvestedReal += deflateToToday(
-        sipThisYear,
-        args.inflationPercent,
-        monthIndex / 12,
-      )
+      totalInvestedReal += deflateToToday(sipThisYear, args.inflationPercent, monthIndex / 12)
     }
 
     const yearNum = y + 1
     const roundedCorpus = roundRupee(corpus)
-    const corpusReal = roundRupee(
-      deflateToToday(corpus, args.inflationPercent, yearNum),
-    )
+    const corpusReal = roundRupee(deflateToToday(corpus, args.inflationPercent, yearNum))
     const invRealRounded = roundRupee(totalInvestedReal)
     const gains = roundRupee(roundedCorpus - totalInvested - args.initialCorpus)
     const gainsReal = roundRupee(corpusReal - invRealRounded - args.initialCorpus)

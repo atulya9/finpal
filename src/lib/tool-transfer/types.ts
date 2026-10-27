@@ -4,18 +4,11 @@
  */
 
 import type { CalculatorFormValues } from '@/components/income-tax/schema'
-import type {
-  ExpenseLineForm,
-  InvestmentLineForm,
-} from '@/components/fire/schema'
+import type { ExpenseLineForm, InvestmentLineForm } from '@/components/fire/schema'
 import type { ToolId } from '@/tools/registry'
 
 export type { ToolId }
-export {
-  TOOL_LABELS,
-  TOOL_PATHS,
-  isToolId,
-} from '@/tools/registry'
+export { TOOL_LABELS, TOOL_PATHS, isToolId } from '@/tools/registry'
 
 export const TOOL_TRANSFER_STORAGE_KEY = 'finpal-tool-transfer'
 

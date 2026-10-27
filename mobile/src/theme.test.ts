@@ -64,14 +64,19 @@ describe('resolveTheme', () => {
     expect(
       resolveTheme('light', 'dark', paper, { palette: 'midnight', accent: 'rose' }).colors,
     ).toBe(lightColors)
+    expect(resolveTheme('dark', 'light', { palette: 'snow', accent: 'rose' }, forest).colors).toBe(
+      darkColors,
+    )
     expect(
-      resolveTheme('dark', 'light', { palette: 'snow', accent: 'rose' }, forest).colors,
-    ).toBe(darkColors)
-    expect(
-      resolveTheme('dark', 'light', { palette: 'mist', accent: 'rose' }, {
-        palette: 'black',
-        accent: 'teal',
-      }).colors,
+      resolveTheme(
+        'dark',
+        'light',
+        { palette: 'mist', accent: 'rose' },
+        {
+          palette: 'black',
+          accent: 'teal',
+        },
+      ).colors,
     ).toBe(amoledColors)
   })
 
@@ -219,20 +224,34 @@ describe('accents', () => {
     expect(accentTokensFor('forest', 'rose')).toBe(rose.dark)
     expect(accentTokensFor('snow', 'rose')).toBe(rose.light)
     expect(
-      resolveTheme('system', 'dark', { palette: 'snow', accent: 'indigo' }, {
-        palette: 'midnight',
-        accent: 'rose',
-      }).colors.primary,
+      resolveTheme(
+        'system',
+        'dark',
+        { palette: 'snow', accent: 'indigo' },
+        {
+          palette: 'midnight',
+          accent: 'rose',
+        },
+      ).colors.primary,
     ).toBe(rose.dark.primary)
     expect(
-      resolveTheme('system', null, { palette: 'mist', accent: 'indigo' }, {
-        palette: 'black',
-        accent: 'rose',
-      }).colors.primary,
+      resolveTheme(
+        'system',
+        null,
+        { palette: 'mist', accent: 'indigo' },
+        {
+          palette: 'black',
+          accent: 'rose',
+        },
+      ).colors.primary,
     ).toBe(indigo.light.primary)
 
-    const themed = resolveTheme('light', 'light', { palette: 'paper', accent: 'rose' }, forest)
-      .colors
+    const themed = resolveTheme(
+      'light',
+      'light',
+      { palette: 'paper', accent: 'rose' },
+      forest,
+    ).colors
     expect(themed.primary).toBe(rose.light.primary)
     expect(themed.debit).toBe(lightColors.debit)
     expect(themed.credit).toBe(lightColors.credit)

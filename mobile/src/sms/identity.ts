@@ -78,9 +78,7 @@ export function sha256Hex(text: string): string {
     h0 = (h0 + h) >>> 0
   }
 
-  return [a0, b0, c0, d0, e0, f0, g0, h0]
-    .map((word) => word.toString(16).padStart(8, '0'))
-    .join('')
+  return [a0, b0, c0, d0, e0, f0, g0, h0].map((word) => word.toString(16).padStart(8, '0')).join('')
 }
 
 /**

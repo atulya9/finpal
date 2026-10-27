@@ -44,7 +44,11 @@ import {
 } from '../monthSwipe'
 
 const OUT = Easing.out(Easing.cubic)
-const SLIDE: WithTimingConfig = { duration: MONTH_SLIDE_MS, easing: OUT, reduceMotion: ReduceMotion.Never }
+const SLIDE: WithTimingConfig = {
+  duration: MONTH_SLIDE_MS,
+  easing: OUT,
+  reduceMotion: ReduceMotion.Never,
+}
 const FADE: WithTimingConfig = { duration: 180, easing: OUT, reduceMotion: ReduceMotion.Never }
 
 export type MonthPagerHandle = { shift: (delta: number) => void }
@@ -73,7 +77,13 @@ type FrozenPreviews = { previous: ReactNode; next: ReactNode }
 
 function springBack(velocity: number) {
   'worklet'
-  return { duration: 240, dampingRatio: 1, overshootClamping: true, velocity, reduceMotion: ReduceMotion.Never }
+  return {
+    duration: 240,
+    dampingRatio: 1,
+    overshootClamping: true,
+    velocity,
+    reduceMotion: ReduceMotion.Never,
+  }
 }
 
 /** Slides the month with the finger. Neighbour previews ride in the same translation. */
@@ -174,7 +184,11 @@ export const MonthPager = forwardRef<MonthPagerHandle, Props>(function MonthPage
         break
       }
       case 'animate-enter':
-        enterVisual.current = { generation: effect.generation, direction: effect.direction, reduced: reducedRef.current }
+        enterVisual.current = {
+          generation: effect.generation,
+          direction: effect.direction,
+          reduced: reducedRef.current,
+        }
         break
       case 'animate-return': {
         const gen = effect.generation
@@ -219,9 +233,7 @@ export const MonthPager = forwardRef<MonthPagerHandle, Props>(function MonthPage
       const build = renderPreviewRef.current
       setSnapshot(childrenRef.current)
       setFrozenPreviews(
-        reducedRef.current || !build
-          ? null
-          : { previous: build(-1), next: build(1) },
+        reducedRef.current || !build ? null : { previous: build(-1), next: build(1) },
       )
     } else if (snap === 'clear') {
       setSnapshot(null)
@@ -245,7 +257,9 @@ export const MonthPager = forwardRef<MonthPagerHandle, Props>(function MonthPage
       leaveDir: step.state.leaveDir,
     }
     setView((prev) =>
-      prev.phase === nextView.phase && prev.net === nextView.net && prev.leaveDir === nextView.leaveDir
+      prev.phase === nextView.phase &&
+      prev.net === nextView.net &&
+      prev.leaveDir === nextView.leaveDir
         ? prev
         : nextView,
     )
@@ -474,9 +488,10 @@ export const MonthPager = forwardRef<MonthPagerHandle, Props>(function MonthPage
             return
           }
           if (reducedSV.value) return
-          const velocity = decision.kind === 'rubber-band'
-            ? event.velocityX * MONTH_SWIPE_RUBBER_BAND
-            : event.velocityX
+          const velocity =
+            decision.kind === 'rubber-band'
+              ? event.velocityX * MONTH_SWIPE_RUBBER_BAND
+              : event.velocityX
           translateX.value = withSpring(0, springBack(velocity))
         })
         .onFinalize((_event, success) => {
@@ -525,14 +540,11 @@ export const MonthPager = forwardRef<MonthPagerHandle, Props>(function MonthPage
     !motionOff &&
     enabled &&
     frozenPreviews != null &&
-    (holdingSwap || (
-      previewAligned &&
-      (phase === 'leaving' || phase === 'waiting' || phase === 'returning')
-    ))
+    (holdingSwap ||
+      (previewAligned && (phase === 'leaving' || phase === 'waiting' || phase === 'returning')))
   // Mounted only while a finger is dragging. Slides use the frozen copy.
   // Reduced motion never builds a preview.
-  const showLive =
-    !motionOff && enabled && phase === 'idle' && armsPreview && !holdingSwap
+  const showLive = !motionOff && enabled && phase === 'idle' && armsPreview && !holdingSwap
   let previousNode: ReactNode = null
   let nextNode: ReactNode = null
   if (showLive) {

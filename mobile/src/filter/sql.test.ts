@@ -3,10 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SCHEMA_SQL } from '../db/schema'
-import {
-  loadTransactions,
-  loadTransactionsMatching,
-} from '../db/transactions'
+import { loadTransactions, loadTransactionsMatching } from '../db/transactions'
 import { buildFilterSql, emptyFilter, matchesFilter, type Filter } from './index'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
@@ -91,9 +88,7 @@ function seed(row: Seed) {
     )
   for (const label of row.labels ?? []) {
     sqlite
-      .prepare(
-        'INSERT INTO transaction_labels (transaction_id, label_id) VALUES (?, ?)',
-      )
+      .prepare('INSERT INTO transaction_labels (transaction_id, label_id) VALUES (?, ?)')
       .run(row.id, label)
   }
 }
@@ -159,73 +154,164 @@ beforeEach(() => {
     ['lab-trip', 'trip'],
   ] as const) {
     sqlite
-      .prepare(
-        `INSERT INTO labels (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`,
-      )
+      .prepare(`INSERT INTO labels (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`)
       .run(id, name, stamp, stamp)
   }
 
   seed({
-    id: 'tx-food', at: at(2026, 8, 15), kind: 'spend', direction: 'debit', amount: 25000,
-    category: 'cat-food', labels: ['lab-weekend'], account: 'acct-hdfc',
-    merchant: 'Swiggy', instrument: 'upi',
+    id: 'tx-food',
+    at: at(2026, 8, 15),
+    kind: 'spend',
+    direction: 'debit',
+    amount: 25000,
+    category: 'cat-food',
+    labels: ['lab-weekend'],
+    account: 'acct-hdfc',
+    merchant: 'Swiggy',
+    instrument: 'upi',
   })
   seed({
-    id: 'tx-fuel', at: at(2026, 8, 2), kind: 'spend', direction: 'debit', amount: 100000,
-    category: 'cat-fuel', account: 'acct-cash', merchant: 'Indian Oil', instrument: 'cash',
+    id: 'tx-fuel',
+    at: at(2026, 8, 2),
+    kind: 'spend',
+    direction: 'debit',
+    amount: 100000,
+    category: 'cat-fuel',
+    account: 'acct-cash',
+    merchant: 'Indian Oil',
+    instrument: 'cash',
   })
   seed({
-    id: 'tx-salary', at: at(2026, 8, 1), kind: 'income', direction: 'credit', amount: 5000000,
-    account: 'acct-hdfc', instrument: 'neft',
+    id: 'tx-salary',
+    at: at(2026, 8, 1),
+    kind: 'income',
+    direction: 'credit',
+    amount: 5000000,
+    account: 'acct-hdfc',
+    instrument: 'neft',
   })
   seed({
-    id: 'tx-xfer', at: at(2026, 7, 20), kind: 'transfer', direction: 'debit', amount: 80000,
-    account: 'acct-hdfc', counterparty: 'acct-icici', instrument: 'imps',
+    id: 'tx-xfer',
+    at: at(2026, 7, 20),
+    kind: 'transfer',
+    direction: 'debit',
+    amount: 80000,
+    account: 'acct-hdfc',
+    counterparty: 'acct-icici',
+    instrument: 'imps',
   })
   seed({
-    id: 'tx-unkin', at: at(2026, 6, 15), kind: 'unknown', direction: 'credit', amount: 15000,
-    account: 'acct-cash', merchant: 'Refund', instrument: 'upi',
+    id: 'tx-unkin',
+    at: at(2026, 6, 15),
+    kind: 'unknown',
+    direction: 'credit',
+    amount: 15000,
+    account: 'acct-cash',
+    merchant: 'Refund',
+    instrument: 'upi',
   })
   seed({
-    id: 'tx-unkout', at: at(2026, 9, 1), kind: 'unknown', direction: 'debit', amount: 9000,
-    category: 'cat-food', account: 'acct-icici', merchant: 'POS STORE', instrument: 'card',
+    id: 'tx-unkout',
+    at: at(2026, 9, 1),
+    kind: 'unknown',
+    direction: 'debit',
+    amount: 9000,
+    category: 'cat-food',
+    account: 'acct-icici',
+    merchant: 'POS STORE',
+    instrument: 'card',
   })
   seed({
-    id: 'tx-ignored', at: at(2026, 8, 10), kind: 'spend', direction: 'debit', amount: 4000,
-    category: 'cat-food', labels: ['lab-weekend'], account: 'acct-hdfc',
-    merchant: 'Swiggy', instrument: 'upi', ignored: true,
+    id: 'tx-ignored',
+    at: at(2026, 8, 10),
+    kind: 'spend',
+    direction: 'debit',
+    amount: 4000,
+    category: 'cat-food',
+    labels: ['lab-weekend'],
+    account: 'acct-hdfc',
+    merchant: 'Swiggy',
+    instrument: 'upi',
+    ignored: true,
   })
   seed({
-    id: 'tx-pending', at: at(2026, 8, 11), kind: 'spend', direction: 'debit', amount: 7000,
-    category: 'cat-dining', labels: ['lab-work'], account: 'acct-cash',
-    counterparty: 'acct-hdfc', merchant: 'Cafe', instrument: 'card', confirmed: false,
+    id: 'tx-pending',
+    at: at(2026, 8, 11),
+    kind: 'spend',
+    direction: 'debit',
+    amount: 7000,
+    category: 'cat-dining',
+    labels: ['lab-work'],
+    account: 'acct-cash',
+    counterparty: 'acct-hdfc',
+    merchant: 'Cafe',
+    instrument: 'card',
+    confirmed: false,
   })
   seed({
-    id: 'tx-both', at: at(2026, 8, 16), kind: 'spend', direction: 'debit', amount: 50000,
-    category: 'cat-dining', labels: ['lab-weekend', 'lab-work'], account: 'acct-icici',
-    merchant: ' swiggy ', instrument: 'card',
+    id: 'tx-both',
+    at: at(2026, 8, 16),
+    kind: 'spend',
+    direction: 'debit',
+    amount: 50000,
+    category: 'cat-dining',
+    labels: ['lab-weekend', 'lab-work'],
+    account: 'acct-icici',
+    merchant: ' swiggy ',
+    instrument: 'card',
   })
   seed({
-    id: 'tx-old', at: at(2025, 12, 31, 23), kind: 'spend', direction: 'debit', amount: 100,
-    category: 'cat-travel', labels: ['lab-trip'], account: 'acct-hdfc',
-    merchant: 'IRCTC', instrument: 'upi',
+    id: 'tx-old',
+    at: at(2025, 12, 31, 23),
+    kind: 'spend',
+    direction: 'debit',
+    amount: 100,
+    category: 'cat-travel',
+    labels: ['lab-trip'],
+    account: 'acct-hdfc',
+    merchant: 'IRCTC',
+    instrument: 'upi',
   })
   seed({
-    id: 'tx-newyear', at: at(2026, 1, 1, 0, 30), kind: 'income', direction: 'credit', amount: 0,
-    account: 'acct-hdfc', merchant: 'Bonus', instrument: 'neft',
+    id: 'tx-newyear',
+    at: at(2026, 1, 1, 0, 30),
+    kind: 'income',
+    direction: 'credit',
+    amount: 0,
+    account: 'acct-hdfc',
+    merchant: 'Bonus',
+    instrument: 'neft',
   })
   seed({
-    id: 'tx-march', at: at(2026, 3, 15), kind: 'spend', direction: 'debit', amount: 999999,
-    category: 'cat-food-lower', account: 'acct-cash', counterparty: 'acct-icici',
+    id: 'tx-march',
+    at: at(2026, 3, 15),
+    kind: 'spend',
+    direction: 'debit',
+    amount: 999999,
+    category: 'cat-food-lower',
+    account: 'acct-cash',
+    counterparty: 'acct-icici',
     instrument: 'other',
   })
   seed({
-    id: 'tx-end', at: at(2026, 8, 12, 23, 30), kind: 'spend', direction: 'debit', amount: 3000,
-    category: 'cat-groceries', account: 'acct-hdfc', merchant: 'BigBazaar', instrument: 'upi',
+    id: 'tx-end',
+    at: at(2026, 8, 12, 23, 30),
+    kind: 'spend',
+    direction: 'debit',
+    amount: 3000,
+    category: 'cat-groceries',
+    account: 'acct-hdfc',
+    merchant: 'BigBazaar',
+    instrument: 'upi',
   })
   seed({
-    id: 'tx-aug13', at: at(2026, 8, 13, 0, 0), kind: 'spend', direction: 'debit', amount: 1111,
-    account: 'acct-cash', merchant: 'Boundary',
+    id: 'tx-aug13',
+    at: at(2026, 8, 13, 0, 0),
+    kind: 'spend',
+    direction: 'debit',
+    amount: 1111,
+    account: 'acct-cash',
+    merchant: 'Boundary',
   })
 })
 
@@ -237,9 +323,7 @@ function ids(rows: { id: string }[]): string[] {
 
 async function expectParity(filter: Filter, expected: string[], clock = now) {
   const loaded = await loadTransactionsMatching(filter, clock)
-  const matched = (await loadTransactions()).filter((item) =>
-    matchesFilter(item, filter, clock),
-  )
+  const matched = (await loadTransactions()).filter((item) => matchesFilter(item, filter, clock))
   const want = [...expected].sort()
   expect(ids(loaded)).toEqual(want)
   expect(ids(matched)).toEqual(want)
@@ -265,7 +349,11 @@ describe('filter SQL parity', () => {
   const cases: { name: string; filter: Filter; expected: string[]; clock?: Date }[] = [
     { name: 'empty', filter: emptyFilter(), expected: ALL },
     { name: 'this month', filter: { version: 1, date: { preset: 'month' } }, expected: august },
-    { name: 'last month', filter: { version: 1, date: { preset: 'lastMonth' } }, expected: ['tx-xfer'] },
+    {
+      name: 'last month',
+      filter: { version: 1, date: { preset: 'lastMonth' } },
+      expected: ['tx-xfer'],
+    },
     { name: 'this year', filter: { version: 1, date: { preset: 'year' } }, expected: year2026 },
     {
       name: 'custom inclusive',
@@ -281,8 +369,16 @@ describe('filter SQL parity', () => {
       name: 'spend including unknown debit',
       filter: { version: 1, kinds: ['spend'] },
       expected: [
-        'tx-food', 'tx-fuel', 'tx-unkout', 'tx-ignored', 'tx-pending',
-        'tx-both', 'tx-old', 'tx-march', 'tx-end', 'tx-aug13',
+        'tx-food',
+        'tx-fuel',
+        'tx-unkout',
+        'tx-ignored',
+        'tx-pending',
+        'tx-both',
+        'tx-old',
+        'tx-march',
+        'tx-end',
+        'tx-aug13',
       ],
     },
     {
@@ -300,10 +396,7 @@ describe('filter SQL parity', () => {
       // tx-pending is a spend with a leftover counterparty; only transfers match their other side.
       name: 'hdfc account, or either side of a transfer',
       filter: { version: 1, accountIds: ['acct-hdfc'] },
-      expected: [
-        'tx-food', 'tx-salary', 'tx-xfer', 'tx-ignored',
-        'tx-old', 'tx-newyear', 'tx-end',
-      ],
+      expected: ['tx-food', 'tx-salary', 'tx-xfer', 'tx-ignored', 'tx-old', 'tx-newyear', 'tx-end'],
     },
     {
       // tx-march is a cash spend with a leftover ICICI counterparty, so it no longer matches.
@@ -480,10 +573,7 @@ describe('filter SQL parity', () => {
     expect(rows.find((row) => row.id === 'tx-food')?.categoryId).toBe('cat-food')
     expect(rows.find((row) => row.id === 'tx-food')?.labelIds).toEqual(['lab-weekend'])
     expect(rows.find((row) => row.id === 'tx-both')?.labels).toEqual(['weekend', 'work'])
-    expect(rows.find((row) => row.id === 'tx-both')?.labelIds).toEqual([
-      'lab-weekend',
-      'lab-work',
-    ])
+    expect(rows.find((row) => row.id === 'tx-both')?.labelIds).toEqual(['lab-weekend', 'lab-work'])
     expect(rows.find((row) => row.id === 'tx-salary')?.categoryId).toBeNull()
     expect(rows.find((row) => row.id === 'tx-salary')?.labelIds).toEqual([])
     expect(rows.find((row) => row.id === 'tx-aug13')?.instrument).toBeNull()

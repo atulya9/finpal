@@ -118,10 +118,7 @@ export async function updateSavedFilter(id: string, patch: SavedFilterPatch): Pr
   }
   sets.push('updated_at = ?')
   params.push(nowIso(), id)
-  await db.runAsync(
-    `UPDATE saved_filters SET ${sets.join(', ')} WHERE id = ?`,
-    ...params,
-  )
+  await db.runAsync(`UPDATE saved_filters SET ${sets.join(', ')} WHERE id = ?`, ...params)
 }
 
 export async function deleteSavedFilter(id: string): Promise<void> {

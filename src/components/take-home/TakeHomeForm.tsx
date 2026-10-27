@@ -333,10 +333,7 @@ function DualField({
 }) {
   return (
     <div className="space-y-2">
-      <Label
-        htmlFor={percentId}
-        className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
-      >
+      <Label htmlFor={percentId} className="inline-flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
         <span>{label}</span>
         <span className="text-xs font-normal text-muted-foreground">{percentHint}</span>
       </Label>

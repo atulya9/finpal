@@ -40,8 +40,10 @@ function isLostSharedObject(error: unknown): boolean {
     }
   }
   const text = parts.join('\n')
-  return text.includes('NativeDatabase.prepareAsync')
-    && (text.includes("doesn't contain valid id") || text.includes('already released'))
+  return (
+    text.includes('NativeDatabase.prepareAsync') &&
+    (text.includes("doesn't contain valid id") || text.includes('already released'))
+  )
 }
 
 async function retryLostSharedObject<T>(run: () => Promise<T>): Promise<T> {
@@ -79,10 +81,12 @@ function installSharedObjectRetry(db: SQLiteDatabase): SQLiteDatabase {
     task: (txn: SQLiteDatabase) => Promise<void>,
   ) => Promise<void>
   record.withExclusiveTransactionAsync = (task: (txn: SQLiteDatabase) => Promise<void>) =>
-    retryLostSharedObject(() => openTransaction.call(db, async (txn) => {
-      installSharedObjectRetry(txn)
-      await task(txn)
-    }))
+    retryLostSharedObject(() =>
+      openTransaction.call(db, async (txn) => {
+        installSharedObjectRetry(txn)
+        await task(txn)
+      }),
+    )
   return db
 }
 
@@ -131,7 +135,9 @@ export function isMigrating(): boolean {
 export function beginRestore(): () => void {
   if (restoring) throw new Error('Restoring backup')
   restoring = true
-  return () => { restoring = false }
+  return () => {
+    restoring = false
+  }
 }
 
 /** Reopen and migrate the restored ledger on the next getDb(). */
@@ -223,11 +229,7 @@ async function migrationV23(db: SQLiteDatabase): Promise<void> {
  * user_version BASELINE_SCHEMA_VERSION + i to BASELINE_SCHEMA_VERSION + i + 1.
  * Append only; never edit a step that has shipped.
  */
-export const MIGRATIONS: readonly Migration[] = [
-  migrationV21,
-  migrationV22,
-  migrationV23,
-]
+export const MIGRATIONS: readonly Migration[] = [migrationV21, migrationV22, migrationV23]
 
 export type SchemaErrorCode = 'pre-release' | 'too-new' | 'migration-failed'
 
@@ -301,7 +303,11 @@ export async function migrate(
     throw new SchemaError('pre-release', PRE_RELEASE_DATABASE_MESSAGE, current)
   }
   if (current > target) {
-    throw new SchemaError('too-new', 'This database is from a newer version of Finpal. Update the app.', current)
+    throw new SchemaError(
+      'too-new',
+      'This database is from a newer version of Finpal. Update the app.',
+      current,
+    )
   }
   if (current === target) return
 
@@ -309,7 +315,9 @@ export async function migrate(
     try {
       await hooks.beforeMigrate?.(db, current)
     } catch (error) {
-      throw new SchemaError('migration-failed', MIGRATION_BACKUP_FAILED_MESSAGE, current, { cause: error })
+      throw new SchemaError('migration-failed', MIGRATION_BACKUP_FAILED_MESSAGE, current, {
+        cause: error,
+      })
     }
   }
   const fk = await db.getFirstAsync<{ foreign_keys: number }>('PRAGMA foreign_keys')
@@ -324,25 +332,27 @@ export async function migrate(
         // Old ledgers may already hold a dangling reference; only a step's own breakage fails it.
         const before = new Set((await db.getAllAsync('PRAGMA foreign_key_check')).map(fkKey))
         await step(db)
-        const broken = (await db.getAllAsync('PRAGMA foreign_key_check')).find((row) => !before.has(fkKey(row)))
-        if (broken) throw new Error(`Migration to v${version + 1} left broken references: ${fkKey(broken)}`)
+        const broken = (await db.getAllAsync('PRAGMA foreign_key_check')).find(
+          (row) => !before.has(fkKey(row)),
+        )
+        if (broken)
+          throw new Error(`Migration to v${version + 1} left broken references: ${fkKey(broken)}`)
         await db.execAsync(`PRAGMA user_version = ${version + 1}`)
       })
     }
   } catch (error) {
     await db.execAsync(`PRAGMA foreign_keys = ${fk?.foreign_keys ? 'ON' : 'OFF'}`)
     if (fresh || !hooks.onMigrationFailed) {
-      throw new SchemaError('migration-failed', 'Finpal could not upgrade its database.', current, { cause: error })
+      throw new SchemaError('migration-failed', 'Finpal could not upgrade its database.', current, {
+        cause: error,
+      })
     }
     try {
       await hooks.onMigrationFailed(db, current, error)
     } catch (restoreError) {
-      throw new SchemaError(
-        'migration-failed',
-        MIGRATION_RESTORE_FAILED_MESSAGE,
-        current,
-        { cause: restoreError },
-      )
+      throw new SchemaError('migration-failed', MIGRATION_RESTORE_FAILED_MESSAGE, current, {
+        cause: restoreError,
+      })
     }
     throw new SchemaError('migration-failed', MIGRATION_FAILED_MESSAGE, current, { cause: error })
   }
@@ -376,9 +386,7 @@ async function seedDefaults(db: SQLiteDatabase): Promise<void> {
     }
   }
 
-  const accountCount = await db.getFirstAsync<{ n: number }>(
-    'SELECT COUNT(*) AS n FROM accounts',
-  )
+  const accountCount = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM accounts')
   if ((accountCount?.n ?? 0) === 0) {
     const cash = SEED_CASH_ACCOUNT
     await db.runAsync(

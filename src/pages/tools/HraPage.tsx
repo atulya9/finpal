@@ -31,10 +31,13 @@ export function HraPage() {
 
   const saveDebounced = useDebouncedSave(saveHraValues)
 
-  const handleChange = useCallback((next: HraFormValues) => {
-    setValues(next)
-    saveDebounced(next)
-  }, [saveDebounced])
+  const handleChange = useCallback(
+    (next: HraFormValues) => {
+      setValues(next)
+      saveDebounced(next)
+    },
+    [saveDebounced],
+  )
 
   const result = useMemo(() => computeHraExemption(toHraInput(values)), [values])
   const hasInputs =
@@ -63,105 +66,104 @@ export function HraPage() {
         <ToolSplit
           inputs={<HraInputsCard />}
           result={
-        <section className="space-y-4">
-          <ResultSectionHeader title="Exemption result" />
+            <section className="space-y-4">
+              <ResultSectionHeader title="Exemption result" />
 
-          {hasInputs ? (
-              <ResultHero
-                badge="Estimate"
-                badgeIcon={Building2}
-                label="Exempt HRA (annual)"
-                amount={formatInr(result.exemptHra)}
-                subtitle={
-                  <>
-                    Taxable HRA {formatInr(result.taxableHra)} ·{' '}
-                    {result.cityType === 'metro' ? 'Metro 50%' : 'Non-metro 40%'}
-                  </>
-                }
-                stats={[
-                  { label: 'Salary (Rule 2A)', value: formatInr(result.salaryForHra) },
-                  { label: 'HRA received', value: formatInr(result.hraReceived) },
-                ]}
-              >
-                <HandoffCallout
-                  target="income-tax"
-                  title="Next: full tax estimate"
-                  description="Carry HRA, rent, and basic into the income tax calculator"
-                  buttonLabel="Open income tax"
-                  buildTransfer={() => buildHraToIncomeTaxTransfer(values)}
-                />
-              </ResultHero>
-          ) : (
-            <EmptyResult>Enter basic, HRA, and rent above to see the exemption.</EmptyResult>
-          )}
-        </section>
+              {hasInputs ? (
+                <ResultHero
+                  badge="Estimate"
+                  badgeIcon={Building2}
+                  label="Exempt HRA (annual)"
+                  amount={formatInr(result.exemptHra)}
+                  subtitle={
+                    <>
+                      Taxable HRA {formatInr(result.taxableHra)} ·{' '}
+                      {result.cityType === 'metro' ? 'Metro 50%' : 'Non-metro 40%'}
+                    </>
+                  }
+                  stats={[
+                    { label: 'Salary (Rule 2A)', value: formatInr(result.salaryForHra) },
+                    { label: 'HRA received', value: formatInr(result.hraReceived) },
+                  ]}
+                >
+                  <HandoffCallout
+                    target="income-tax"
+                    title="Next: full tax estimate"
+                    description="Carry HRA, rent, and basic into the income tax calculator"
+                    buttonLabel="Open income tax"
+                    buildTransfer={() => buildHraToIncomeTaxTransfer(values)}
+                  />
+                </ResultHero>
+              ) : (
+                <EmptyResult>Enter basic, HRA, and rent above to see the exemption.</EmptyResult>
+              )}
+            </section>
           }
         />
 
         {hasInputs ? (
           <section className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base">Three-leg comparison</CardTitle>
-                    <CardDescription>
-                      Exemption is the least of these (Section 10(13A) / Rule 2A)
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-1.5 text-sm">
-                    <DetailRow
-                      label="1. Actual HRA received"
-                      value={formatInr(result.actualHra)}
-                      highlight={result.limitingFactors.includes('actualHra')}
-                    />
-                    <DetailRow
-                      label="2. Rent − 10% of salary"
-                      value={formatInr(result.rentMinus10PercentSalary)}
-                      highlight={result.limitingFactors.includes('rentMinus10')}
-                    />
-                    <DetailRow
-                      label={
-                        result.cityType === 'metro'
-                          ? '3. 50% of salary (8 metros)'
-                          : '3. 40% of salary (non-metro)'
-                      }
-                      value={formatInr(result.percentOfSalary)}
-                      highlight={result.limitingFactors.includes('percentOfSalary')}
-                    />
-                    <DetailRow label="Exempt HRA" value={formatInr(result.exemptHra)} strong />
-                  </CardContent>
-                </Card>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Three-leg comparison</CardTitle>
+                  <CardDescription>
+                    Exemption is the least of these (Section 10(13A) / Rule 2A)
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-1.5 text-sm">
+                  <DetailRow
+                    label="1. Actual HRA received"
+                    value={formatInr(result.actualHra)}
+                    highlight={result.limitingFactors.includes('actualHra')}
+                  />
+                  <DetailRow
+                    label="2. Rent − 10% of salary"
+                    value={formatInr(result.rentMinus10PercentSalary)}
+                    highlight={result.limitingFactors.includes('rentMinus10')}
+                  />
+                  <DetailRow
+                    label={
+                      result.cityType === 'metro'
+                        ? '3. 50% of salary (8 metros)'
+                        : '3. 40% of salary (non-metro)'
+                    }
+                    value={formatInr(result.percentOfSalary)}
+                    highlight={result.limitingFactors.includes('percentOfSalary')}
+                  />
+                  <DetailRow label="Exempt HRA" value={formatInr(result.exemptHra)} strong />
+                </CardContent>
+              </Card>
 
-                <Card>
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base">Summary</CardTitle>
-                    <CardDescription>What stays taxable from HRA</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-1.5 text-sm">
-                    <DetailRow label="HRA received" value={formatInr(result.hraReceived)} />
-                    <DetailRow
-                      label="Exempt under 10(13A)"
-                      value={`− ${formatInr(result.exemptHra)}`}
-                    />
-                    <DetailRow label="Taxable HRA" value={formatInr(result.taxableHra)} strong />
-                    <DetailRow label="Rent paid" value={formatInr(result.rentPaid)} />
-                    {result.limitingFactors.length > 0 && (
-                      <p className="pt-2 text-xs text-muted-foreground">
-                        Limited by:{' '}
-                        {result.limitingFactors.map((f) => LIMIT_LABELS[f]).join(' · ')}
-                      </p>
-                    )}
-                  </CardContent>
-                </Card>
-              </div>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Summary</CardTitle>
+                  <CardDescription>What stays taxable from HRA</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-1.5 text-sm">
+                  <DetailRow label="HRA received" value={formatInr(result.hraReceived)} />
+                  <DetailRow
+                    label="Exempt under 10(13A)"
+                    value={`− ${formatInr(result.exemptHra)}`}
+                  />
+                  <DetailRow label="Taxable HRA" value={formatInr(result.taxableHra)} strong />
+                  <DetailRow label="Rent paid" value={formatInr(result.rentPaid)} />
+                  {result.limitingFactors.length > 0 && (
+                    <p className="pt-2 text-xs text-muted-foreground">
+                      Limited by: {result.limitingFactors.map((f) => LIMIT_LABELS[f]).join(' · ')}
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
 
-              {result.notes.length > 0 && (
-                <ul className="space-y-1 text-xs text-muted-foreground">
-                  {result.notes.map((n) => (
-                    <li key={n}>• {n}</li>
-                  ))}
-                </ul>
-              )}
+            {result.notes.length > 0 && (
+              <ul className="space-y-1 text-xs text-muted-foreground">
+                {result.notes.map((n) => (
+                  <li key={n}>• {n}</li>
+                ))}
+              </ul>
+            )}
           </section>
         ) : null}
 

@@ -18,7 +18,9 @@ export function ToolCatalog() {
                     className="flex items-baseline justify-between gap-4 py-3.5 text-foreground"
                   >
                     <span className="text-lg font-semibold tracking-tight">{tool.shortName}</span>
-                    <span className="text-right text-sm text-muted-foreground">{CATALOG_BLURB[id]}</span>
+                    <span className="text-right text-sm text-muted-foreground">
+                      {CATALOG_BLURB[id]}
+                    </span>
                   </Link>
                 </li>
               )

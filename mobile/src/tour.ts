@@ -84,7 +84,7 @@ const TOUR_DEFS = {
       {
         place: { tab: 'Activity' },
         anchor: 'activity-month',
-        body: 'Saved. It is on Activity now and counts in this month\'s spending.',
+        body: "Saved. It is on Activity now and counts in this month's spending.",
       },
       {
         place: { tab: 'Settings', screen: 'SettingsHome' },
@@ -133,7 +133,7 @@ const TOUR_DEFS = {
       {
         place: { tab: 'Activity' },
         anchor: 'activity-month',
-        body: 'Your bank texts are in, and none need a check. They already count in this month\'s totals.',
+        body: "Your bank texts are in, and none need a check. They already count in this month's totals.",
       },
       {
         place: { tab: 'Settings', screen: 'SettingsHome' },
@@ -166,7 +166,7 @@ const TOUR_DEFS = {
       {
         place: { tab: 'Activity' },
         anchor: 'activity-month',
-        body: 'Nice. Confirmed texts count in this month\'s totals, like anything you type.',
+        body: "Nice. Confirmed texts count in this month's totals, like anything you type.",
       },
       {
         place: { tab: 'Settings', screen: 'SettingsHome' },
@@ -335,7 +335,8 @@ const TOUR_DEFS = {
   },
   budgets: {
     title: 'Budgets',
-    summary: 'A cap for categories, accounts or labels over a date range. Pin budgets to show them on Activity.',
+    summary:
+      'A cap for categories, accounts or labels over a date range. Pin budgets to show them on Activity.',
     section: 'organize',
     order: 4,
     version: 1,
@@ -474,16 +475,13 @@ export function tourShown(
 }
 
 /** `new` when never started, `updated` when the stored version is behind. */
-export function tourBadge(
-  id: TourId,
-  toursSeen: Record<string, number>,
-): 'new' | 'updated' | null {
+export function tourBadge(id: TourId, toursSeen: Record<string, number>): 'new' | 'updated' | null {
   // Any Getting started variant counts: the bank-text ones are never listed.
   const seen = isGettingStarted(id)
-    ? toursSeen[id] ??
+    ? (toursSeen[id] ??
       toursSeen['getting-started-sms'] ??
       toursSeen['getting-started-sms-intro'] ??
-      toursSeen['getting-started-sms-done']
+      toursSeen['getting-started-sms-done'])
     : toursSeen[id]
   if (seen == null) return 'new'
   if (seen < TOURS[id].version) return 'updated'
@@ -518,9 +516,7 @@ export function currentPlaceKey(state: TourNavState | undefined): string | null 
   if (route.name !== 'Activity' && route.name !== 'Settings') return route.name
   const nested = route.state
   if (!nested || nested.routes.length === 0) {
-    return route.name === 'Activity'
-      ? 'Activity:ActivityHome'
-      : 'Settings:SettingsHome'
+    return route.name === 'Activity' ? 'Activity:ActivityHome' : 'Settings:SettingsHome'
   }
   const child = nested.routes[nested.index ?? 0]
   if (!child) return null

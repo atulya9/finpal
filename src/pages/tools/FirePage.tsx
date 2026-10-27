@@ -37,10 +37,13 @@ export function FirePage() {
 
   const saveDebounced = useDebouncedSave(saveFireValues)
 
-  const handleChange = useCallback((next: FireFormValues) => {
-    setValues(next)
-    saveDebounced(next)
-  }, [saveDebounced])
+  const handleChange = useCallback(
+    (next: FireFormValues) => {
+      setValues(next)
+      saveDebounced(next)
+    },
+    [saveDebounced],
+  )
 
   const result = useMemo(() => computeFire(toFireInput(values)), [values])
   const hasPlan = values.expenses.length > 0 && values.withdrawalRates.length > 0
@@ -86,9 +89,7 @@ export function FirePage() {
             hasPlan
               ? result.targets.map((target) => {
                   const age =
-                    target.yearsToReach != null
-                      ? result.currentAge + target.yearsToReach
-                      : null
+                    target.yearsToReach != null ? result.currentAge + target.yearsToReach : null
                   const name = target.label.trim()
                     ? `${target.label.trim()} · ${target.ratePercent}%`
                     : `${target.ratePercent}%`
@@ -106,5 +107,3 @@ export function FirePage() {
     </FireFormProvider>
   )
 }
-
-

@@ -5,11 +5,7 @@ import { createToolFormProvider } from '@/components/tools/create-tool-form-prov
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { MoneyField } from '@/components/ui/money-field'
-import {
-  advanceTaxFormSchema,
-  defaultAdvanceTaxValues,
-  type AdvanceTaxFormValues,
-} from './schema'
+import { advanceTaxFormSchema, defaultAdvanceTaxValues, type AdvanceTaxFormValues } from './schema'
 
 const { ToolFormProvider, useToolForm } = createToolFormProvider<AdvanceTaxFormValues>({
   schema: advanceTaxFormSchema,
@@ -108,11 +104,7 @@ export function AdvanceTaxInputsCard() {
               name="paidBySeptember"
               label="Total paid by 15 Sep 2026"
             />
-            <MoneyField
-              control={control}
-              name="paidByDecember"
-              label="Total paid by 15 Dec 2026"
-            />
+            <MoneyField control={control} name="paidByDecember" label="Total paid by 15 Dec 2026" />
             <MoneyField control={control} name="paidByMarch" label="Total paid by 15 Mar 2027" />
           </div>
         </div>

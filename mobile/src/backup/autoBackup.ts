@@ -4,7 +4,8 @@ export type AutoBackupFrequency = 'off' | 'daily' | 'weekly'
 export type BackupLocation = 'drive' | 'local'
 /** A folder the user picked once (Android SAF tree URI). Not secret. */
 export type BackupFolder = { uri: string; name: string }
-export type AutoBackupErrorCode = 'sign-in' | 'offline' | 'storage-full' | 'no-passphrase' | 'folder' | 'failed'
+export type AutoBackupErrorCode =
+  'sign-in' | 'offline' | 'storage-full' | 'no-passphrase' | 'folder' | 'failed'
 /** Backup settings and status for this device. Never holds the passphrase. */
 export type AutoBackupState = {
   location: BackupLocation
@@ -34,7 +35,10 @@ const RETRY_MS = 30 * 60 * 1000
 
 function isoTime(value: unknown): string | null {
   if (typeof value !== 'string') return null
-  const match = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(value)
+  const match =
+    /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.exec(
+      value,
+    )
   if (!match || !Number.isFinite(Date.parse(value))) return null
   const day = new Date(`${match[1]}T00:00:00.000Z`)
   return day.toISOString().slice(0, 10) === match[1] ? value : null
@@ -48,11 +52,19 @@ function backupFolder(value: unknown): BackupFolder | null {
   return { uri, name }
 }
 
-const ERROR_CODES: readonly AutoBackupErrorCode[] = ['sign-in', 'offline', 'storage-full', 'no-passphrase', 'folder', 'failed']
+const ERROR_CODES: readonly AutoBackupErrorCode[] = [
+  'sign-in',
+  'offline',
+  'storage-full',
+  'no-passphrase',
+  'folder',
+  'failed',
+]
 
 export function parseAutoBackupState(raw: unknown): AutoBackupState {
   try {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...DEFAULT_AUTO_BACKUP_STATE }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+      return { ...DEFAULT_AUTO_BACKUP_STATE }
     const value = raw as Record<string, unknown>
     const frequency = value.frequency
     const error = value.lastError
@@ -60,11 +72,15 @@ export function parseAutoBackupState(raw: unknown): AutoBackupState {
       location: value.location === 'local' ? 'local' : 'drive',
       localFolder: backupFolder(value.localFolder),
       // Records from before the encryption switch had always-encrypted schedules.
-      encrypt: value.encrypt === true || (!('encrypt' in value) && (frequency === 'daily' || frequency === 'weekly')),
+      encrypt:
+        value.encrypt === true ||
+        (!('encrypt' in value) && (frequency === 'daily' || frequency === 'weekly')),
       frequency: frequency === 'daily' || frequency === 'weekly' ? frequency : 'off',
       lastSuccessAt: isoTime(value.lastSuccessAt),
       lastAttemptAt: isoTime(value.lastAttemptAt),
-      lastError: ERROR_CODES.includes(error as AutoBackupErrorCode) ? error as AutoBackupErrorCode : null,
+      lastError: ERROR_CODES.includes(error as AutoBackupErrorCode)
+        ? (error as AutoBackupErrorCode)
+        : null,
       turnedOffByRestore: value.turnedOffByRestore === true,
     }
   } catch {
@@ -90,7 +106,11 @@ export function isAutoBackupDue(state: AutoBackupState, now: Date): boolean {
 
 export type AutoBackupTrigger = 'background' | 'foreground' | 'manual'
 
-export function shouldAttempt(state: AutoBackupState, now: Date, trigger: AutoBackupTrigger): boolean {
+export function shouldAttempt(
+  state: AutoBackupState,
+  now: Date,
+  trigger: AutoBackupTrigger,
+): boolean {
   // Back up now works whatever the schedule.
   if (trigger === 'manual') return true
   if (state.frequency === 'off') return false
@@ -146,12 +166,18 @@ export function autoBackupErrorCode(error: unknown): AutoBackupErrorCode {
 
 export function autoBackupErrorMessage(code: AutoBackupErrorCode): string {
   switch (code) {
-    case 'sign-in': return "Couldn't back up: sign in to Google Drive again"
-    case 'offline': return "Couldn't back up: no internet"
-    case 'storage-full': return "Couldn't back up: Drive is full"
-    case 'no-passphrase': return "Couldn't back up: set your backup passphrase again"
-    case 'folder': return "Couldn't back up: choose your backup folder again"
-    case 'failed': return "Couldn't back up. Finpal will try again."
+    case 'sign-in':
+      return "Couldn't back up: sign in to Google Drive again"
+    case 'offline':
+      return "Couldn't back up: no internet"
+    case 'storage-full':
+      return "Couldn't back up: Drive is full"
+    case 'no-passphrase':
+      return "Couldn't back up: set your backup passphrase again"
+    case 'folder':
+      return "Couldn't back up: choose your backup folder again"
+    case 'failed':
+      return "Couldn't back up. Finpal will try again."
   }
 }
 
@@ -221,7 +247,8 @@ export async function runAutoBackup(
     if (scheduled && initial.frequency === 'off') return { outcome: 'skipped', reason: 'off' }
     if (busy()) return { outcome: 'skipped', reason: 'busy' }
     const now = options.now ?? deps.now()
-    if (!shouldAttempt(initial, now, options.trigger)) return { outcome: 'skipped', reason: 'not-due' }
+    if (!shouldAttempt(initial, now, options.trigger))
+      return { outcome: 'skipped', reason: 'not-due' }
     const result = await deps.lock.run<AutoBackupResult>(async () => {
       if (busy()) return { outcome: 'skipped', reason: 'busy' }
       // Settings change only under this lock, so this read holds for the whole run.

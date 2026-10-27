@@ -50,13 +50,23 @@ function withSecureStoreBackupRules(config) {
     applyBackupRuleAttributes(application.$)
     return config
   })
-  return withDangerousMod(config, ['android', (config) => {
-    const dir = path.join(config.modRequest.platformProjectRoot, 'app', 'src', 'main', 'res', 'xml')
-    fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(path.join(dir, `${BACKUP_RULES}.xml`), backupRulesXml())
-    fs.writeFileSync(path.join(dir, `${EXTRACTION_RULES}.xml`), dataExtractionRulesXml())
-    return config
-  }])
+  return withDangerousMod(config, [
+    'android',
+    (config) => {
+      const dir = path.join(
+        config.modRequest.platformProjectRoot,
+        'app',
+        'src',
+        'main',
+        'res',
+        'xml',
+      )
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, `${BACKUP_RULES}.xml`), backupRulesXml())
+      fs.writeFileSync(path.join(dir, `${EXTRACTION_RULES}.xml`), dataExtractionRulesXml())
+      return config
+    },
+  ])
 }
 
 module.exports = withSecureStoreBackupRules

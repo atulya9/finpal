@@ -83,7 +83,9 @@ describe('scrubDebugText', () => {
   })
 
   it('drops every template bank text', () => {
-    const bodies = SMS_TEMPLATES.flatMap((template) => template.examples.map((example) => example.body))
+    const bodies = SMS_TEMPLATES.flatMap((template) =>
+      template.examples.map((example) => example.body),
+    )
     expect(bodies.length).toBeGreaterThan(0)
     for (const body of bodies) {
       expect(scrubDebugText(body)).toBe('[bank text removed]')
@@ -123,7 +125,8 @@ describe('debug entries', () => {
   it('records an error name and stack without a thrown object’s fields', () => {
     const entry = debugEntryFromError(
       Object.assign(new Error('Could not upgrade its database.'), {
-        stack: 'Error: Could not upgrade its database.\n    at migrate (/Users/atulya/app/client.ts:10:2)',
+        stack:
+          'Error: Could not upgrade its database.\n    at migrate (/Users/atulya/app/client.ts:10:2)',
       }),
       'fatal',
       'boot',
@@ -138,12 +141,20 @@ describe('debug entries', () => {
     })
     expect(entry.stack).toContain('client.ts:10:2')
     expect(entry.stack).not.toContain('atulya')
-    expect(entry.frames).toEqual([{ filename: 'client.ts', function: 'migrate', lineno: 10, colno: 2 }])
+    expect(entry.frames).toEqual([
+      { filename: 'client.ts', function: 'migrate', lineno: 10, colno: 2 },
+    ])
   })
 
   it('keeps a screen component stack past the javascript frames', () => {
-    const js = Array.from({ length: 20 }, (_item, index) => `    at frame${index} (file.ts:${index + 1}:1)`).join('\n')
-    const component = Array.from({ length: 30 }, (_item, index) => `    in Row${index} (at Screen.tsx:${100 + index})`).join('\n')
+    const js = Array.from(
+      { length: 20 },
+      (_item, index) => `    at frame${index} (file.ts:${index + 1}:1)`,
+    ).join('\n')
+    const component = Array.from(
+      { length: 30 },
+      (_item, index) => `    in Row${index} (at Screen.tsx:${100 + index})`,
+    ).join('\n')
     const error = new Error('render failed')
     error.stack = `${error.name}: ${error.message}\n${js}\nThis error is located at:\n${component}`
     ;(error as Error & { componentStack?: string }).componentStack = component
@@ -184,56 +195,84 @@ describe('debug entries', () => {
 
   it('parses only enabled boolean flags and scrubs stored text', () => {
     expect(parseDebugLogFile('nope')).toEqual(emptyDebugLog())
-    const parsed = parseDebugLogFile(JSON.stringify({
-      enabled: 'yes',
-      entries: [{
-        at: '2026-10-21T03:04:05.000Z',
-        level: 'error',
-        where: 'js',
-        name: 'Error',
-        message: '₹500.00 left',
-        stack: '',
-      }],
-    }))
+    const parsed = parseDebugLogFile(
+      JSON.stringify({
+        enabled: 'yes',
+        entries: [
+          {
+            at: '2026-10-21T03:04:05.000Z',
+            level: 'error',
+            where: 'js',
+            name: 'Error',
+            message: '₹500.00 left',
+            stack: '',
+          },
+        ],
+      }),
+    )
     expect(parsed.enabled).toBe(false)
     expect(parsed.entries[0]?.message).toBe('[amount] left')
     expect(parsed.entries[0]?.sent).toBeUndefined()
-    const sent = parseDebugLogFile(JSON.stringify({
-      enabled: true,
-      entries: [{
-        at: '2026-10-21T03:04:05.000Z',
-        level: 'error',
-        where: 'js',
-        name: 'Error',
-        message: 'closed',
-        stack: '',
-        sent: true,
-      }],
-    }))
+    const sent = parseDebugLogFile(
+      JSON.stringify({
+        enabled: true,
+        entries: [
+          {
+            at: '2026-10-21T03:04:05.000Z',
+            level: 'error',
+            where: 'js',
+            name: 'Error',
+            message: 'closed',
+            stack: '',
+            sent: true,
+          },
+        ],
+      }),
+    )
     expect(sent.entries[0]?.sent).toBe(true)
-    const ignored = parseDebugLogFile(JSON.stringify({
-      enabled: true,
-      entries: [{
-        at: '2026-10-21T03:04:05.000Z',
-        level: 'error',
-        where: 'js',
-        name: 'Error',
-        message: 'closed',
-        stack: '',
-        sent: 'yes',
-      }],
-    }))
+    const ignored = parseDebugLogFile(
+      JSON.stringify({
+        enabled: true,
+        entries: [
+          {
+            at: '2026-10-21T03:04:05.000Z',
+            level: 'error',
+            where: 'js',
+            name: 'Error',
+            message: 'closed',
+            stack: '',
+            sent: 'yes',
+          },
+        ],
+      }),
+    )
     expect(ignored.entries[0]?.sent).toBeUndefined()
-    expect(parseDebugLogFile(JSON.stringify({
-      enabled: true,
-      entries: [{ at: '2026-10-21T03:04:05.000Z', level: 'fatal', where: 'boot', name: 'SchemaError', message: 'closed', stack: '' }],
-    })).enabled).toBe(true)
+    expect(
+      parseDebugLogFile(
+        JSON.stringify({
+          enabled: true,
+          entries: [
+            {
+              at: '2026-10-21T03:04:05.000Z',
+              level: 'fatal',
+              where: 'boot',
+              name: 'SchemaError',
+              message: 'closed',
+              stack: '',
+            },
+          ],
+        }),
+      ).enabled,
+    ).toBe(true)
   })
 })
 
 describe('scrubStack', () => {
   it('keeps the first frames and drops a bank line', () => {
-    const lines = Array.from({ length: 20 }, (_item, index) => `at frame${index} (file.ts:${index + 1}:1)`)
+    const lines = Array.from(
+      { length: 20 },
+      (_item, index) => `at frame${index} (file.ts:${index + 1}:1)`,
+    )
     lines[2] = `at pay (${SMS})`
     const stack = scrubStack(lines.join('\n'))
     expect(stack.split('\n')).toHaveLength(12)
@@ -244,7 +283,11 @@ describe('scrubStack', () => {
 })
 
 describe('createDebugLog', () => {
-  function harness(initial?: DebugLogFile, onRecord?: (entry: DebugEntry) => void, onStop?: () => void) {
+  function harness(
+    initial?: DebugLogFile,
+    onRecord?: (entry: DebugEntry) => void,
+    onStop?: () => void,
+  ) {
     let disk: DebugLogFile | null = initial ?? null
     let handler: ((error: unknown, isFatal: boolean) => void) | null = null
     let onunhandled: ((error: unknown) => void) | null = null
@@ -322,7 +365,14 @@ describe('createDebugLog', () => {
   it('resumes a log that was already on disk', () => {
     const existing: DebugLogFile = {
       enabled: true,
-      entries: [debugEntryFromError(new Error('earlier'), 'error', 'js', new Date('2026-10-21T00:00:00.000Z'))],
+      entries: [
+        debugEntryFromError(
+          new Error('earlier'),
+          'error',
+          'js',
+          new Date('2026-10-21T00:00:00.000Z'),
+        ),
+      ],
     }
     const rig = harness(existing)
     rig.log.boot()
@@ -373,7 +423,12 @@ describe('createDebugLog', () => {
 
   it('replays an unsent entry from disk and keeps it when reporting throws', () => {
     const seen: string[] = []
-    const pending = debugEntryFromError(new Error('pending'), 'error', 'js', new Date('2026-10-21T00:00:01.000Z'))
+    const pending = debugEntryFromError(
+      new Error('pending'),
+      'error',
+      'js',
+      new Date('2026-10-21T00:00:01.000Z'),
+    )
     const sent = {
       ...debugEntryFromError(new Error('old'), 'error', 'js', new Date('2026-10-21T00:00:00.000Z')),
       sent: true as const,
@@ -424,13 +479,17 @@ describe('createDebugLog', () => {
 
   it('hands the original error to the sender and stores a scrubbed stack', () => {
     const error = new Error('boom')
-    error.stack = 'Error: boom\n    at save (http://10.0.2.2:8081/index.bundle?platform=android&dev=true:120:4)'
+    error.stack =
+      'Error: boom\n    at save (http://10.0.2.2:8081/index.bundle?platform=android&dev=true:120:4)'
     let source: unknown
     const disk: { current: DebugLogFile | null } = { current: null }
     const log = createDebugLog({
       read: () => disk.current ?? emptyDebugLog(),
       write: (file) => {
-        disk.current = { enabled: file.enabled, entries: file.entries.map((entry) => ({ ...entry })) }
+        disk.current = {
+          enabled: file.enabled,
+          entries: file.entries.map((entry) => ({ ...entry })),
+        }
       },
       remove: () => {
         disk.current = null
@@ -460,7 +519,10 @@ describe('createDebugLog', () => {
       read: () => disk.current ?? emptyDebugLog(),
       write: (file) => {
         writes += 1
-        disk.current = { enabled: file.enabled, entries: file.entries.map((entry) => ({ ...entry })) }
+        disk.current = {
+          enabled: file.enabled,
+          entries: file.entries.map((entry) => ({ ...entry })),
+        }
       },
       remove: () => {
         disk.current = null
@@ -474,11 +536,18 @@ describe('createDebugLog', () => {
     expect(writes).toBe(1)
     log.recordError(new Error('boom'), 'js')
     expect(writes).toBe(2)
-    expect(disk.current?.entries).toEqual([expect.objectContaining({ message: 'boom', sent: true })])
+    expect(disk.current?.entries).toEqual([
+      expect.objectContaining({ message: 'boom', sent: true }),
+    ])
   })
 
   it('marks replayed entries sent in one write', () => {
-    const pending = debugEntryFromError(new Error('pending'), 'error', 'js', new Date('2026-10-21T00:00:01.000Z'))
+    const pending = debugEntryFromError(
+      new Error('pending'),
+      'error',
+      'js',
+      new Date('2026-10-21T00:00:01.000Z'),
+    )
     const sent = {
       ...debugEntryFromError(new Error('old'), 'error', 'js', new Date('2026-10-21T00:00:00.000Z')),
       sent: true as const,
@@ -514,7 +583,10 @@ describe('createDebugLog', () => {
       read: () => disk.current ?? emptyDebugLog(),
       write: (file) => {
         writes += 1
-        disk.current = { enabled: file.enabled, entries: file.entries.map((entry) => ({ ...entry })) }
+        disk.current = {
+          enabled: file.enabled,
+          entries: file.entries.map((entry) => ({ ...entry })),
+        }
       },
       remove: () => {
         disk.current = null
@@ -540,7 +612,10 @@ describe('createDebugLog', () => {
     const log = createDebugLog({
       read: () => disk.current ?? emptyDebugLog(),
       write: (file) => {
-        disk.current = { enabled: file.enabled, entries: file.entries.map((entry) => ({ ...entry })) }
+        disk.current = {
+          enabled: file.enabled,
+          entries: file.entries.map((entry) => ({ ...entry })),
+        }
       },
       remove: () => {
         disk.current = null

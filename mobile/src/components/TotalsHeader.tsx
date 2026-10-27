@@ -23,10 +23,7 @@ export function TotalsHeader({ totals, caption }: Props) {
   return (
     <>
       <Text
-        style={[
-          styles.hero,
-          totals.net > 0 ? styles.credit : totals.net < 0 ? styles.debit : null,
-        ]}
+        style={[styles.hero, totals.net > 0 ? styles.credit : totals.net < 0 ? styles.debit : null]}
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={0.55}
@@ -34,13 +31,9 @@ export function TotalsHeader({ totals, caption }: Props) {
         {formatActivityNet(totals.net)}
       </Text>
       <Text style={styles.heroSub}>
-        <Text style={styles.credit}>
-          {formatPaiseCompact(totals.income)} income
-        </Text>
+        <Text style={styles.credit}>{formatPaiseCompact(totals.income)} income</Text>
         {' · '}
-        <Text style={styles.debit}>
-          {formatPaiseCompact(totals.spend)} spend
-        </Text>
+        <Text style={styles.debit}>{formatPaiseCompact(totals.spend)} spend</Text>
         {totals.transferred > 0 ? (
           <Text style={styles.moved}>
             {' · '}

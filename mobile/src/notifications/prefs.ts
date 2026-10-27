@@ -81,7 +81,7 @@ export function parseNotificationPrefs(raw: unknown): NotificationPrefs {
 
 export function formatClock(hour: number, minute: number): string {
   const h = ((hour % 24) + 24) % 24
-  const shown = (h % 12) || 12
+  const shown = h % 12 || 12
   const suffix = h < 12 ? 'am' : 'pm'
   return `${shown}:${String(minute).padStart(2, '0')} ${suffix}`
 }

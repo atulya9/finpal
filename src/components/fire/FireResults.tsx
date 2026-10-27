@@ -25,11 +25,7 @@ export function FireResultSummary({
         <ResultHero
           badge="Estimate"
           badgeIcon={Flame}
-          label={
-            result.earliestYearsToFire != null
-              ? 'Earliest target reached'
-              : 'FIRE targets'
-          }
+          label={result.earliestYearsToFire != null ? 'Earliest target reached' : 'FIRE targets'}
           amount={
             result.earliestFireAge != null
               ? `Age ${result.earliestFireAge}`
@@ -77,18 +73,14 @@ export function FireResultDetails({ result }: { result: FireBreakdown }) {
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Withdrawal targets</CardTitle>
             <CardDescription>
-              Corpus needed today vs when you hit each rate (spend grows with expense
-              inflation)
+              Corpus needed today vs when you hit each rate (spend grows with expense inflation)
             </CardDescription>
           </CardHeader>
           <CardContent className="min-w-0">
             {/* Mobile: stacked rows — wide INR values never force page scroll */}
             <ul className="space-y-3 sm:hidden">
               {result.targets.map((t) => {
-                const fiAge =
-                  t.yearsToReach != null
-                    ? result.currentAge + t.yearsToReach
-                    : null
+                const fiAge = t.yearsToReach != null ? result.currentAge + t.yearsToReach : null
                 return (
                   <li
                     key={t.id}
@@ -104,30 +96,20 @@ export function FireResultDetails({ result }: { result: FireBreakdown }) {
                     </div>
                     <dl className="mt-2 space-y-1.5 text-sm">
                       <div className="flex items-start justify-between gap-3">
-                        <dt className="shrink-0 text-xs text-muted-foreground">
-                          Need today
-                        </dt>
+                        <dt className="shrink-0 text-xs text-muted-foreground">Need today</dt>
                         <dd className="min-w-0 break-all text-right tabular-nums font-medium">
                           {formatInr(t.fireNumber)}
                         </dd>
                       </div>
                       <div className="flex items-start justify-between gap-3">
-                        <dt className="shrink-0 text-xs text-muted-foreground">
-                          Need at FI
-                        </dt>
+                        <dt className="shrink-0 text-xs text-muted-foreground">Need at FI</dt>
                         <dd className="min-w-0 break-all text-right tabular-nums text-muted-foreground">
-                          {t.fireNumberAtReach != null
-                            ? formatInr(t.fireNumberAtReach)
-                            : '—'}
+                          {t.fireNumberAtReach != null ? formatInr(t.fireNumberAtReach) : '—'}
                         </dd>
                       </div>
                       <div className="flex items-start justify-between gap-3">
-                        <dt className="shrink-0 text-xs text-muted-foreground">
-                          Projected FI age
-                        </dt>
-                        <dd className="tabular-nums font-medium">
-                          {fiAge != null ? fiAge : '—'}
-                        </dd>
+                        <dt className="shrink-0 text-xs text-muted-foreground">Projected FI age</dt>
+                        <dd className="tabular-nums font-medium">{fiAge != null ? fiAge : '—'}</dd>
                       </div>
                     </dl>
                   </li>
@@ -149,10 +131,7 @@ export function FireResultDetails({ result }: { result: FireBreakdown }) {
                 </thead>
                 <tbody>
                   {result.targets.map((t) => (
-                    <tr
-                      key={t.id}
-                      className="border-b border-border/60 last:border-0"
-                    >
+                    <tr key={t.id} className="border-b border-border/60 last:border-0">
                       <td className="truncate py-2 pr-2 font-medium">
                         {t.label || `${t.ratePercent}%`}
                       </td>
@@ -163,14 +142,10 @@ export function FireResultDetails({ result }: { result: FireBreakdown }) {
                         {formatInr(t.fireNumber)}
                       </td>
                       <td className="break-all py-2 pr-2 tabular-nums text-xs text-muted-foreground sm:text-sm">
-                        {t.fireNumberAtReach != null
-                          ? formatInr(t.fireNumberAtReach)
-                          : '—'}
+                        {t.fireNumberAtReach != null ? formatInr(t.fireNumberAtReach) : '—'}
                       </td>
                       <td className="py-2 tabular-nums font-medium">
-                        {t.yearsToReach != null
-                          ? result.currentAge + t.yearsToReach
-                          : '—'}
+                        {t.yearsToReach != null ? result.currentAge + t.yearsToReach : '—'}
                       </td>
                     </tr>
                   ))}
@@ -199,9 +174,7 @@ export function FireResultDetails({ result }: { result: FireBreakdown }) {
                         className="flex items-start justify-between gap-3 rounded-lg border border-border/70 bg-muted/10 px-3 py-2.5 text-sm"
                       >
                         <div className="min-w-0">
-                          <p className="text-xs text-muted-foreground">
-                            Year {p.year}
-                          </p>
+                          <p className="text-xs text-muted-foreground">Year {p.year}</p>
                           <p className="break-all tabular-nums text-amber-800 dark:text-amber-300">
                             − {formatInr(p.goalsPaidReal)}
                           </p>
@@ -228,10 +201,7 @@ export function FireResultDetails({ result }: { result: FireBreakdown }) {
                       {result.projection
                         .filter((p) => p.goalsPaidReal > 0)
                         .map((p) => (
-                          <tr
-                            key={p.year}
-                            className="border-b border-border/60 last:border-0"
-                          >
+                          <tr key={p.year} className="border-b border-border/60 last:border-0">
                             <td className="py-2 pr-2 tabular-nums text-muted-foreground">
                               {p.year}
                             </td>

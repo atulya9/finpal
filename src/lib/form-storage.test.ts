@@ -98,11 +98,7 @@ describe('createFormStorage', () => {
       schema,
       defaults,
       prepare: (parsed) => {
-        if (
-          parsed &&
-          typeof parsed === 'object' &&
-          'legacy' in (parsed as object)
-        ) {
+        if (parsed && typeof parsed === 'object' && 'legacy' in (parsed as object)) {
           return null
         }
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {

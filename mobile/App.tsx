@@ -44,10 +44,7 @@ import { SchemaError } from './src/db/client'
 import { startAutoBackupCatchUp } from './src/backup/autoBackupDevice'
 import { darkColors, lightColors } from './src/theme'
 import type { TabParamList } from './src/navigation'
-import {
-  recordDebugError,
-  setDebugLogEnabled,
-} from './src/debug/capture'
+import { recordDebugError, setDebugLogEnabled } from './src/debug/capture'
 import {
   loadSettings,
   noteExistingLedger,
@@ -63,9 +60,7 @@ const Tab = createBottomTabNavigator<TabParamList>()
 export default function App() {
   const [boot, setBoot] = useState<AppSettings | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
-  const [initialRoute, setInitialRoute] = useState<'Add' | 'Activity' | null>(
-    null,
-  )
+  const [initialRoute, setInitialRoute] = useState<'Add' | 'Activity' | null>(null)
   const [activityRefresh, setActivityRefresh] = useState(0)
   const [entryFocus, setEntryFocus] = useState(0)
   const [welcomeDismissed, setWelcomeDismissed] = useState(false)
@@ -92,9 +87,11 @@ export default function App() {
         setInitialRoute(s.startupView === 'activity' ? 'Activity' : 'Add')
       } catch (error) {
         recordDebugError(error, 'boot', 'fatal')
-        setBootError(error instanceof SchemaError
-          ? error.message
-          : "Finpal couldn't open its data. Close and reopen the app.")
+        setBootError(
+          error instanceof SchemaError
+            ? error.message
+            : "Finpal couldn't open its data. Close and reopen the app.",
+        )
       } finally {
         await SplashScreen.hideAsync()
       }
@@ -134,7 +131,9 @@ export default function App() {
         <SafeAreaProvider style={{ flex: 1, backgroundColor: colors.background }}>
           <StatusBar style={dark ? 'light' : 'dark'} />
           <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
-            <Text style={{ color: colors.text, fontSize: 16, textAlign: 'center' }}>{bootError}</Text>
+            <Text style={{ color: colors.text, fontSize: 16, textAlign: 'center' }}>
+              {bootError}
+            </Text>
           </View>
         </SafeAreaProvider>
       </GestureHandlerRootView>
@@ -302,106 +301,107 @@ function ThemedApp({
       resume={gettingStarted === 'sms' && !scanNow}
       onBooked={onSmsBooked}
     >
-    <TourProvider navigationRef={navigationRef}>
-      <ToastProvider>
-      <NavigationContainer ref={navigationRef} theme={navTheme} onReady={() => setNavReady(true)}>
-        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-        <View style={{ flex: 1 }}>
-        <ScanStripFrame
-          onReview={(month) => navigationRef.navigate('Activity', {
-            screen: 'ActivityHome',
-            params: { review: true, month: month ?? undefined },
-          })}
-        >
-        <Tab.Navigator
-          key={initialRoute}
-          initialRouteName={initialRoute}
-          tabBar={(props) => <ScrollableTabBar {...props} />}
-          backBehavior="none"
-          screenOptions={{
-            headerShown: false,
-            animation: 'fade',
-          }}
-          screenListeners={{
-            state: (e) => {
-              const route = e.data.state?.routes[e.data.state.index]
-              if (route?.name === 'Add') {
-                setEntryFocus((n) => n + 1)
-              }
-              if (route?.name === 'Activity') {
-                setActivityRefresh((n) => n + 1)
-              }
-            },
-          }}
-        >
-          <Tab.Screen
-            name="Add"
-            options={{
-              title: 'Add',
-              tabBarIcon: ({ color, size }) => (
-                <Ionicons name="add-circle-outline" size={size} color={color} />
-              ),
-            }}
+      <TourProvider navigationRef={navigationRef}>
+        <ToastProvider>
+          <NavigationContainer
+            ref={navigationRef}
+            theme={navTheme}
+            onReady={() => setNavReady(true)}
           >
-            {() => (
-              <EntryScreen
-                focusKey={entryFocus}
-                onSaved={() => setActivityRefresh((n) => n + 1)}
+            <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+            <View style={{ flex: 1 }}>
+              <ScanStripFrame
+                onReview={(month) =>
+                  navigationRef.navigate('Activity', {
+                    screen: 'ActivityHome',
+                    params: { review: true, month: month ?? undefined },
+                  })
+                }
+              >
+                <Tab.Navigator
+                  key={initialRoute}
+                  initialRouteName={initialRoute}
+                  tabBar={(props) => <ScrollableTabBar {...props} />}
+                  backBehavior="none"
+                  screenOptions={{
+                    headerShown: false,
+                    animation: 'fade',
+                  }}
+                  screenListeners={{
+                    state: (e) => {
+                      const route = e.data.state?.routes[e.data.state.index]
+                      if (route?.name === 'Add') {
+                        setEntryFocus((n) => n + 1)
+                      }
+                      if (route?.name === 'Activity') {
+                        setActivityRefresh((n) => n + 1)
+                      }
+                    },
+                  }}
+                >
+                  <Tab.Screen
+                    name="Add"
+                    options={{
+                      title: 'Add',
+                      tabBarIcon: ({ color, size }) => (
+                        <Ionicons name="add-circle-outline" size={size} color={color} />
+                      ),
+                    }}
+                  >
+                    {() => (
+                      <EntryScreen
+                        focusKey={entryFocus}
+                        onSaved={() => setActivityRefresh((n) => n + 1)}
+                      />
+                    )}
+                  </Tab.Screen>
+                  <Tab.Screen
+                    name="Activity"
+                    options={{
+                      tabBarIcon: ({ color, size }) => (
+                        <Ionicons name="list" size={size} color={color} />
+                      ),
+                    }}
+                    listeners={({ navigation }) => ({
+                      // Only a second tap on Activity, while it is already showing.
+                      // Arriving from another tab must leave an open edit where it was.
+                      tabPress: () => {
+                        const state = navigation.getState()
+                        if (state.routes[state.index]?.name !== 'Activity') return
+                        returnActivityToCurrentMonth()
+                      },
+                    })}
+                  >
+                    {() => (
+                      <ActivityStack refreshKey={activityRefresh} resetKey={activityResetKey} />
+                    )}
+                  </Tab.Screen>
+                  <Tab.Screen
+                    name="Settings"
+                    options={{
+                      title: 'Customize',
+                      tabBarIcon: ({ color, size }) => (
+                        <Ionicons name="settings-outline" size={size} color={color} />
+                      ),
+                    }}
+                  >
+                    {() => <SettingsStack onStartupViewChange={onStartupViewChange} />}
+                  </Tab.Screen>
+                </Tab.Navigator>
+              </ScanStripFrame>
+              <Toast />
+              <TourOverlay />
+              <GettingStartedHost
+                navigationRef={navigationRef}
+                ready={navReady}
+                pending={gettingStarted}
+                intro={scanNow}
               />
-            )}
-          </Tab.Screen>
-          <Tab.Screen
-            name="Activity"
-            options={{
-              tabBarIcon: ({ color, size }) => (
-                <Ionicons name="list" size={size} color={color} />
-              ),
-            }}
-            listeners={({ navigation }) => ({
-              // Only a second tap on Activity, while it is already showing.
-              // Arriving from another tab must leave an open edit where it was.
-              tabPress: () => {
-                const state = navigation.getState()
-                if (state.routes[state.index]?.name !== 'Activity') return
-                returnActivityToCurrentMonth()
-              },
-            })}
-          >
-            {() => (
-              <ActivityStack
-                refreshKey={activityRefresh}
-                resetKey={activityResetKey}
-              />
-            )}
-          </Tab.Screen>
-          <Tab.Screen
-            name="Settings"
-            options={{
-              title: 'Customize',
-              tabBarIcon: ({ color, size }) => (
-                <Ionicons name="settings-outline" size={size} color={color} />
-              ),
-            }}
-          >
-            {() => (
-              <SettingsStack onStartupViewChange={onStartupViewChange} />
-            )}
-          </Tab.Screen>
-        </Tab.Navigator>
-        </ScanStripFrame>
-        <Toast />
-        <TourOverlay />
-        <GettingStartedHost
-          navigationRef={navigationRef}
-          ready={navReady}
-          pending={gettingStarted}
-          intro={scanNow}
-        />
-        <SmsSkippedNotice show={smsSkipped} />
-        </View>
-      </NavigationContainer>
-      </ToastProvider>
-    </TourProvider>
+              <SmsSkippedNotice show={smsSkipped} />
+            </View>
+          </NavigationContainer>
+        </ToastProvider>
+      </TourProvider>
     </OnboardingScanProvider>
   )
 }

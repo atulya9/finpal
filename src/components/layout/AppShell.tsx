@@ -19,7 +19,6 @@ function PageFallback() {
   )
 }
 
-
 const navItems: {
   to: string
   label: string

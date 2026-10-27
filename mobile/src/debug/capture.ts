@@ -41,9 +41,7 @@ function installExceptionsManager(
   }
 }
 
-function installErrorUtils(
-  onException: (error: unknown, isFatal: boolean) => void,
-): () => void {
+function installErrorUtils(onException: (error: unknown, isFatal: boolean) => void): () => void {
   const utils = (globalThis as { ErrorUtils?: Parameters<typeof wrapErrorUtils>[0] }).ErrorUtils
   if (!utils?.getGlobalHandler || !utils.setGlobalHandler) return () => {}
   return wrapErrorUtils(utils, onException)

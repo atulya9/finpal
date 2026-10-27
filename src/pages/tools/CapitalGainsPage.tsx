@@ -10,17 +10,11 @@ import {
   CapitalGainsResultDetails,
   CapitalGainsResultSummary,
 } from '@/components/capital-gains/CapitalGainsResults'
-import {
-  toCapitalGainsInput,
-  type CapitalGainsFormValues,
-} from '@/components/capital-gains/schema'
+import { toCapitalGainsInput, type CapitalGainsFormValues } from '@/components/capital-gains/schema'
 import { ToolDock } from '@/components/tools/ToolDock'
 import { ToolExplainer } from '@/components/tools/ToolExplainer'
 import { ToolSplit } from '@/components/tools/ToolSplit'
-import {
-  loadCapitalGainsValues,
-  saveCapitalGainsValues,
-} from '@/lib/capital-gains-storage'
+import { loadCapitalGainsValues, saveCapitalGainsValues } from '@/lib/capital-gains-storage'
 import { formatInr } from '@/lib/format'
 import { computeCapitalGains } from '@/capital-gains'
 
@@ -30,10 +24,13 @@ export function CapitalGainsPage() {
 
   const saveDebounced = useDebouncedSave(saveCapitalGainsValues)
 
-  const handleChange = useCallback((next: CapitalGainsFormValues) => {
-    setValues(next)
-    saveDebounced(next)
-  }, [saveDebounced])
+  const handleChange = useCallback(
+    (next: CapitalGainsFormValues) => {
+      setValues(next)
+      saveDebounced(next)
+    },
+    [saveDebounced],
+  )
 
   const result = useMemo(() => computeCapitalGains(toCapitalGainsInput(values)), [values])
   const hasActivity =
@@ -60,9 +57,9 @@ export function CapitalGainsPage() {
             Estimate tax on disposals for FY {result.financialYear} (AY {result.assessmentYear}).
             Choose the asset class so holding periods match the law: more than 12 months for listed
             equity / equity MF, more than 24 months for unlisted shares, property, and gold/bonds;
-            debt MF bought on/after 1 Apr 2023 is always short-term. Equity bought before 1 Feb 2018 may need tax
-            COA (grandfathering) in Cost — see per-sale hints. For full return tax (incl. salary),
-            use the{' '}
+            debt MF bought on/after 1 Apr 2023 is always short-term. Equity bought before 1 Feb 2018
+            may need tax COA (grandfathering) in Cost — see per-sale hints. For full return tax
+            (incl. salary), use the{' '}
             <Link
               to="/tools/income-tax"
               className="font-medium text-primary underline-offset-4 hover:underline"

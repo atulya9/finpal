@@ -1,10 +1,4 @@
-import type {
-  Control,
-  FieldErrors,
-  FieldPath,
-  FieldValues,
-  UseFormRegister,
-} from 'react-hook-form'
+import type { Control, FieldErrors, FieldPath, FieldValues, UseFormRegister } from 'react-hook-form'
 import { MoneyField } from '@/components/ui/money-field'
 import { compactToTaxEngineHra, type HraExemptionCompact } from '@/components/hra/mapping'
 import { HRA_METRO_CITIES_LABEL } from '@/lib/metro-cities'

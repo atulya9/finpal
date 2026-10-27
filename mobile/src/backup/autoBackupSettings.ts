@@ -33,9 +33,13 @@ export function syncAutoBackupTask(frequency: AutoBackupFrequency): Promise<void
       return
     }
     if (registered) {
-      const options = await TaskManager.getTaskOptionsAsync<BackgroundTask.BackgroundTaskOptions>(AUTO_BACKUP_TASK)
+      const options =
+        await TaskManager.getTaskOptionsAsync<BackgroundTask.BackgroundTaskOptions>(
+          AUTO_BACKUP_TASK,
+        )
       // Expo ignores registration options until an existing task is unregistered.
-      if (options.minimumInterval !== minimumInterval) await BackgroundTask.unregisterTaskAsync(AUTO_BACKUP_TASK)
+      if (options.minimumInterval !== minimumInterval)
+        await BackgroundTask.unregisterTaskAsync(AUTO_BACKUP_TASK)
     }
     await BackgroundTask.registerTaskAsync(AUTO_BACKUP_TASK, { minimumInterval })
   })
@@ -69,17 +73,26 @@ export function setBackupFrequency(frequency: AutoBackupFrequency): Promise<void
       await syncAutoBackupTask('off').catch(() => {})
       return
     }
-    await updateAutoBackupState({ frequency, turnedOffByRestore: false, ...(frequency === 'off' ? { lastError: null } : {}) })
+    await updateAutoBackupState({
+      frequency,
+      turnedOffByRestore: false,
+      ...(frequency === 'off' ? { lastError: null } : {}),
+    })
   })
 }
 
-export function setBackupLocation(location: BackupLocation, localFolder?: BackupFolder): Promise<void> {
-  return whileIdle(async () => updateAutoBackupState({
-    location,
-    ...(localFolder ? { localFolder } : {}),
-    // Moving to (or re-picking) a location fixes errors that belonged to the old one.
-    ...(await clearedError(['folder', 'sign-in', 'offline', 'storage-full'])),
-  }))
+export function setBackupLocation(
+  location: BackupLocation,
+  localFolder?: BackupFolder,
+): Promise<void> {
+  return whileIdle(async () =>
+    updateAutoBackupState({
+      location,
+      ...(localFolder ? { localFolder } : {}),
+      // Moving to (or re-picking) a location fixes errors that belonged to the old one.
+      ...(await clearedError(['folder', 'sign-in', 'offline', 'storage-full'])),
+    }),
+  )
 }
 
 /** A passphrase turns encryption on (or changes it); null turns it off and deletes the passphrase. */

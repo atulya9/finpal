@@ -18,10 +18,7 @@ export function MonthTrendChart({ months, selectedKey, onSelect }: Props) {
 
   const maxValue = Math.max(
     1,
-    ...months.flatMap((month) => [
-      toChartValue(month.incomePaise),
-      toChartValue(month.spendPaise),
-    ]),
+    ...months.flatMap((month) => [toChartValue(month.incomePaise), toChartValue(month.spendPaise)]),
   )
 
   const data = months.flatMap((month) => {

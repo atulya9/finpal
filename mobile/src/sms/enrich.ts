@@ -2,22 +2,45 @@ import { amountMatches } from '../filter/evaluate'
 import { smsConditionFromWhen, type SmsCondition } from '../filter/sms'
 import type { SenderClass } from './sender'
 import { senderMatchesPrefix } from './sender'
-import type { SmsEnrichment, SmsEnrichmentFacts, SmsRule, SmsRuleWhen, EnrichmentValues, MerchantPreference, EnrichmentEvidence } from './smsRule'
+import type {
+  SmsEnrichment,
+  SmsEnrichmentFacts,
+  SmsRule,
+  SmsRuleWhen,
+  EnrichmentValues,
+  MerchantPreference,
+  EnrichmentEvidence,
+} from './smsRule'
 import { merchantTokens, merchantHit, resolveMerchant, type MerchantHit } from './merchantIdentity'
 import { MERCHANT_CATALOG, MERCHANT_CATALOG_VERSION } from './merchantCatalog'
 
-export type { SmsEnrichment, SmsEnrichmentFacts, SmsRule, SmsRuleThen, SmsRuleWhen } from './smsRule'
+export type {
+  SmsEnrichment,
+  SmsEnrichmentFacts,
+  SmsRule,
+  SmsRuleThen,
+  SmsRuleWhen,
+} from './smsRule'
 
 /** The catalogue in user-rule shape, for rule tooling; resolution uses typed aliases. */
-export const SHIPPED_MERCHANT_RULES: readonly SmsRule[] = MERCHANT_CATALOG.map(merchant => ({
+export const SHIPPED_MERCHANT_RULES: readonly SmsRule[] = MERCHANT_CATALOG.map((merchant) => ({
   id: `shipped.${merchant.id.replace('merchant:', '')}`,
   source: 'shipped',
-  when: { merchantContains: merchant.aliases.map(alias => alias.value) },
-  then: { action: 'label', merchant: merchant.name, ...(merchant.category ? { category: merchant.category } : {}) },
+  when: { merchantContains: merchant.aliases.map((alias) => alias.value) },
+  then: {
+    action: 'label',
+    merchant: merchant.name,
+    ...(merchant.category ? { category: merchant.category } : {}),
+  },
 }))
 
 const KEEP: SmsEnrichment = {
-  action: 'keep', displayMerchant: null, categoryName: null, labelName: null, accountId: null, ruleId: null,
+  action: 'keep',
+  displayMerchant: null,
+  categoryName: null,
+  labelName: null,
+  accountId: null,
+  ruleId: null,
 }
 
 export { merchantTokens, merchantHit, vpaHandle } from './merchantIdentity'
@@ -118,7 +141,9 @@ export function ruleMatches(rule: SmsRule, facts: SmsEnrichmentFacts): MerchantH
 }
 
 /** `spend` is money out, `income` is money in. Any other kind list is not a direction. */
-function moneyDirection(kinds: NonNullable<SmsCondition['filter']['kinds']>): 'debit' | 'credit' | undefined {
+function moneyDirection(
+  kinds: NonNullable<SmsCondition['filter']['kinds']>,
+): 'debit' | 'credit' | undefined {
   if (kinds.length !== 1) return undefined
   if (kinds[0] === 'spend') return 'debit'
   if (kinds[0] === 'income') return 'credit'
@@ -154,11 +179,21 @@ export function enrichSms(
   options: { remembered?: MerchantPreference; overrides?: EnrichmentValues } = {},
 ): SmsEnrichment {
   const identity = resolveMerchant(facts.merchant)
-  const evidence = (source: EnrichmentEvidence['source'], id: string | null, reason: string): EnrichmentEvidence => ({
-    source, id, confidence: source === 'raw' ? 'unknown' : 'high', reason,
+  const evidence = (
+    source: EnrichmentEvidence['source'],
+    id: string | null,
+    reason: string,
+  ): EnrichmentEvidence => ({
+    source,
+    id,
+    confidence: source === 'raw' ? 'unknown' : 'high',
+    reason,
   })
   const result: SmsEnrichment = {
-    ...KEEP, merchantId: identity.id, merchantKey: identity.key, catalogueVersion: MERCHANT_CATALOG_VERSION,
+    ...KEEP,
+    merchantId: identity.id,
+    merchantKey: identity.key,
+    catalogueVersion: MERCHANT_CATALOG_VERSION,
     sourceDirection: facts.direction,
     fields: {
       displayMerchant: evidence('raw', null, 'Original payee from the bank text'),
@@ -177,14 +212,33 @@ export function enrichSms(
       const suggested = merchant.kind && facts.direction === 'debit' ? merchant.kind : undefined
       if (suggested) {
         result.kind = result.suggestedKind = suggested
-        fields.kind = evidence('catalogue', merchant.id, merchant.caution ?? 'Known transaction type for this merchant')
+        fields.kind = evidence(
+          'catalogue',
+          merchant.id,
+          merchant.caution ?? 'Known transaction type for this merchant',
+        )
       }
-      if (merchant.category && facts.direction === 'debit' && (suggested || !facts.kind || facts.kind === 'spend')) {
+      if (
+        merchant.category &&
+        facts.direction === 'debit' &&
+        (suggested || !facts.kind || facts.kind === 'spend')
+      ) {
         result.categoryKey = merchant.category
         result.categoryName = merchant.category
-        fields.category = evidence('catalogue', merchant.id, 'Known merchant service and completed expense')
+        fields.category = evidence(
+          'catalogue',
+          merchant.id,
+          'Known merchant service and completed expense',
+        )
       } else {
-        fields.category = { ...evidence('catalogue', merchant.id, merchant.caution ?? 'Category depends on the transaction purpose'), confidence: 'unknown' }
+        fields.category = {
+          ...evidence(
+            'catalogue',
+            merchant.id,
+            merchant.caution ?? 'Category depends on the transaction purpose',
+          ),
+          confidence: 'unknown',
+        }
       }
     }
   } else {
@@ -193,40 +247,60 @@ export function enrichSms(
       const hit = ruleMatches(rule, facts)
       if (!hit) continue
       const score = specificity(rule.when)
-      if (!best || score > best.score || score === best.score && hit.length > best.length) best = { rule, score, length: hit.length, index }
+      if (!best || score > best.score || (score === best.score && hit.length > best.length))
+        best = { rule, score, length: hit.length, index }
     }
     if (best) {
       Object.assign(result, fromThen(best.rule))
-      if (result.displayMerchant !== null) fields.displayMerchant = evidence('catalogue', best.rule.id, 'Matched shipped rule')
-      if (result.categoryName !== null) fields.category = evidence('catalogue', best.rule.id, 'Matched shipped rule')
+      if (result.displayMerchant !== null)
+        fields.displayMerchant = evidence('catalogue', best.rule.id, 'Matched shipped rule')
+      if (result.categoryName !== null)
+        fields.category = evidence('catalogue', best.rule.id, 'Matched shipped rule')
     }
   }
 
   function overlay(values: EnrichmentValues, source: 'remembered' | 'edit') {
     if (Object.hasOwn(values, 'displayMerchant')) {
       result.displayMerchant = values.displayMerchant ?? ''
-      fields.displayMerchant = evidence(source, identity.key, source === 'edit' ? 'Your edit to this transaction' : 'Your saved merchant preference')
+      fields.displayMerchant = evidence(
+        source,
+        identity.key,
+        source === 'edit' ? 'Your edit to this transaction' : 'Your saved merchant preference',
+      )
     }
     if (Object.hasOwn(values, 'categoryId')) {
       result.categoryId = values.categoryId ?? null
       result.categoryName = null
       result.categoryKey = null
-      fields.category = evidence(source, identity.key, source === 'edit' ? 'Your edit to this transaction' : 'Your saved merchant preference')
+      fields.category = evidence(
+        source,
+        identity.key,
+        source === 'edit' ? 'Your edit to this transaction' : 'Your saved merchant preference',
+      )
     }
     if (values.kind) {
       result.kind = values.kind
-      fields.kind = evidence(source, identity.key, source === 'edit' ? 'Your transaction type' : 'Your saved transaction type')
+      fields.kind = evidence(
+        source,
+        identity.key,
+        source === 'edit' ? 'Your transaction type' : 'Your saved transaction type',
+      )
     }
     if (typeof values.ignored === 'boolean') {
       result.ignored = values.ignored
-      fields.ignored = evidence(source, identity.key, source === 'edit' ? 'Your ignored setting' : 'Your saved ignored setting')
+      fields.ignored = evidence(
+        source,
+        identity.key,
+        source === 'edit' ? 'Your ignored setting' : 'Your saved ignored setting',
+      )
     }
   }
   if (options.remembered && options.remembered.key === identity.key) {
     overlay(options.remembered, 'remembered')
     if (options.remembered.labelIds) {
       result.labelIds = [...new Set(options.remembered.labelIds)]
-      if (result.labelIds.length) fields.label = evidence('remembered', identity.key, 'Your saved merchant labels')
+      if (result.labelIds.length)
+        fields.label = evidence('remembered', identity.key, 'Your saved merchant labels')
     }
   }
   let first = true
@@ -246,19 +320,25 @@ export function enrichSms(
     if (rule.then.action !== 'label') continue
     const then = rule.then
     if (then.merchant?.trim() && !claimed.has('name')) {
-      result.displayMerchant = then.merchant.trim(); claimed.add('name')
+      result.displayMerchant = then.merchant.trim()
+      claimed.add('name')
       fields.displayMerchant = evidence('rule', rule.id, 'Your merchant naming rule')
     }
     if (then.category?.trim() && !claimed.has('category')) {
-      result.categoryName = then.category.trim(); result.categoryKey = null; delete result.categoryId; claimed.add('category')
+      result.categoryName = then.category.trim()
+      result.categoryKey = null
+      delete result.categoryId
+      claimed.add('category')
       fields.category = evidence('rule', rule.id, 'Your category rule')
     }
     if (then.label?.trim() && !claimed.has('label')) {
-      result.labelName = then.label.trim(); claimed.add('label')
+      result.labelName = then.label.trim()
+      claimed.add('label')
       fields.label = evidence('rule', rule.id, 'Your label rule')
     }
     if (then.accountId?.trim() && !claimed.has('account')) {
-      result.accountId = then.accountId.trim(); claimed.add('account')
+      result.accountId = then.accountId.trim()
+      claimed.add('account')
       fields.account = evidence('rule', rule.id, 'Your account rule')
     }
   }

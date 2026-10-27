@@ -1,17 +1,15 @@
 import { useCallback, useMemo, useState } from 'react'
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
 import { Ionicons } from '@expo/vector-icons'
-import { loadAccountRecords, loadCategoryRecords, loadLabelRecords, loadSmsRules, saveUserSmsRules } from '../storage'
+import {
+  loadAccountRecords,
+  loadCategoryRecords,
+  loadLabelRecords,
+  loadSmsRules,
+  saveUserSmsRules,
+} from '../storage'
 import type { AccountRecord } from '../db/accounts'
 import { newId } from '../db/util'
 import {
@@ -169,16 +167,21 @@ export function SmsRulesScreen({ onBack }: Props) {
     setClause((current) => ({
       ...current,
       ifField,
-      condition: options.some((option) => option.id === current.condition) ? current.condition : options[0]!.id,
+      condition: options.some((option) => option.id === current.condition)
+        ? current.condition
+        : options[0]!.id,
       ifValue: '',
     }))
     setOpen(null)
   }
 
   const conditionOptions = conditionsFor(clause.ifField)
-  const conditionLabel = conditionOptions.find((option) => option.id === clause.condition)?.label ?? conditionOptions[0]!.label
+  const conditionLabel =
+    conditionOptions.find((option) => option.id === clause.condition)?.label ??
+    conditionOptions[0]!.label
   const ifLabel = IF_FIELDS.find((option) => option.id === clause.ifField)?.label ?? 'Amount'
-  const thenLabel = THEN_FIELDS.find((option) => option.id === clause.thenField)?.label ?? 'Category'
+  const thenLabel =
+    THEN_FIELDS.find((option) => option.id === clause.thenField)?.label ?? 'Category'
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -192,7 +195,9 @@ export function SmsRulesScreen({ onBack }: Props) {
       </View>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         {rules?.length === 0 ? (
-          <Text style={styles.note}>No rules yet. A new bank text still uses the built-in names.</Text>
+          <Text style={styles.note}>
+            No rules yet. A new bank text still uses the built-in names.
+          </Text>
         ) : null}
         {rules?.map((rule, index) => (
           <Card key={rule.id} style={styles.ruleCard}>
@@ -290,7 +295,13 @@ export function SmsRulesScreen({ onBack }: Props) {
                 ) : null}
               </View>
               <Suggestions
-                names={clause.thenField === 'category' ? categories : clause.thenField === 'label' ? labels : []}
+                names={
+                  clause.thenField === 'category'
+                    ? categories
+                    : clause.thenField === 'label'
+                      ? labels
+                      : []
+                }
                 selected={clause.thenValue}
                 onSelect={(thenValue) => setClause({ ...clause, thenValue })}
               />
@@ -357,7 +368,13 @@ function ClauseValue({
   const numeric = field === 'amount' || field === 'account'
   return (
     <TextValue
-      label={field === 'amount' ? 'Amount in rupees' : field === 'account' ? 'Account ending' : 'Match text'}
+      label={
+        field === 'amount'
+          ? 'Amount in rupees'
+          : field === 'account'
+            ? 'Account ending'
+            : 'Match text'
+      }
       value={value}
       placeholder={placeholderFor(field)}
       keyboard={numeric ? (field === 'amount' ? 'decimal-pad' : 'number-pad') : 'default'}
@@ -502,7 +519,11 @@ function Dropdown<T extends string>({
       >
         <View style={styles.dropdownRow}>
           <Text style={styles.dropdownValue}>{value}</Text>
-          <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
+          <Ionicons
+            name={open ? 'chevron-up' : 'chevron-down'}
+            size={18}
+            color={colors.textMuted}
+          />
         </View>
       </Pressable>
       {open ? (
@@ -515,7 +536,9 @@ function Dropdown<T extends string>({
               accessibilityRole="button"
               accessibilityLabel={option.label}
             >
-              <Text style={[styles.menuText, option.label === value && styles.menuTextOn]}>{option.label}</Text>
+              <Text style={[styles.menuText, option.label === value && styles.menuTextOn]}>
+                {option.label}
+              </Text>
             </Pressable>
           ))}
         </Card>
@@ -562,7 +585,12 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
       textAlignVertical: 'center',
     },
-    dropdownRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
+    dropdownRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: space.sm,
+    },
     dropdownValue: { flex: 1, fontSize: font.body, color: colors.text },
     menu: { borderRadius: radius.md },
     menuItem: { minHeight: touchMin, justifyContent: 'center', paddingHorizontal: space.md },

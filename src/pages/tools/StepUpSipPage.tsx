@@ -2,25 +2,16 @@ import { useCallback, useMemo, useState } from 'react'
 import { useDebouncedSave } from '@/hooks/useDebouncedSave'
 import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
-import {
-  StepUpSipFormProvider,
-  StepUpSipInputsCard,
-} from '@/components/step-up-sip/StepUpSipForm'
+import { StepUpSipFormProvider, StepUpSipInputsCard } from '@/components/step-up-sip/StepUpSipForm'
 import {
   StepUpSipResultDetails,
   StepUpSipResultSummary,
 } from '@/components/step-up-sip/StepUpSipResults'
-import {
-  toStepUpSipInput,
-  type StepUpSipFormValues,
-} from '@/components/step-up-sip/schema'
+import { toStepUpSipInput, type StepUpSipFormValues } from '@/components/step-up-sip/schema'
 import { ToolDock } from '@/components/tools/ToolDock'
 import { ToolExplainer } from '@/components/tools/ToolExplainer'
 import { ToolSplit } from '@/components/tools/ToolSplit'
-import {
-  loadStepUpSipValues,
-  saveStepUpSipValues,
-} from '@/lib/step-up-sip-storage'
+import { loadStepUpSipValues, saveStepUpSipValues } from '@/lib/step-up-sip-storage'
 import { formatInr } from '@/lib/format'
 import { computeStepUpSip } from '@/step-up-sip'
 
@@ -30,19 +21,20 @@ export function StepUpSipPage() {
 
   const saveDebounced = useDebouncedSave(saveStepUpSipValues)
 
-  const handleChange = useCallback((next: StepUpSipFormValues) => {
-    setValues(next)
-    saveDebounced(next)
-  }, [saveDebounced])
+  const handleChange = useCallback(
+    (next: StepUpSipFormValues) => {
+      setValues(next)
+      saveDebounced(next)
+    },
+    [saveDebounced],
+  )
 
   const result = useMemo(() => computeStepUpSip(toStepUpSipInput(values)), [values])
   const hasAmounts = values.monthlySip > 0 || values.initialCorpus > 0
   const hasTenure = values.years != null && values.years > 0
   const hasPlan = hasAmounts && hasTenure
   const showReal =
-    values.showInflationAdjusted &&
-    values.inflationPercent != null &&
-    values.inflationPercent > 0
+    values.showInflationAdjusted && values.inflationPercent != null && values.inflationPercent > 0
 
   const canSendToFire = hasAmounts
 

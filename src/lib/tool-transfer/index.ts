@@ -28,11 +28,7 @@ export {
   toConsumedNotice,
 } from './storage'
 
-export {
-  applyAdvanceTaxTransfer,
-  applyIncomeTaxTransfer,
-  applyFireTransfer,
-} from './apply'
+export { applyAdvanceTaxTransfer, applyIncomeTaxTransfer, applyFireTransfer } from './apply'
 
 export {
   buildIncomeTaxToAdvanceTaxTransfer,

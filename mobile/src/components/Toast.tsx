@@ -1,13 +1,5 @@
 import { useEffect, useRef } from 'react'
-import {
-  Animated,
-  Easing,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native'
+import { Animated, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { useToast, useToastState } from '../ToastContext'
@@ -37,8 +29,7 @@ export function Toast() {
 
   // Same math as ScrollableTabBar's wrap: safe-area padding + row height,
   // then float a step above it.
-  const bottom =
-    Math.max(insets.bottom, 8) + touchMin + TAB_BAR_ROW_PAD + space.xs
+  const bottom = Math.max(insets.bottom, 8) + touchMin + TAB_BAR_ROW_PAD + space.xs
 
   return (
     <View pointerEvents="box-none" style={[styles.root, { bottom }]}>
@@ -97,10 +88,7 @@ function ToastPill({ toast }: { toast: ToastData }) {
       ]}
     >
       <Text
-        style={[
-          styles.message,
-          { color: scheme === 'light' ? colors.background : colors.text },
-        ]}
+        style={[styles.message, { color: scheme === 'light' ? colors.background : colors.text }]}
       >
         {toast.message}
       </Text>
@@ -115,8 +103,7 @@ function ToastPill({ toast }: { toast: ToastData }) {
             style={[
               styles.actionText,
               {
-                color:
-                  scheme === 'light' ? colors.primaryMuted : colors.primary,
+                color: scheme === 'light' ? colors.primaryMuted : colors.primary,
               },
             ]}
           >

@@ -46,21 +46,43 @@ async function storedMessages(): Promise<IncomingSms[]> {
   const { getDb } = await import('../db/client')
   const db = await getDb()
   const rows = await db.getAllAsync<{
-    message_id: string; sender: string; body: string; received_at: number
+    message_id: string
+    sender: string
+    body: string
+    received_at: number
   }>(`SELECT message_id, sender, body, received_at FROM sms_events
       ORDER BY received_at ASC, message_id ASC`)
-  return rows.map(row => ({ id: row.message_id, sender: row.sender, body: row.body, receivedAt: row.received_at, source: 'saved' }))
+  return rows.map((row) => ({
+    id: row.message_id,
+    sender: row.sender,
+    body: row.body,
+    receivedAt: row.received_at,
+    source: 'saved',
+  }))
 }
 
 /** The source store survives inbox cleanup. One source SMS should be replayed once. */
-export function mergeSmsSources(saved: readonly IncomingSms[], inbox: readonly IncomingSms[]): IncomingSms[] {
+export function mergeSmsSources(
+  saved: readonly IncomingSms[],
+  inbox: readonly IncomingSms[],
+): IncomingSms[] {
   const messages = [...saved]
-  const identities = new Set(saved.map(message => message.id))
-  const content = new Set(saved.map(message => JSON.stringify([
-    message.sender.trim().toUpperCase(), message.body.trim(), message.receivedAt,
-  ])))
+  const identities = new Set(saved.map((message) => message.id))
+  const content = new Set(
+    saved.map((message) =>
+      JSON.stringify([
+        message.sender.trim().toUpperCase(),
+        message.body.trim(),
+        message.receivedAt,
+      ]),
+    ),
+  )
   for (const message of inbox) {
-    const key = JSON.stringify([message.sender.trim().toUpperCase(), message.body.trim(), message.receivedAt])
+    const key = JSON.stringify([
+      message.sender.trim().toUpperCase(),
+      message.body.trim(),
+      message.receivedAt,
+    ])
     if (identities.has(message.id) || content.has(key)) continue
     messages.push(message)
     identities.add(message.id)
@@ -73,7 +95,11 @@ async function deviceInbox(
   native: InboxNative,
   onProgress: (progress: SmsReloadProgress) => void,
 ): Promise<{ messages: IncomingSms[]; skipped: number } | null> {
-  if (typeof native.countInbox !== 'function' || (typeof native.readInboxPage !== 'function' && typeof native.readInboxAfter !== 'function')) return null
+  if (
+    typeof native.countInbox !== 'function' ||
+    (typeof native.readInboxPage !== 'function' && typeof native.readInboxAfter !== 'function')
+  )
+    return null
   const total = await native.countInbox()
   onProgress({ phase: 'reading', done: 0, total })
   const messages: IncomingSms[] = []
@@ -83,10 +109,16 @@ async function deviceInbox(
   // so a page can cover more rows than it returns.
   let done = 0
   for (let offset = 0; offset < total; offset += PAGE) {
-    const page = native.readInboxAfter ? await native.readInboxAfter(cursorDate, cursorId, PAGE) : await native.readInboxPage!(offset, PAGE)
+    const page = native.readInboxAfter
+      ? await native.readInboxAfter(cursorDate, cursorId, PAGE)
+      : await native.readInboxPage!(offset, PAGE)
     messages.push(...readBatch(page))
     if (Array.isArray(page) && page.length) {
-      const last = page[page.length - 1] as { cursorDate?: number; cursorId?: string; scanned?: number }
+      const last = page[page.length - 1] as {
+        cursorDate?: number
+        cursorId?: string
+        scanned?: number
+      }
       cursorDate = last.cursorDate ?? cursorDate
       cursorId = last.cursorId ?? cursorId
       done += typeof last.scanned === 'number' ? last.scanned : page.length
@@ -128,8 +160,10 @@ export async function reloadSmsInbox(
     const timing: SmsReloadTiming = { readingMs: 0, bookingMs: 0, linkingMs: 0 }
     let phaseStarted = Date.now()
     const native = requireOptionalNativeModule<InboxNative>('FinpalSms')
-    const inbox = native && access.platform === 'android' && access.read
-      ? await deviceInbox(native, onProgress) : null
+    const inbox =
+      native && access.platform === 'android' && access.read
+        ? await deviceInbox(native, onProgress)
+        : null
     const saved = await storedMessages()
     const source: SmsReloadSource = inbox ? (saved.length ? 'combined' : 'inbox') : 'saved'
     const messages = inbox ? mergeSmsSources(saved, inbox.messages) : saved

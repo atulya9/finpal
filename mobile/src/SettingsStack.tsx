@@ -26,28 +26,20 @@ const screenOptions = {
   gestureEnabled: true,
 }
 
-export function SettingsStack({
-  onStartupViewChange,
-}: {
-  onStartupViewChange?: () => void
-}) {
+export function SettingsStack({ onStartupViewChange }: { onStartupViewChange?: () => void }) {
   return (
     <Stack.Navigator screenOptions={screenOptions}>
       <Stack.Screen name="SettingsHome">
         {() => <SettingsScreen onStartupViewChange={onStartupViewChange} />}
       </Stack.Screen>
       <Stack.Screen name="Categories">
-        {({ navigation }) => (
-          <CategoriesScreen onBack={() => navigation.goBack()} />
-        )}
+        {({ navigation }) => <CategoriesScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
       <Stack.Screen name="CategoryEditor">
         {(props) => <CategoryEditorRoute {...props} />}
       </Stack.Screen>
       <Stack.Screen name="Accounts">
-        {({ navigation }) => (
-          <AccountsScreen onBack={() => navigation.goBack()} />
-        )}
+        {({ navigation }) => <AccountsScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
       <Stack.Screen name="AccountEditor">
         {({ navigation, route }) => (
@@ -59,9 +51,7 @@ export function SettingsStack({
         )}
       </Stack.Screen>
       <Stack.Screen name="Budgets">
-        {({ navigation }) => (
-          <BudgetsScreen onBack={() => navigation.goBack()} />
-        )}
+        {({ navigation }) => <BudgetsScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
       <Stack.Screen name="BudgetEditor">
         {({ navigation, route }) => (
@@ -73,39 +63,25 @@ export function SettingsStack({
         )}
       </Stack.Screen>
       <Stack.Screen name="Labels">
-        {({ navigation }) => (
-          <LabelsScreen onBack={() => navigation.goBack()} />
-        )}
+        {({ navigation }) => <LabelsScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
       <Stack.Screen name="SmsRules">
-        {({ navigation }) => (
-          <SmsRulesScreen onBack={() => navigation.goBack()} />
-        )}
+        {({ navigation }) => <SmsRulesScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
       <Stack.Screen name="Backup">
-        {({ navigation }) => (
-          <BackupScreen onBack={() => navigation.goBack()} />
-        )}
+        {({ navigation }) => <BackupScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
       <Stack.Screen name="Privacy">
-        {({ navigation }) => (
-          <PrivacyScreen onBack={() => navigation.goBack()} />
-        )}
+        {({ navigation }) => <PrivacyScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
       <Stack.Screen name="Shortcuts">
-        {({ navigation }) => (
-          <ShortcutsScreen onBack={() => navigation.goBack()} />
-        )}
+        {({ navigation }) => <ShortcutsScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
       <Stack.Screen name="Notifications">
-        {({ navigation }) => (
-          <NotificationsScreen onBack={() => navigation.goBack()} />
-        )}
+        {({ navigation }) => <NotificationsScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
       <Stack.Screen name="Tours">
-        {({ navigation }) => (
-          <ToursScreen onBack={() => navigation.goBack()} />
-        )}
+        {({ navigation }) => <ToursScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
     </Stack.Navigator>
   )

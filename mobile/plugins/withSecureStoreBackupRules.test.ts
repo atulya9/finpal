@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { applyBackupRuleAttributes, backupRulesXml, dataExtractionRulesXml } from './withSecureStoreBackupRules'
+import {
+  applyBackupRuleAttributes,
+  backupRulesXml,
+  dataExtractionRulesXml,
+} from './withSecureStoreBackupRules'
 
 describe('withSecureStoreBackupRules', () => {
   it('excludes only SecureStore so the ledger and settings stay in OS backups', () => {

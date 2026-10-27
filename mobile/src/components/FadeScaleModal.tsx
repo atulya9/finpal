@@ -1,12 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  Animated,
-  Easing,
-  Modal,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native'
+import { Animated, Easing, Modal, Pressable, StyleSheet, View } from 'react-native'
 import { useTheme } from '../ThemeContext'
 
 type Props = {
@@ -57,19 +50,11 @@ export function FadeScaleModal({
   if (!shown) return null
 
   return (
-    <Modal
-      visible
-      transparent
-      animationType="none"
-      onRequestClose={onRequestClose}
-    >
+    <Modal visible transparent animationType="none" onRequestClose={onRequestClose}>
       <View style={styles.root} accessibilityLabel={accessibilityLabel}>
         <Animated.View
           pointerEvents={visible ? 'auto' : 'none'}
-          style={[
-            styles.backdropFill,
-            { backgroundColor: colors.overlay, opacity: progress },
-          ]}
+          style={[styles.backdropFill, { backgroundColor: colors.overlay, opacity: progress }]}
         >
           <Pressable
             style={StyleSheet.absoluteFill}

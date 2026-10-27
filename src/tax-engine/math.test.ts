@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  computeSurcharge,
-  surchargeRateForIncome,
-  taxLtcg112A,
-  taxOtherCapitalGains,
-} from './math'
+import { computeSurcharge, surchargeRateForIncome, taxLtcg112A, taxOtherCapitalGains } from './math'
 import { FY_2026_27 } from './fy2026-27/rules'
 
 describe('surchargeRateForIncome', () => {

@@ -78,8 +78,8 @@ export function ShortcutsScreen({ onBack }: Props) {
         <BackButton label="Customize" onPress={onBack} />
         <Text style={styles.heading}>Shortcuts</Text>
         <Text style={styles.subheading}>
-          iPhone does not let an app read Messages. A Shortcut can pass a new
-          bank text when it arrives. Nothing is uploaded.
+          iPhone does not let an app read Messages. A Shortcut can pass a new bank text when it
+          arrives. Nothing is uploaded.
         </Text>
       </View>
 
@@ -87,10 +87,7 @@ export function ShortcutsScreen({ onBack }: Props) {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-        >
+        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <Text style={styles.lead}>About five minutes, once.</Text>
           <Text style={styles.section}>Set up</Text>
           <View style={styles.card}>
@@ -114,15 +111,17 @@ export function ShortcutsScreen({ onBack }: Props) {
           <Text style={styles.section}>If a text does not arrive</Text>
           <View style={styles.card}>
             {shortcutMisses().map((line) => (
-              <Text key={line} style={styles.body}>{line}</Text>
+              <Text key={line} style={styles.body}>
+                {line}
+              </Text>
             ))}
           </View>
 
           <Text style={styles.section}>Paste a text</Text>
           <View style={styles.card}>
             <Text style={styles.body}>
-              For a text the Shortcut missed. Finpal asks you to confirm it,
-              because the bank header is not in the paste.
+              For a text the Shortcut missed. Finpal asks you to confirm it, because the bank header
+              is not in the paste.
             </Text>
             <TextInput
               value={draft}

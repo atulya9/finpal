@@ -47,21 +47,12 @@ export function monthDetailBackLabel(month: string): string {
 }
 
 /** Catalog name for the facet. Accounts use `formatAccountShort`. */
-export function monthDetailFacetName(
-  facet: HistoryFacet,
-  catalogs: MonthDetailCatalogs,
-): string {
+export function monthDetailFacetName(facet: HistoryFacet, catalogs: MonthDetailCatalogs): string {
   if (facet.kind === 'category') {
-    return trimmedName(
-      catalogs.categories.find((item) => item.id === facet.id)?.name,
-      'category',
-    )
+    return trimmedName(catalogs.categories.find((item) => item.id === facet.id)?.name, 'category')
   }
   if (facet.kind === 'label') {
-    return trimmedName(
-      catalogs.labels.find((item) => item.id === facet.id)?.name,
-      'label',
-    )
+    return trimmedName(catalogs.labels.find((item) => item.id === facet.id)?.name, 'label')
   }
   const account = catalogs.accounts.find((item) => item.id === facet.id)
   if (!account) return FALLBACK_NAME.account
@@ -103,16 +94,10 @@ export function monthDetailRows(
   const filters = filtersForHistoryFacet(defaultFilters(), facet, catalogs)
   return rows
     .filter((item) => transactionMatchesFilters(item, filters, []))
-    .sort(
-      (a, b) =>
-        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-    )
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 }
 
-function trimmedName(
-  name: string | undefined,
-  kind: HistoryFacet['kind'],
-): string {
+function trimmedName(name: string | undefined, kind: HistoryFacet['kind']): string {
   const trimmed = name?.trim() ?? ''
   return trimmed || FALLBACK_NAME[kind]
 }

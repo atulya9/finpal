@@ -22,7 +22,11 @@ vi.mock('@noble/hashes/sha2.js', { spy: true })
 const PASSPHRASE = 'a private ledger passphrase'
 const KDF = { N: 2 ** 10, r: 8, p: 1 }
 const DB_BYTES = Uint8Array.from({ length: 256 }, (_, index) => index)
-const SETTINGS = { appearance: 'dark', amoled: true, extra: { text: 'खर्च café 🧾', values: [null, false, 42] } }
+const SETTINGS = {
+  appearance: 'dark',
+  amoled: true,
+  extra: { text: 'खर्च café 🧾', values: [null, false, 42] },
+}
 const CREATED_AT = '2026-10-19T12:34:56.000Z'
 
 function create(overrides: Partial<Parameters<typeof createBackup>[0]> = {}) {
@@ -81,15 +85,23 @@ function withHeader(value: unknown): Uint8Array {
 // Independently wrap payloads, including malformed ones, with Node crypto.
 function withPayload(payload: Uint8Array, mode = 'encrypted'): Uint8Array {
   if (mode === 'unencrypted') {
-    return pack(Buffer.from(JSON.stringify({
-      ...unencryptedHeader, sha256: createHash('sha256').update(payload).digest('hex'),
-    })), payload)
+    return pack(
+      Buffer.from(
+        JSON.stringify({
+          ...unencryptedHeader,
+          sha256: createHash('sha256').update(payload).digest('hex'),
+        }),
+      ),
+      payload,
+    )
   }
   const aad = file.subarray(0, cipherOffset(file))
   const key = scryptSync(PASSPHRASE, Buffer.from(header.salt, 'base64'), 32, KDF)
   const cipher = createCipheriv('aes-256-gcm', key, Buffer.from(header.nonce, 'base64'))
   cipher.setAAD(aad)
-  return new Uint8Array(Buffer.concat([aad, cipher.update(payload), cipher.final(), cipher.getAuthTag()]))
+  return new Uint8Array(
+    Buffer.concat([aad, cipher.update(payload), cipher.final(), cipher.getAuthTag()]),
+  )
 }
 
 function expectCode(action: () => unknown, code: BackupError['code']) {
@@ -135,30 +147,42 @@ describe('backup container', () => {
 
   it('rejects a wrong passphrase with a user-facing BackupError', async () => {
     await expect(open(file, 'the wrong passphrase')).rejects.toMatchObject({
-      name: 'BackupError', code: 'wrong-passphrase-or-corrupt', message: expect.any(String),
+      name: 'BackupError',
+      code: 'wrong-passphrase-or-corrupt',
+      message: expect.any(String),
     })
     await expect(open(file, '')).rejects.toMatchObject({ code: 'wrong-passphrase-or-corrupt' })
   })
 
   it('requires a passphrase for an encrypted backup before deriving a key', async () => {
     await expect(openBackup({ file, maxSchemaVersion: 19 })).rejects.toMatchObject({
-      code: 'passphrase-required', message: 'Enter the passphrase for this backup.',
+      code: 'passphrase-required',
+      message: 'Enter the passphrase for this backup.',
     })
     expect(scryptAsync).not.toHaveBeenCalled()
   })
 
-  it.each(['header', 'ciphertext', 'tag'] as const)('rejects a flipped byte in the %s', async (part) => {
-    const damaged = file.slice()
-    const index = part === 'header'
-      ? Buffer.from(file).indexOf(Buffer.from(CREATED_AT)) + 3
-      : part === 'ciphertext' ? cipherOffset(file) : file.length - 1
-    damaged[index] ^= 1
-    await expect(open(damaged)).rejects.toMatchObject({ code: 'wrong-passphrase-or-corrupt' })
-  })
+  it.each(['header', 'ciphertext', 'tag'] as const)(
+    'rejects a flipped byte in the %s',
+    async (part) => {
+      const damaged = file.slice()
+      const index =
+        part === 'header'
+          ? Buffer.from(file).indexOf(Buffer.from(CREATED_AT)) + 3
+          : part === 'ciphertext'
+            ? cipherOffset(file)
+            : file.length - 1
+      damaged[index] ^= 1
+      await expect(open(damaged)).rejects.toMatchObject({ code: 'wrong-passphrase-or-corrupt' })
+    },
+  )
 
   it('authenticates the exact header encoding, not re-serialized JSON', async () => {
     const reordered = { ...header, createdAt: header.createdAt }
-    const changed = pack(Buffer.from(JSON.stringify(reordered, null, 2)), file.subarray(cipherOffset(file)))
+    const changed = pack(
+      Buffer.from(JSON.stringify(reordered, null, 2)),
+      file.subarray(cipherOffset(file)),
+    )
     expect(readBackupHeader(changed)).toEqual(header)
     await expect(open(changed)).rejects.toMatchObject({ code: 'wrong-passphrase-or-corrupt' })
   })
@@ -174,8 +198,9 @@ describe('backup container', () => {
   it('rejects a newer schema before scrypt, even with a high-cost header', async () => {
     const newer = withHeader({ ...header, schemaVersion: 20, kdf: { ...header.kdf, N: 2 ** 16 } })
     const onProgress = vi.fn()
-    await expect(openBackup({ file: newer, passphrase: PASSPHRASE, maxSchemaVersion: 19, onProgress }))
-      .rejects.toMatchObject({ code: 'newer-schema' })
+    await expect(
+      openBackup({ file: newer, passphrase: PASSPHRASE, maxSchemaVersion: 19, onProgress }),
+    ).rejects.toMatchObject({ code: 'newer-schema' })
     expect(scryptAsync).not.toHaveBeenCalled()
     expect(onProgress).not.toHaveBeenCalled()
   })
@@ -183,9 +208,15 @@ describe('backup container', () => {
   it('rejects a pre-release schema before scrypt', async () => {
     const older = withHeader({ ...header, schemaVersion: 19 })
     const onProgress = vi.fn()
-    await expect(openBackup({
-      file: older, passphrase: PASSPHRASE, maxSchemaVersion: 20, minSchemaVersion: 20, onProgress,
-    })).rejects.toMatchObject({
+    await expect(
+      openBackup({
+        file: older,
+        passphrase: PASSPHRASE,
+        maxSchemaVersion: 20,
+        minSchemaVersion: 20,
+        onProgress,
+      }),
+    ).rejects.toMatchObject({
       code: 'pre-release',
       message: "This backup is from a pre-release build of Finpal and can't be restored.",
     })
@@ -203,19 +234,32 @@ describe('backup container', () => {
     const onCreateProgress = vi.fn()
     const created = await create({ onProgress: onCreateProgress })
     const onOpenProgress = vi.fn()
-    await openBackup({ file: created, passphrase: PASSPHRASE, maxSchemaVersion: 19, onProgress: onOpenProgress })
+    await openBackup({
+      file: created,
+      passphrase: PASSPHRASE,
+      maxSchemaVersion: 19,
+      onProgress: onOpenProgress,
+    })
     for (const callback of [onCreateProgress, onOpenProgress]) {
       expect(callback).toHaveBeenCalled()
       expect(callback).toHaveBeenLastCalledWith(1)
       expect(callback.mock.calls.every(([fraction]) => fraction >= 0 && fraction <= 1)).toBe(true)
     }
-    expect(vi.mocked(scryptAsync).mock.calls.map((call) => call[2].onProgress))
-      .toEqual([onCreateProgress, onOpenProgress])
+    expect(vi.mocked(scryptAsync).mock.calls.map((call) => call[2].onProgress)).toEqual([
+      onCreateProgress,
+      onOpenProgress,
+    ])
   })
 
   it('uses the production KDF defaults', async () => {
     const created = await create({ kdfParams: undefined })
-    expect(readEncryptedHeader(created).kdf).toEqual({ name: 'scrypt', N: 2 ** 15, r: 8, p: 1, dkLen: 32 })
+    expect(readEncryptedHeader(created).kdf).toEqual({
+      name: 'scrypt',
+      N: 2 ** 15,
+      r: 8,
+      p: 1,
+      dkLen: 32,
+    })
     expect((await open(created)).contents.dbBytes).toEqual(DB_BYTES)
   })
 
@@ -223,7 +267,7 @@ describe('backup container', () => {
     const kdf = { N: 2 ** 16, r: 8, p: 1 }
     const created = await create({ kdfParams: kdf })
     expect((await open(created)).contents).toEqual({ dbBytes: DB_BYTES, settings: SETTINGS })
-    for (const [, ,options] of vi.mocked(scryptAsync).mock.calls) {
+    for (const [, , options] of vi.mocked(scryptAsync).mock.calls) {
       expect(options.maxmem).toBe(128 * kdf.r * (kdf.N + kdf.p + 1))
     }
   })
@@ -266,41 +310,60 @@ describe('backup container', () => {
     expect(view).toEqual(file)
   })
 
-  it.each([null, [], 'opaque settings', 7, false])('accepts JSON settings %j and an empty database', async (settings) => {
-    const created = await create({ settings, dbBytes: new Uint8Array() })
-    expect((await open(created)).contents).toEqual({ settings, dbBytes: new Uint8Array() })
-  })
+  it.each([null, [], 'opaque settings', 7, false])(
+    'accepts JSON settings %j and an empty database',
+    async (settings) => {
+      const created = await create({ settings, dbBytes: new Uint8Array() })
+      expect((await open(created)).contents).toEqual({ settings, dbBytes: new Uint8Array() })
+    },
+  )
 
   it('rejects non-serializable settings rather than emitting an unreadable backup', async () => {
-    await expect(create({ settings: undefined })).rejects.toThrow('Backup settings must be valid JSON.')
+    await expect(create({ settings: undefined })).rejects.toThrow(
+      'Backup settings must be valid JSON.',
+    )
     expect(scryptAsync).not.toHaveBeenCalled()
   })
 
   it('rejects a random source that returns the wrong number of bytes', async () => {
-    await expect(create({ randomBytes: () => new Uint8Array(1) })).rejects.toThrow('Could not generate backup randomness.')
+    await expect(create({ randomBytes: () => new Uint8Array(1) })).rejects.toThrow(
+      'Could not generate backup randomness.',
+    )
     expect(scryptAsync).not.toHaveBeenCalled()
   })
 
   it('requires injected randomness when encrypting', async () => {
-    await expect(create({ randomBytes: undefined })).rejects.toThrow('Could not generate backup randomness.')
+    await expect(create({ randomBytes: undefined })).rejects.toThrow(
+      'Could not generate backup randomness.',
+    )
     expect(scryptAsync).not.toHaveBeenCalled()
   })
 
   it.each([
-    { schemaVersion: -1 }, { schemaVersion: 1.5 }, { schemaVersion: Number.MAX_SAFE_INTEGER + 1 },
-    { schemaVersion: NaN }, { schemaVersion: Infinity },
-    { createdAt: '' }, { createdAt: 'not a date' }, { createdAt: '2026-10-19'.padEnd(65, ' ') },
-    { kdfParams: { ...KDF, N: 2 ** 9 } }, { kdfParams: { ...KDF, N: 2 ** 17 } },
-    { kdfParams: { ...KDF, N: 1025 } }, { kdfParams: { ...KDF, r: 16 } },
+    { schemaVersion: -1 },
+    { schemaVersion: 1.5 },
+    { schemaVersion: Number.MAX_SAFE_INTEGER + 1 },
+    { schemaVersion: NaN },
+    { schemaVersion: Infinity },
+    { createdAt: '' },
+    { createdAt: 'not a date' },
+    { createdAt: '2026-10-19'.padEnd(65, ' ') },
+    { kdfParams: { ...KDF, N: 2 ** 9 } },
+    { kdfParams: { ...KDF, N: 2 ** 17 } },
+    { kdfParams: { ...KDF, N: 1025 } },
+    { kdfParams: { ...KDF, r: 16 } },
     { kdfParams: { ...KDF, p: 4 } },
-  ])('rejects invalid caller metadata %j with a plain Error before randomness or scrypt', async (overrides) => {
-    const random = vi.fn((length: number) => randomBytes(length))
-    const result = create({ ...overrides, randomBytes: random })
-    await expect(result).rejects.toBeInstanceOf(Error)
-    await expect(result).rejects.not.toBeInstanceOf(BackupError)
-    expect(random).not.toHaveBeenCalled()
-    expect(scryptAsync).not.toHaveBeenCalled()
-  })
+  ])(
+    'rejects invalid caller metadata %j with a plain Error before randomness or scrypt',
+    async (overrides) => {
+      const random = vi.fn((length: number) => randomBytes(length))
+      const result = create({ ...overrides, randomBytes: random })
+      await expect(result).rejects.toBeInstanceOf(Error)
+      await expect(result).rejects.not.toBeInstanceOf(BackupError)
+      expect(random).not.toHaveBeenCalled()
+      expect(scryptAsync).not.toHaveBeenCalled()
+    },
+  )
 })
 
 describe('unencrypted backups', () => {
@@ -321,9 +384,15 @@ describe('unencrypted backups', () => {
     for (const key of ['kdf', 'salt', 'nonce']) expect(result.header).not.toHaveProperty(key)
     expect(isEncrypted(result.header)).toBe(false)
     expect(result.contents).toEqual({ dbBytes: DB_BYTES, settings: SETTINGS })
-    const settingsLength = new DataView(payload.buffer, payload.byteOffset, payload.byteLength).getUint32(0, false)
+    const settingsLength = new DataView(
+      payload.buffer,
+      payload.byteOffset,
+      payload.byteLength,
+    ).getUint32(0, false)
     expect(settingsLength).toBe(Buffer.byteLength(JSON.stringify(SETTINGS)))
-    expect(Buffer.from(payload.subarray(4, 4 + settingsLength)).toString('utf8')).toBe(JSON.stringify(SETTINGS))
+    expect(Buffer.from(payload.subarray(4, 4 + settingsLength)).toString('utf8')).toBe(
+      JSON.stringify(SETTINGS),
+    )
     expect(payload.subarray(4 + settingsLength)).toEqual(DB_BYTES)
     result.contents.dbBytes.fill(0)
     expect(created).toEqual(original)
@@ -332,53 +401,89 @@ describe('unencrypted backups', () => {
   })
 
   it('ignores a supplied passphrase when opening an unencrypted backup', async () => {
-    expect((await open(unencryptedFile, 'ignored passphrase')).contents).toEqual({ dbBytes: DB_BYTES, settings: SETTINGS })
+    expect((await open(unencryptedFile, 'ignored passphrase')).contents).toEqual({
+      dbBytes: DB_BYTES,
+      settings: SETTINGS,
+    })
     expect(scryptAsync).not.toHaveBeenCalled()
   })
 
-  it.each(['Uint8Array', 'Buffer'])('does not mutate an input %s view when wiping plaintext', async (type) => {
-    const storage = type === 'Buffer' ? Buffer.alloc(unencryptedFile.length + 27, 99) : new Uint8Array(unencryptedFile.length + 27).fill(99)
-    storage.set(unencryptedFile, 13)
-    const original = new Uint8Array(storage)
-    const view = storage.subarray(13, 13 + unencryptedFile.length)
-    expect((await openBackup({ file: view, maxSchemaVersion: 19 })).contents).toEqual({ dbBytes: DB_BYTES, settings: SETTINGS })
-    expect(new Uint8Array(storage)).toEqual(original)
-  })
-
-  it.each(['payload', 'header'] as const)('rejects a flipped %s byte', async (part) => {
-    const damaged = unencryptedFile.slice()
-    const index = part === 'payload' ? damaged.length - 1 : Buffer.from(damaged).indexOf(Buffer.from(unencryptedHeader.sha256))
-    damaged[index] ^= 1
-    await expect(openBackup({ file: damaged, maxSchemaVersion: 19 })).rejects.toMatchObject({
-      code: 'wrong-passphrase-or-corrupt', message: 'This backup is damaged.',
-    })
-  })
-
-  it.each(['', 'g'.repeat(64), 'A'.repeat(64), '0'.repeat(63), '0'.repeat(65), '0'.repeat(64) + '\n'])(
-    'rejects malformed checksum hex %j', async (checksum) => {
-      const damaged = pack(Buffer.from(JSON.stringify({ ...unencryptedHeader, sha256: checksum })), unencryptedFile.subarray(cipherOffset(unencryptedFile)))
-      await expect(openBackup({ file: damaged, maxSchemaVersion: 19 })).rejects.toMatchObject({
-        code: 'wrong-passphrase-or-corrupt', message: 'This backup is damaged.',
+  it.each(['Uint8Array', 'Buffer'])(
+    'does not mutate an input %s view when wiping plaintext',
+    async (type) => {
+      const storage =
+        type === 'Buffer'
+          ? Buffer.alloc(unencryptedFile.length + 27, 99)
+          : new Uint8Array(unencryptedFile.length + 27).fill(99)
+      storage.set(unencryptedFile, 13)
+      const original = new Uint8Array(storage)
+      const view = storage.subarray(13, 13 + unencryptedFile.length)
+      expect((await openBackup({ file: view, maxSchemaVersion: 19 })).contents).toEqual({
+        dbBytes: DB_BYTES,
+        settings: SETTINGS,
       })
+      expect(new Uint8Array(storage)).toEqual(original)
     },
   )
 
+  it.each(['payload', 'header'] as const)('rejects a flipped %s byte', async (part) => {
+    const damaged = unencryptedFile.slice()
+    const index =
+      part === 'payload'
+        ? damaged.length - 1
+        : Buffer.from(damaged).indexOf(Buffer.from(unencryptedHeader.sha256))
+    damaged[index] ^= 1
+    await expect(openBackup({ file: damaged, maxSchemaVersion: 19 })).rejects.toMatchObject({
+      code: 'wrong-passphrase-or-corrupt',
+      message: 'This backup is damaged.',
+    })
+  })
+
+  it.each([
+    '',
+    'g'.repeat(64),
+    'A'.repeat(64),
+    '0'.repeat(63),
+    '0'.repeat(65),
+    '0'.repeat(64) + '\n',
+  ])('rejects malformed checksum hex %j', async (checksum) => {
+    const damaged = pack(
+      Buffer.from(JSON.stringify({ ...unencryptedHeader, sha256: checksum })),
+      unencryptedFile.subarray(cipherOffset(unencryptedFile)),
+    )
+    await expect(openBackup({ file: damaged, maxSchemaVersion: 19 })).rejects.toMatchObject({
+      code: 'wrong-passphrase-or-corrupt',
+      message: 'This backup is damaged.',
+    })
+  })
+
   it('checks newer schemas before hashing the payload or checking the checksum', async () => {
-    const newer = pack(Buffer.from(JSON.stringify({ ...unencryptedHeader, schemaVersion: 20, sha256: 'bad hex' })), new Uint8Array())
-    await expect(openBackup({ file: newer, maxSchemaVersion: 19 })).rejects.toMatchObject({ code: 'newer-schema' })
+    const newer = pack(
+      Buffer.from(JSON.stringify({ ...unencryptedHeader, schemaVersion: 20, sha256: 'bad hex' })),
+      new Uint8Array(),
+    )
+    await expect(openBackup({ file: newer, maxSchemaVersion: 19 })).rejects.toMatchObject({
+      code: 'newer-schema',
+    })
     expect(sha256).not.toHaveBeenCalled()
     expect(scryptAsync).not.toHaveBeenCalled()
   })
 
   it.each(['kdf', 'salt', 'nonce', 'extra'])('rejects an unexpected %s key', (key) => {
-    expectCode(() => readBackupHeader(withHeader({ ...unencryptedHeader, [key]: true })), 'not-a-backup')
+    expectCode(
+      () => readBackupHeader(withHeader({ ...unencryptedHeader, [key]: true })),
+      'not-a-backup',
+    )
   })
 
-  it.each(['format', 'app', 'encryption', 'schemaVersion', 'createdAt', 'sha256'])('rejects a missing %s key', (key) => {
-    const invalid: Record<string, unknown> = { ...unencryptedHeader }
-    delete invalid[key]
-    expectCode(() => readBackupHeader(withHeader(invalid)), 'not-a-backup')
-  })
+  it.each(['format', 'app', 'encryption', 'schemaVersion', 'createdAt', 'sha256'])(
+    'rejects a missing %s key',
+    (key) => {
+      const invalid: Record<string, unknown> = { ...unencryptedHeader }
+      delete invalid[key]
+      expectCode(() => readBackupHeader(withHeader(invalid)), 'not-a-backup')
+    },
+  )
 })
 
 describe('header validation without a passphrase', () => {
@@ -391,12 +496,15 @@ describe('header validation without a passphrase', () => {
     const badMagic = file.slice()
     badMagic[0] ^= 1
     const invalidFiles: Uint8Array[] = [new Uint8Array(), randomBytes(50), badMagic]
-    for (const length of [1, 7, 8, 11, 12, cipherOffset(file) - 1]) invalidFiles.push(file.subarray(0, length))
+    for (const length of [1, 7, 8, 11, 12, cipherOffset(file) - 1])
+      invalidFiles.push(file.subarray(0, length))
     for (const invalid of invalidFiles) {
       expectCode(() => readBackupHeader(invalid), 'not-a-backup')
       await expect(open(invalid)).rejects.toMatchObject({ code: 'not-a-backup' })
     }
-    await expect(open(file.subarray(0, cipherOffset(file) + 15))).rejects.toMatchObject({ code: 'not-a-backup' })
+    await expect(open(file.subarray(0, cipherOffset(file) + 15))).rejects.toMatchObject({
+      code: 'not-a-backup',
+    })
     expect(scryptAsync).not.toHaveBeenCalled()
   })
 
@@ -408,7 +516,9 @@ describe('header validation without a passphrase', () => {
 
   it('accepts a 4096-byte header but rejects a larger valid JSON header before parsing', () => {
     const json = JSON.stringify(header)
-    expect(readBackupHeader(pack(Buffer.from(json.padEnd(4096, ' ')), new Uint8Array()))).toEqual(header)
+    expect(readBackupHeader(pack(Buffer.from(json.padEnd(4096, ' ')), new Uint8Array()))).toEqual(
+      header,
+    )
     const oversized = pack(Buffer.from(json.padEnd(4097, ' ')), new Uint8Array())
     const parse = vi.spyOn(JSON, 'parse')
     try {
@@ -423,24 +533,46 @@ describe('header validation without a passphrase', () => {
   it('rejects invalid JSON and invalid UTF-8', () => {
     const invalidUtf8 = Buffer.from(JSON.stringify(header))
     invalidUtf8[invalidUtf8.indexOf('finpal')] = 0xff
-    for (const bytes of [Buffer.from('{'), Buffer.from([0xff]), Buffer.from('null'), Buffer.from('[]'), invalidUtf8]) {
+    for (const bytes of [
+      Buffer.from('{'),
+      Buffer.from([0xff]),
+      Buffer.from('null'),
+      Buffer.from('[]'),
+      invalidUtf8,
+    ]) {
       expectCode(() => readBackupHeader(pack(bytes, new Uint8Array())), 'not-a-backup')
     }
   })
 
-  it.each(['format', 'app', 'encryption', 'schemaVersion', 'createdAt', 'kdf', 'salt', 'nonce'])('rejects a missing %s', (field) => {
-    const invalid: Record<string, unknown> = { ...header }
-    delete invalid[field]
-    expectCode(() => readBackupHeader(withHeader(invalid)), 'not-a-backup')
-  })
+  it.each(['format', 'app', 'encryption', 'schemaVersion', 'createdAt', 'kdf', 'salt', 'nonce'])(
+    'rejects a missing %s',
+    (field) => {
+      const invalid: Record<string, unknown> = { ...header }
+      delete invalid[field]
+      expectCode(() => readBackupHeader(withHeader(invalid)), 'not-a-backup')
+    },
+  )
 
   it.each([
-    ['format', '1'], ['app', 1], ['encryption', null], ['schemaVersion', '19'], ['schemaVersion', -1],
-    ['schemaVersion', 1.5], ['schemaVersion', Number.MAX_SAFE_INTEGER + 1],
-    ['createdAt', null], ['createdAt', ''], ['createdAt', 'not a date'],
-    ['salt', []], ['nonce', 12], ['kdf', null], ['kdf', []],
+    ['format', '1'],
+    ['app', 1],
+    ['encryption', null],
+    ['schemaVersion', '19'],
+    ['schemaVersion', -1],
+    ['schemaVersion', 1.5],
+    ['schemaVersion', Number.MAX_SAFE_INTEGER + 1],
+    ['createdAt', null],
+    ['createdAt', ''],
+    ['createdAt', 'not a date'],
+    ['salt', []],
+    ['nonce', 12],
+    ['kdf', null],
+    ['kdf', []],
   ])('rejects a mistyped or invalid %s (%j)', (field, value) => {
-    expectCode(() => readBackupHeader(withHeader({ ...header, [field as string]: value })), 'not-a-backup')
+    expectCode(
+      () => readBackupHeader(withHeader({ ...header, [field as string]: value })),
+      'not-a-backup',
+    )
   })
 
   it('limits createdAt to 64 characters even when a longer date is parseable', async () => {
@@ -464,21 +596,44 @@ describe('header validation without a passphrase', () => {
 
   it('rejects extra header or KDF keys', () => {
     expectCode(() => readBackupHeader(withHeader({ ...header, extra: true })), 'not-a-backup')
-    expectCode(() => readBackupHeader(withHeader({ ...header, kdf: { ...header.kdf, extra: true } })), 'not-a-backup')
+    expectCode(
+      () => readBackupHeader(withHeader({ ...header, kdf: { ...header.kdf, extra: true } })),
+      'not-a-backup',
+    )
   })
 
-  it.each([{ format: 0 }, { format: 2 }, { app: 'other' }, { encryption: 'unknown' }])('rejects an unsupported container %j', async (fields) => {
-    const invalid = withHeader({ ...header, ...fields })
-    expectCode(() => readBackupHeader(invalid), 'unsupported-format')
-    await expect(open(invalid)).rejects.toMatchObject({ code: 'unsupported-format' })
-    expect(scryptAsync).not.toHaveBeenCalled()
-  })
+  it.each([{ format: 0 }, { format: 2 }, { app: 'other' }, { encryption: 'unknown' }])(
+    'rejects an unsupported container %j',
+    async (fields) => {
+      const invalid = withHeader({ ...header, ...fields })
+      expectCode(() => readBackupHeader(invalid), 'unsupported-format')
+      await expect(open(invalid)).rejects.toMatchObject({ code: 'unsupported-format' })
+      expect(scryptAsync).not.toHaveBeenCalled()
+    },
+  )
 
   it.each([
-    { name: 'pbkdf2' }, { N: 2 ** 24 }, { N: 2 ** 32 + 2 }, { N: 1025 },
-    { N: 2 ** 17 }, { N: 2 ** 9 }, { N: 0 }, { N: 1 }, { N: -2 }, { N: 2.5 },
-    { r: 16 }, { r: 9 }, { r: 0 }, { r: -1 }, { r: 1.5 },
-    { p: 4 }, { p: 3 }, { p: 0 }, { p: -1 }, { p: 1.5 }, { dkLen: 16 },
+    { name: 'pbkdf2' },
+    { N: 2 ** 24 },
+    { N: 2 ** 32 + 2 },
+    { N: 1025 },
+    { N: 2 ** 17 },
+    { N: 2 ** 9 },
+    { N: 0 },
+    { N: 1 },
+    { N: -2 },
+    { N: 2.5 },
+    { r: 16 },
+    { r: 9 },
+    { r: 0 },
+    { r: -1 },
+    { r: 1.5 },
+    { p: 4 },
+    { p: 3 },
+    { p: 0 },
+    { p: -1 },
+    { p: 1.5 },
+    { dkLen: 16 },
   ])('rejects unsupported or hostile KDF parameters %j before scrypt', async (fields) => {
     const invalid = withHeader({ ...header, kdf: { ...header.kdf, ...fields } })
     expectCode(() => readBackupHeader(invalid), 'unsupported-format')
@@ -492,41 +647,67 @@ describe('header validation without a passphrase', () => {
     expect(scryptAsync).not.toHaveBeenCalled()
   })
 
-  it.each(['salt', 'nonce'] as const)('rejects malformed, noncanonical, and wrong-length base64 %s', (field) => {
-    const length = field === 'salt' ? 16 : 12
-    const invalid = ['', '!!!!', header[field] + '\n', header[field].slice(0, -1),
-      Buffer.alloc(length - 1).toString('base64'), Buffer.alloc(length + 1).toString('base64')]
-    if (field === 'salt') invalid.push('AAAAAAAAAAAAAAAAAAAAAB==') // Nonzero unused padding bits.
-    for (const value of invalid) {
-      expectCode(() => readBackupHeader(withHeader({ ...header, [field]: value })), 'not-a-backup')
-    }
-  })
+  it.each(['salt', 'nonce'] as const)(
+    'rejects malformed, noncanonical, and wrong-length base64 %s',
+    (field) => {
+      const length = field === 'salt' ? 16 : 12
+      const invalid = [
+        '',
+        '!!!!',
+        header[field] + '\n',
+        header[field].slice(0, -1),
+        Buffer.alloc(length - 1).toString('base64'),
+        Buffer.alloc(length + 1).toString('base64'),
+      ]
+      if (field === 'salt') invalid.push('AAAAAAAAAAAAAAAAAAAAAB==') // Nonzero unused padding bits.
+      for (const value of invalid) {
+        expectCode(
+          () => readBackupHeader(withHeader({ ...header, [field]: value })),
+          'not-a-backup',
+        )
+      }
+    },
+  )
 })
 
 describe.each(['encrypted', 'unencrypted'])('%s payload validation', (mode) => {
   it.each([0, 1, 2, 3])('rejects a payload with only %i bytes', async (length) => {
-    await expect(open(withPayload(new Uint8Array(length), mode))).rejects.toMatchObject({ code: 'wrong-passphrase-or-corrupt' })
+    await expect(open(withPayload(new Uint8Array(length), mode))).rejects.toMatchObject({
+      code: 'wrong-passphrase-or-corrupt',
+    })
   })
 
   it.each([1, 100, 0xffffffff])('rejects an out-of-bounds settings length %i', async (length) => {
     const payload = Buffer.alloc(4)
     payload.writeUInt32BE(length)
-    await expect(open(withPayload(payload, mode))).rejects.toMatchObject({ code: 'wrong-passphrase-or-corrupt' })
+    await expect(open(withPayload(payload, mode))).rejects.toMatchObject({
+      code: 'wrong-passphrase-or-corrupt',
+    })
   })
 
   it.each([
-    Buffer.from(''), Buffer.from('{'), Buffer.from([0xff]), Buffer.from('undefined'),
+    Buffer.from(''),
+    Buffer.from('{'),
+    Buffer.from([0xff]),
+    Buffer.from('undefined'),
     Buffer.from([0x22, 0xc0, 0x80, 0x22]), // Invalid UTF-8 inside otherwise valid JSON quotes.
   ])('rejects invalid settings JSON %j', async (settings) => {
     const prefix = Buffer.alloc(4)
     prefix.writeUInt32BE(settings.length)
-    await expect(open(withPayload(Buffer.concat([prefix, settings, DB_BYTES]), mode)))
-      .rejects.toMatchObject({ code: 'wrong-passphrase-or-corrupt' })
+    await expect(
+      open(withPayload(Buffer.concat([prefix, settings, DB_BYTES]), mode)),
+    ).rejects.toMatchObject({ code: 'wrong-passphrase-or-corrupt' })
   })
 })
 
 describe('passphrases and file names', () => {
-  it.each(['', 'short', 'a'.repeat(MIN_PASSPHRASE_LENGTH - 1), ' '.repeat(20), '\t\n \u00a0'.repeat(4)])('rejects a weak passphrase %j before deriving a key', async (passphrase) => {
+  it.each([
+    '',
+    'short',
+    'a'.repeat(MIN_PASSPHRASE_LENGTH - 1),
+    ' '.repeat(20),
+    '\t\n \u00a0'.repeat(4),
+  ])('rejects a weak passphrase %j before deriving a key', async (passphrase) => {
     await expect(create({ passphrase })).rejects.toMatchObject({ code: 'weak-passphrase' })
     expect(scryptAsync).not.toHaveBeenCalled()
   })
@@ -535,13 +716,18 @@ describe('passphrases and file names', () => {
     const passphrase = ' abcdef '
     const created = await create({ passphrase })
     expect((await open(created, passphrase)).contents.settings).toEqual(SETTINGS)
-    await expect(open(created, passphrase.trim())).rejects.toMatchObject({ code: 'wrong-passphrase-or-corrupt' })
+    await expect(open(created, passphrase.trim())).rejects.toMatchObject({
+      code: 'wrong-passphrase-or-corrupt',
+    })
   })
 
   it('normalizes NFC and NFD passphrases consistently in both directions', async () => {
     const nfc = 'é'.repeat(MIN_PASSPHRASE_LENGTH)
     const nfd = nfc.normalize('NFD')
-    for (const [createdWith, openedWith] of [[nfc, nfd], [nfd, nfc]]) {
+    for (const [createdWith, openedWith] of [
+      [nfc, nfd],
+      [nfd, nfc],
+    ]) {
       const created = await create({ passphrase: createdWith })
       expect((await open(created, openedWith)).contents.dbBytes).toEqual(DB_BYTES)
     }
@@ -554,7 +740,11 @@ describe('passphrases and file names', () => {
 
   it('formats a local date and time with zero-padding', () => {
     expect(BACKUP_FILE_EXTENSION).toBe('.finpal')
-    expect(backupFileName(new Date(2026, 0, 2, 3, 4, 59))).toBe('finpal-backup-2026-01-02-0304.finpal')
-    expect(backupFileName(new Date(2026, 9, 19, 23, 58))).toBe('finpal-backup-2026-10-19-2358.finpal')
+    expect(backupFileName(new Date(2026, 0, 2, 3, 4, 59))).toBe(
+      'finpal-backup-2026-01-02-0304.finpal',
+    )
+    expect(backupFileName(new Date(2026, 9, 19, 23, 58))).toBe(
+      'finpal-backup-2026-10-19-2358.finpal',
+    )
   })
 })

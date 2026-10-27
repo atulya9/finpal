@@ -49,7 +49,8 @@ export function GettingStartedHost({ navigationRef, ready, pending, intro }: Pro
     const optedOut = skipped === 'getting-started-sms-intro'
     // The scan can finish minutes in. Don't pull the user off what they are
     // doing: the finish waits until they are on Activity (Review takes them there).
-    if (!optedOut && id !== 'none' && id !== 'getting-started' && place !== 'Activity:ActivityHome') return
+    if (!optedOut && id !== 'none' && id !== 'getting-started' && place !== 'Activity:ActivityHome')
+      return
     finished.current = true
     // Run once, even if skipped. Getting started replaces the "short tour" prompts.
     void updateSettings({

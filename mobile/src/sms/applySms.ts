@@ -10,7 +10,12 @@ import { decideSmsCapture, type IncomingSms, type OpenSms } from './capture'
 import type { SmsBook } from './draft'
 import { blockedSenderPrefixes, enrichSms, type SmsEnrichment } from './enrich'
 import { enrichmentFacts } from './enrichmentFacts'
-import { messageEnrichment, enrichmentCategoryId, applyEnrichmentProjection, recordSecondaryEnrichment } from '../db/smsEnrichment'
+import {
+  messageEnrichment,
+  enrichmentCategoryId,
+  applyEnrichmentProjection,
+  recordSecondaryEnrichment,
+} from '../db/smsEnrichment'
 import { linkBookAccounts } from './linkAccounts'
 import { smsMatchSince } from './matchWindow'
 import { AMOUNT_CAP_PAISE, parseSms, type SmsParse, type SmsReview } from './parseSms'
@@ -18,23 +23,11 @@ import type { SmsRule } from './smsRule'
 import { readParsedEvent, saveSmsEvent, seenSmsEvent } from './events'
 import { reconcileSmsReversals } from './reversals'
 
-const INSTRUMENTS: readonly TxInstrument[] = [
-  'upi',
-  'card',
-  'neft',
-  'imps',
-  'cash',
-  'other',
-]
+const INSTRUMENTS: readonly TxInstrument[] = ['upi', 'card', 'neft', 'imps', 'cash', 'other']
 
 function parseKind(value: string): TxKind {
   if (value === 'invest') return 'transfer'
-  if (
-    value === 'spend' ||
-    value === 'income' ||
-    value === 'transfer' ||
-    value === 'unknown'
-  ) {
+  if (value === 'spend' || value === 'income' || value === 'transfer' || value === 'unknown') {
     return value
   }
   return 'unknown'
@@ -121,20 +114,22 @@ async function loadRecentSms(
     reference,
     reference,
   )
-  const messages = rows.length ? await db.getAllAsync<{
-    message_id: string
-    transaction_id: string
-    sender: string
-    body: string
-    received_at: number
-    parsed_json: string | null
-  }>(
-    `SELECT m.message_id, m.transaction_id, e.sender, e.body, e.received_at, e.parsed_json
+  const messages = rows.length
+    ? await db.getAllAsync<{
+        message_id: string
+        transaction_id: string
+        sender: string
+        body: string
+        received_at: number
+        parsed_json: string | null
+      }>(
+        `SELECT m.message_id, m.transaction_id, e.sender, e.body, e.received_at, e.parsed_json
      FROM sms_messages m JOIN sms_events e ON e.message_id = m.message_id
      WHERE m.transaction_id IN (${rows.map(() => '?').join(',')})
      ORDER BY e.received_at, m.message_id`,
-    ...rows.map((row) => row.id),
-  ) : []
+        ...rows.map((row) => row.id),
+      )
+    : []
   return rows.map((row) => ({
     id: row.id,
     originRef: row.origin_ref,
@@ -143,17 +138,25 @@ async function loadRecentSms(
     amountPaise: row.amount_paise,
     accountLast4: row.account_last4,
     institution:
-      row.account_icon_key && isAccountIconKey(row.account_icon_key)
-        ? row.account_icon_key
-        : null,
+      row.account_icon_key && isAccountIconKey(row.account_icon_key) ? row.account_icon_key : null,
     counterpartyLast4: row.counterparty_last4,
-    counterpartyInstitution: row.counterparty_icon_key && isAccountIconKey(row.counterparty_icon_key)
-      ? row.counterparty_icon_key : null,
+    counterpartyInstitution:
+      row.counterparty_icon_key && isAccountIconKey(row.counterparty_icon_key)
+        ? row.counterparty_icon_key
+        : null,
     receivedAt: Date.parse(row.received_at),
-    messages: messages.filter((sms) => sms.transaction_id === row.id).map((sms) => ({
-      id: sms.message_id, sender: sms.sender, body: sms.body, receivedAt: sms.received_at,
-      parsed: (() => { const p = readParsedEvent(sms.parsed_json, sms.sender, sms.body); return p.outcome === 'movement' ? p : undefined })(),
-    })),
+    messages: messages
+      .filter((sms) => sms.transaction_id === row.id)
+      .map((sms) => ({
+        id: sms.message_id,
+        sender: sms.sender,
+        body: sms.body,
+        receivedAt: sms.received_at,
+        parsed: (() => {
+          const p = readParsedEvent(sms.parsed_json, sms.sender, sms.body)
+          return p.outcome === 'movement' ? p : undefined
+        })(),
+      })),
     upiRef: row.upi_ref,
     instrument: parseInstrument(row.instrument),
     ignored: row.ignored_at != null,
@@ -305,25 +308,28 @@ async function storeReview(
       : 0
   let accountId: string | null = null
   if (review.accountLast4 && review.institution) {
-    const linked = await linkBookAccounts({
-      action: 'book',
-      kind: 'spend',
-      direction: review.direction ?? 'debit',
-      amountPaise,
-      accountId: null,
-      counterpartyAccountId: null,
-      accountLast4: review.accountLast4,
-      counterpartyLast4: null,
-      merchant: review.merchant,
-      instrument: review.instrument ?? 'other',
-      upiRef: null,
-      balanceAfterPaise: review.balanceAfterPaise,
-      institution: review.institution,
-      counterpartyInstitution: null,
-      counterpartyIsCard: false,
-      creditCard: review.creditCard,
-      confidence: 'low',
-    }, db)
+    const linked = await linkBookAccounts(
+      {
+        action: 'book',
+        kind: 'spend',
+        direction: review.direction ?? 'debit',
+        amountPaise,
+        accountId: null,
+        counterpartyAccountId: null,
+        accountLast4: review.accountLast4,
+        counterpartyLast4: null,
+        merchant: review.merchant,
+        instrument: review.instrument ?? 'other',
+        upiRef: null,
+        balanceAfterPaise: review.balanceAfterPaise,
+        institution: review.institution,
+        counterpartyInstitution: null,
+        counterpartyIsCard: false,
+        creditCard: review.creditCard,
+        confidence: 'low',
+      },
+      db,
+    )
     accountId = linked.accountId
   }
   const chosenAccount = await savedAccountId(db, enrichment.accountId)
@@ -335,7 +341,8 @@ async function storeReview(
   await attachRuleLabel(db, id, enrichment)
   await db.runAsync(
     'INSERT INTO sms_messages (message_id, transaction_id) VALUES (?, ?)',
-    message.id, id,
+    message.id,
+    id,
   )
   await applyEnrichmentProjection(db, id, message.id, enrichment)
   return true
@@ -359,11 +366,7 @@ async function replaceSms(
   const existing = await db.getFirstAsync<{
     note: string | null
     merchant: string | null
-  }>(
-    'SELECT note, merchant FROM transactions WHERE id = ? AND origin = ?',
-    id,
-    'sms',
-  )
+  }>('SELECT note, merchant FROM transactions WHERE id = ? AND origin = ?', id, 'sms')
   const autoName = existing?.merchant
     ? enrichSms(
         {
@@ -499,19 +502,25 @@ export async function applySmsInTransaction(
   options: { replay?: boolean; rules?: readonly SmsRule[] } = {},
 ): Promise<boolean> {
   if (!message.id) return false
-  if (!options.replay && await seenSmsEvent(db, message)) return false
-  const rules = options.rules ?? await loadSmsRules(db)
+  if (!options.replay && (await seenSmsEvent(db, message))) return false
+  const rules = options.rules ?? (await loadSmsRules(db))
   // Most inbox texts are not bank texts. Parsing is pure, so drop them before any query.
   const parsed = parseSms(message, { blockedSenderPrefixes: blockedSenderPrefixes(rules) })
   if (parsed.outcome === 'ignore') return false
   const seen = await db.getFirstAsync<{ id: string }>(
     `SELECT message_id AS id FROM sms_messages WHERE message_id = ?
      UNION ALL SELECT id FROM transactions WHERE origin = 'sms' AND origin_ref = ? LIMIT 1`,
-    message.id, message.id,
+    message.id,
+    message.id,
   )
   if (seen) return false
   await saveSmsEvent(db, message, parsed)
-  const enrichment = await messageEnrichment(db, message.id, enrichmentFacts(parsed, message.sender, message.body)!, rules)
+  const enrichment = await messageEnrichment(
+    db,
+    message.id,
+    enrichmentFacts(parsed, message.sender, message.body)!,
+    rules,
+  )
   if (enrichment.action === 'ignore') {
     await db.runAsync("UPDATE sms_events SET outcome='ignored' WHERE message_id=?", message.id)
     return false
@@ -522,15 +531,20 @@ export async function applySmsInTransaction(
   }
   if (parsed.outcome === 'reversal') {
     const matched = await reconcileSmsReversals(db)
-    const linked = await db.getFirstAsync<{ event_id: string }>('SELECT event_id FROM sms_reversal_links WHERE event_id = ?', message.id)
-    if (!linked) await storeReview(db, message, { ...asStoredReview(parsed), direction: 'credit' }, enrichment)
+    const linked = await db.getFirstAsync<{ event_id: string }>(
+      'SELECT event_id FROM sms_reversal_links WHERE event_id = ?',
+      message.id,
+    )
+    if (!linked)
+      await storeReview(db, message, { ...asStoredReview(parsed), direction: 'credit' }, enrichment)
     return matched || !linked
   }
   if (parsed.outcome === 'review') {
     return storeReview(db, message, asStoredReview(parsed), enrichment)
   }
   const [linkRows, open] = await Promise.all([
-    loadAccountLinkRows(db), loadRecentSms(smsMatchSince(message.receivedAt), parsed.upiRef, parsed.amountPaise, db),
+    loadAccountLinkRows(db),
+    loadRecentSms(smsMatchSince(message.receivedAt), parsed.upiRef, parsed.amountPaise, db),
   ])
   const decision = decideSmsCapture(message, matchableIdentities(linkRows), open)
   if (decision.type === 'skip') return false
@@ -555,7 +569,8 @@ export async function applySmsInTransaction(
   await attachRuleLabel(db, id, enrichment)
   await db.runAsync(
     'INSERT INTO sms_messages (message_id, transaction_id) VALUES (?, ?)',
-    message.id, id,
+    message.id,
+    id,
   )
   // An attached alert is a second leg; the transaction's first message decides how it looks.
   if (decision.type === 'attach') await recordSecondaryEnrichment(db, message.id, enrichment)

@@ -110,9 +110,7 @@ export function parseAppSettings(raw: unknown): AppSettings {
   const record = asRecord(raw)
   if (!record) return freshSettings()
   const appearance: AppearancePreference =
-    record.appearance === 'light' || record.appearance === 'dark'
-      ? record.appearance
-      : 'system'
+    record.appearance === 'light' || record.appearance === 'dark' ? record.appearance : 'system'
   return {
     startupView: record.startupView === 'activity' ? 'activity' : 'entry',
     appearance,

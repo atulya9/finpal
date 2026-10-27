@@ -85,12 +85,14 @@ export function scrubReportEvent<T extends ReportEvent>(event: T): T | null {
     if (next.logentry) {
       next.logentry = {
         ...next.logentry,
-        message: typeof next.logentry.message === 'string'
-          ? scrubDebugText(next.logentry.message)
-          : next.logentry.message,
-        formatted: typeof next.logentry.formatted === 'string'
-          ? scrubDebugText(next.logentry.formatted)
-          : next.logentry.formatted,
+        message:
+          typeof next.logentry.message === 'string'
+            ? scrubDebugText(next.logentry.message)
+            : next.logentry.message,
+        formatted:
+          typeof next.logentry.formatted === 'string'
+            ? scrubDebugText(next.logentry.formatted)
+            : next.logentry.formatted,
       }
     }
     if (next.exception?.values) {
@@ -159,10 +161,12 @@ export function stopDebugReports(): void {
   readySender = null
   const pending = senderPromise
   senderPromise = null
-  void pending?.then((sender) => {
-    if (!sender || closing !== session) return
-    return sender.close()
-  }).catch(() => {})
+  void pending
+    ?.then((sender) => {
+      if (!sender || closing !== session) return
+      return sender.close()
+    })
+    .catch(() => {})
 }
 
 function openReports(): Promise<ReportSender | null> {

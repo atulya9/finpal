@@ -121,7 +121,11 @@ export function parseToolTransfer(raw: unknown): ToolTransfer | null {
     const f = raw.fields
 
     if (isNonNegNumber(f.salaryIncome)) fields.salaryIncome = f.salaryIncome
-    if (f.ageCategory === 'below60' || f.ageCategory === 'senior' || f.ageCategory === 'superSenior') {
+    if (
+      f.ageCategory === 'below60' ||
+      f.ageCategory === 'senior' ||
+      f.ageCategory === 'superSenior'
+    ) {
       fields.ageCategory = f.ageCategory
     }
     if (isNonNegNumber(f.professionalTax)) fields.professionalTax = f.professionalTax

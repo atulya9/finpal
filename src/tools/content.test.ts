@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { TOOL_IDS, TOOL_META, TOOL_ORDER } from '@/tools/registry'
-import {
-  TOOL_CONTENT,
-  getToolContent,
-  isToolContentComplete,
-} from '@/tools/content'
+import { TOOL_CONTENT, getToolContent, isToolContentComplete } from '@/tools/content'
 
 describe('TOOL_CONTENT', () => {
   it('has complete content for every registered tool', () => {

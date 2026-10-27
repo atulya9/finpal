@@ -37,7 +37,9 @@ export function RegimeResultCard({
       <CardHeader className="pb-3">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <CardTitle className={cn('text-base', highlighted && 'text-primary')}>{title}</CardTitle>
+            <CardTitle className={cn('text-base', highlighted && 'text-primary')}>
+              {title}
+            </CardTitle>
             <CardDescription className="mt-1">
               {subtitle ?? `Taxable income ${formatInr(result.taxableIncome)}`}
             </CardDescription>
@@ -78,7 +80,10 @@ export function RegimeResultCard({
         <div className="space-y-1.5">
           <Row label="Gross ordinary income" value={formatInr(result.grossOrdinaryIncome)} />
           {result.capitalGainsIncome > 0 && (
-            <Row label="Capital gains (special rates)" value={formatInr(result.capitalGainsIncome)} />
+            <Row
+              label="Capital gains (special rates)"
+              value={formatInr(result.capitalGainsIncome)}
+            />
           )}
           {result.salaryExemptionsApplied > 0 && (
             <Row
@@ -86,7 +91,10 @@ export function RegimeResultCard({
               value={`− ${formatInr(result.salaryExemptionsApplied)}`}
             />
           )}
-          <Row label="Standard deduction" value={`− ${formatInr(result.standardDeductionApplied)}`} />
+          <Row
+            label="Standard deduction"
+            value={`− ${formatInr(result.standardDeductionApplied)}`}
+          />
           {result.chapterViaApplied > 0 && (
             <Row
               label="Section 80 / Chapter VI-A"
@@ -99,7 +107,11 @@ export function RegimeResultCard({
               value={`− ${formatInr(result.section80Ccd2Applied)}`}
             />
           )}
-          <Row label="Ordinary taxable income" value={formatInr(result.ordinaryTaxableIncome)} strong />
+          <Row
+            label="Ordinary taxable income"
+            value={formatInr(result.ordinaryTaxableIncome)}
+            strong
+          />
           <Row label="Tax on ordinary income" value={formatInr(result.taxOnOrdinaryIncome)} />
           {result.taxOnCapitalGains > 0 && (
             <Row label="Tax on capital gains" value={formatInr(result.taxOnCapitalGains)} />
@@ -150,15 +162,7 @@ export function RegimeResultCard({
   )
 }
 
-function Row({
-  label,
-  value,
-  strong,
-}: {
-  label: string
-  value: string
-  strong?: boolean
-}) {
+function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <div
       className={cn(

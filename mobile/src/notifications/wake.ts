@@ -20,10 +20,20 @@ function slotFor(
 ): number {
   if (windowAt && windowAt > 0) return windowAt
   if (cadence === 'weekly') {
-    return previousWeekly(prefs.weekly.weekday, prefs.weekly.hour, prefs.weekly.minute, now).getTime()
+    return previousWeekly(
+      prefs.weekly.weekday,
+      prefs.weekly.hour,
+      prefs.weekly.minute,
+      now,
+    ).getTime()
   }
   if (cadence === 'monthly') {
-    return previousMonthly(prefs.monthly.day, prefs.monthly.hour, prefs.monthly.minute, now).getTime()
+    return previousMonthly(
+      prefs.monthly.day,
+      prefs.monthly.hour,
+      prefs.monthly.minute,
+      now,
+    ).getTime()
   }
   return previousDaily(prefs.daily.hour, prefs.daily.minute, now).getTime()
 }
@@ -32,11 +42,12 @@ async function wakeOnce(cadence: string, windowAt: number | undefined): Promise<
   await drainIfAllowed(() => {})
   if (isCadence(cadence)) {
     const prefs = await loadNotificationPrefs()
-    const enabled = cadence === 'daily'
-      ? prefs.daily.enabled
-      : cadence === 'weekly'
-        ? prefs.weekly.enabled
-        : prefs.monthly.enabled
+    const enabled =
+      cadence === 'daily'
+        ? prefs.daily.enabled
+        : cadence === 'weekly'
+          ? prefs.weekly.enabled
+          : prefs.monthly.enabled
     const slot = slotFor(prefs, cadence, windowAt, new Date())
     if (enabled && prefs.sent[cadence] !== slot) await presentSummary(cadence, slot)
   }
@@ -45,8 +56,14 @@ async function wakeOnce(cadence: string, windowAt: number | undefined): Promise<
 
 /** Drain queued texts, post a summary when this wake is one, then arm the next alarm. */
 export function runNotificationWake(cadence: string, windowAt?: number): Promise<void> {
-  const run = chain.then(() => wakeOnce(cadence, windowAt), () => wakeOnce(cadence, windowAt))
-  chain = run.then(() => undefined, () => undefined)
+  const run = chain.then(
+    () => wakeOnce(cadence, windowAt),
+    () => wakeOnce(cadence, windowAt),
+  )
+  chain = run.then(
+    () => undefined,
+    () => undefined,
+  )
   return run
 }
 

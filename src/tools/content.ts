@@ -207,8 +207,7 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
       },
       {
         question: 'Will my trade data leave the device?',
-        answer:
-          'No. Sale lines and costs stay in the browser unless you clear storage yourself.',
+        answer: 'No. Sale lines and costs stay in the browser unless you clear storage yourself.',
       },
     ],
     disclaimer:

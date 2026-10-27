@@ -14,7 +14,7 @@ export async function loadNotificationPrefs(): Promise<NotificationPrefs> {
   }
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY)
-    return parseNotificationPrefs(raw ? JSON.parse(raw) as unknown : null)
+    return parseNotificationPrefs(raw ? (JSON.parse(raw) as unknown) : null)
   } catch {
     return parseNotificationPrefs(null)
   }

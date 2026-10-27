@@ -11,7 +11,8 @@ import { pathToFileURL } from 'node:url'
  * @param {string} version
  */
 export function bumpVersion(appConfig, packageJson, version) {
-  const semver = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
+  const semver =
+    /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
   const match = typeof version === 'string' && semver.exec(version)
   if (!match || match[4]?.split('.').some((part) => /^0\d+$/.test(part))) {
     throw new Error('Expected a semver version such as 1.1.0 (without a v prefix)')
@@ -66,10 +67,11 @@ export function bumpVersionFiles(appText, packageText, lockText, version) {
   for (const [key, value] of Object.entries(values)) {
     const pattern = valuePattern(key)
     let replacements = 0
-    const replace = (text) => text.replace(pattern, (_match, prefix) => {
-      replacements += 1
-      return `${prefix}${JSON.stringify(value)}`
-    })
+    const replace = (text) =>
+      text.replace(pattern, (_match, prefix) => {
+        replacements += 1
+        return `${prefix}${JSON.stringify(value)}`
+      })
     before = replace(before)
     if (key !== 'version') ios = replace(ios)
     after = replace(after)
@@ -79,10 +81,15 @@ export function bumpVersionFiles(appText, packageText, lockText, version) {
   }
   const iosVersion = JSON.stringify(result.appConfig.expo.ios.version)
   const iosVersionMatches = ios.match(valuePattern('version'))?.length ?? 0
-  if (iosVersionMatches > 1) throw new Error('Expected at most one "ios.version" field in mobile/app.json')
-  ios = iosVersionMatches === 1
-    ? ios.replace(valuePattern('version'), (_match, prefix) => `${prefix}${iosVersion}`)
-    : ios.replace(/(\s*)"buildNumber"/, (_match, space) => `${space}"version": ${iosVersion},${space}"buildNumber"`)
+  if (iosVersionMatches > 1)
+    throw new Error('Expected at most one "ios.version" field in mobile/app.json')
+  ios =
+    iosVersionMatches === 1
+      ? ios.replace(valuePattern('version'), (_match, prefix) => `${prefix}${iosVersion}`)
+      : ios.replace(
+          /(\s*)"buildNumber"/,
+          (_match, space) => `${space}"version": ${iosVersion},${space}"buildNumber"`,
+        )
   appText = before + ios + after
 
   return {
@@ -134,7 +141,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     writeFileSync(appPath, result.appText)
     writeFileSync(packagePath, result.packageText)
     writeFileSync(lockPath, result.lockText)
-    console.log(`Version ${process.argv[2]}, build ${JSON.parse(result.appText).expo.android.versionCode}`)
+    console.log(
+      `Version ${process.argv[2]}, build ${JSON.parse(result.appText).expo.android.versionCode}`,
+    )
   } catch (error) {
     console.error(error instanceof Error ? error.message : error)
     process.exitCode = 1

@@ -3,13 +3,7 @@ import type { TxInstrument } from '../db/types'
 import type { SmsRule, SmsRuleThen, SmsRuleWhen } from './smsRule'
 
 export type IfField =
-  | 'amount'
-  | 'merchant'
-  | 'description'
-  | 'account'
-  | 'sender'
-  | 'direction'
-  | 'instrument'
+  'amount' | 'merchant' | 'description' | 'account' | 'sender' | 'direction' | 'instrument'
 
 export type ThenField = 'category' | 'label' | 'name' | 'account' | 'ignore' | 'transfer' | 'review'
 
@@ -65,7 +59,10 @@ export function clauseNeedsValue(field: ThenField): boolean {
 }
 
 /** One if / condition / then row, stored as the existing SMS rule. */
-export function clauseToRule(clause: RuleClause, id: string): { rule: SmsRule } | { error: string } {
+export function clauseToRule(
+  clause: RuleClause,
+  id: string,
+): { rule: SmsRule } | { error: string } {
   const when = whenFrom(clause)
   if ('error' in when) return when
   const then = thenFrom(clause)
@@ -78,7 +75,8 @@ function whenFrom(clause: RuleClause): { when: SmsRuleWhen } | { error: string }
   const condition = clause.condition
   if (clause.ifField === 'amount') {
     const paise = parseRupeesToPaise(value)
-    if (paise == null || paise <= 0) return { error: 'Enter the amount in rupees, such as 100 or 99.50.' }
+    if (paise == null || paise <= 0)
+      return { error: 'Enter the amount in rupees, such as 100 or 99.50.' }
     if (condition === 'less') return { when: { amountLessThanPaise: paise } }
     if (condition === 'greater') return { when: { amountGreaterThanPaise: paise } }
     if (condition === 'is') return { when: { amountIsPaise: paise } }
@@ -106,7 +104,8 @@ function whenFrom(clause: RuleClause): { when: SmsRuleWhen } | { error: string }
     return { when: { direction: value } }
   }
   if (clause.ifField === 'instrument') {
-    if (!INSTRUMENTS.includes(value as TxInstrument)) return { error: 'Choose how the money moved.' }
+    if (!INSTRUMENTS.includes(value as TxInstrument))
+      return { error: 'Choose how the money moved.' }
     return { when: { instrument: value as TxInstrument } }
   }
   return { error: 'Choose what to match.' }
@@ -136,20 +135,25 @@ export function summarizeRule(
 
 function whenPhrase(when: SmsRuleWhen): string {
   const parts: string[] = []
-  if (when.amountLessThanPaise != null) parts.push(`amount less than ${formatPaiseForInput(when.amountLessThanPaise)}`)
+  if (when.amountLessThanPaise != null)
+    parts.push(`amount less than ${formatPaiseForInput(when.amountLessThanPaise)}`)
   if (when.amountGreaterThanPaise != null) {
     parts.push(`amount greater than ${formatPaiseForInput(when.amountGreaterThanPaise)}`)
   }
   if (when.amountIsPaise != null) parts.push(`amount is ${formatPaiseForInput(when.amountIsPaise)}`)
-  if (when.amountMinPaise != null) parts.push(`amount at least ${formatPaiseForInput(when.amountMinPaise)}`)
-  if (when.amountMaxPaise != null) parts.push(`amount at most ${formatPaiseForInput(when.amountMaxPaise)}`)
+  if (when.amountMinPaise != null)
+    parts.push(`amount at least ${formatPaiseForInput(when.amountMinPaise)}`)
+  if (when.amountMaxPaise != null)
+    parts.push(`amount at most ${formatPaiseForInput(when.amountMaxPaise)}`)
   if (when.merchantIs) parts.push(`merchant is ${when.merchantIs}`)
-  if (when.merchantContains?.length) parts.push(`merchant contains ${when.merchantContains.join(', ')}`)
+  if (when.merchantContains?.length)
+    parts.push(`merchant contains ${when.merchantContains.join(', ')}`)
   if (when.bodyContains) parts.push(`description contains ${when.bodyContains}`)
   if (when.bodyIs) parts.push(`description is ${when.bodyIs}`)
   if (when.accountLast4) parts.push(`account is ${when.accountLast4}`)
   if (when.senderPrefixes?.length) parts.push(`sender is ${when.senderPrefixes.join(', ')}`)
-  if (when.direction) parts.push(`direction is ${when.direction === 'debit' ? 'money out' : 'money in'}`)
+  if (when.direction)
+    parts.push(`direction is ${when.direction === 'debit' ? 'money out' : 'money in'}`)
   if (when.instrument) parts.push(`instrument is ${when.instrument}`)
   return parts.join(' and ')
 }
@@ -162,6 +166,7 @@ function thenPhrase(then: SmsRuleThen, accountNames: ReadonlyMap<string, string>
   if (then.category) parts.push(`category is ${then.category}`)
   if (then.label) parts.push(`label is ${then.label}`)
   if (then.merchant) parts.push(`name is ${then.merchant}`)
-  if (then.accountId) parts.push(`account is ${accountNames.get(then.accountId) ?? 'the chosen account'}`)
+  if (then.accountId)
+    parts.push(`account is ${accountNames.get(then.accountId) ?? 'the chosen account'}`)
   return parts.join(' and ') || 'keep it'
 }

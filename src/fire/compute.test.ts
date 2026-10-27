@@ -267,9 +267,7 @@ describe('computeFire', () => {
           stepUpPercent: 0,
         }),
       ],
-      expenses: [
-        exp({ amount: 10_000, frequency: 'every', everyMonths: 12, inflationPercent: 0 }),
-      ],
+      expenses: [exp({ amount: 10_000, frequency: 'every', everyMonths: 12, inflationPercent: 0 })],
       withdrawalRates: [{ id: 'w', label: '', ratePercent: 4 }],
       maxYears: 10,
     })
@@ -287,9 +285,7 @@ describe('computeFire', () => {
           durationMonths: 3 * 12,
         }),
       ],
-      expenses: [
-        exp({ amount: 10_000, frequency: 'every', everyMonths: 12, inflationPercent: 0 }),
-      ],
+      expenses: [exp({ amount: 10_000, frequency: 'every', everyMonths: 12, inflationPercent: 0 })],
       withdrawalRates: [{ id: 'w', label: '', ratePercent: 4 }],
       maxYears: 10,
     })

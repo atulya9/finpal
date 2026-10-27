@@ -599,15 +599,17 @@ describe('parseSms', () => {
 
   it('blocks a bank the user named and still refuses a wallet', () => {
     const body = 'Rs.500.00 debited from A/c XX1111 at CAFE.'
+    expect(parseSms({ sender: 'VM-HDFCBK-S', body }, { blockedSenderPrefixes: ['HDFC'] })).toEqual({
+      outcome: 'ignore',
+      reason: 'user_sender',
+    })
     expect(
-      parseSms({ sender: 'VM-HDFCBK-S', body }, { blockedSenderPrefixes: ['HDFC'] }),
-    ).toEqual({ outcome: 'ignore', reason: 'user_sender' })
-    expect(parseSms({ sender: 'AD-SBIINB-S', body }, { blockedSenderPrefixes: ['HDFC'] }).outcome).toBe(
-      'movement',
-    )
-    expect(
-      parseSms({ sender: 'VM-PHONEPE-S', body }, { blockedSenderPrefixes: [] }),
-    ).toEqual({ outcome: 'ignore', reason: 'commercial_sender' })
+      parseSms({ sender: 'AD-SBIINB-S', body }, { blockedSenderPrefixes: ['HDFC'] }).outcome,
+    ).toBe('movement')
+    expect(parseSms({ sender: 'VM-PHONEPE-S', body }, { blockedSenderPrefixes: [] })).toEqual({
+      outcome: 'ignore',
+      reason: 'commercial_sender',
+    })
   })
 
   it('returns a reversal with its reference', () => {

@@ -51,9 +51,15 @@ export function OnboardingScanStrip({ onReview }: Props) {
         style={[styles.strip, { paddingTop: top + space.sm }]}
         accessibilityRole="progressbar"
         accessibilityLabel={label}
-        accessibilityValue={{ min: 0, max: Math.max(scan.total, 1), now: Math.min(scan.done, scan.total) }}
+        accessibilityValue={{
+          min: 0,
+          max: Math.max(scan.total, 1),
+          now: Math.min(scan.done, scan.total),
+        }}
       >
-        <Text style={styles.stripText} numberOfLines={1}>{label}</Text>
+        <Text style={styles.stripText} numberOfLines={1}>
+          {label}
+        </Text>
         <View style={styles.track}>
           <View style={[styles.fill, { width: `${Math.round(scanFraction(scan) * 100)}%` }]} />
         </View>
@@ -69,7 +75,10 @@ export function OnboardingScanStrip({ onReview }: Props) {
   const reviewMonth = scan.status === 'done' ? scan.reviewMonth : null
 
   return (
-    <View style={[styles.card, { paddingTop: top, minHeight: touchMin + top }]} accessibilityLiveRegion="polite">
+    <View
+      style={[styles.card, { paddingTop: top, minHeight: touchMin + top }]}
+      accessibilityLiveRegion="polite"
+    >
       <Ionicons
         name={failed ? 'alert-circle-outline' : 'checkmark-circle-outline'}
         size={20}

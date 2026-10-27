@@ -14,18 +14,12 @@ describe('toastDuration', () => {
   })
 
   it('gives 6000 ms when the toast has an action', () => {
-    expect(
-      toastDuration({ message: 'Deleted', actionLabel: 'Undo' }),
-    ).toBe(ACTION_DURATION_MS)
-    expect(
-      toastDuration({ message: 'Deleted', onAction: () => {} }),
-    ).toBe(ACTION_DURATION_MS)
+    expect(toastDuration({ message: 'Deleted', actionLabel: 'Undo' })).toBe(ACTION_DURATION_MS)
+    expect(toastDuration({ message: 'Deleted', onAction: () => {} })).toBe(ACTION_DURATION_MS)
   })
 
   it('honours an explicit durationMs over the defaults', () => {
-    expect(
-      toastDuration({ message: 'Saved', actionLabel: 'Undo', durationMs: 1200 }),
-    ).toBe(1200)
+    expect(toastDuration({ message: 'Saved', actionLabel: 'Undo', durationMs: 1200 })).toBe(1200)
   })
 })
 

@@ -189,7 +189,10 @@ describe.each([
   it.each(fixtures)('%s: %s → %s', (template, payee, name, category) => {
     const result = enrichTemplate(template, payee)
     expect(result.parsedMerchant?.toUpperCase()).toBe(payee.toUpperCase())
-    expect({ name: result.displayMerchant, category: result.categoryName }).toEqual({ name, category })
+    expect({ name: result.displayMerchant, category: result.categoryName }).toEqual({
+      name,
+      category,
+    })
   })
 })
 
@@ -214,7 +217,12 @@ const INVESTING: readonly (readonly [BankTemplate, string, string])[] = [
 describe('investing (invented numbers)', () => {
   it.each(INVESTING)('%s: %s → %s as an investment transfer', (template, payee, name) => {
     const result = enrichTemplate(template, payee)
-    expect(result).toMatchObject({ displayMerchant: name, categoryName: 'investments', kind: 'transfer', labelName: null })
+    expect(result).toMatchObject({
+      displayMerchant: name,
+      categoryName: 'investments',
+      kind: 'transfer',
+      labelName: null,
+    })
     expect(result.fields?.kind?.source).toBe('catalogue')
   })
 
@@ -223,8 +231,20 @@ describe('investing (invented numbers)', () => {
   })
 
   it('leaves money coming back from a broker or registrar as income', () => {
-    const result = enrichSms({ family: 'HDFC', header: 'HDFCBK', body: '', merchant: 'ZERODHA BROKING LIMITED', accountLast4: '1234',
-      direction: 'credit', instrument: 'neft', amountPaise: 1200000, kind: 'income' }, [])
+    const result = enrichSms(
+      {
+        family: 'HDFC',
+        header: 'HDFCBK',
+        body: '',
+        merchant: 'ZERODHA BROKING LIMITED',
+        accountLast4: '1234',
+        direction: 'credit',
+        instrument: 'neft',
+        amountPaise: 1200000,
+        kind: 'income',
+      },
+      [],
+    )
     expect(result.displayMerchant).toBe('Zerodha')
     expect(result).not.toHaveProperty('kind')
     expect(result.categoryName).toBeNull()
@@ -233,16 +253,52 @@ describe('investing (invented numbers)', () => {
 
 describe('personal payees', () => {
   it.each([
-    'RAMESH KUMAR', 'PRIYA SHARMA', 'MOHAMMED ZUBAIR', 'BEST WISHES STORE', 'MAX KUMAR', 'GAS AGENCY RAJU',
-    'RAJESH TATA', 'PAYAL GUPTA', 'MEERA SHO', 'ANIL GROWER', 'KALYAN', 'INDIAN', 'TATA', 'POWER HOUSE GYM',
-    'SANJAY ELECTRICALS', 'SOUTHERN STORES', 'GOOGLE', 'SAAVNI', 'MORE', 'PRIME MART',
+    'RAMESH KUMAR',
+    'PRIYA SHARMA',
+    'MOHAMMED ZUBAIR',
+    'BEST WISHES STORE',
+    'MAX KUMAR',
+    'GAS AGENCY RAJU',
+    'RAJESH TATA',
+    'PAYAL GUPTA',
+    'MEERA SHO',
+    'ANIL GROWER',
+    'KALYAN',
+    'INDIAN',
+    'TATA',
+    'POWER HOUSE GYM',
+    'SANJAY ELECTRICALS',
+    'SOUTHERN STORES',
+    'GOOGLE',
+    'SAAVNI',
+    'MORE',
+    'PRIME MART',
     // Whole words that open a longer merchant name, and name-plus-initial UPI payees.
-    'NEW DELHI', 'BANGALORE', 'SUPERMARKET', 'HINDUSTAN', 'SUNSHINE', 'MAHARASHTRA', 'TAMIL NADU', 'RESTAURANT',
-    'CALIFORNIA', 'KENTUCKY', 'VIJETHA S', 'SPENCER S', 'BHARAT SAN', 'TANISHQ SHARMA', 'RATNADEEP KUMAR',
-    'RATNADEEP S', 'GAANA SINGH', 'WESTSIDE MOTORS',
+    'NEW DELHI',
+    'BANGALORE',
+    'SUPERMARKET',
+    'HINDUSTAN',
+    'SUNSHINE',
+    'MAHARASHTRA',
+    'TAMIL NADU',
+    'RESTAURANT',
+    'CALIFORNIA',
+    'KENTUCKY',
+    'VIJETHA S',
+    'SPENCER S',
+    'BHARAT SAN',
+    'TANISHQ SHARMA',
+    'RATNADEEP KUMAR',
+    'RATNADEEP S',
+    'GAANA SINGH',
+    'WESTSIDE MOTORS',
     // Brand words inside other businesses' names.
-    'TRENT HYPERMARK', 'ANGEL ONE SALON', 'ADOBE INTERIORS', 'TATA POWER SOLAR SYSTEMS', 'ETERNAL JEWELS',
-  ])('%s stays unknown', payee => {
+    'TRENT HYPERMARK',
+    'ANGEL ONE SALON',
+    'ADOBE INTERIORS',
+    'TATA POWER SOLAR SYSTEMS',
+    'ETERNAL JEWELS',
+  ])('%s stays unknown', (payee) => {
     expect(resolveMerchant(payee).record).toBeNull()
   })
 
@@ -250,7 +306,15 @@ describe('personal payees', () => {
     expect(resolveMerchant('TATA POWER').name).toBe('Tata Power')
     expect(resolveMerchant('AIR INDIA EXPRE').name).toBe('Air India Express')
     // Electricity boards open with a place name, so they are never read as cut off.
-    for (const payee of ['TP NORTHERN ODIS', 'BANGALORE ELECT', 'MAHARASHTRA STA', 'HIMACHAL PRADES', 'WEST BENGAL STA', 'UTTAR PRADESH P', 'PUNJAB STATE PO']) {
+    for (const payee of [
+      'TP NORTHERN ODIS',
+      'BANGALORE ELECT',
+      'MAHARASHTRA STA',
+      'HIMACHAL PRADES',
+      'WEST BENGAL STA',
+      'UTTAR PRADESH P',
+      'PUNJAB STATE PO',
+    ]) {
       expect(resolveMerchant(payee).record, payee).toBeNull()
     }
     expect(resolveMerchant('TP').record).toBeNull()
@@ -266,7 +330,7 @@ describe('personal payees', () => {
 
 describe('catalogue invariants', () => {
   it('keeps ids unique and sources on https', () => {
-    const ids = MERCHANT_CATALOG.map(record => record.id)
+    const ids = MERCHANT_CATALOG.map((record) => record.id)
     expect(new Set(ids).size).toBe(ids.length)
     for (const record of MERCHANT_CATALOG) {
       expect(record.sources.length, record.id).toBeGreaterThan(0)
@@ -277,21 +341,34 @@ describe('catalogue invariants', () => {
   })
 
   it('never lets a word alias read the same as a whole-payee-only alias', () => {
-    const exact = new Set(MERCHANT_CATALOG.flatMap(record => record.aliases.filter(alias => alias.mode === 'exact').map(alias => merchantTokens(alias.value).join(' '))))
-    for (const record of MERCHANT_CATALOG) for (const alias of record.aliases) {
-      if (alias.mode === 'exact' || alias.mode === 'prefix') continue
-      expect(exact.has(merchantTokens(alias.value).join(' ')), `${record.id}: ${alias.value}`).toBe(false)
-    }
+    const exact = new Set(
+      MERCHANT_CATALOG.flatMap((record) =>
+        record.aliases
+          .filter((alias) => alias.mode === 'exact')
+          .map((alias) => merchantTokens(alias.value).join(' ')),
+      ),
+    )
+    for (const record of MERCHANT_CATALOG)
+      for (const alias of record.aliases) {
+        if (alias.mode === 'exact' || alias.mode === 'prefix') continue
+        expect(
+          exact.has(merchantTokens(alias.value).join(' ')),
+          `${record.id}: ${alias.value}`,
+        ).toBe(false)
+      }
   })
 
   it('gives every alias to one record, and keeps short ones whole-payee only', () => {
     const owners = new Map<string, string>()
-    for (const record of MERCHANT_CATALOG) for (const alias of record.aliases) {
-      const key = merchantTokens(alias.value).join(' ')
-      const owner = owners.get(key)
-      if (owner && owner !== record.id) throw new Error(`${alias.value} is in ${owner} and ${record.id}`)
-      owners.set(key, record.id)
-      if (!alias.mode) expect(key.includes(' ') || key.length >= 4, `${record.id}: ${alias.value}`).toBe(true)
-    }
+    for (const record of MERCHANT_CATALOG)
+      for (const alias of record.aliases) {
+        const key = merchantTokens(alias.value).join(' ')
+        const owner = owners.get(key)
+        if (owner && owner !== record.id)
+          throw new Error(`${alias.value} is in ${owner} and ${record.id}`)
+        owners.set(key, record.id)
+        if (!alias.mode)
+          expect(key.includes(' ') || key.length >= 4, `${record.id}: ${alias.value}`).toBe(true)
+      }
   })
 })

@@ -5,13 +5,15 @@ import { kindForPurpose, purposeOf } from '../txnKind'
 import { isAccountType } from './accountFields'
 import { ensureCategoryId } from './categories'
 import { getDb } from './client'
-import {
-  loadLabelsForTransactions,
-  replaceTransactionLabels,
-} from './labels'
+import { loadLabelsForTransactions, replaceTransactionLabels } from './labels'
 import type { AccountType, TxInstrument, TxKind } from './types'
 import { nowIso } from './util'
-import { loadTransactionEnrichments, refreshSmsEnrichmentInTransaction, rememberTransactionEdits, type SaveEnrichmentOptions } from './smsEnrichment'
+import {
+  loadTransactionEnrichments,
+  refreshSmsEnrichmentInTransaction,
+  rememberTransactionEdits,
+  type SaveEnrichmentOptions,
+} from './smsEnrichment'
 
 export type TransactionRange = {
   from: Date
@@ -46,12 +48,7 @@ type TxListRow = {
   confirmed_at: string | null
 }
 
-const TX_KINDS: readonly TxKind[] = [
-  'spend',
-  'income',
-  'transfer',
-  'unknown',
-]
+const TX_KINDS: readonly TxKind[] = ['spend', 'income', 'transfer', 'unknown']
 
 function parseKind(value: string, direction: ManualTransaction['direction']): TxKind {
   if (value === 'invest') return 'transfer'
@@ -127,18 +124,21 @@ async function queryTransactions(
   const ids = rows.map((r) => r.id)
   const labelsByTxn = await loadLabelsForTransactions(ids)
   const enrichments = await loadTransactionEnrichments(db, ids)
-  const textRows = ids.length === 0 ? [] : await db.getAllAsync<{
-    transaction_id: string
-    sender: string
-    body: string
-  }>(
-    `SELECT m.transaction_id, e.sender, e.body
+  const textRows =
+    ids.length === 0
+      ? []
+      : await db.getAllAsync<{
+          transaction_id: string
+          sender: string
+          body: string
+        }>(
+          `SELECT m.transaction_id, e.sender, e.body
      FROM sms_messages m
      JOIN sms_events e ON e.message_id = m.message_id
      WHERE m.transaction_id IN (${ids.map(() => '?').join(',')})
      ORDER BY e.received_at, m.message_id`,
-    ...ids,
-  )
+          ...ids,
+        )
   const textsByTxn = new Map<string, { sender: string; body: string }[]>()
   for (const text of textRows) {
     const list = textsByTxn.get(text.transaction_id)
@@ -182,9 +182,7 @@ async function queryTransactions(
   })
 }
 
-export async function loadTransactions(
-  range?: TransactionRange,
-): Promise<ManualTransaction[]> {
+export async function loadTransactions(range?: TransactionRange): Promise<ManualTransaction[]> {
   const params: (string | number)[] = []
   let where = '1 = 1'
   if (range) {
@@ -210,15 +208,11 @@ export async function loadTransactionById(id: string): Promise<ManualTransaction
 
 export async function countTransactions(): Promise<number> {
   const db = await getDb()
-  const row = await db.getFirstAsync<{ n: number }>(
-    'SELECT COUNT(*) AS n FROM transactions',
-  )
+  const row = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM transactions')
   return row?.n ?? 0
 }
 
-export async function insertTransaction(
-  row: ManualTransaction,
-): Promise<void> {
+export async function insertTransaction(row: ManualTransaction): Promise<void> {
   const db = await getDb()
   const now = nowIso()
   const kind = kindForPurpose(purposeOf(row))
@@ -257,7 +251,10 @@ export async function insertTransaction(
   }
 }
 
-export async function updateTransaction(row: ManualTransaction, options: SaveEnrichmentOptions = {}): Promise<{ preferenceRevisionId: number | null }> {
+export async function updateTransaction(
+  row: ManualTransaction,
+  options: SaveEnrichmentOptions = {},
+): Promise<{ preferenceRevisionId: number | null }> {
   const db = await getDb()
   const now = nowIso()
   const kind = kindForPurpose(purposeOf(row))
@@ -265,9 +262,22 @@ export async function updateTransaction(row: ManualTransaction, options: SaveEnr
   await db.withExclusiveTransactionAsync(async (txn) => {
     await refreshSmsEnrichmentInTransaction(txn)
     const categoryId = await ensureCategoryId(txn, row.category)
-    const before = await txn.getFirstAsync<{ note: string | null; category_id: string | null }>('SELECT note, category_id FROM transactions WHERE id=?', row.id)
-    const labels = await txn.getAllAsync<{ name: string }>('SELECT l.name FROM labels l JOIN transaction_labels tl ON tl.label_id=l.id WHERE tl.transaction_id=?', row.id)
-    if (before) result = await rememberTransactionEdits(txn, { ...before, labels: labels.map(label => label.name) }, { ...row, kind }, categoryId, options)
+    const before = await txn.getFirstAsync<{ note: string | null; category_id: string | null }>(
+      'SELECT note, category_id FROM transactions WHERE id=?',
+      row.id,
+    )
+    const labels = await txn.getAllAsync<{ name: string }>(
+      'SELECT l.name FROM labels l JOIN transaction_labels tl ON tl.label_id=l.id WHERE tl.transaction_id=?',
+      row.id,
+    )
+    if (before)
+      result = await rememberTransactionEdits(
+        txn,
+        { ...before, labels: labels.map((label) => label.name) },
+        { ...row, kind },
+        categoryId,
+        options,
+      )
     await txn.runAsync(
       `UPDATE transactions
        SET amount_paise = ?,

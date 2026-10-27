@@ -2,13 +2,7 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
 /** Shared gradient shell for result / recommendation cards. */
-export function HeroSurface({
-  children,
-  className,
-}: {
-  children: ReactNode
-  className?: string
-}) {
+export function HeroSurface({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div
       className={cn(

@@ -5,7 +5,12 @@ import { useThemedStyles } from '../ThemeContext'
 import { font, space, type ThemeColors } from '../theme'
 import { Button } from '../ui'
 
-export function EditorChipSheet({ visible, title, onClose, children }: {
+export function EditorChipSheet({
+  visible,
+  title,
+  onClose,
+  children,
+}: {
   visible: boolean
   title: string
   onClose: () => void
@@ -15,7 +20,9 @@ export function EditorChipSheet({ visible, title, onClose, children }: {
   return (
     <BottomSheet visible={visible} onClose={onClose}>
       <View style={styles.header}>
-        <Text style={styles.title} accessibilityRole="header">{title}</Text>
+        <Text style={styles.title} accessibilityRole="header">
+          {title}
+        </Text>
         <Button
           variant="text"
           size="sm"
@@ -25,7 +32,11 @@ export function EditorChipSheet({ visible, title, onClose, children }: {
           style={styles.done}
         />
       </View>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         {children}
       </ScrollView>
     </BottomSheet>

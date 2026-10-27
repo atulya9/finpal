@@ -28,9 +28,7 @@ export function consumeToolTransfer(
 export function consumeToolTransfer(
   target: 'fire',
 ): Extract<ToolTransfer, { target: 'fire' }> | null
-export function consumeToolTransfer(
-  target: ToolTransfer['target'],
-): ToolTransfer | null {
+export function consumeToolTransfer(target: ToolTransfer['target']): ToolTransfer | null {
   if (typeof window === 'undefined') return null
   try {
     const raw = localStorage.getItem(TOOL_TRANSFER_STORAGE_KEY)

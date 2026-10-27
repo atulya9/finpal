@@ -51,9 +51,12 @@ describe('accountDraftForSms', () => {
   })
 
   it('uses a placeholder when the bank mark is unknown', () => {
-    expect(
-      accountDraftForSms({ last4: '0000', iconKey: null, type: 'bank' }),
-    ).toMatchObject({ name: 'Account', institution: 'Account', icon_key: null, last4: '0000' })
+    expect(accountDraftForSms({ last4: '0000', iconKey: null, type: 'bank' })).toMatchObject({
+      name: 'Account',
+      institution: 'Account',
+      icon_key: null,
+      last4: '0000',
+    })
     expect(accountDraftForSms({ last4: '12', iconKey: 'hdfc', type: 'bank' })).toBeNull()
   })
 
@@ -66,9 +69,13 @@ describe('accountDraftForSms', () => {
 describe('findAccountForSms', () => {
   it('matches a saved account when the SMS only shows three digits', () => {
     const icici: SmsAccountRef = { ...hdfc, id: 'icici-1', last4: '1321', iconKey: 'icici' }
-    expect(findAccountForSms({ last4: '321', icon_key: 'icici', type: 'bank' }, [icici])).toBe('icici-1')
+    expect(findAccountForSms({ last4: '321', icon_key: 'icici', type: 'bank' }, [icici])).toBe(
+      'icici-1',
+    )
     const other: SmsAccountRef = { ...icici, id: 'icici-2', last4: '2321' }
-    expect(findAccountForSms({ last4: '321', icon_key: 'icici', type: 'bank' }, [icici, other])).toBeNull()
+    expect(
+      findAccountForSms({ last4: '321', icon_key: 'icici', type: 'bank' }, [icici, other]),
+    ).toBeNull()
   })
 
   it('returns null when the last-4 is new', () => {
@@ -80,7 +87,12 @@ describe('findAccountForSms', () => {
   })
 
   it('fills a placeholder that has the last-4 and no bank mark', () => {
-    const placeholder: SmsAccountRef = { ...hdfc, iconKey: null, institution: null, name: 'Account' }
+    const placeholder: SmsAccountRef = {
+      ...hdfc,
+      iconKey: null,
+      institution: null,
+      name: 'Account',
+    }
     expect(findAccountForSms({ last4: '1111', icon_key: 'hdfc' }, [placeholder])).toBe('hdfc-1')
   })
 
@@ -92,27 +104,27 @@ describe('findAccountForSms', () => {
       name: 'State Bank of India',
       type: 'bank',
     }
-    expect(
-      findAccountForSms({ last4: '2222', icon_key: 'sbi', type: 'bank' }, [sbi]),
-    ).toBeNull()
+    expect(findAccountForSms({ last4: '2222', icon_key: 'sbi', type: 'bank' }, [sbi])).toBeNull()
   })
 
   it('prefers the same bank when two accounts share a last-4', () => {
     const icici: SmsAccountRef = { ...hdfc, id: 'icici-1', iconKey: 'icici', name: 'ICICI Bank' }
-    expect(
-      findAccountForSms({ last4: '1111', icon_key: 'icici' }, [hdfc, icici]),
-    ).toBe('icici-1')
+    expect(findAccountForSms({ last4: '1111', icon_key: 'icici' }, [hdfc, icici])).toBe('icici-1')
   })
 
   it('uses account type when a bank and a card share a suffix', () => {
     const card: SmsAccountRef = { ...hdfc, id: 'hdfc-card', name: 'HDFC Card', type: 'credit_card' }
     const bank: SmsAccountRef = { ...hdfc, type: 'bank' }
     const saved = [card, bank]
-    expect(findAccountForSms({ last4: '1111', icon_key: 'hdfc', type: 'bank' }, saved)).toBe('hdfc-1')
+    expect(findAccountForSms({ last4: '1111', icon_key: 'hdfc', type: 'bank' }, saved)).toBe(
+      'hdfc-1',
+    )
     expect(findAccountForSms({ last4: '1111', icon_key: 'hdfc', type: 'credit_card' }, saved)).toBe(
       'hdfc-card',
     )
-    expect(findAccountForSms({ last4: '1111', icon_key: 'hdfc', type: 'credit_card' }, [bank])).toBeNull()
+    expect(
+      findAccountForSms({ last4: '1111', icon_key: 'hdfc', type: 'credit_card' }, [bank]),
+    ).toBeNull()
   })
 })
 

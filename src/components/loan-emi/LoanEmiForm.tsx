@@ -5,15 +5,8 @@ import { RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
-import {
-  loadLoanEmiUiState,
-  saveLoanEmiUiState,
-} from '@/lib/loan-emi-ui-storage'
-import {
-  defaultLoanEmiValues,
-  loanEmiFormSchema,
-  type LoanEmiFormValues,
-} from './schema'
+import { loadLoanEmiUiState, saveLoanEmiUiState } from '@/lib/loan-emi-ui-storage'
+import { defaultLoanEmiValues, loanEmiFormSchema, type LoanEmiFormValues } from './schema'
 import { LoanEmiFormContext, useLoanEmiForm } from './form-context'
 import { MoneyField, NumberField, PercentField } from './fields'
 import { PrepaymentsSection } from './PrepaymentsSection'
@@ -63,9 +56,7 @@ export function LoanEmiInputsCard() {
     formState: { errors },
   } = useLoanEmiForm()
 
-  const [prepayOpen, setPrepayOpen] = useState(
-    () => loadLoanEmiUiState().prepaymentsOpen,
-  )
+  const [prepayOpen, setPrepayOpen] = useState(() => loadLoanEmiUiState().prepaymentsOpen)
   const persistPrepayOpen = (open: boolean) => {
     setPrepayOpen(open)
     saveLoanEmiUiState({ prepaymentsOpen: open })
@@ -149,10 +140,7 @@ export function LoanEmiInputsCard() {
         </CardContent>
       </Card>
 
-      <PrepaymentsSection
-        prepayOpen={prepayOpen}
-        persistPrepayOpen={persistPrepayOpen}
-      />
+      <PrepaymentsSection prepayOpen={prepayOpen} persistPrepayOpen={persistPrepayOpen} />
     </div>
   )
 }

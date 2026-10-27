@@ -35,7 +35,6 @@ describe('buildLlmsFullTxt', () => {
     expect(txt).toContain('Does not cover:')
     expect(txt).toContain(absoluteLink(TOOL_META.fire.path))
   })
-
 })
 
 describe('buildToolsCatalog / buildToolsJson', () => {

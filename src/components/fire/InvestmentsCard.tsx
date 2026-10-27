@@ -119,9 +119,7 @@ export function InvestmentsCard() {
                   <tr className="border-b bg-muted/40 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                     <th className="px-2 py-2.5 pl-5 font-medium">Label</th>
                     <th className="min-w-[7rem] px-2 py-2.5 pl-5 font-medium">Amount ₹</th>
-                    <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">
-                      Every (months)
-                    </th>
+                    <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Every (months)</th>
                     <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Return %</th>
                     <th className="min-w-[5.5rem] px-2 py-2.5 pl-5 font-medium">Step-up %</th>
                     <th className="min-w-[10rem] px-2 py-2.5 pl-5 font-medium">Ends after</th>

@@ -323,9 +323,7 @@ describe('surcharge', () => {
     })
     const cgTax = Math.round((10_000_000 - 125_000) * 0.125)
     expect(r.taxOnCapitalGains).toBe(cgTax)
-    expect(r.surcharge).toBe(
-      Math.round(r.taxOnOrdinaryIncome * 0.25 + cgTax * 0.15),
-    )
+    expect(r.surcharge).toBe(Math.round(r.taxOnOrdinaryIncome * 0.25 + cgTax * 0.15))
     expect(r.notes.some((n) => n.includes('capped at 15%'))).toBe(true)
   })
 
@@ -337,9 +335,7 @@ describe('surcharge', () => {
       applyStandardDeduction: false,
     })
     const cgTax = Math.round(20_000_000 * 0.2)
-    expect(r.surcharge).toBe(
-      Math.round(r.taxOnOrdinaryIncome * 0.25 + cgTax * 0.15),
-    )
+    expect(r.surcharge).toBe(Math.round(r.taxOnOrdinaryIncome * 0.25 + cgTax * 0.15))
   })
 
   it('uses 15% when only capital gains push total income past ₹2 Cr', () => {
@@ -363,9 +359,7 @@ describe('surcharge', () => {
       ltcg112A: 20_000_000,
       applyStandardDeduction: false,
     })
-    expect(r.surcharge).toBe(
-      Math.round(r.taxOnOrdinaryIncome * 0.25 + r.taxOnCapitalGains * 0.15),
-    )
+    expect(r.surcharge).toBe(Math.round(r.taxOnOrdinaryIncome * 0.25 + r.taxOnCapitalGains * 0.15))
   })
 
   it('leaves surcharge unchanged when the band is at or below 15%', () => {
@@ -410,9 +404,7 @@ describe('slab-rate capital gains', () => {
       applyStandardDeduction: false,
     })
     expect(r.ordinaryTaxableIncome).toBe(25_000_000)
-    expect(r.surcharge).toBe(
-      Math.round(r.taxOnOrdinaryIncome * 0.25 + r.taxOnCapitalGains * 0.15),
-    )
+    expect(r.surcharge).toBe(Math.round(r.taxOnOrdinaryIncome * 0.25 + r.taxOnCapitalGains * 0.15))
   })
 })
 

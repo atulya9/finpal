@@ -12,12 +12,7 @@ type Props = {
   size?: number
 }
 
-export function AccountIcon({
-  iconKey,
-  emoji,
-  type,
-  size = 36,
-}: Props) {
+export function AccountIcon({ iconKey, emoji, type, size = 36 }: Props) {
   const { colors } = useTheme()
   const source = accountIconSource(iconKey)
   const radius = size * 0.28

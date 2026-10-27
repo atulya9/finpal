@@ -28,10 +28,7 @@ export function StepChevron({
 }: Props) {
   const { colors } = useTheme()
   const icon = Math.round(size * 0.5)
-  const d =
-    direction === 'back'
-      ? 'M11.5 3.5 L6.5 9 L11.5 14.5'
-      : 'M6.5 3.5 L11.5 9 L6.5 14.5'
+  const d = direction === 'back' ? 'M11.5 3.5 L6.5 9 L11.5 14.5' : 'M6.5 3.5 L11.5 9 L6.5 14.5'
   return (
     <Pressable
       onPress={onPress}
@@ -51,12 +48,7 @@ export function StepChevron({
         },
       ]}
     >
-      <Svg
-        width={icon}
-        height={icon}
-        viewBox="0 0 18 18"
-        pointerEvents="none"
-      >
+      <Svg width={icon} height={icon} viewBox="0 0 18 18" pointerEvents="none">
         <Path
           d={d}
           stroke={disabled ? colors.textMuted : colors.text}

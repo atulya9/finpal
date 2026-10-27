@@ -1,0 +1,5 @@
+# Bulk formatting commits; hide them from git blame:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style: format all files with Prettier
+efa91762b8b8a337b824e04737de390bc84cadeb

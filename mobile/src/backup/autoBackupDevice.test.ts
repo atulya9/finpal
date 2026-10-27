@@ -15,14 +15,19 @@ vi.mock('expo-task-manager', () => ({ defineTask: vi.fn() }))
 vi.mock('../db/client', () => ({
   isMigrating: () => false,
   isRestoring: () => false,
-  trackDbWork: <T,>(fn: () => Promise<T>) => fn(),
+  trackDbWork: <T>(fn: () => Promise<T>) => fn(),
 }))
-vi.mock('./autoBackupSettings', () => ({ AUTO_BACKUP_TASK: 'finpal-auto-backup', syncAutoBackupTask: vi.fn() }))
+vi.mock('./autoBackupSettings', () => ({
+  AUTO_BACKUP_TASK: 'finpal-auto-backup',
+  syncAutoBackupTask: vi.fn(),
+}))
 vi.mock('./autoBackupStore', () => ({
   loadAutoBackupState: async () => mocks.states.shift() ?? mocks.state,
   updateAutoBackupState: vi.fn(),
 }))
-vi.mock('./passphraseStoreDevice', () => ({ passphraseStore: { read: async () => 'a private backup passphrase' } }))
+vi.mock('./passphraseStoreDevice', () => ({
+  passphraseStore: { read: async () => 'a private backup passphrase' },
+}))
 vi.mock('./lastBackup', () => ({ saveLastBackup: mocks.saveLastBackup }))
 vi.mock('./device', () => ({ backupToFolder: mocks.toFolder }))
 vi.mock('./driveDevice', () => ({ backupToDrive: mocks.toDrive }))
@@ -41,16 +46,26 @@ describe('runAutoBackupNow', () => {
     mocks.state = { ...mocks.state, location: 'local', localFolder: folder }
     const onProgress = vi.fn()
     expect((await runAutoBackupNow('manual', onProgress)).outcome).toBe('success')
-    expect(mocks.toFolder).toHaveBeenCalledWith(folder, expect.objectContaining({ passphrase: 'a private backup passphrase', onProgress }))
+    expect(mocks.toFolder).toHaveBeenCalledWith(
+      folder,
+      expect.objectContaining({ passphrase: 'a private backup passphrase', onProgress }),
+    )
     expect(mocks.toDrive).not.toHaveBeenCalled()
-    expect(mocks.saveLastBackup).toHaveBeenCalledWith(expect.objectContaining({ destination: 'file' }))
+    expect(mocks.saveLastBackup).toHaveBeenCalledWith(
+      expect.objectContaining({ destination: 'file' }),
+    )
   })
 
-  it.each([['manual', false], ['background', true]] as const)('uploads to Drive on %s with unattended=%s', async (trigger, unattended) => {
+  it.each([
+    ['manual', false],
+    ['background', true],
+  ] as const)('uploads to Drive on %s with unattended=%s', async (trigger, unattended) => {
     mocks.state = { ...mocks.state, lastSuccessAt: null }
     expect((await runAutoBackupNow(trigger)).outcome).toBe('success')
     expect(mocks.toDrive).toHaveBeenCalledWith(expect.objectContaining({ unattended }))
-    expect(mocks.saveLastBackup).toHaveBeenCalledWith(expect.objectContaining({ destination: 'drive' }))
+    expect(mocks.saveLastBackup).toHaveBeenCalledWith(
+      expect.objectContaining({ destination: 'drive' }),
+    )
   })
 
   it('passes no passphrase when encryption is off', async () => {
@@ -64,7 +79,10 @@ describe('runAutoBackupNow', () => {
       mocks.state = { ...mocks.state, frequency: 'off' }
       await options.beforeUpload()
     })
-    await expect(runAutoBackupNow('background')).resolves.toEqual({ outcome: 'skipped', reason: 'off' })
+    await expect(runAutoBackupNow('background')).resolves.toEqual({
+      outcome: 'skipped',
+      reason: 'off',
+    })
     mocks.state = { ...mocks.state, frequency: 'daily' }
     expect((await runAutoBackupNow('manual')).outcome).toBe('success')
   })

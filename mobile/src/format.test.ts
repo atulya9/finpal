@@ -94,10 +94,15 @@ describe('formatBudgetScope', () => {
 
   it('tells accounts at the same bank apart by their last digits', () => {
     const sbi = (last4: string | null) => ({
-      name: 'State Bank of India', institution: 'SBI', last4, type: 'bank' as const, iconKey: 'sbi',
+      name: 'State Bank of India',
+      institution: 'SBI',
+      last4,
+      type: 'bank' as const,
+      iconKey: 'sbi',
     })
-    expect(formatBudgetScope({ categories: [], labels: [], accounts: [sbi('1234'), sbi('9876')] }))
-      .toBe('SBI ••1234, SBI ••9876')
+    expect(
+      formatBudgetScope({ categories: [], labels: [], accounts: [sbi('1234'), sbi('9876')] }),
+    ).toBe('SBI ••1234, SBI ••9876')
     expect(formatAccountShort(sbi(null))).toBe('SBI')
     expect(formatAccountShort({ ...sbi('1234'), name: 'Salary' })).toBe('Salary')
   })
