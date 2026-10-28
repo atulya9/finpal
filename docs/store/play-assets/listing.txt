@@ -1,0 +1,28 @@
+APP NAME
+Finpal: Expense Tracker
+
+SHORT DESCRIPTION
+Track expenses automatically from your bank SMS. Private, on-device, no account.
+
+FULL DESCRIPTION
+Finpal turns the transaction texts your bank already sends you into a clean expense ledger, automatically. No bank login, no linking accounts, no typing in every purchase.
+
+AUTOMATIC EXPENSE TRACKING FROM BANK SMS
+With your permission, Finpal reads bank transaction texts (debits, credits, UPI, card spends, IMPS/NEFT) and turns each one into a transaction with the amount, date, merchant and account. New texts are picked up as they arrive, and you can reload past texts from your inbox to build your history. SMS access is the core feature of the app; Finpal is not an SMS app and never sends messages.
+
+PRIVATE BY DESIGN
+• Your ledger and bank texts are stored on your phone. Finpal has no server and no account to create.
+• No ads, no analytics, no data selling.
+• Backups are optional: save to a folder on your phone or to your own Google Drive, with optional passphrase encryption.
+• Say no to SMS access and Finpal still works with manual entry.
+
+SEE WHERE YOUR MONEY GOES
+• Monthly spending at a glance, by category and account
+• Budgets with progress you can check any time
+• Search and filter every transaction
+• Edit merchants and categories; Finpal remembers your choices
+• Works with major Indian banks and cards: HDFC, ICICI, SBI, Axis and more
+
+Finpal is a personal expense tracker. It does not move money, offer loans, or give financial advice.
+
+Privacy policy: https://finpal.site/privacy
