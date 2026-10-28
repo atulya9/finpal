@@ -34,7 +34,7 @@ it('shares the prominent-disclosure copy with the screen', () => {
       'Finpal reads bank transaction texts on this phone — the sender, the message text, and the time.',
       'It turns them into transactions in your Finpal ledger, including new texts as they arrive while the app is closed.',
       'Texts are processed and stored only on this phone. Finpal has no server.',
-      'A copy leaves this phone only in a backup you make, such as Google Drive backup. Nothing else is uploaded.',
+      'A copy leaves this phone only in a backup you make, such as Google Drive backup.',
       'You can turn this off any time in Customize → Privacy or in Android settings.',
     ],
     agree: 'Agree and continue',
