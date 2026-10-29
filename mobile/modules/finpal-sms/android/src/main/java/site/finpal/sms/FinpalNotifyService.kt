@@ -18,9 +18,10 @@ class FinpalNotifyService : HeadlessJsTaskService() {
         putExtra(NotifyContract.EXTRA_WINDOW_AT, windowAt)
       }
       return try {
-        HeadlessJsTaskService.acquireWakeLockNow(context)
         if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
         else context.startService(intent)
+        // Only after a start: the lock is released in onDestroy, which a refused start never reaches.
+        HeadlessJsTaskService.acquireWakeLockNow(context)
         true
       } catch (error: Exception) {
         Log.w(TAG, "Foreground wake refused: ${error.message}")
