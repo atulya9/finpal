@@ -15,7 +15,7 @@ import { control, font, space } from './theme'
 export const HERO_MONTH_ROW_HEIGHT = space.lg + control.back
 
 /** The month row scales to this much of its size. History fades instead. */
-export const HERO_MONTH_SCALE = 0.7
+export const HERO_MONTH_SCALE = 0.75
 /** Top of the month row's controls inside the bar (the row starts at `space.lg` when expanded). */
 export const HERO_BAR_TOP = space.sm - space.xxs
 export const HERO_MONTH_SHIFT = HERO_BAR_TOP - space.lg
