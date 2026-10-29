@@ -164,9 +164,11 @@ internal object NotifyPoster {
       if (line == null) return@apply
       setViewVisibility(R.id.finpal_notify_body, android.view.View.GONE)
       setViewVisibility(R.id.finpal_notify_line, android.view.View.VISIBLE)
-      setTextViewText(R.id.finpal_notify_lead, if (line.lead.isEmpty()) "" else "${line.lead} · ")
-      setViewVisibility(R.id.finpal_notify_lead, if (line.lead.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE)
-      for (id in listOf(R.id.finpal_notify_lead, R.id.finpal_notify_account_from, R.id.finpal_notify_arrow, R.id.finpal_notify_account_to)) {
+      setTextViewText(R.id.finpal_notify_lead, line.lead)
+      val leadShown = if (line.lead.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+      setViewVisibility(R.id.finpal_notify_lead, leadShown)
+      setViewVisibility(R.id.finpal_notify_sep, leadShown)
+      for (id in listOf(R.id.finpal_notify_lead, R.id.finpal_notify_sep, R.id.finpal_notify_account_from, R.id.finpal_notify_arrow, R.id.finpal_notify_account_to)) {
         setTextColor(id, base)
       }
       side(this, line.sides[0], R.id.finpal_notify_mark_from, R.id.finpal_notify_account_from)

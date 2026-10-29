@@ -21,6 +21,7 @@
 
     <!--
       Transaction body with bank marks: lead · [mark] caption → [mark] caption.
+      The separator has its own view so an ellipsized lead never eats it.
       The row wraps its content, so a short line stays left-aligned; a long lead
       shrinks (weight) and ellipsizes before the account captions do.
     -->
@@ -39,7 +40,15 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:maxLines="2"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/finpal_notify_sep"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:maxLines="1"
+            android:text=" · "
             android:textSize="14sp" />
 
         <ImageView
