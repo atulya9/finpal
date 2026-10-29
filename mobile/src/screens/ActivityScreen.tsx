@@ -19,14 +19,19 @@ import {
   Alert,
   FlatList,
   Keyboard,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native'
+import { useSharedValue } from 'react-native-reanimated'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { MonthPagePreview } from '../components/MonthPagePreview'
 import { MonthPager, type MonthPagerHandle } from '../components/MonthPager'
+import { PinnedTotalsBar } from '../components/PinnedTotalsBar'
 import { StepChevron } from '../components/StepChevron'
 import { TourAnchor } from '../components/TourAnchor'
 import { useTour } from '../TourContext'
@@ -60,6 +65,12 @@ import { activityTotals, totalsCaption } from '../activityTotals'
 import { animateLayout } from '../layoutAnim'
 import { budgetViewedMonthForKey, neighbourMonthRangeKeys, readMonthEntry } from '../monthPreview'
 import { clampedMonthDelta, type MonthShiftResult } from '../monthSwipe'
+import {
+  activityListKey,
+  pinnedBarShown,
+  pinnedBudget,
+  pinnedBudgetFitsPeriod,
+} from '../pinnedTotals'
 import { useMonthPrefetch } from '../useMonthPrefetch'
 import {
   subscribeNotificationDestination,
@@ -344,6 +355,49 @@ export function ActivityScreen({
   const rangeFrom = range.from.getTime()
   const rangeTo = range.to.getTime()
   const datePreset = filters.filter.date?.preset
+  const listKey = activityListKey(datePreset, rangeFrom, rangeTo)
+
+  // The pinned totals bar shows once the list scrolls past the header totals.
+  // A shared value carries it, so a scroll frame never re-renders the screen.
+  const pinnedShown = useSharedValue(false)
+  const scrollY = useRef(0)
+  const totalsEndY = useRef(0)
+  /** Key of the list that is mounted now. A replaced list's late scroll events are ignored. */
+  const listKeyRef = useRef(listKey)
+  const syncPinned = useCallback(() => {
+    const next = pinnedBarShown(scrollY.current, totalsEndY.current, pinnedShown.value)
+    if (next !== pinnedShown.value) pinnedShown.value = next
+  }, [pinnedShown])
+  const onListScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      // The month pager keeps the outgoing list as a snapshot whose handler
+      // still carries its old key; momentum from it must not move the bar.
+      if (listKeyRef.current !== listKey) return
+      scrollY.current = event.nativeEvent.contentOffset.y
+      syncPinned()
+    },
+    [listKey, syncPinned],
+  )
+  const resetListScroll = useCallback(() => {
+    scrollY.current = 0
+    syncPinned()
+  }, [syncPinned])
+  const onTotalsLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      // y is relative to the list header root, which starts at content offset 0.
+      // Top padding on the content container, or anything rendered above the
+      // header, would shift where the totals really end and so the trigger.
+      const { y, height } = event.nativeEvent.layout
+      totalsEndY.current = height > 0 ? y + height : 0
+      syncPinned()
+    },
+    [syncPinned],
+  )
+  // A new key mounts a fresh list at the top.
+  useLayoutEffect(() => {
+    listKeyRef.current = listKey
+    resetListScroll()
+  }, [listKey, resetListScroll])
   const budgetMonthFrom =
     (datePreset === 'month' && !isCurrentMonthView(filters)) || datePreset === 'lastMonth'
       ? rangeFrom
@@ -827,16 +881,21 @@ export function ActivityScreen({
           atForwardLimit={atForwardLimit}
           rowsKey={loaded.rangeKey}
           onShift={shiftMonth}
-          onEntered={() => listRef.current?.scrollToOffset({ offset: 0, animated: false })}
+          onEntered={() => {
+            listRef.current?.scrollToOffset({ offset: 0, animated: false })
+            resetListScroll()
+          }}
           renderPreview={renderPreview}
         >
           <FlatList
-            key={monthMode ? String(rangeFrom) : 'span'}
+            key={listKey}
             ref={listRef}
             data={rowsReady ? visible : []}
             keyExtractor={(item) => item.id}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
+            onScroll={onListScroll}
+            scrollEventThrottle={16}
             contentContainerStyle={[
               styles.list,
               !selecting && styles.listSearchPad,
@@ -901,7 +960,9 @@ export function ActivityScreen({
                     ) : null}
                   </View>
                 </View>
-                {rowsReady ? <TotalsHeader totals={monthTotals} caption={totalsNarrow} /> : null}
+                <View onLayout={onTotalsLayout}>
+                  {rowsReady ? <TotalsHeader totals={monthTotals} caption={totalsNarrow} /> : null}
+                </View>
                 {showHint || showTourLink ? (
                   <View style={styles.intro}>
                     {showHint ? (
@@ -1050,6 +1111,18 @@ export function ActivityScreen({
             )}
           />
         </MonthPager>
+        <PinnedTotalsBar
+          shown={pinnedShown}
+          periodLabel={periodLabel}
+          totals={monthTotals}
+          ready={rowsReady}
+          filtered={totalsNarrow !== null}
+          budget={
+            rowsReady && budgetsReady && pinnedBudgetFitsPeriod(datePreset)
+              ? pinnedBudget(filters.budgetIds, shownBudgetActive)
+              : null
+          }
+        />
       </View>
 
       {selecting ? (
