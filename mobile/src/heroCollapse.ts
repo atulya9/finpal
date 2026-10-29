@@ -21,7 +21,7 @@ export const HERO_BAR_TOP = space.sm - space.xxs
 export const HERO_MONTH_SHIFT = HERO_BAR_TOP - space.lg
 
 /** The net amount ends at this size, drawn by scaling the hero-sized text. */
-export const HERO_NET_SIZE = 17
+export const HERO_NET_SIZE = font.title
 export const HERO_NET_SCALE = HERO_NET_SIZE / font.hero
 
 /**
@@ -32,9 +32,9 @@ export const HERO_NET_SCALE = HERO_NET_SIZE / font.hero
 export const HERO_ACTIONS_SHIFT =
   HERO_BAR_TOP + (control.back * HERO_MONTH_SCALE) / 2 - (space.lg + control.back / 2)
 
-/** Second line of the bar: net on the left, compact income and spend on the right. */
+/** Second line of the bar: net on the left, compact income, spend and moved on the right. */
 export const HERO_LINE2_TOP = 38
-export const HERO_LINE2_HEIGHT = 22
+export const HERO_LINE2_HEIGHT = 28
 const HERO_BAR_PAD_BOTTOM = space.sm
 
 /** The one-budget progress row under line 2, with its gap. */
@@ -191,14 +191,21 @@ export function dragEndSettlesNow(
   return Math.abs(velocityY ?? 0) < HERO_FLING_VELOCITY
 }
 
-/** `+85.0k` and `−36.9k`: signs and colour carry the meaning, so no words. */
-export function compactTotals(totals: Pick<ActivityTotals, 'income' | 'spend'>): {
-  income: string
-  spend: string
+type CompactSource = Pick<ActivityTotals, 'income' | 'spend' | 'transferred'>
+
+/**
+ * `+85.0k`, `−36.9k` and `12.0k` moved: signs and colour carry the meaning, so
+ * no words. A side with nothing in it is left out (null) rather than shown as 0.
+ */
+export function compactTotals(totals: CompactSource): {
+  income: string | null
+  spend: string | null
+  moved: string | null
 } {
   return {
-    income: `+${formatPaiseCompact(totals.income)}`,
-    spend: `−${formatPaiseCompact(totals.spend)}`,
+    income: totals.income > 0 ? `+${formatPaiseCompact(totals.income)}` : null,
+    spend: totals.spend > 0 ? `−${formatPaiseCompact(totals.spend)}` : null,
+    moved: totals.transferred > 0 ? formatPaiseCompact(totals.transferred) : null,
   }
 }
 
@@ -206,7 +213,12 @@ function wholeRupees(paise: number): string {
   return groupIndian(String(Math.round(Math.abs(paise) / 100)))
 }
 
-/** What a screen reader says for the compact figures, e.g. `85,000 income, 36,900 spend`. */
-export function compactTotalsLabel(totals: Pick<ActivityTotals, 'income' | 'spend'>): string {
-  return `${wholeRupees(totals.income)} income, ${wholeRupees(totals.spend)} spend`
+/** What a screen reader says for the compact figures, e.g. `85,000 income, 36,900 spend, 12,000 moved`. */
+export function compactTotalsLabel(totals: CompactSource): string {
+  const parts = [
+    totals.income > 0 ? `${wholeRupees(totals.income)} income` : null,
+    totals.spend > 0 ? `${wholeRupees(totals.spend)} spend` : null,
+    totals.transferred > 0 ? `${wholeRupees(totals.transferred)} moved` : null,
+  ].filter((part) => part !== null)
+  return parts.length > 0 ? parts.join(', ') : 'No income or spend'
 }

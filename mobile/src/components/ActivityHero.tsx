@@ -402,11 +402,28 @@ export function ActivityHero({
             compactStyle,
           ]}
         >
-          <Text style={styles.compactText} numberOfLines={1}>
-            <Text style={styles.credit}>{compact.income}</Text>
-            {'  '}
-            <Text style={styles.debit}>{compact.spend}</Text>
-          </Text>
+          {compact.income ? (
+            <Text style={[styles.compactText, styles.credit]} numberOfLines={1}>
+              {compact.income}
+            </Text>
+          ) : null}
+          {compact.spend ? (
+            <Text style={[styles.compactText, styles.debit]} numberOfLines={1}>
+              {compact.spend}
+            </Text>
+          ) : null}
+          {compact.moved ? (
+            <View style={styles.compactMoved}>
+              <Ionicons
+                name="swap-horizontal"
+                size={styles.compactText.fontSize}
+                color={colors.textMuted}
+              />
+              <Text style={styles.compactText} numberOfLines={1}>
+                {compact.moved}
+              </Text>
+            </View>
+          ) : null}
         </Animated.View>
       ) : null}
       {budget ? (
@@ -506,10 +523,18 @@ function makeStyles(colors: ThemeColors) {
     compact: {
       position: 'absolute',
       right: space.lg,
-      justifyContent: 'center',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    compactMoved: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.xxs,
     },
     compactText: {
-      fontSize: font.small,
+      // Between body and small: big enough to read at a glance, small enough to sit beside the net.
+      fontSize: 15,
       fontWeight: '600',
       color: colors.textMuted,
     },

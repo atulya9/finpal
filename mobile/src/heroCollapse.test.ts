@@ -187,18 +187,25 @@ describe('dragEndSettlesNow', () => {
 })
 
 describe('compact totals', () => {
-  const totals = { income: 8_500_000, spend: 3_690_000 }
+  const totals = { income: 8_500_000, spend: 3_690_000, transferred: 1_200_000 }
 
-  it('is signed amounts without words', () => {
-    expect(compactTotals(totals)).toEqual({ income: '+85.0k', spend: '−36.9k' })
-    expect(compactTotals({ income: 0, spend: 12_345_600 })).toEqual({
-      income: '+0',
+  it('is signed amounts without words, with moved unsigned', () => {
+    expect(compactTotals(totals)).toEqual({ income: '+85.0k', spend: '−36.9k', moved: '12.0k' })
+  })
+
+  it('leaves out empty sides', () => {
+    expect(compactTotals({ income: 0, spend: 12_345_600, transferred: 0 })).toEqual({
+      income: null,
       spend: '−1.23L',
+      moved: null,
     })
   })
 
   it('reads in full for a screen reader', () => {
-    expect(compactTotalsLabel(totals)).toBe('85,000 income, 36,900 spend')
-    expect(compactTotalsLabel({ income: 0, spend: 12_345_600 })).toBe('0 income, 1,23,456 spend')
+    expect(compactTotalsLabel(totals)).toBe('85,000 income, 36,900 spend, 12,000 moved')
+    expect(compactTotalsLabel({ income: 0, spend: 12_345_600, transferred: 0 })).toBe(
+      '1,23,456 spend',
+    )
+    expect(compactTotalsLabel({ income: 0, spend: 0, transferred: 0 })).toBe('No income or spend')
   })
 })
