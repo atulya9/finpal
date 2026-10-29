@@ -229,6 +229,8 @@ export function shapeSortedMonthPreview(input: {
   filters: ActivityFilters
   query: string
   budgets: readonly BudgetRecord[]
+  /** Rows to keep. A month saved deep in its list needs more than the usual top. */
+  limit?: number
 }): MonthPreviewModel {
   const filtered = input.rows.filter((item) =>
     transactionMatchesFilters(item, input.filters, input.budgets as BudgetRecord[]),
@@ -239,7 +241,7 @@ export function shapeSortedMonthPreview(input: {
     if (item.confirmed === false && !item.ignored) reviewCount += 1
   }
   return {
-    rows: searched.slice(0, MONTH_PREVIEW_ROWS),
+    rows: searched.slice(0, input.limit ?? MONTH_PREVIEW_ROWS),
     totals: activityTotals(searched),
     reviewCount,
   }
@@ -250,6 +252,7 @@ export function shapeMonthPreview(input: {
   filters: ActivityFilters
   query: string
   budgets: readonly BudgetRecord[]
+  limit?: number
 }): MonthPreviewModel {
   return shapeSortedMonthPreview({ ...input, rows: sortMonthRows(input.rows) })
 }

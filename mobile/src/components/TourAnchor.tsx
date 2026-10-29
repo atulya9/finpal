@@ -7,7 +7,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { View, type StyleProp, type ViewStyle } from 'react-native'
+import { View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native'
 import { NavigationContext } from '@react-navigation/native'
 import { useTour, type TourRect } from '../TourContext'
 
@@ -15,6 +15,8 @@ type Props = {
   id: string
   children: ReactNode
   style?: StyleProp<ViewStyle>
+  /** `box-none` lets a drag that starts between the children pass to the view behind. */
+  pointerEvents?: ViewProps['pointerEvents']
 }
 
 /** Measure an existing view while a tour step points at `id`. */
@@ -93,11 +95,17 @@ function sameRead(a: TourRect, b: TourRect): boolean {
 }
 
 /** Reports this view’s window frame while a tour step points at `id`. */
-export function TourAnchor({ id, children, style }: Props) {
+export function TourAnchor({ id, children, style, pointerEvents }: Props) {
   const ref = useRef<View>(null)
   const measure = useReportTourAnchor(id, ref)
   return (
-    <View ref={ref} collapsable={false} onLayout={measure} style={style}>
+    <View
+      ref={ref}
+      collapsable={false}
+      onLayout={measure}
+      style={style}
+      pointerEvents={pointerEvents}
+    >
       {children}
     </View>
   )

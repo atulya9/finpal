@@ -33,6 +33,7 @@ import {
 } from '../parseEntry'
 import type { TabParamList } from '../navigation'
 import { showEntryLegend } from '../onboarding'
+import { requestActivityScrollTop } from '../scrollMemory'
 import {
   countTransactions,
   insertTransaction,
@@ -512,6 +513,8 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
       const isFirst = before === 0 && !settings.hasSavedTransaction
       if (isFirst) savedThisSession.current = true
       await insertTransaction(row)
+      // Activity opens the month this lands in at its top, not where it was left.
+      requestActivityScrollTop(row.createdAt)
       notifyTour('transaction-saved')
       if (category) {
         setAllCategories(await loadCategoryRecords())
