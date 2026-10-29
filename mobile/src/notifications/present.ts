@@ -4,6 +4,8 @@ import type { TxDirection, TxKind } from '../db/types'
 import { formatAccountRoute, formatTxnAccount } from '../format'
 import {
   ACTION_TITLES,
+  alertAccounts,
+  alertLine,
   SUMMARY_NOTIFICATION_IDS,
   notificationTextColors,
   summaryActions,
@@ -78,6 +80,11 @@ export async function findRegisteredSms(messageId: string): Promise<RegisteredTx
     row.counterparty_type,
   )
   const accountLabel = kind === 'transfer' ? (formatAccountRoute(from, to) ?? from ?? to) : from
+  const accounts = alertAccounts(
+    kind,
+    { iconKey: row.account_icon_key, label: from },
+    { iconKey: row.counterparty_icon_key, label: to },
+  )
   return {
     id: row.id,
     amountPaise: row.amount_paise,
@@ -88,6 +95,7 @@ export async function findRegisteredSms(messageId: string): Promise<RegisteredTx
     confirmed: row.confirmed_at != null,
     ignored: row.ignored_at != null,
     accountLabel: accountLabel ?? undefined,
+    accounts,
   }
 }
 
@@ -111,17 +119,21 @@ function accountCaption(
   )
 }
 
+/** True when a card was posted. */
 export async function presentTransaction(
   row: RegisteredTxn,
   notificationKey = row.id,
-): Promise<void> {
+): Promise<boolean> {
   const alert = transactionAlert(row)
-  if (!alert) return
+  if (!alert) return false
+  const line = alertLine(row)
   await presentNative({
     notificationId: transactionNotificationId(notificationKey),
     channel: 'transaction',
     title: alert.title,
     body: alert.body,
+    bodyLead: line.lead,
+    accounts: line.accounts,
     titleColorLight: notificationTextColors(row)?.light ?? '',
     titleColorDark: notificationTextColors(row)?.dark ?? '',
     spans: [],
@@ -132,6 +144,7 @@ export async function presentTransaction(
     to: '',
     actions: alert.actions.map((id) => ({ id, title: ACTION_TITLES[id] })),
   })
+  return true
 }
 
 async function loadSummaryRows(from: Date, to: Date): Promise<SummaryTxn[]> {
