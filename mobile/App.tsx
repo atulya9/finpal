@@ -24,6 +24,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { ActivityStack, popActivityStackToHome } from './src/ActivityStack'
 import { SettingsStack } from './src/SettingsStack'
 import { ScrollableTabBar } from './src/components/ScrollableTabBar'
+import { LabelChipMeasurer } from './src/components/LabelChipMeasurer'
 import { Toast } from './src/components/Toast'
 import { TourOverlay } from './src/components/TourOverlay'
 import { TourProvider } from './src/TourContext'
@@ -390,6 +391,7 @@ function ThemedApp({
                 </Tab.Navigator>
               </ScanStripFrame>
               <Toast />
+              <LabelChipMeasurer />
               <TourOverlay />
               <GettingStartedHost
                 navigationRef={navigationRef}
