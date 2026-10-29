@@ -11,6 +11,7 @@ import { font, opacity, radius, space, touchMin, type ThemeColors } from '../the
 import { useTheme } from '../ThemeContext'
 import type { ManualTransaction } from '../types'
 import { purposeOf } from '../txnKind'
+import { rowLabelChips, rowLabelsA11y } from '../rowLabels'
 
 type Props = {
   item: ManualTransaction
@@ -65,6 +66,7 @@ export function TransactionRow({
   const styles = rowStyles(colors)
   const title = activityTitle(item)
   const mark = activityMark(item)
+  const chips = rowLabelChips(item.labels, title.length)
   const fromCaption = formatTxnAccount(
     {
       name: item.accountName,
@@ -137,7 +139,8 @@ export function TransactionRow({
       accessibilityRole={selecting ? 'checkbox' : 'button'}
       accessibilityState={selecting ? { checked: selected } : undefined}
       accessibilityLabel={
-        item.ignored ? `${title}, ignored` : held ? `${title}, needs review` : title
+        (item.ignored ? `${title}, ignored` : held ? `${title}, needs review` : title) +
+        rowLabelsA11y(item.labels)
       }
       accessibilityHint={selecting ? undefined : 'Opens the transaction. Hold to select.'}
     >
@@ -159,13 +162,32 @@ export function TransactionRow({
         )}
       </View>
       <View style={styles.rowMain}>
-        <Text
-          style={[styles.rowTitle, quiet && styles.rowTitleIgnored]}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-        >
-          {title}
-        </Text>
+        <View style={styles.rowTitleLine}>
+          <Text
+            style={[styles.rowTitle, quiet && styles.rowTitleIgnored]}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            {title}
+          </Text>
+          {/* The title keeps a minimum width; chips ellipsize, and extra labels fold into +N. */}
+          {chips.shown.map((name) => (
+            <View key={name} style={[styles.rowLabelChip, quiet && styles.rowLabelChipQuiet]}>
+              <Text style={styles.rowLabelChipText} numberOfLines={1} ellipsizeMode="tail">
+                {name}
+              </Text>
+            </View>
+          ))}
+          {chips.hidden > 0 ? (
+            <View
+              style={[styles.rowLabelChip, styles.rowLabelMore, quiet && styles.rowLabelChipQuiet]}
+            >
+              <Text style={styles.rowLabelChipText} numberOfLines={1}>
+                +{chips.hidden}
+              </Text>
+            </View>
+          ) : null}
+        </View>
         <View style={styles.rowMeta}>
           {held ? <Text style={[styles.rowMetaText, styles.rowMetaFixed]}>Review · </Text> : null}
           {showAccount ? (
@@ -218,17 +240,6 @@ export function TransactionRow({
             {formatWhenRelative(item.createdAt)}
           </Text>
         </View>
-        {item.labels.length > 0 ? (
-          <View style={styles.rowLabelCloud}>
-            {item.labels.map((name) => (
-              <View key={name} style={styles.rowLabelChip}>
-                <Text style={styles.rowLabelChipText} numberOfLines={1}>
-                  {name}
-                </Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
       </View>
       <Text
         style={[
@@ -311,7 +322,15 @@ function makeStyles(colors: ThemeColors) {
       minWidth: 0,
       marginRight: space.sm,
     },
+    rowTitleLine: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.xs,
+      minWidth: 0,
+    },
     rowTitle: {
+      flexShrink: 1,
+      minWidth: 64,
       fontSize: font.body,
       fontWeight: '600',
       color: colors.text,
@@ -343,19 +362,22 @@ function makeStyles(colors: ThemeColors) {
     rowMetaFixed: {
       flexShrink: 0,
     },
-    rowLabelCloud: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: space.xs,
-      marginTop: space.xs,
-    },
+    // Small enough to sit on the title line without growing it.
     rowLabelChip: {
-      paddingHorizontal: space.sm,
-      paddingVertical: space.xxs,
+      flexShrink: 1,
+      minWidth: 0,
+      maxWidth: 96,
+      paddingHorizontal: space.xs,
+      paddingVertical: 0,
       borderRadius: radius.sm,
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.border,
       backgroundColor: colors.background,
+    },
+    rowLabelMore: { flexShrink: 0 },
+    rowLabelChipQuiet: {
+      backgroundColor: 'transparent',
+      opacity: 0.8,
     },
     rowLabelChipText: {
       fontSize: font.caption,
