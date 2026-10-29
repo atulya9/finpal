@@ -1,5 +1,5 @@
 import { buildFilterSql, type Filter } from '../filter'
-import { calendarYearsFromTimestamps } from '../monthSummary'
+import { calendarYearsFromTimestamps, monthKey } from '../monthSummary'
 import type { ManualTransaction } from '../types'
 import { kindForPurpose, purposeOf } from '../txnKind'
 import { isAccountType } from './accountFields'
@@ -87,6 +87,20 @@ export async function loadTransactionYears(): Promise<number[]> {
      WHERE received_at IS NOT NULL`,
   )
   return calendarYearsFromTimestamps(rows.map((row) => row.received_at))
+}
+
+/**
+ * Local `YYYY-MM` of the newest transaction, or null when the ledger is empty.
+ * `received_at` is UTC, so the month is read in JS like `loadTransactionYears`.
+ */
+export async function latestTransactionMonth(): Promise<string | null> {
+  const db = await getDb()
+  const row = await db.getFirstAsync<{ received_at: string | null }>(
+    'SELECT MAX(received_at) AS received_at FROM transactions',
+  )
+  if (!row?.received_at) return null
+  const at = new Date(row.received_at)
+  return Number.isNaN(at.getTime()) ? null : monthKey(at)
 }
 
 async function queryTransactions(

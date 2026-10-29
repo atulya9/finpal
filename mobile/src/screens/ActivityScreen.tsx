@@ -51,6 +51,7 @@ import {
   transactionMatchesFilters,
   pruneMissingIds,
   withCurrentMonth,
+  withinForwardLimit,
   type ActivityFilters,
   type HistoryFacet,
 } from '../activityFilters'
@@ -76,6 +77,7 @@ import {
   loadAllBudgetProgress,
   loadCategoryRecords,
   loadLabelRecords,
+  latestTransactionMonth,
   loadSettings,
   loadTransactionById,
   loadTransactions,
@@ -146,6 +148,10 @@ export function ActivityScreen({
     generation: number
   } | null>(null)
   const loadedGeneration = useRef(0)
+  /** Latest month with a transaction. Navigation may go that far past this month. */
+  const [latestTxnMonth, setLatestTxnMonth] = useState<string | null>(null)
+  const latestTxnMonthRef = useRef(latestTxnMonth)
+  latestTxnMonthRef.current = latestTxnMonth
   const rows = loaded?.rows ?? null
   const [budgetActive, setBudgetActive] = useState<BudgetProgress[]>([])
   const [budgetInactive, setBudgetInactive] = useState<BudgetRecord[]>([])
@@ -343,11 +349,18 @@ export function ActivityScreen({
       ? rangeFrom
       : null
 
+  // The limit can shrink under the open month (its only later row was deleted or
+  // re-dated), so a month past the new limit steps back to it.
+  const applyLatestMonth = useCallback((latest: string | null) => {
+    setLatestTxnMonth(latest)
+    setFilters((prev) => withinForwardLimit(prev, latest))
+  }, [])
+
   const reload = useCallback(
     async (isActive: () => boolean) => {
       const requestedKey = rangeFrom
-      const [txns, budgets, nextCategories, nextLabels, nextAccounts, settings] = await Promise.all(
-        [
+      const [txns, budgets, nextCategories, nextLabels, nextAccounts, settings, latestMonth] =
+        await Promise.all([
           loadTransactions({
             from: new Date(requestedKey),
             to: new Date(rangeTo),
@@ -360,12 +373,13 @@ export function ActivityScreen({
           loadLabelRecords(),
           loadAccountRecords(),
           loadSettings(),
-        ],
-      )
+          latestTransactionMonth(),
+        ])
       if (!isActive()) return
       loadedGeneration.current += 1
       setLoaded({ rows: txns, rangeKey: requestedKey, generation: loadedGeneration.current })
       setHints(settings)
+      applyLatestMonth(latestMonth)
       setBudgetActive(budgets.active)
       setBudgetInactive(budgets.inactive)
       setBudgetLoadedFor(budgetMonthFrom === null ? 'live' : budgetMonthFrom)
@@ -381,7 +395,7 @@ export function ActivityScreen({
       setAccounts(nextAccounts)
       setCatalogsReady(true)
     },
-    [rangeFrom, rangeTo, budgetMonthFrom],
+    [applyLatestMonth, rangeFrom, rangeTo, budgetMonthFrom],
   )
 
   const refreshBudgets = useCallback(async () => {
@@ -481,7 +495,8 @@ export function ActivityScreen({
   const periodLabel = rangeCaption(filters)
   const monthCursor = activeMonthCursor(filters)
   const monthMode = datePreset === 'month'
-  const atCurrentMonth = isCurrentMonthCursor(monthCursor)
+  // The forward limit: this month, or a later month that holds a transaction.
+  const atForwardLimit = clampedMonthDelta(monthCursor, 1, new Date(), latestTxnMonth) <= 0
   // Cap can reveal the new month before its reload lands. Until the committed
   // rows are for this range, keep the month label and don't paint the old rows.
   // Other range changes (filter sheet, presets) keep the old rows until the reload.
@@ -536,6 +551,7 @@ export function ActivityScreen({
     enabled: monthMode,
     cursor: monthCursor,
     currentKey: rangeFrom,
+    maxCursor: latestTxnMonth,
     refreshKey,
     loaded,
     budgets: prefetchBudgets,
@@ -632,7 +648,7 @@ export function ActivityScreen({
       return { applied: 0, rangeKey: currentKey }
     }
     const cursor = activeMonthCursor(prev)
-    const allowed = clampedMonthDelta(cursor, delta)
+    const allowed = clampedMonthDelta(cursor, delta, new Date(), latestTxnMonthRef.current)
     if (allowed === 0) return { applied: 0, rangeKey: currentKey }
     setReviewOnly(false)
     const nextCursor = shiftMonthCursor(cursor, allowed)
@@ -693,6 +709,7 @@ export function ActivityScreen({
           onPress: () => {
             void (async () => {
               await deleteTransactions(ids)
+              applyLatestMonth(await latestTransactionMonth())
               const gone = new Set(ids)
               setLoaded((curr) =>
                 curr ? { ...curr, rows: curr.rows.filter((t) => !gone.has(t.id)) } : curr,
@@ -729,7 +746,7 @@ export function ActivityScreen({
   const showHint = hints != null && showActivityHint(hints) && !selecting
   const showTourLink = hints != null && showExploreTours(hints) && !selecting
 
-  const neighbourKeys = neighbourMonthRangeKeys(monthCursor)
+  const neighbourKeys = neighbourMonthRangeKeys(monthCursor, undefined, latestTxnMonth)
   const previousKey = neighbourKeys.previous
   const nextKey = neighbourKeys.next
   const monthCache = monthPrefetch.cache
@@ -807,7 +824,7 @@ export function ActivityScreen({
         <MonthPager
           ref={monthPagerRef}
           enabled={monthMode && !selecting}
-          atCurrentMonth={atCurrentMonth}
+          atForwardLimit={atForwardLimit}
           rowsKey={loaded.rangeKey}
           onShift={shiftMonth}
           onEntered={() => listRef.current?.scrollToOffset({ offset: 0, animated: false })}
@@ -846,7 +863,7 @@ export function ActivityScreen({
                       <StepChevron
                         direction="forward"
                         onPress={() => monthPagerRef.current?.shift(1)}
-                        disabled={atCurrentMonth}
+                        disabled={atForwardLimit}
                         accessibilityLabel="Next month"
                       />
                     </TourAnchor>

@@ -11,6 +11,7 @@ import {
   type IgnoreStatus,
 } from './filter'
 import { UNKNOWN_CATEGORY } from './monthSummary'
+import { cursorWithinLimit } from './monthSwipe'
 import type { ManualTransaction, TxPurpose } from './types'
 
 export type { IgnoreStatus }
@@ -191,6 +192,21 @@ export function isCurrentMonthView(filters: ActivityFilters, now = new Date()): 
     presetOf(filters) === 'month' &&
     (filters.monthCursor == null || isCurrentMonthCursor(filters.monthCursor, now))
   )
+}
+
+/**
+ * Pull a month view back to the forward limit when the limit shrank below it
+ * (the only later-month row was deleted or re-dated). Other views are untouched.
+ */
+export function withinForwardLimit(
+  filters: ActivityFilters,
+  maxCursor: string | null,
+  now = new Date(),
+): ActivityFilters {
+  if (presetOf(filters) !== 'month' || !filters.monthCursor) return filters
+  const cursor = cursorWithinLimit(filters.monthCursor, now, maxCursor)
+  if (cursor === filters.monthCursor) return filters
+  return { ...filters, monthCursor: isCurrentMonthCursor(cursor, now) ? null : cursor }
 }
 
 /** Drop a past month or another duration. Search and other facets stay. */

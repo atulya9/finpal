@@ -8,6 +8,7 @@ import { SCHEMA_SQL, SEED_CATEGORIES } from './schema'
 import { refreshSmsEnrichment } from './smsEnrichment'
 import {
   latestReviewAt,
+  latestTransactionMonth,
   loadTransactionById,
   setTransactionsIgnored,
   updateTransaction,
@@ -316,5 +317,20 @@ describe('latestReviewAt', () => {
       .prepare(`UPDATE transactions SET received_at='2026-10-20T00:00:00.000Z' WHERE id='ignored'`)
       .run()
     expect(await latestReviewAt()).toBe('2026-10-08T01:00:00.000Z')
+  })
+})
+
+describe('latestTransactionMonth', () => {
+  it('is null for an empty ledger', async () => {
+    expect(await latestTransactionMonth()).toBeNull()
+  })
+
+  it('returns the local month of the newest row, including a future one', async () => {
+    insertManual('now', null, null)
+    insertManual('later', null, null)
+    sqlite
+      .prepare(`UPDATE transactions SET received_at='2026-12-15T06:00:00.000Z' WHERE id='later'`)
+      .run()
+    expect(await latestTransactionMonth()).toBe('2026-12')
   })
 })

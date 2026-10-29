@@ -5,8 +5,10 @@ import {
   MONTH_SWIPE_FLING_VELOCITY,
   MONTH_SWIPE_RUBBER_BAND,
   clampedMonthDelta,
+  cursorWithinLimit,
   decideMonthSwipe,
   dragTranslation,
+  forwardLimitCursor,
   incomingTranslation,
   initialMonthPagerState,
   monthSwipeActivation,
@@ -21,8 +23,8 @@ import {
 const width = 400
 const now = new Date(2026, 7, 15)
 
-function swipe(dx: number, velocityX: number, atCurrentMonth: boolean, pageWidth = width) {
-  return decideMonthSwipe({ dx, velocityX, width: pageWidth, atCurrentMonth })
+function swipe(dx: number, velocityX: number, atForwardLimit: boolean, pageWidth = width) {
+  return decideMonthSwipe({ dx, velocityX, width: pageWidth, atForwardLimit })
 }
 
 describe('decideMonthSwipe commit threshold', () => {
@@ -148,6 +150,44 @@ describe('clampedMonthDelta', () => {
 
   it('counts across a year boundary', () => {
     expect(clampedMonthDelta('2025-11', 5, new Date(2026, 0, 10))).toBe(2)
+  })
+
+  it('goes up to the latest transaction month when it is after now', () => {
+    expect(clampedMonthDelta('2026-08', 1, now, '2026-09')).toBe(1)
+    expect(clampedMonthDelta('2026-08', 5, now, '2026-10')).toBe(2)
+    expect(clampedMonthDelta('2026-09', 1, now, '2026-09')).toBe(0)
+    expect(clampedMonthDelta('2026-06', 9, now, '2027-01')).toBe(7)
+  })
+
+  it('ignores a latest month that is not after now, or is malformed', () => {
+    expect(clampedMonthDelta('2026-08', 1, now, '2026-08')).toBe(0)
+    expect(clampedMonthDelta('2026-06', 5, now, '2026-03')).toBe(2)
+    expect(clampedMonthDelta('2026-08', 1, now, null)).toBe(0)
+    expect(clampedMonthDelta('2026-08', 1, now, 'nope')).toBe(0)
+  })
+})
+
+describe('forwardLimitCursor', () => {
+  it('is the current month unless a later month has a transaction', () => {
+    expect(forwardLimitCursor(now)).toBe('2026-08')
+    expect(forwardLimitCursor(now, null)).toBe('2026-08')
+    expect(forwardLimitCursor(now, '2026-03')).toBe('2026-08')
+    expect(forwardLimitCursor(now, 'junk')).toBe('2026-08')
+    expect(forwardLimitCursor(now, '2027-02')).toBe('2027-02')
+  })
+})
+
+describe('cursorWithinLimit', () => {
+  it('moves a month past the limit back to it', () => {
+    expect(cursorWithinLimit('2026-10', now, '2026-09')).toBe('2026-09')
+    expect(cursorWithinLimit('2026-10', now, null)).toBe('2026-08')
+    expect(cursorWithinLimit('2027-01', now, '2026-03')).toBe('2026-08')
+  })
+
+  it('keeps a month at or before the limit', () => {
+    expect(cursorWithinLimit('2026-09', now, '2026-09')).toBe('2026-09')
+    expect(cursorWithinLimit('2026-08', now, null)).toBe('2026-08')
+    expect(cursorWithinLimit('2025-12', now, null)).toBe('2025-12')
   })
 })
 

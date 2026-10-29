@@ -56,7 +56,8 @@ export type MonthPagerHandle = { shift: (delta: number) => void }
 type Props = {
   /** Swipes and chevrons. Off outside month mode and while selecting. */
   enabled: boolean
-  atCurrentMonth: boolean
+  /** No month later than this one may be shown (current month, or the latest with a transaction). */
+  atForwardLimit: boolean
   /** `from` of the committed rows. The incoming month waits for this, or the cap. */
   rowsKey: number | null
   onShift: (delta: number) => MonthShiftResult
@@ -88,7 +89,7 @@ function springBack(velocity: number) {
 
 /** Slides the month with the finger. Neighbour previews ride in the same translation. */
 export const MonthPager = forwardRef<MonthPagerHandle, Props>(function MonthPager(
-  { enabled, atCurrentMonth, rowsKey, onShift, onEntered, renderPreview, children },
+  { enabled, atForwardLimit, rowsKey, onShift, onEntered, renderPreview, children },
   ref,
 ) {
   const reducedMotion = useReducedMotion()
@@ -102,7 +103,7 @@ export const MonthPager = forwardRef<MonthPagerHandle, Props>(function MonthPage
   const opacity = useSharedValue(1)
   const widthSV = useSharedValue(0)
   const enabledSV = useSharedValue(enabled)
-  const atCurrentSV = useSharedValue(atCurrentMonth)
+  const atForwardSV = useSharedValue(atForwardLimit)
   const reducedSV = useSharedValue(reducedMotion === true)
   const busySV = useSharedValue(false)
   // True from the swap decision until the real page has laid out and the track is at 0.
@@ -291,11 +292,11 @@ export const MonthPager = forwardRef<MonthPagerHandle, Props>(function MonthPage
 
   useLayoutEffect(() => {
     enabledSV.value = enabled
-    atCurrentSV.value = atCurrentMonth
+    atForwardSV.value = atForwardLimit
     reducedSV.value = reducedMotion === true
     enabledRef.current = enabled
     reducedRef.current = reducedMotion === true
-  }, [atCurrentMonth, atCurrentSV, enabled, enabledSV, reducedMotion, reducedSV])
+  }, [atForwardLimit, atForwardSV, enabled, enabledSV, reducedMotion, reducedSV])
 
   useLayoutEffect(() => {
     dispatchRef.current({ type: 'rows', rangeKey: rowsKey })
@@ -468,7 +469,7 @@ export const MonthPager = forwardRef<MonthPagerHandle, Props>(function MonthPage
         })
         .onUpdate((event) => {
           if (!enabledSV.value || busySV.value || reducedSV.value) return
-          translateX.value = dragTranslation(event.translationX, atCurrentSV.value)
+          translateX.value = dragTranslation(event.translationX, atForwardSV.value)
         })
         .onEnd((event, success) => {
           if (!success || busySV.value) return
@@ -480,7 +481,7 @@ export const MonthPager = forwardRef<MonthPagerHandle, Props>(function MonthPage
             dx: event.translationX,
             velocityX: event.velocityX,
             width: widthSV.value,
-            atCurrentMonth: atCurrentSV.value,
+            atForwardLimit: atForwardSV.value,
           })
           if (decision.kind === 'commit') {
             busySV.value = true

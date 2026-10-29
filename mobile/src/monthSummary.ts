@@ -1,4 +1,5 @@
 import type { AccountType } from './db/types'
+import { forwardLimitCursor } from './monthSwipe'
 import type { ManualTransaction } from './types'
 import { countsAsIncome, countsAsSpend, countsAsTransfer, purposeOf } from './txnKind'
 
@@ -111,9 +112,23 @@ export function monthAbbr(monthIndex: number): string {
 }
 
 /** January through December, or through the current month when `year` is this year. */
-export function yearBuckets(year: number, now = new Date()): MonthBucket[] {
-  const lastMonth = year === now.getFullYear() ? now.getMonth() : 11
+/**
+ * Months of `year` up to the current month, or up to `maxCursor` (`YYYY-MM`,
+ * the latest month with a transaction) when that is later.
+ */
+export function yearBuckets(
+  year: number,
+  now = new Date(),
+  maxCursor?: string | null,
+): MonthBucket[] {
+  const [limitYear, limitMonth] = forwardLimitCursor(now, maxCursor).split('-').map(Number)
+  const lastMonth = year === limitYear ? limitMonth! - 1 : 11
   return monthsThrough(new Date(year, 0, 1), new Date(year, lastMonth, 1))
+}
+
+/** Years to offer in History, newest first: the ones with rows, plus this year. */
+export function historyYears(found: readonly number[], currentYear: number): number[] {
+  return [...new Set([currentYear, ...found])].sort((a, b) => b - a)
 }
 
 /** Inclusive first month through inclusive last month. */
@@ -134,7 +149,11 @@ function inRange(iso: string, from: Date, to: Date): boolean {
 }
 
 function daysCovered(from: Date, to: Date, now: Date): number {
-  const last = now.getTime() < to.getTime() ? now : new Date(to.getTime() - 1)
+  // Only the month `now` sits in is part-way through; a future month counts whole.
+  const last =
+    now.getTime() >= from.getTime() && now.getTime() < to.getTime()
+      ? now
+      : new Date(to.getTime() - 1)
   const start = new Date(from.getFullYear(), from.getMonth(), from.getDate())
   const end = new Date(last.getFullYear(), last.getMonth(), last.getDate())
   const ms = end.getTime() - start.getTime()

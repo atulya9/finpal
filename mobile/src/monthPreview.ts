@@ -108,15 +108,17 @@ export function rangeForMonthKey(rangeKey: number): { from: Date; to: Date } {
 }
 
 /**
- * Previous month, and the next one unless that would pass `now`.
+ * Previous month, and the next one unless that would pass `now` or `maxCursor`
+ * (the latest month with a transaction).
  * Keys are the range `from` timestamps Activity stores on `loaded`.
  */
 export function neighbourMonthRangeKeys(
   cursor: string,
   now = new Date(),
+  maxCursor?: string | null,
 ): { previous: number; next: number | null } {
   const previous = monthRangeFromCursor(shiftMonthCursor(cursor, -1)).from.getTime()
-  if (clampedMonthDelta(cursor, 1, now) <= 0) return { previous, next: null }
+  if (clampedMonthDelta(cursor, 1, now, maxCursor) <= 0) return { previous, next: null }
   const next = monthRangeFromCursor(shiftMonthCursor(cursor, 1)).from.getTime()
   return { previous, next }
 }
@@ -298,8 +300,9 @@ export function missingNeighbourKeys(
   cursor: string,
   cache: MonthCache,
   now = new Date(),
+  maxCursor?: string | null,
 ): number[] {
-  const neighbours = neighbourMonthRangeKeys(cursor, now)
+  const neighbours = neighbourMonthRangeKeys(cursor, now, maxCursor)
   return [neighbours.previous, neighbours.next].filter(
     (key): key is number => key != null && readMonthEntry(cache, key) == null,
   )
@@ -315,10 +318,11 @@ export function acceptPrefetchResult(input: {
   key: number
   currentKey: number
   now?: Date
+  maxCursor?: string | null
 }): boolean {
   if (!input.enabled) return false
   if (input.startedEpoch !== input.epoch) return false
   if (input.startedCursor !== input.cursor) return false
-  const neighbours = neighbourMonthRangeKeys(input.cursor, input.now)
+  const neighbours = neighbourMonthRangeKeys(input.cursor, input.now, input.maxCursor)
   return monthCacheKeepKeys(input.currentKey, neighbours).includes(input.key)
 }

@@ -10,6 +10,7 @@ import {
   isCurrentMonthCursor,
   isCurrentMonthView,
   withCurrentMonth,
+  withinForwardLimit,
   localLastMonthRange,
   localYearRange,
   monthCursorKey,
@@ -188,6 +189,31 @@ describe('month cursor', () => {
     expect(next.filter.categoryIds).toEqual(['cat-food'])
     const current = defaultFilters(now)
     expect(withCurrentMonth(current, now)).toBe(current)
+  })
+})
+
+describe('withinForwardLimit', () => {
+  it('pulls a month past the limit back to it', () => {
+    const filters = facet({ categoryIds: ['cat-food'] }, { monthCursor: '2026-11' })
+    expect(withinForwardLimit(filters, '2026-10', now).monthCursor).toBe('2026-10')
+    expect(withinForwardLimit(filters, '2026-10', now).filter.categoryIds).toEqual(['cat-food'])
+  })
+
+  it('returns to the current month (null cursor) when nothing is later', () => {
+    const filters = facet({}, { monthCursor: '2026-11' })
+    expect(withinForwardLimit(filters, null, now).monthCursor).toBeNull()
+    expect(withinForwardLimit(filters, '2026-03', now).monthCursor).toBeNull()
+  })
+
+  it('leaves a month within the limit, and other views, alone', () => {
+    const inside = facet({}, { monthCursor: '2026-10' })
+    expect(withinForwardLimit(inside, '2026-10', now)).toBe(inside)
+    const past = facet({}, { monthCursor: '2026-03' })
+    expect(withinForwardLimit(past, null, now)).toBe(past)
+    const current = defaultFilters(now)
+    expect(withinForwardLimit(current, null, now)).toBe(current)
+    const year = facet({ date: { preset: 'year' } }, { monthCursor: '2026-11' })
+    expect(withinForwardLimit(year, null, now)).toBe(year)
   })
 })
 
