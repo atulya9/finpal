@@ -17,21 +17,17 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
+  type FlatList,
   Keyboard,
-  type LayoutChangeEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native'
-import { useSharedValue } from 'react-native-reanimated'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { MonthPagePreview } from '../components/MonthPagePreview'
 import { MonthPager, type MonthPagerHandle } from '../components/MonthPager'
-import { PinnedTotalsBar } from '../components/PinnedTotalsBar'
+import { ActivityListPage } from '../components/ActivityListPage'
 import { StepChevron } from '../components/StepChevron'
 import { TourAnchor } from '../components/TourAnchor'
 import { useTour } from '../TourContext'
@@ -39,7 +35,6 @@ import { useToast } from '../ToastContext'
 import { ActivityBudgets } from '../components/ActivityBudgets'
 import { ActivityFilterSheet } from '../components/ActivityFilterSheet'
 import { ACTIVITY_SEARCH_INSET, ActivitySearchBar } from '../components/ActivitySearchBar'
-import { TotalsHeader } from '../components/TotalsHeader'
 import { TransactionRow } from '../components/TransactionRow'
 import {
   activeFilterCount,
@@ -71,12 +66,13 @@ import {
   readMonthEntry,
 } from '../monthPreview'
 import { clampedMonthDelta, type MonthShiftResult } from '../monthSwipe'
+import { activityListKey, pinnedBudget, pinnedBudgetFitsPeriod } from '../pinnedTotals'
 import {
-  activityListKey,
-  pinnedBarShown,
-  pinnedBudget,
-  pinnedBudgetFitsPeriod,
-} from '../pinnedTotals'
+  createScrollMemory,
+  monthStartMs,
+  scrollContextKey,
+  takeActivityScrollTopRequests,
+} from '../scrollMemory'
 import { useMonthPrefetch } from '../useMonthPrefetch'
 import {
   subscribeNotificationDestination,
@@ -374,47 +370,31 @@ export function ActivityScreen({
   const datePreset = filters.filter.date?.preset
   const listKey = activityListKey(datePreset, rangeFrom, rangeTo)
 
-  // The pinned totals bar shows once the list scrolls past the header totals.
-  // A shared value carries it, so a scroll frame never re-renders the screen.
-  const pinnedShown = useSharedValue(false)
-  const scrollY = useRef(0)
-  const totalsEndY = useRef(0)
-  /** Key of the list that is mounted now. A replaced list's late scroll events are ignored. */
-  const listKeyRef = useRef(listKey)
-  const syncPinned = useCallback(() => {
-    const next = pinnedBarShown(scrollY.current, totalsEndY.current, pinnedShown.value)
-    if (next !== pinnedShown.value) pinnedShown.value = next
-  }, [pinnedShown])
-  const onListScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      // The month pager keeps the outgoing list as a snapshot whose handler
-      // still carries its old key; momentum from it must not move the bar.
-      if (listKeyRef.current !== listKey) return
-      scrollY.current = event.nativeEvent.contentOffset.y
-      syncPinned()
-    },
-    [listKey, syncPinned],
+  // Where each month's list was left, for as long as this screen lives. A
+  // different filter set, search or date preset drops them all; changing month
+  // does not. Syncing in render keeps the drop ahead of the new page's read.
+  const [scrollMemory] = useState(() => createScrollMemory())
+  scrollMemory.sync(scrollContextKey(filters, query))
+  const rangeRef = useRef({ from: rangeFrom, to: rangeTo, listKey })
+  rangeRef.current = { from: rangeFrom, to: rangeTo, listKey }
+
+  // A manual add asked for the month it landed in to open at the top. The Add
+  // tab queues the request; the first focus after it takes it.
+  useFocusEffect(
+    useCallback(() => {
+      for (const at of takeActivityScrollTopRequests()) {
+        const from = monthStartMs(at)
+        const to = rangeForMonthKey(from).to.getTime()
+        scrollMemory.forget(activityListKey('month', from, to))
+        scrollMemory.forget(activityListKey('lastMonth', from, to))
+        const shown = rangeRef.current
+        if (at >= shown.from && at < shown.to) {
+          scrollMemory.forget(shown.listKey)
+          listRef.current?.scrollToOffset({ offset: 0, animated: false })
+        }
+      }
+    }, [scrollMemory]),
   )
-  const resetListScroll = useCallback(() => {
-    scrollY.current = 0
-    syncPinned()
-  }, [syncPinned])
-  const onTotalsLayout = useCallback(
-    (event: LayoutChangeEvent) => {
-      // y is relative to the list header root, which starts at content offset 0.
-      // Top padding on the content container, or anything rendered above the
-      // header, would shift where the totals really end and so the trigger.
-      const { y, height } = event.nativeEvent.layout
-      totalsEndY.current = height > 0 ? y + height : 0
-      syncPinned()
-    },
-    [syncPinned],
-  )
-  // A new key mounts a fresh list at the top.
-  useLayoutEffect(() => {
-    listKeyRef.current = listKey
-    resetListScroll()
-  }, [listKey, resetListScroll])
   const budgetMonthFrom =
     (datePreset === 'month' && !isCurrentMonthView(filters)) || datePreset === 'lastMonth'
       ? rangeFrom
@@ -920,6 +900,9 @@ export function ActivityScreen({
           caption={totalsNarrow}
           showHint={showHint}
           showTourLink={showTourLink}
+          scrollOffset={scrollMemory.read(
+            activityListKey('month', key, rangeForMonthKey(key).to.getTime()),
+          )}
           palette={colors}
         />
       )
@@ -934,6 +917,7 @@ export function ActivityScreen({
       monthMode,
       nextKey,
       previousKey,
+      scrollMemory,
       selecting,
       showHint,
       showTourLink,
@@ -950,6 +934,57 @@ export function ActivityScreen({
       </SafeAreaView>
     )
   }
+
+  const monthLead = monthMode ? (
+    <TourAnchor id="activity-month" style={styles.monthSwitcher} pointerEvents="box-none">
+      <StepChevron
+        direction="back"
+        onPress={() => monthPagerRef.current?.shift(-1)}
+        accessibilityLabel="Previous month"
+      />
+      <Text style={styles.monthName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+        {periodLabel}
+      </Text>
+      <StepChevron
+        direction="forward"
+        onPress={() => monthPagerRef.current?.shift(1)}
+        disabled={atForwardLimit}
+        accessibilityLabel="Next month"
+      />
+    </TourAnchor>
+  ) : (
+    <TourAnchor id="activity-month" style={styles.monthLead} pointerEvents="box-none">
+      <Text style={styles.monthNamePlain} numberOfLines={1}>
+        {periodLabel}
+      </Text>
+    </TourAnchor>
+  )
+  const historyAction = (
+    <Pressable
+      onPress={() =>
+        navigation.push('History', {
+          year: range.from.getFullYear(),
+        })
+      }
+      style={styles.monthAction}
+      hitSlop={{ top: 6, bottom: 6, right: space.lg }}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${range.from.getFullYear()} in History`}
+    >
+      <Text style={styles.monthActionText}>History</Text>
+    </Pressable>
+  )
+  const cancelAction = selecting ? (
+    <Pressable
+      onPress={exitSelectMode}
+      style={styles.monthAction}
+      hitSlop={{ top: 6, bottom: 6, right: space.lg }}
+      accessibilityRole="button"
+      accessibilityLabel="Cancel selection"
+    >
+      <Text style={styles.monthActionText}>Cancel</Text>
+    </Pressable>
+  ) : null
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -972,88 +1007,33 @@ export function ActivityScreen({
           atForwardLimit={atForwardLimit}
           rowsKey={loaded.rangeKey}
           onShift={shiftMonth}
-          onEntered={() => {
-            listRef.current?.scrollToOffset({ offset: 0, animated: false })
-            resetListScroll()
-          }}
           renderPreview={renderPreview}
         >
-          <FlatList
+          <ActivityListPage
             key={listKey}
-            ref={listRef}
+            listKey={listKey}
+            memory={scrollMemory}
+            listRef={listRef}
+            rowsReady={rowsReady}
+            hero={{
+              lead: monthLead,
+              historyAction,
+              cancelAction,
+              totals: rowsReady ? monthTotals : null,
+              caption: totalsNarrow,
+              budget:
+                rowsReady && budgetsReady && pinnedBudgetFitsPeriod(datePreset)
+                  ? pinnedBudget(filters.budgetIds, shownBudgetActive)
+                  : null,
+            }}
             data={rowsReady ? visible : []}
-            keyExtractor={(item) => item.id}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            onScroll={onListScroll}
-            scrollEventThrottle={16}
             contentContainerStyle={[
               styles.list,
               !selecting && styles.listSearchPad,
               rowsReady && visible.length === 0 && styles.listGrow,
             ]}
-            ListHeaderComponent={
-              <View>
-                <View style={styles.monthRow}>
-                  {monthMode ? (
-                    <TourAnchor id="activity-month" style={styles.monthSwitcher}>
-                      <StepChevron
-                        direction="back"
-                        onPress={() => monthPagerRef.current?.shift(-1)}
-                        accessibilityLabel="Previous month"
-                      />
-                      <Text
-                        style={styles.monthName}
-                        numberOfLines={1}
-                        adjustsFontSizeToFit
-                        minimumFontScale={0.75}
-                      >
-                        {periodLabel}
-                      </Text>
-                      <StepChevron
-                        direction="forward"
-                        onPress={() => monthPagerRef.current?.shift(1)}
-                        disabled={atForwardLimit}
-                        accessibilityLabel="Next month"
-                      />
-                    </TourAnchor>
-                  ) : (
-                    <TourAnchor id="activity-month" style={styles.monthLead}>
-                      <Text style={styles.monthNamePlain} numberOfLines={1}>
-                        {periodLabel}
-                      </Text>
-                    </TourAnchor>
-                  )}
-                  <View style={styles.monthActions}>
-                    <Pressable
-                      onPress={() =>
-                        navigation.push('History', {
-                          year: range.from.getFullYear(),
-                        })
-                      }
-                      style={styles.monthAction}
-                      hitSlop={{ top: 6, bottom: 6, right: space.lg }}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Open ${range.from.getFullYear()} in History`}
-                    >
-                      <Text style={styles.monthActionText}>History</Text>
-                    </Pressable>
-                    {selecting ? (
-                      <Pressable
-                        onPress={exitSelectMode}
-                        style={styles.monthAction}
-                        hitSlop={{ top: 6, bottom: 6, right: space.lg }}
-                        accessibilityRole="button"
-                        accessibilityLabel="Cancel selection"
-                      >
-                        <Text style={styles.monthActionText}>Cancel</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                </View>
-                <View onLayout={onTotalsLayout}>
-                  {rowsReady ? <TotalsHeader totals={monthTotals} caption={totalsNarrow} /> : null}
-                </View>
+            header={
+              <>
                 {showHint || showTourLink ? (
                   <View style={styles.intro}>
                     {showHint ? (
@@ -1152,9 +1132,9 @@ export function ActivityScreen({
                     </Text>
                   </Pressable>
                 ) : null}
-              </View>
+              </>
             }
-            ListEmptyComponent={
+            empty={
               !rowsReady ? (
                 <View style={[styles.empty, styles.emptyUnderHeader]}>
                   <ActivityIndicator color={colors.primary} />
@@ -1202,18 +1182,6 @@ export function ActivityScreen({
             )}
           />
         </MonthPager>
-        <PinnedTotalsBar
-          shown={pinnedShown}
-          periodLabel={periodLabel}
-          totals={monthTotals}
-          ready={rowsReady}
-          filtered={totalsNarrow !== null}
-          budget={
-            rowsReady && budgetsReady && pinnedBudgetFitsPeriod(datePreset)
-              ? pinnedBudget(filters.budgetIds, shownBudgetActive)
-              : null
-          }
-        />
       </View>
 
       {selecting ? (
@@ -1336,15 +1304,7 @@ function makeStyles(colors: ThemeColors) {
       fontWeight: '600',
       color: colors.primary,
     },
-    monthRow: {
-      paddingHorizontal: space.lg,
-      paddingTop: space.lg,
-      flexDirection: 'row',
-      alignItems: 'center',
-      // Arrows start at the amount's inset. History stays on the trailing edge.
-      justifyContent: 'flex-start',
-    },
-    monthLead: { flex: 1, minWidth: 0 },
+    monthLead: { flexShrink: 1, minWidth: 0 },
     monthSwitcher: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -1361,17 +1321,14 @@ function makeStyles(colors: ThemeColors) {
       fontSize: font.body,
       fontWeight: '700',
       color: colors.text,
+      // The label is not a control: a drag that starts on it scrolls the list.
+      pointerEvents: 'none',
     },
     monthNamePlain: {
       fontSize: font.body,
       fontWeight: '700',
       color: colors.text,
-    },
-    monthActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flexShrink: 0,
-      marginLeft: 'auto',
+      pointerEvents: 'none',
     },
     review: {
       marginTop: space.md,

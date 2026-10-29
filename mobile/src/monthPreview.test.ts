@@ -271,6 +271,21 @@ describe('shapeMonthPreview', () => {
     createdAt: '2026-07-19T10:00:00.000Z',
   })
 
+  it('keeps more rows when asked, for a month saved deep in its list', () => {
+    const many = Array.from({ length: MONTH_PREVIEW_ROWS + 8 }, (_, index) =>
+      tx({
+        id: `deep-${index}`,
+        createdAt: new Date(2026, 6, 28, 12, index).toISOString(),
+        amountPaise: 100 * (index + 1),
+      }),
+    )
+    const input = { rows: many, filters, query: '', budgets: [] }
+    expect(shapeMonthPreview(input).rows).toHaveLength(MONTH_PREVIEW_ROWS)
+    expect(shapeMonthPreview({ ...input, limit: MONTH_PREVIEW_ROWS + 5 }).rows).toHaveLength(
+      MONTH_PREVIEW_ROWS + 5,
+    )
+  })
+
   it('sorts newest first, applies filters and search, and caps the rows', () => {
     const newestOther = MONTH_PREVIEW_ROWS + 2
     const many = Array.from({ length: MONTH_PREVIEW_ROWS + 3 }, (_, index) =>

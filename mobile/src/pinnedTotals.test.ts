@@ -1,36 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import {
-  PINNED_BAR_HYSTERESIS_PX as H,
-  activityListKey,
-  pinnedBarShown,
-  pinnedBudget,
-  pinnedBudgetFitsPeriod,
-} from './pinnedTotals'
+import { activityListKey, pinnedBudget, pinnedBudgetFitsPeriod } from './pinnedTotals'
 import type { BudgetProgress } from './storage'
 
 const item = (id: string) => ({ budget: { id } }) as unknown as BudgetProgress
-
-describe('pinnedBarShown', () => {
-  it('stays hidden until the totals are measured', () => {
-    expect(pinnedBarShown(500, 0, false)).toBe(false)
-    expect(pinnedBarShown(500, 0, true)).toBe(false)
-  })
-
-  it('shows once the offset passes the totals, with a margin', () => {
-    expect(pinnedBarShown(100, 100, false)).toBe(false)
-    expect(pinnedBarShown(100 + H, 100, false)).toBe(false)
-    expect(pinnedBarShown(100 + H + 1, 100, false)).toBe(true)
-  })
-
-  it('hides again only after scrolling back past the margin', () => {
-    expect(pinnedBarShown(100, 100, true)).toBe(true)
-    expect(pinnedBarShown(100 - H, 100, true)).toBe(false)
-  })
-
-  it('hides on overscroll above the top', () => {
-    expect(pinnedBarShown(-40, 100, true)).toBe(false)
-  })
-})
 
 describe('pinnedBudget', () => {
   it('needs exactly one budget filter that is active', () => {

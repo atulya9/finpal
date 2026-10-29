@@ -1,10 +1,13 @@
-import { memo, useMemo } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
+import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { ActivityBudgets } from './ActivityBudgets'
-import { TotalsHeader } from './TotalsHeader'
+import { ActivityHero, HeroSpacer, useHeroCollapse } from './ActivityHero'
 import { TransactionRow } from './TransactionRow'
 import type { ActivityFilters } from '../activityFilters'
 import { shapeSortedMonthPreview } from '../monthPreview'
+import { pinnedBudget } from '../pinnedTotals'
+import { clampScrollOffset, previewRowLimit } from '../scrollMemory'
 import type { BudgetProgress, BudgetRecord } from '../db/budgets'
 import { control, font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
@@ -27,6 +30,8 @@ type Props = {
   caption: string | null
   showHint: boolean
   showTourLink: boolean
+  /** Where this month was left in Activity (0 for the top). The preview paints from there. */
+  scrollOffset: number
   /** Memo key. Styles still come from the theme context. */
   palette: ThemeColors
 }
@@ -47,13 +52,17 @@ function samePreview(prev: Props, next: Props): boolean {
     prev.caption === next.caption &&
     prev.showHint === next.showHint &&
     prev.showTourLink === next.showTourLink &&
+    prev.scrollOffset === next.scrollOffset &&
     prev.palette === next.palette
   )
 }
 
 /**
- * Non-interactive top of a neighbour month. Block order matches Activity's list
- * header, including that month's budgets, so a cached swap at scroll 0 does not jump.
+ * Non-interactive neighbour month. Block order matches Activity's list header,
+ * including that month's budgets, so a cached swap does not jump. It is drawn
+ * at the offset that month was left at, with the same hero and bar Activity
+ * would show there, and paints enough rows to reach it. Past
+ * `PREVIEW_ROWS_CAP` rows (or the end of what it painted) it stops short.
  */
 export const MonthPagePreview = memo(function MonthPagePreview({
   title,
@@ -67,6 +76,7 @@ export const MonthPagePreview = memo(function MonthPagePreview({
   caption,
   showHint,
   showTourLink,
+  scrollOffset,
 }: Props) {
   const { styles } = useThemedStyles(makeStyles)
   const filterBudgets = useMemo(() => {
@@ -74,8 +84,17 @@ export const MonthPagePreview = memo(function MonthPagePreview({
     return [...budgetActive.map((item) => item.budget), ...budgetInactive]
   }, [budgetActive, budgetInactive])
   const shaped = useMemo(
-    () => (rows ? shapeSortedMonthPreview({ rows, filters, query, budgets: filterBudgets }) : null),
-    [rows, filters, query, filterBudgets],
+    () =>
+      rows
+        ? shapeSortedMonthPreview({
+            rows,
+            filters,
+            query,
+            budgets: filterBudgets,
+            limit: previewRowLimit(scrollOffset),
+          })
+        : null,
+    [rows, filters, query, filterBudgets, scrollOffset],
   )
   const shownBudgets = useMemo(() => {
     if (!budgetActive || !budgetInactive) return null
@@ -91,130 +110,166 @@ export const MonthPagePreview = memo(function MonthPagePreview({
   const showBudgetChrome =
     shownBudgets != null && (shownBudgets.active.length > 0 || shownBudgets.inactive.length > 0)
   const detail = title.replace(/ \d{4}$/, '')
+  const budget = useMemo(
+    () => (shownBudgets ? pinnedBudget(filters.budgetIds, shownBudgets.active) : null),
+    [filters.budgetIds, shownBudgets],
+  )
+
+  // The same collapse arithmetic as the live page, on a value that never moves:
+  // the saved offset, clamped to what this preview painted.
+  const collapse = useHeroCollapse(0, budget !== null)
+  const sizes = useRef({ viewport: 0, content: 0 })
+  const applyOffset = useCallback(() => {
+    const { viewport, content } = sizes.current
+    if (viewport <= 0 || content <= 0) return
+    collapse.scrollY.value = clampScrollOffset(scrollOffset, content, viewport)
+  }, [collapse.scrollY, scrollOffset])
+  useEffect(applyOffset, [applyOffset, shaped])
+  const onRootLayout = (event: LayoutChangeEvent) => {
+    sizes.current.viewport = event.nativeEvent.layout.height
+    applyOffset()
+  }
+  const onContentLayout = (event: LayoutChangeEvent) => {
+    sizes.current.content = event.nativeEvent.layout.height
+    applyOffset()
+  }
+  const contentStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -collapse.scrollY.value }],
+  }))
+
   return (
     <View
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       style={styles.root}
+      onLayout={onRootLayout}
     >
-      <View style={styles.monthRow}>
-        <View style={styles.monthSwitcher}>
-          <View style={styles.chevronSpacer} />
-          <Text
-            style={styles.monthName}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.75}
-          >
-            {title}
-          </Text>
-          <View style={styles.chevronSpacer} />
-        </View>
-        <View style={styles.monthActions}>
+      <Animated.View onLayout={onContentLayout} style={contentStyle}>
+        <HeroSpacer totals={shaped?.totals ?? null} caption={shaped ? caption : null} />
+        {shaped ? (
+          <>
+            {showHint || showTourLink ? (
+              <View style={styles.intro}>
+                {showHint ? (
+                  <View style={styles.introRow}>
+                    <Text style={styles.introText}>
+                      Activity is this month. History is the whole year.
+                    </Text>
+                    <IconButton
+                      icon="close"
+                      tone="muted"
+                      size={18}
+                      accessibilityLabel="Dismiss"
+                      onPress={noop}
+                    />
+                  </View>
+                ) : null}
+                {showTourLink ? (
+                  <View style={styles.introRow}>
+                    <View style={styles.introLinkHit}>
+                      <Text style={styles.introLink}>Take a short tour</Text>
+                    </View>
+                    <IconButton
+                      icon="close"
+                      tone="muted"
+                      size={18}
+                      accessibilityLabel="Dismiss"
+                      onPress={noop}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+            {shaped.reviewCount > 0 ? (
+              <View style={styles.review}>
+                <View style={styles.reviewCopy}>
+                  <Text style={styles.reviewTitle}>
+                    {`${shaped.reviewCount} text${shaped.reviewCount === 1 ? '' : 's'} to review`}
+                  </Text>
+                  <Text style={styles.reviewBody}>
+                    Confirm or ignore. They are not in the totals.
+                  </Text>
+                </View>
+                <Text style={styles.reviewMore}>›</Text>
+              </View>
+            ) : null}
+            {shownBudgets ? (
+              <ActivityBudgets
+                active={shownBudgets.active as BudgetProgress[]}
+                inactive={shownBudgets.inactive as BudgetRecord[]}
+                expanded={budgetsExpanded}
+                periodLabel={budgetPeriodLabel}
+                fillCollapsed={
+                  filters.budgetIds.length > 0 ||
+                  (budgetPeriodLabel != null && shownBudgets.active.length === 0)
+                }
+                onToggle={noop}
+              />
+            ) : null}
+            <View style={[styles.detailLink, showBudgetChrome && styles.detailLinkAfterBudget]}>
+              <Text style={styles.detailLinkText}>{detail} in detail ›</Text>
+            </View>
+            {shaped.rows.length > 0 ? (
+              shaped.rows.map((item) => (
+                <TransactionRow
+                  key={item.id}
+                  item={item}
+                  selecting={false}
+                  selected={false}
+                  onPress={noop}
+                  onLongPress={noop}
+                />
+              ))
+            ) : (
+              <View style={[styles.empty, showBudgetChrome && styles.emptyUnderHeader]}>
+                <Text style={styles.emptyTitle}>
+                  {rows == null || rows.length === 0
+                    ? 'No transactions this month'
+                    : 'No matching transactions'}
+                </Text>
+                <Text style={styles.emptyBody}>
+                  {rows == null || rows.length === 0
+                    ? 'Open the Add tab and save a transaction.'
+                    : query.trim().length > 0
+                      ? 'Try a note, category, account, label, or amount.'
+                      : 'Try different filters.'}
+                </Text>
+              </View>
+            )}
+          </>
+        ) : (
+          <View style={styles.placeholder}>
+            <View style={styles.bar} />
+            <View style={styles.barShort} />
+          </View>
+        )}
+      </Animated.View>
+      <ActivityHero
+        collapse={collapse}
+        lead={
+          <View style={styles.monthSwitcher}>
+            <View style={styles.chevronSpacer} />
+            <Text
+              style={styles.monthName}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+            >
+              {title}
+            </Text>
+            <View style={styles.chevronSpacer} />
+          </View>
+        }
+        historyAction={
           <View style={styles.monthAction}>
             <Text style={styles.monthActionText}>History</Text>
           </View>
-        </View>
-      </View>
-      {shaped ? (
-        <>
-          <TotalsHeader totals={shaped.totals} caption={caption} />
-          {showHint || showTourLink ? (
-            <View style={styles.intro}>
-              {showHint ? (
-                <View style={styles.introRow}>
-                  <Text style={styles.introText}>
-                    Activity is this month. History is the whole year.
-                  </Text>
-                  <IconButton
-                    icon="close"
-                    tone="muted"
-                    size={18}
-                    accessibilityLabel="Dismiss"
-                    onPress={noop}
-                  />
-                </View>
-              ) : null}
-              {showTourLink ? (
-                <View style={styles.introRow}>
-                  <View style={styles.introLinkHit}>
-                    <Text style={styles.introLink}>Take a short tour</Text>
-                  </View>
-                  <IconButton
-                    icon="close"
-                    tone="muted"
-                    size={18}
-                    accessibilityLabel="Dismiss"
-                    onPress={noop}
-                  />
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-          {shaped.reviewCount > 0 ? (
-            <View style={styles.review}>
-              <View style={styles.reviewCopy}>
-                <Text style={styles.reviewTitle}>
-                  {`${shaped.reviewCount} text${shaped.reviewCount === 1 ? '' : 's'} to review`}
-                </Text>
-                <Text style={styles.reviewBody}>
-                  Confirm or ignore. They are not in the totals.
-                </Text>
-              </View>
-              <Text style={styles.reviewMore}>›</Text>
-            </View>
-          ) : null}
-          {shownBudgets ? (
-            <ActivityBudgets
-              active={shownBudgets.active as BudgetProgress[]}
-              inactive={shownBudgets.inactive as BudgetRecord[]}
-              expanded={budgetsExpanded}
-              periodLabel={budgetPeriodLabel}
-              fillCollapsed={
-                filters.budgetIds.length > 0 ||
-                (budgetPeriodLabel != null && shownBudgets.active.length === 0)
-              }
-              onToggle={noop}
-            />
-          ) : null}
-          <View style={[styles.detailLink, showBudgetChrome && styles.detailLinkAfterBudget]}>
-            <Text style={styles.detailLinkText}>{detail} in detail ›</Text>
-          </View>
-          {shaped.rows.length > 0 ? (
-            shaped.rows.map((item) => (
-              <TransactionRow
-                key={item.id}
-                item={item}
-                selecting={false}
-                selected={false}
-                onPress={noop}
-                onLongPress={noop}
-              />
-            ))
-          ) : (
-            <View style={[styles.empty, showBudgetChrome && styles.emptyUnderHeader]}>
-              <Text style={styles.emptyTitle}>
-                {rows == null || rows.length === 0
-                  ? 'No transactions this month'
-                  : 'No matching transactions'}
-              </Text>
-              <Text style={styles.emptyBody}>
-                {rows == null || rows.length === 0
-                  ? 'Open the Add tab and save a transaction.'
-                  : query.trim().length > 0
-                    ? 'Try a note, category, account, label, or amount.'
-                    : 'Try different filters.'}
-              </Text>
-            </View>
-          )}
-        </>
-      ) : (
-        <View style={styles.placeholder}>
-          <View style={styles.bar} />
-          <View style={styles.barShort} />
-        </View>
-      )}
+        }
+        totals={shaped?.totals ?? null}
+        caption={shaped ? caption : null}
+        budget={budget}
+      />
     </View>
   )
 }, samePreview)
@@ -223,14 +278,8 @@ function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     root: {
       flex: 1,
+      overflow: 'hidden',
       backgroundColor: colors.background,
-    },
-    monthRow: {
-      paddingHorizontal: space.lg,
-      paddingTop: space.lg,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'flex-start',
     },
     monthSwitcher: {
       flexDirection: 'row',
@@ -250,12 +299,6 @@ function makeStyles(colors: ThemeColors) {
       fontSize: font.body,
       fontWeight: '700',
       color: colors.text,
-    },
-    monthActions: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      flexShrink: 0,
-      marginLeft: 'auto',
     },
     monthAction: {
       flexShrink: 0,
