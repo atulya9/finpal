@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { useTour, type TourRect } from '../TourContext'
 import { useToast } from '../ToastContext'
-import { TOURS, stepBlocksScreen } from '../tour'
+import { TOURS, stepBlocksScreen, tourWaitHint } from '../tour'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 
@@ -208,7 +208,9 @@ export function TourOverlay() {
             <View />
           )}
           {waiting ? (
-            <Text style={styles.waitText}>Do it to continue</Text>
+            <Text style={styles.waitText} accessibilityLiveRegion="polite">
+              {tourWaitHint(step)}
+            </Text>
           ) : (
             <View style={styles.trailing}>
               {nextTitle && nextId ? (

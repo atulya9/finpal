@@ -17,8 +17,11 @@ import {
   tourIndexForRoute,
   tourPlaceKey,
   tourShown,
+  tourWaitHint,
   toursBySection,
+  type TourEvent,
   type TourId,
+  type TourStep,
 } from './tour'
 
 const SRC = fileURLToPath(new URL('./', import.meta.url))
@@ -210,6 +213,48 @@ describe('tours', () => {
     )
     expect(wait && stepBlocksScreen(wait)).toBe(false)
     expect(stepBlocksScreen(TOURS['getting-started'].steps[1])).toBe(true)
+  })
+
+  it('gives every waiting step its own hint, not the generic line', () => {
+    let waiting = 0
+    for (const tour of Object.values(TOURS)) {
+      for (const step of tour.steps) {
+        if (!step.advanceOn) {
+          expect(tourWaitHint(step)).toBeNull()
+          continue
+        }
+        waiting += 1
+        const hint = tourWaitHint(step)
+        expect(hint?.trim().length).toBeGreaterThan(0)
+        expect(hint).not.toBe('Do it to continue')
+      }
+    }
+    expect(waiting).toBeGreaterThan(0)
+  })
+
+  it('names the visible control for each event by default', () => {
+    const waitingOn = (advanceOn: TourEvent): TourStep => ({
+      place: { tab: 'Add' },
+      body: 'Do it to move on.',
+      advanceOn,
+    })
+    expect(tourWaitHint(waitingOn('transaction-saved'))).toBe('Save it to continue')
+    expect(tourWaitHint(waitingOn('review-opened'))).toBe('Tap the review card to continue')
+    expect(tourWaitHint(waitingOn('review-confirmed'))).toBe('Confirm one to continue')
+  })
+
+  it("shows a step's own waitHint instead of the default", () => {
+    const save = TOURS['getting-started'].steps[1]
+    expect(tourWaitHint(save)).toBe('Save it to continue')
+    expect(tourWaitHint({ ...save, waitHint: 'Tap Add expense to save it' })).toBe(
+      'Tap Add expense to save it',
+    )
+  })
+
+  it('gives no hint to a step that does not wait', () => {
+    const step: TourStep = { place: { tab: 'Add' }, body: 'Type an amount.' }
+    expect(tourWaitHint(step)).toBeNull()
+    expect(tourWaitHint({ ...step, waitHint: 'Tap Add expense' })).toBeNull()
   })
 
   it('has no Activity tour; Getting started covers it', () => {
