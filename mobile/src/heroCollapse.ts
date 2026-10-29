@@ -15,7 +15,7 @@ import { control, font, space } from './theme'
 export const HERO_MONTH_ROW_HEIGHT = space.lg + control.back
 
 /** The month row scales to this much of its size. History fades instead. */
-export const HERO_MONTH_SCALE = 0.85
+export const HERO_MONTH_SCALE = 0.7
 /** Top of the month row's controls inside the bar (the row starts at `space.lg` when expanded). */
 export const HERO_BAR_TOP = space.sm - space.xxs
 export const HERO_MONTH_SHIFT = HERO_BAR_TOP - space.lg
@@ -32,8 +32,11 @@ export const HERO_NET_SCALE = HERO_NET_SIZE / font.hero
 export const HERO_ACTIONS_SHIFT =
   HERO_BAR_TOP + (control.back * HERO_MONTH_SCALE) / 2 - (space.lg + control.back / 2)
 
-/** Second line of the bar: net on the left, compact income, spend and moved on the right. */
-export const HERO_LINE2_TOP = 38
+/**
+ * Second line of the bar, just under the scaled month row: net on the left,
+ * compact income, spend and moved on the right.
+ */
+export const HERO_LINE2_TOP = Math.round(HERO_BAR_TOP + control.back * HERO_MONTH_SCALE + space.xxs)
 export const HERO_LINE2_HEIGHT = 28
 const HERO_BAR_PAD_BOTTOM = space.sm
 
