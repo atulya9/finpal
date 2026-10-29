@@ -1,5 +1,6 @@
+import type { SQLiteDatabase } from 'expo-sqlite'
 import { buildFilterSql, type Filter } from '../filter'
-import { calendarYearsFromTimestamps } from '../monthSummary'
+import { calendarYearsFromTimestamps, monthKey } from '../monthSummary'
 import type { ManualTransaction } from '../types'
 import { kindForPurpose, purposeOf } from '../txnKind'
 import { isAccountType } from './accountFields'
@@ -87,6 +88,20 @@ export async function loadTransactionYears(): Promise<number[]> {
      WHERE received_at IS NOT NULL`,
   )
   return calendarYearsFromTimestamps(rows.map((row) => row.received_at))
+}
+
+/**
+ * Local `YYYY-MM` of the newest transaction, or null when the ledger is empty.
+ * `received_at` is UTC, so the month is read in JS like `loadTransactionYears`.
+ */
+export async function latestTransactionMonth(): Promise<string | null> {
+  const db = await getDb()
+  const row = await db.getFirstAsync<{ received_at: string | null }>(
+    'SELECT MAX(received_at) AS received_at FROM transactions',
+  )
+  if (!row?.received_at) return null
+  const at = new Date(row.received_at)
+  return Number.isNaN(at.getTime()) ? null : monthKey(at)
 }
 
 async function queryTransactions(
@@ -256,58 +271,69 @@ export async function updateTransaction(
   options: SaveEnrichmentOptions = {},
 ): Promise<{ preferenceRevisionId: number | null }> {
   const db = await getDb()
-  const now = nowIso()
-  const kind = kindForPurpose(purposeOf(row))
   let result: { preferenceRevisionId: number | null } = { preferenceRevisionId: null }
   await db.withExclusiveTransactionAsync(async (txn) => {
     await refreshSmsEnrichmentInTransaction(txn)
-    const categoryId = await ensureCategoryId(txn, row.category)
-    const before = await txn.getFirstAsync<{ note: string | null; category_id: string | null }>(
-      'SELECT note, category_id FROM transactions WHERE id=?',
-      row.id,
-    )
-    const labels = await txn.getAllAsync<{ name: string }>(
-      'SELECT l.name FROM labels l JOIN transaction_labels tl ON tl.label_id=l.id WHERE tl.transaction_id=?',
-      row.id,
-    )
-    if (before)
-      result = await rememberTransactionEdits(
-        txn,
-        { ...before, labels: labels.map((label) => label.name) },
-        { ...row, kind },
-        categoryId,
-        options,
-      )
-    await txn.runAsync(
-      `UPDATE transactions
-       SET amount_paise = ?,
-           direction = ?,
-           kind = ?,
-           note = ?,
-           category_id = ?,
-           account_id = ?,
-           counterparty_account_id = ?,
-           received_at = ?,
-           ignored_at = ?,
-           confirmed_at = ?,
-           updated_at = ?
-       WHERE id = ?`,
-      row.amountPaise,
-      row.direction,
-      kind,
-      row.note || null,
-      categoryId,
-      row.accountId,
-      row.counterpartyAccountId,
-      row.createdAt,
-      row.ignored ? now : null,
-      now,
-      now,
-      row.id,
-    )
-    await replaceTransactionLabels(txn, row.id, row.labels)
+    result = await writeTransactionEdit(txn, row, options, nowIso())
     await refreshSmsEnrichmentInTransaction(txn)
   })
+  return result
+}
+
+/** One row's save, inside the caller's transaction. The caller refreshes enrichment around it. */
+async function writeTransactionEdit(
+  txn: SQLiteDatabase,
+  row: ManualTransaction,
+  options: SaveEnrichmentOptions,
+  now: string,
+): Promise<{ preferenceRevisionId: number | null }> {
+  const kind = kindForPurpose(purposeOf(row))
+  let result: { preferenceRevisionId: number | null } = { preferenceRevisionId: null }
+  const categoryId = await ensureCategoryId(txn, row.category)
+  const before = await txn.getFirstAsync<{ note: string | null; category_id: string | null }>(
+    'SELECT note, category_id FROM transactions WHERE id=?',
+    row.id,
+  )
+  const labels = await txn.getAllAsync<{ name: string }>(
+    'SELECT l.name FROM labels l JOIN transaction_labels tl ON tl.label_id=l.id WHERE tl.transaction_id=?',
+    row.id,
+  )
+  if (before)
+    result = await rememberTransactionEdits(
+      txn,
+      { ...before, labels: labels.map((label) => label.name) },
+      { ...row, kind },
+      categoryId,
+      options,
+    )
+  await txn.runAsync(
+    `UPDATE transactions
+     SET amount_paise = ?,
+         direction = ?,
+         kind = ?,
+         note = ?,
+         category_id = ?,
+         account_id = ?,
+         counterparty_account_id = ?,
+         received_at = ?,
+         ignored_at = ?,
+         confirmed_at = ?,
+         updated_at = ?
+     WHERE id = ?`,
+    row.amountPaise,
+    row.direction,
+    kind,
+    row.note || null,
+    categoryId,
+    row.accountId,
+    row.counterpartyAccountId,
+    row.createdAt,
+    row.ignored ? now : null,
+    now,
+    now,
+    row.id,
+  )
+  await replaceTransactionLabels(txn, row.id, row.labels)
   return result
 }
 
@@ -355,6 +381,41 @@ export async function setTransactionsIgnored(ids: string[], ignored: boolean): P
       ...ids,
     )
   })
+}
+
+/**
+ * Confirm these review rows the way the editor's Confirm button does: each row is
+ * saved as it stands with its selections pinned, so a later enrichment refresh
+ * cannot rewrite its kind, name, category or labels. Does not remember a merchant
+ * or write a rule. Rows that are ignored or already confirmed are skipped.
+ * Returns the ids actually confirmed.
+ */
+export async function setTransactionsConfirmed(ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return []
+  const db = await getDb()
+  const marks = ids.map(() => '?').join(',')
+  const rows = await queryTransactions(
+    `t.id IN (${marks}) AND t.confirmed_at IS NULL AND t.ignored_at IS NULL`,
+    ids,
+  )
+  if (rows.length === 0) return []
+  const now = nowIso()
+  const confirmed: string[] = []
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    await refreshSmsEnrichmentInTransaction(txn)
+    for (const row of rows) {
+      // Another writer may have settled the row since it was read.
+      const state = await txn.getFirstAsync<{ id: string }>(
+        'SELECT id FROM transactions WHERE id = ? AND confirmed_at IS NULL AND ignored_at IS NULL',
+        row.id,
+      )
+      if (!state) continue
+      await writeTransactionEdit(txn, row, { pinSelections: true }, now)
+      confirmed.push(row.id)
+    }
+    await refreshSmsEnrichmentInTransaction(txn)
+  })
+  return confirmed
 }
 
 /** Permanent delete. Label links cascade. */

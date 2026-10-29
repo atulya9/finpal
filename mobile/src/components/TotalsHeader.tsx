@@ -1,6 +1,6 @@
 import { StyleSheet, Text } from 'react-native'
 import type { ActivityTotals } from '../activityTotals'
-import { formatPaiseAsInr, formatPaiseCompact } from '../format'
+import { formatActivityNet, formatPaiseCompact } from '../format'
 import { font, space, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 
@@ -8,13 +8,6 @@ type Props = {
   totals: ActivityTotals
   /** What narrows these totals. Null when they cover every row in the period. */
   caption?: string | null
-}
-
-/** Whole rupees when there are no paise, so the net stays on one line. */
-function formatActivityNet(paise: number): string {
-  const text = formatPaiseAsInr(Math.abs(paise))
-  const shown = text.endsWith('.00') ? text.slice(0, -3) : text
-  return paise < 0 ? `−${shown}` : shown
 }
 
 /** Net, income, spend, and an optional line naming what narrowed them. */

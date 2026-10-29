@@ -5,8 +5,8 @@ import { BottomSheet } from '../components/BottomSheet'
 import { NetYearChart } from '../components/NetYearChart'
 import { StepChevron } from '../components/StepChevron'
 import { formatPaiseAsInr, formatPaiseCompact } from '../format'
-import { summarizeMonth, yearBuckets, type MonthSummary } from '../monthSummary'
-import { loadTransactions, loadTransactionYears } from '../storage'
+import { historyYears, summarizeMonth, yearBuckets, type MonthSummary } from '../monthSummary'
+import { latestTransactionMonth, loadTransactions, loadTransactionYears } from '../storage'
 import { font, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 import { BackButton } from '../ui'
@@ -24,6 +24,8 @@ export function HistoryScreen({ year: yearProp, onBack, onOpenMonth }: Props) {
   const currentYear = now.getFullYear()
   const [years, setYears] = useState<number[] | null>(null)
   const [year, setYear] = useState(yearProp ?? currentYear)
+  /** Latest month with a transaction; `undefined` until loaded. */
+  const [latestMonth, setLatestMonth] = useState<string | null | undefined>(undefined)
   const [months, setMonths] = useState<MonthSummary[] | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
 
@@ -44,10 +46,10 @@ export function HistoryScreen({ year: yearProp, onBack, onOpenMonth }: Props) {
 
   useEffect(() => {
     let alive = true
-    void loadTransactionYears().then((found) => {
+    void Promise.all([loadTransactionYears(), latestTransactionMonth()]).then(([found, latest]) => {
       if (!alive) return
-      const list = found.includes(currentYear) ? found : [currentYear, ...found]
-      setYears(list)
+      setYears(historyYears(found, currentYear))
+      setLatestMonth(latest)
     })
     return () => {
       alive = false
@@ -55,23 +57,24 @@ export function HistoryScreen({ year: yearProp, onBack, onOpenMonth }: Props) {
   }, [currentYear])
 
   useEffect(() => {
+    if (latestMonth === undefined) return
     let alive = true
     setMonths(null)
     const from = new Date(year, 0, 1)
     const to = new Date(year + 1, 0, 1)
     void loadTransactions({ from, to }).then((txns) => {
       if (!alive) return
-      const buckets = yearBuckets(year, now)
+      const buckets = yearBuckets(year, now, latestMonth)
       setMonths(buckets.map((bucket) => summarizeMonth(txns, bucket, now)))
     })
     return () => {
       alive = false
     }
-  }, [now, year])
+  }, [latestMonth, now, year])
 
   const earliest = years?.[years.length - 1] ?? year
   const canBack = year > earliest
-  const canForward = year < currentYear
+  const canForward = year < Math.max(currentYear, years?.[0] ?? currentYear)
 
   const totals = useMemo(() => {
     let income = 0

@@ -42,6 +42,8 @@ export function useMonthPrefetch(input: {
   enabled: boolean
   cursor: string
   currentKey: number
+  /** Latest month with a transaction (`YYYY-MM`); the forward limit when past this month. */
+  maxCursor: string | null
   refreshKey: number
   loaded: Loaded
   /** Null until the current month's budget window is the one on screen. */
@@ -101,7 +103,10 @@ export function useMonthPrefetch(input: {
       blockedGeneration: gateRef.current.blockedGeneration,
     })
     if (seed) {
-      const keep = monthCacheKeepKeys(currentKey, neighbourMonthRangeKeys(cursor))
+      const keep = monthCacheKeepKeys(
+        currentKey,
+        neighbourMonthRangeKeys(cursor, undefined, input.maxCursor),
+      )
       const seeded = writeMonthCache(cacheRef.current, currentKey, loaded!.rows, keep, budgets!)
       if (seeded !== cacheRef.current) publish(seeded)
     }
@@ -111,6 +116,7 @@ export function useMonthPrefetch(input: {
     input.enabled,
     input.cursor,
     input.currentKey,
+    input.maxCursor,
     input.loaded,
     input.budgets,
     input.refreshKey,
@@ -118,11 +124,23 @@ export function useMonthPrefetch(input: {
     publish,
   ])
 
+  // A limit change that leaves these two alone must not cancel in-flight fetches.
+  const { previous: previousKey, next: nextKey } = neighbourMonthRangeKeys(
+    input.cursor,
+    undefined,
+    input.maxCursor,
+  )
+
   useEffect(() => {
     if (!input.enabled) return
     const startedEpoch = gateRef.current.epoch
     const startedCursor = input.cursor
-    const missing = missingNeighbourKeys(startedCursor, cacheRef.current)
+    const missing = missingNeighbourKeys(
+      startedCursor,
+      cacheRef.current,
+      undefined,
+      input.maxCursor,
+    )
     if (missing.length === 0) return
 
     let cancelled = false
@@ -146,12 +164,13 @@ export function useMonthPrefetch(input: {
               enabled: latest.enabled,
               key,
               currentKey: latest.currentKey,
+              maxCursor: latest.maxCursor,
             })
           )
             return
           const stillKeep = monthCacheKeepKeys(
             latest.currentKey,
-            neighbourMonthRangeKeys(latest.cursor),
+            neighbourMonthRangeKeys(latest.cursor, undefined, latest.maxCursor),
           )
           publish(
             writeMonthCache(cacheRef.current, key, rows, stillKeep, {
@@ -167,8 +186,9 @@ export function useMonthPrefetch(input: {
       cancelled = true
     }
     // `loaded` is intentionally not a dependency: a reload must not cancel
-    // neighbour fetches that are already in flight. Cursor and invalidation epoch do.
-  }, [input.enabled, input.cursor, input.currentKey, gateEpoch, publish])
+    // neighbour fetches that are already in flight. Cursor, the neighbour keys and
+    // the invalidation epoch do.
+  }, [input.enabled, input.cursor, input.currentKey, previousKey, nextKey, gateEpoch, publish])
 
   return { cache, read, patch }
 }
