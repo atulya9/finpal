@@ -5,6 +5,7 @@ import { useFocusEffect } from '@react-navigation/native'
 import { debugLogSnapshot, debugReportsConfigured, setDebugLogEnabled } from '../debug/capture'
 import { pumpSmsCapture, smsListenerInstalled } from '../sms/inbox'
 import { openSmsSettings, readSmsAccess, type SmsAccess } from '../sms/permissions'
+import { offerActivityStart } from '../offerActivityStart'
 import { loadSettings, updateSettings } from '../storage'
 import { font, space, type ThemeColors } from '../theme'
 import { BackButton, Card } from '../ui'
@@ -105,6 +106,7 @@ export function PrivacyScreen({ onBack }: Props) {
         if (result.kind === 'granted') pumpSmsCapture()
         else if (result.access.blocked) openSmsSettings()
         setAccess(result.access)
+        if (result.kind === 'granted') void offerActivityStart()
       } catch {
         toast.show({ message: 'Could not ask for SMS access. Try again.', durationMs: 2000 })
       } finally {
