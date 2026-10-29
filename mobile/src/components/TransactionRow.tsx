@@ -1,4 +1,13 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useCallback, useMemo, useState } from 'react'
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+  type TextLayoutEvent,
+} from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { AccountIcon } from './AccountIcon'
 import {
@@ -11,7 +20,16 @@ import { font, opacity, radius, space, touchMin, type ThemeColors } from '../the
 import { useTheme } from '../ThemeContext'
 import type { ManualTransaction } from '../types'
 import { purposeOf } from '../txnKind'
-import { rowLabelChips, rowLabelsA11y } from '../rowLabels'
+import { fitLabelChips, rowLabelChips, rowLabelsA11y } from '../rowLabels'
+import { labelChipBox, labelChipTextStyle } from '../labelChipStyle'
+import { useLabelChipWidths } from '../useLabelChipWidths'
+
+/** Narrowest the title gets before labels fold into +N or truncate. */
+const TITLE_MIN_WIDTH = 72
+/** Space between the title and chips on the title line. */
+const TITLE_LINE_GAP = space.xs
+/** Last measured title line. Rows share it, so only the first one starts unmeasured. */
+let lastTitleLineWidth = 0
 
 type Props = {
   item: ManualTransaction
@@ -63,10 +81,74 @@ export function TransactionRow({
   first = false,
 }: Props) {
   const { colors } = useTheme()
+  const { fontScale } = useWindowDimensions()
   const styles = rowStyles(colors)
   const title = activityTitle(item)
   const mark = activityMark(item)
-  const chips = rowLabelChips(item.labels, title.length)
+  const [lineWidth, setLineWidth] = useState(lastTitleLineWidth)
+  const onTitleLineLayout = useCallback((e: LayoutChangeEvent) => {
+    const width = Math.floor(e.nativeEvent.layout.width)
+    if (!(width > 0)) return
+    lastTitleLineWidth = width
+    setLineWidth((prev) => (prev === width ? prev : width))
+  }, [])
+  // Natural width only matters under the minimum. The visible title is clipped by the
+  // chips, so a hidden copy across the whole line reports it.
+  const [titleMeasure, setTitleMeasure] = useState<{
+    title: string
+    scale: number
+    width: number
+  } | null>(null)
+  const titleNatural =
+    titleMeasure && titleMeasure.title === title && titleMeasure.scale === fontScale
+      ? titleMeasure.width
+      : undefined
+  const onTitleTextLayout = useCallback(
+    (e: TextLayoutEvent) => {
+      const lines = e.nativeEvent.lines
+      const line = lines[0]
+      if (!line || lines.length !== 1 || line.text !== title || !(line.width > 0)) return
+      const width = Math.ceil(line.width)
+      // A line that fills the probe was clipped to it. At or over the minimum the reserve
+      // doesn't change, so drop the measurement either way.
+      const clipped = width >= TITLE_MIN_WIDTH || (lineWidth > 0 && width >= lineWidth - 1)
+      setTitleMeasure((prev) => {
+        if (clipped) return prev && prev.title === title && prev.scale === fontScale ? null : prev
+        return prev && prev.title === title && prev.scale === fontScale && prev.width === width
+          ? prev
+          : { title, scale: fontScale, width }
+      })
+    },
+    [fontScale, lineWidth, title],
+  )
+  const measured = useLabelChipWidths(item.labels)
+  // Fitted once the line and chip widths are known. The character rule is only
+  // for the first row, before any title line has been measured, or before the
+  // first chip widths for this label set arrive.
+  const chips = useMemo(() => {
+    if (measured && lineWidth > 0) {
+      const fit = fitLabelChips({
+        available: lineWidth,
+        titleMin: TITLE_MIN_WIDTH,
+        titleNatural,
+        gap: TITLE_LINE_GAP,
+        chipWidths: measured.chipWidths,
+        moreWidth: measured.moreWidth,
+        pending: measured.pending,
+      })
+      return {
+        shown: item.labels.slice(0, fit.shown),
+        hidden: fit.hidden,
+        firstMaxWidth: fit.firstMaxWidth,
+        measured: true,
+      }
+    }
+    return {
+      ...rowLabelChips(item.labels, title.length),
+      firstMaxWidth: undefined,
+      measured: false,
+    }
+  }, [measured, lineWidth, item.labels, title.length, titleNatural])
   const fromCaption = formatTxnAccount(
     {
       name: item.accountName,
@@ -162,17 +244,43 @@ export function TransactionRow({
         )}
       </View>
       <View style={styles.rowMain}>
-        <View style={styles.rowTitleLine}>
+        <View style={styles.rowTitleLine} onLayout={onTitleLineLayout}>
+          <View
+            pointerEvents="none"
+            collapsable={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={styles.titleProbe}
+          >
+            <Text style={styles.titleProbeText} onTextLayout={onTitleTextLayout} numberOfLines={1}>
+              {title}
+            </Text>
+          </View>
           <Text
-            style={[styles.rowTitle, quiet && styles.rowTitleIgnored]}
+            style={[
+              styles.rowTitle,
+              !chips.measured && styles.rowTitleMin,
+              quiet && styles.rowTitleIgnored,
+            ]}
             numberOfLines={1}
             ellipsizeMode="tail"
           >
             {title}
           </Text>
-          {/* The title keeps a minimum width; chips ellipsize, and extra labels fold into +N. */}
-          {chips.shown.map((name) => (
-            <View key={name} style={[styles.rowLabelChip, quiet && styles.rowLabelChipQuiet]}>
+          {/* The title shrinks first, down to its natural width or the minimum. Chips keep
+              their full width; trailing labels fold into +N. The first chip truncates only
+              when that cap is still at least as wide as +N. */}
+          {chips.shown.map((name, index) => (
+            <View
+              key={`${index}|${name}`}
+              style={[
+                styles.rowLabelChip,
+                chips.measured ? styles.rowLabelChipFixed : styles.rowLabelChipFlex,
+                index === 0 &&
+                  chips.firstMaxWidth !== undefined && { maxWidth: chips.firstMaxWidth },
+                quiet && styles.rowLabelChipQuiet,
+              ]}
+            >
               <Text style={styles.rowLabelChipText} numberOfLines={1} ellipsizeMode="tail">
                 {name}
               </Text>
@@ -325,15 +433,31 @@ function makeStyles(colors: ThemeColors) {
     rowTitleLine: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: space.xs,
+      gap: TITLE_LINE_GAP,
       minWidth: 0,
+    },
+    // Stretches to the title line, out of flow, so a short title can report its own width.
+    titleProbe: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      top: 0,
+      opacity: 0,
+    },
+    titleProbeText: {
+      fontSize: font.body,
+      fontWeight: '600',
     },
     rowTitle: {
       flexShrink: 1,
-      minWidth: 64,
       fontSize: font.body,
       fontWeight: '600',
       color: colors.text,
+    },
+    // Measured chips already leave TITLE_MIN_WIDTH free, so a short title keeps its
+    // natural width; only the character-count fallback needs the floor.
+    rowTitleMin: {
+      minWidth: TITLE_MIN_WIDTH,
     },
     rowTitleIgnored: {
       color: colors.textMuted,
@@ -364,24 +488,22 @@ function makeStyles(colors: ThemeColors) {
     },
     // Small enough to sit on the title line without growing it.
     rowLabelChip: {
-      flexShrink: 1,
-      minWidth: 0,
-      maxWidth: 96,
-      paddingHorizontal: space.xs,
-      paddingVertical: 0,
+      ...labelChipBox,
       borderRadius: radius.sm,
-      borderWidth: StyleSheet.hairlineWidth,
       borderColor: colors.border,
       backgroundColor: colors.background,
     },
+    // Measured: the chip is exactly as wide as its label.
+    rowLabelChipFixed: { flexShrink: 0 },
+    // First frame, before widths are known: chips may shrink.
+    rowLabelChipFlex: { flexShrink: 1, minWidth: 0, maxWidth: 96 },
     rowLabelMore: { flexShrink: 0 },
     rowLabelChipQuiet: {
       backgroundColor: 'transparent',
       opacity: 0.8,
     },
     rowLabelChipText: {
-      fontSize: font.caption,
-      fontWeight: '600',
+      ...labelChipTextStyle,
       color: colors.textMuted,
     },
     rowAmount: {
