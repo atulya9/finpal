@@ -31,6 +31,7 @@ import { bankTextRows, type BankTextRow } from '../sms/bankTexts'
 import { needsSmsDisclosure } from '../sms/disclosure'
 import { pumpSmsCapture } from '../sms/inbox'
 import { recordDebugError } from '../debug/capture'
+import { offerActivityStart } from '../offerActivityStart'
 import { readSmsAccess } from '../sms/permissions'
 import {
   loadAccountRecords,
@@ -313,6 +314,8 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
                   outcome.timing ? [...lines, describeReloadTiming(outcome.timing)] : lines,
                   true,
                 )
+                // After the reload, not before it, so one tap never stacks two dialogs.
+                if (mounted.current) void offerActivityStart({ onSettings: setSettings })
               })
               .catch(() => {
                 if (generation !== reloadGeneration.current) return

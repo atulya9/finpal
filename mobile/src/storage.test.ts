@@ -5,6 +5,7 @@ describe('parseAppSettings', () => {
   it('defaults to system appearance with paper and forest', () => {
     expect(parseAppSettings(null)).toEqual({
       startupView: 'entry',
+      activityStartOffered: false,
       appearance: 'system',
       themeLight: { palette: 'paper', accent: 'teal', accentChosen: false },
       themeDark: { palette: 'forest', accent: 'teal', accentChosen: false },
@@ -187,6 +188,12 @@ describe('parseAppSettings', () => {
     expect(parseAppSettings({ debugLog: true }).debugLog).toBe(true)
     expect(parseAppSettings({ debugLog: 'yes' }).debugLog).toBe(false)
     expect(parseAppSettings({}).debugLog).toBe(false)
+  })
+
+  it('treats a missing or non-true activity prompt flag as not offered', () => {
+    expect(parseAppSettings({}).activityStartOffered).toBe(false)
+    expect(parseAppSettings({ activityStartOffered: 'yes' }).activityStartOffered).toBe(false)
+    expect(parseAppSettings({ activityStartOffered: true }).activityStartOffered).toBe(true)
   })
 })
 
