@@ -66,6 +66,19 @@ export type RegisteredTxn = {
 export type AlertAccount = { iconKey: string | null; label: string }
 
 /**
+ * The account sides a card shows, in caption order. A transfer shows from → to;
+ * anything else shows only its own account, never the counterparty.
+ */
+export function alertAccounts(
+  kind: TxKind,
+  from: { iconKey: string | null; label: string | null },
+  to: { iconKey: string | null; label: string | null },
+): AlertAccount[] {
+  const sides = kind === 'transfer' ? [from, to] : [from]
+  return sides.flatMap((side) => (side.label ? [{ iconKey: side.iconKey, label: side.label }] : []))
+}
+
+/**
  * A per-transaction alert is only for a live text that created this row.
  * Manual entries, inbox reloads, and a second text merged into a transfer do not alert.
  */

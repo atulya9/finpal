@@ -4,6 +4,7 @@ import {
   parseNotificationOpen,
   shouldNotifyRegistration,
   summaryActions,
+  alertAccounts,
   alertLine,
   transactionAlert,
   transactionNotificationId,
@@ -284,6 +285,15 @@ describe('per-transaction alert line', () => {
         { iconKey: null, label: '5678' },
       ],
     })
+  })
+
+  it('shows the counterparty only on a transfer, and skips a side with no caption', () => {
+    const from = { iconKey: 'hdfc', label: '1234' }
+    const to = { iconKey: 'icici', label: '5678' }
+    expect(alertAccounts('transfer', from, to)).toEqual([from, to])
+    expect(alertAccounts('spend', from, to)).toEqual([from])
+    expect(alertAccounts('transfer', { iconKey: null, label: null }, to)).toEqual([to])
+    expect(alertAccounts('income', { iconKey: 'sbi', label: null }, to)).toEqual([])
   })
 
   it('drops blank sides and leaves a line with no account plain', () => {

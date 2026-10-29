@@ -4,13 +4,13 @@ import type { TxDirection, TxKind } from '../db/types'
 import { formatAccountRoute, formatTxnAccount } from '../format'
 import {
   ACTION_TITLES,
+  alertAccounts,
   alertLine,
   SUMMARY_NOTIFICATION_IDS,
   notificationTextColors,
   summaryActions,
   transactionAlert,
   transactionNotificationId,
-  type AlertAccount,
   type RegisteredTxn,
 } from './alert'
 import { canPostNotifications, presentNative } from './native'
@@ -80,9 +80,11 @@ export async function findRegisteredSms(messageId: string): Promise<RegisteredTx
     row.counterparty_type,
   )
   const accountLabel = kind === 'transfer' ? (formatAccountRoute(from, to) ?? from ?? to) : from
-  const accounts: AlertAccount[] = []
-  if (from) accounts.push({ iconKey: row.account_icon_key, label: from })
-  if (kind === 'transfer' && to) accounts.push({ iconKey: row.counterparty_icon_key, label: to })
+  const accounts = alertAccounts(
+    kind,
+    { iconKey: row.account_icon_key, label: from },
+    { iconKey: row.counterparty_icon_key, label: to },
+  )
   return {
     id: row.id,
     amountPaise: row.amount_paise,
@@ -117,12 +119,13 @@ function accountCaption(
   )
 }
 
+/** True when a card was posted. */
 export async function presentTransaction(
   row: RegisteredTxn,
   notificationKey = row.id,
-): Promise<void> {
+): Promise<boolean> {
   const alert = transactionAlert(row)
-  if (!alert) return
+  if (!alert) return false
   const line = alertLine(row)
   await presentNative({
     notificationId: transactionNotificationId(notificationKey),
@@ -141,6 +144,7 @@ export async function presentTransaction(
     to: '',
     actions: alert.actions.map((id) => ({ id, title: ACTION_TITLES[id] })),
   })
+  return true
 }
 
 async function loadSummaryRows(from: Date, to: Date): Promise<SummaryTxn[]> {

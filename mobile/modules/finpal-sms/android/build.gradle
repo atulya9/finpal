@@ -39,6 +39,12 @@ abstract class FinpalAccountMarks extends DefaultTask {
 
   @TaskAction
   void copyMarks() {
+    def bad = source.get().asFile.listFiles()
+      .findAll { it.name.endsWith('.png') && !(it.name ==~ /[a-z0-9_]+\.png/) }
+      .collect { it.name }
+    if (bad) {
+      throw new GradleException("assets/accounts: ${bad.join(', ')} must be lowercase letters, digits and _ to become Android drawables")
+    }
     fs.sync {
       from(source) {
         include '*.png'

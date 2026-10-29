@@ -5,9 +5,9 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Fires a summary, or a short wake that books texts received while the app was closed.
- * An exact alarm may start the headless task. A plain SMS broadcast may not, so texts
- * schedule this alarm instead of starting the task themselves.
+ * Fires a summary, or the retry wake that books texts received while the app was closed.
+ * An exact alarm may start the foreground service; an inexact one may not start any
+ * service, so the task then runs in this process under goAsync.
  */
 class NotifyAlarmReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent?) {

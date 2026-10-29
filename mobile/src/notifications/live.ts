@@ -23,6 +23,5 @@ export async function notifyLiveRegistration(messageId: string): Promise<boolean
   )
     return false
   // Same id the SMS receiver used, so this parsed card replaces that preview.
-  await presentTransaction(row, messageId)
-  return true
+  return presentTransaction(row, messageId)
 }

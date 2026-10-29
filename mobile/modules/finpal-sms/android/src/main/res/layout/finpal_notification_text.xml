@@ -66,6 +66,7 @@
             android:id="@+id/finpal_notify_account_from"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
             android:maxLines="1"
             android:textSize="14sp" />
 
@@ -91,6 +92,7 @@
             android:id="@+id/finpal_notify_account_to"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
             android:maxLines="1"
             android:textSize="14sp"
             android:visibility="gone" />
