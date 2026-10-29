@@ -10,6 +10,7 @@ import {
   latestReviewAt,
   latestTransactionMonth,
   loadTransactionById,
+  setTransactionsConfirmed,
   setTransactionsIgnored,
   updateTransaction,
 } from './transactions'
@@ -332,5 +333,76 @@ describe('latestTransactionMonth', () => {
       .prepare(`UPDATE transactions SET received_at='2026-12-15T06:00:00.000Z' WHERE id='later'`)
       .run()
     expect(await latestTransactionMonth()).toBe('2026-12')
+  })
+})
+
+describe('setTransactionsConfirmed', () => {
+  it('does nothing for an empty selection', async () => {
+    const message = reviewText('review')
+    await applyIncomingSms(message)
+    expect(await setTransactionsConfirmed([])).toEqual([])
+    expect(await entry(message)).toMatchObject({ confirmed: false })
+  })
+
+  it('confirms like the editor: pins the selections, no merchant rule, keeps earlier stamps', async () => {
+    const message = reviewText('review')
+    await applyIncomingSms(message)
+    const before = await entry(message)
+    insertManual('done', null, '2026-10-01T00:00:00.000Z')
+
+    const confirmed = await setTransactionsConfirmed([before.id, 'done', 'missing'])
+
+    expect(confirmed).toEqual([before.id])
+    expect(await entry(message)).toMatchObject({
+      confirmed: true,
+      ignored: false,
+      amountPaise: before.amountPaise,
+    })
+    expect(stamp(before.id).confirmed_at).not.toBeNull()
+    expect(stamp(before.id).kind).not.toBe('unknown')
+    expect(stamp('done')).toMatchObject({
+      confirmed_at: '2026-10-01T00:00:00.000Z',
+      updated_at: '2026-10-08T01:00:00.000Z',
+    })
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM merchant_preference_revisions').get()).toEqual(
+      { n: 0 },
+    )
+    const pin = pins().find((row) => (row as { message_id: string }).message_id === 'review') as {
+      name_set: number
+      category_set: number
+      override_kind: string | null
+      override_ignored: number | null
+    }
+    expect(pin).toMatchObject({ name_set: 1, category_set: 1, override_ignored: 0 })
+    expect(pin.override_kind).toBe(stamp(before.id).kind)
+  })
+
+  it('keeps the confirmed row stable across an enrichment refresh', async () => {
+    const message = reviewText('review')
+    await applyIncomingSms(message)
+    const before = await entry(message)
+    await setTransactionsConfirmed([before.id])
+    const confirmed = await entry(message)
+
+    sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
+    await refreshSmsEnrichment()
+
+    expect(await entry(message)).toMatchObject({
+      confirmed: true,
+      kind: confirmed.kind,
+      note: confirmed.note,
+      category: confirmed.category,
+    })
+  })
+
+  it('never confirms an ignored row', async () => {
+    const message = reviewText('review')
+    await applyIncomingSms(message)
+    const row = await entry(message)
+    await setTransactionsIgnored([row.id], true)
+
+    expect(await setTransactionsConfirmed([row.id])).toEqual([])
+    expect(stamp(row.id).confirmed_at).toBeNull()
+    expect(await entry(message)).toMatchObject({ confirmed: false, ignored: true })
   })
 })

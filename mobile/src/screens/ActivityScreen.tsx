@@ -35,6 +35,7 @@ import { PinnedTotalsBar } from '../components/PinnedTotalsBar'
 import { StepChevron } from '../components/StepChevron'
 import { TourAnchor } from '../components/TourAnchor'
 import { useTour } from '../TourContext'
+import { useToast } from '../ToastContext'
 import { ActivityBudgets } from '../components/ActivityBudgets'
 import { ActivityFilterSheet } from '../components/ActivityFilterSheet'
 import { ACTIVITY_SEARCH_INSET, ActivitySearchBar } from '../components/ActivitySearchBar'
@@ -63,7 +64,12 @@ import {
 import { transactionMatchesSearch } from '../activitySearch'
 import { activityTotals, totalsCaption } from '../activityTotals'
 import { animateLayout } from '../layoutAnim'
-import { budgetViewedMonthForKey, neighbourMonthRangeKeys, readMonthEntry } from '../monthPreview'
+import {
+  budgetViewedMonthForKey,
+  neighbourMonthRangeKeys,
+  rangeForMonthKey,
+  readMonthEntry,
+} from '../monthPreview'
 import { clampedMonthDelta, type MonthShiftResult } from '../monthSwipe'
 import {
   activityListKey,
@@ -80,9 +86,15 @@ import { filtersCoveringWindow } from '../notifications/schedule'
 import type { ActivityReturnTrip, ActivityStackParamList, TabParamList } from '../navigation'
 import { showActivityHint, showExploreTours } from '../onboarding'
 import { soleChoice } from '../filter/types'
+import {
+  decideReviewEffect,
+  isPendingOnlyReviewFacet,
+  withoutPendingReviewFacet,
+} from '../reviewFilter'
 import { formatAccountShort, formatBudgetTitle } from '../format'
 import {
   deleteTransactions,
+  setTransactionsConfirmed,
   setTransactionsIgnored,
   loadAccountRecords,
   loadAllBudgetProgress,
@@ -150,11 +162,14 @@ export function ActivityScreen({
 }: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<ActivityStackParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
+  const toast = useToast()
   // Rows and the range they were loaded for commit together, so a month
   // transition can tell a stale reload from the month it is entering.
   const [loaded, setLoaded] = useState<{
     rows: ManualTransaction[]
     rangeKey: number
+    /** End of the range the rows were loaded for. */
+    rangeTo: number
     /** Bumped only when a storage reload lands, not when a cache hit commits. */
     generation: number
   } | null>(null)
@@ -178,6 +193,8 @@ export function ActivityScreen({
   const [catalogsReady, setCatalogsReady] = useState(false)
   const appliedFacet = useRef<string | null>(null)
   const [selecting, setSelecting] = useState(false)
+  const confirming = useRef(false)
+  const [confirmingBusy, setConfirmingBusy] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [hints, setHints] = useState<AppSettings | null>(null)
   const [reviewOnly, setReviewOnly] = useState(false)
@@ -431,7 +448,12 @@ export function ActivityScreen({
         ])
       if (!isActive()) return
       loadedGeneration.current += 1
-      setLoaded({ rows: txns, rangeKey: requestedKey, generation: loadedGeneration.current })
+      setLoaded({
+        rows: txns,
+        rangeKey: requestedKey,
+        rangeTo,
+        generation: loadedGeneration.current,
+      })
       setHints(settings)
       applyLatestMonth(latestMonth)
       setBudgetActive(budgets.active)
@@ -554,21 +576,40 @@ export function ActivityScreen({
   // Cap can reveal the new month before its reload lands. Until the committed
   // rows are for this range, keep the month label and don't paint the old rows.
   // Other range changes (filter sheet, presets) keep the old rows until the reload.
-  const rowsReady = !monthMode || loaded?.rangeKey === rangeFrom
+  const rowsReady = !monthMode || (loaded?.rangeKey === rangeFrom && loaded.rangeTo === rangeTo)
 
   // A Getting started step waits for one review to leave the queue. Counts
   // from another month or filter are not a confirm.
   const { notify: notifyTour, step: tourStep } = useTour()
   const reviewCount = useRef<{ key: string; n: number } | null>(null)
-  const reviewKey = `${loaded?.rangeKey ?? ''}|${rangeFrom}|${filtersKey(filters)}`
+  const shownCount = filtered.length
+  const pendingFacet = isPendingOnlyReviewFacet(filters.filter)
+  const reviewKey = `${loaded?.rangeKey ?? ''}-${loaded?.rangeTo ?? ''}|${rangeFrom}-${rangeTo}|${filtersKey(filters)}`
   useEffect(() => {
     if (!rowsReady) return
     const before = reviewCount.current
     reviewCount.current = { key: reviewKey, n: reviewRows.length }
-    if (before?.key === reviewKey && reviewRows.length < before.n) notifyTour('review-confirmed')
-    // The toggle banner goes with the last review. Don't leave an empty list behind it.
-    if (reviewRows.length === 0) setReviewOnly(false)
-  }, [notifyTour, reviewKey, reviewRows.length, rowsReady])
+    const effect = decideReviewEffect({
+      before,
+      key: reviewKey,
+      reviewCount: reviewRows.length,
+      shownCount,
+      reviewOnly,
+      pendingFacet,
+    })
+    if (effect.notify) notifyTour('review-confirmed')
+    // The toggle banner goes with the last review, and it never stays on over
+    // none (the review param can switch it on for a month without any).
+    if (effect.clearReviewOnly) setReviewOnly(false)
+    // Same for a lone "pending" facet once nothing it matches is left in view.
+    // Picking pending over a range that has none is left as chosen.
+    if (effect.stripPending) {
+      setFilters((prev) => {
+        const filter = withoutPendingReviewFacet(prev.filter)
+        return filter === prev.filter ? prev : { ...prev, filter }
+      })
+    }
+  }, [notifyTour, pendingFacet, reviewKey, reviewOnly, reviewRows.length, rowsReady, shownCount])
 
   const selectedCount = selected.size
   const unignoreSelected = useMemo(() => {
@@ -580,6 +621,12 @@ export function ActivityScreen({
       matched += 1
     }
     return matched === selectedCount
+  }, [rows, selected, selectedCount])
+  const confirmableSelected = useMemo(() => {
+    if (selectedCount === 0 || !rows) return []
+    return rows
+      .filter((row) => selected.has(row.id) && row.confirmed === false && !row.ignored)
+      .map((row) => row.id)
   }, [rows, selected, selectedCount])
   const shownBudgetActive = useMemo(() => {
     if (filters.budgetIds.length === 0) return budgetActive
@@ -619,6 +666,7 @@ export function ActivityScreen({
       return {
         rows: hit.rows as ManualTransaction[],
         rangeKey,
+        rangeTo: rangeForMonthKey(rangeKey).to.getTime(),
         generation: curr?.generation ?? loadedGeneration.current,
       }
     })
@@ -746,6 +794,49 @@ export function ActivityScreen({
       })
       await refreshBudgets()
       exitSelectMode()
+    })()
+  }
+
+  function applySelectedConfirm() {
+    const ids = confirmableSelected
+    if (ids.length === 0 || confirming.current) return
+    confirming.current = true
+    setConfirmingBusy(true)
+    void (async () => {
+      try {
+        const done = await setTransactionsConfirmed(ids)
+        const chosen = new Set(done)
+        setLoaded((curr) =>
+          curr
+            ? {
+                ...curr,
+                rows: curr.rows.map((row) =>
+                  chosen.has(row.id) ? { ...row, confirmed: true } : row,
+                ),
+              }
+            : curr,
+        )
+        monthPrefetch.patch((existing) => {
+          let touched = false
+          const next = existing.map((row) => {
+            if (!chosen.has(row.id)) return row
+            touched = true
+            return { ...row, confirmed: true }
+          })
+          return touched ? next : existing
+        })
+        await refreshBudgets()
+        exitSelectMode()
+        toast.show({
+          message: `Confirmed ${done.length} text${done.length === 1 ? '' : 's'}`,
+          durationMs: 2000,
+        })
+      } catch {
+        toast.show({ message: "Couldn't confirm those transactions." })
+      } finally {
+        confirming.current = false
+        setConfirmingBusy(false)
+      }
     })()
   }
 
@@ -1128,6 +1219,16 @@ export function ActivityScreen({
       {selecting ? (
         <View style={styles.footer}>
           <View style={styles.footerActions}>
+            <Button
+              variant="secondary"
+              icon="checkmark-done-outline"
+              iconSize={18}
+              label="Confirm"
+              disabled={confirmableSelected.length === 0 || confirmingBusy}
+              accessibilityLabel="Confirm selected"
+              onPress={applySelectedConfirm}
+              style={styles.footerAction}
+            />
             <Button
               variant="secondary"
               icon={unignoreSelected ? 'eye-outline' : 'eye-off-outline'}
