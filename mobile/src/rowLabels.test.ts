@@ -145,16 +145,78 @@ describe('fitLabelChips', () => {
     expect(fitLabelChips({ ...base, available: 300.7, chipWidths: [400] }).firstMaxWidth).toBe(224)
   })
 
-  it('never returns a negative cap on a tiny line', () => {
-    expect(fitLabelChips({ ...base, available: 40, chipWidths: [60, 60] })).toEqual({
+  it('drops a cap narrower than +N and shows only +N', () => {
+    // Budget 55. Truncating beside +N leaves 55 - 4 - 28 = 23, under the 24pt +N,
+    // so the chip is omitted and every label counts as hidden.
+    expect(fitLabelChips({ ...base, available: 72 + 55, chipWidths: [400, 30] })).toEqual({
+      shown: 0,
+      hidden: 2,
+    })
+  })
+
+  it('still truncates when the cap is exactly as wide as +N', () => {
+    // Budget 56. 56 - 4 - 28 = 24, the +N width, so the first chip stays.
+    expect(fitLabelChips({ ...base, available: 72 + 56, chipWidths: [400, 30] })).toEqual({
       shown: 1,
       hidden: 1,
-      firstMaxWidth: 0,
+      firstMaxWidth: 24,
+    })
+  })
+
+  it('shows nothing when +N itself does not fit', () => {
+    // Budget 20 is under the 28pt +N. A line shorter than the title reserve too.
+    expect(fitLabelChips({ ...base, available: 72 + 20, chipWidths: [400, 30] })).toEqual({
+      shown: 0,
+      hidden: 0,
+    })
+    expect(fitLabelChips({ ...base, available: 40, chipWidths: [60, 60] })).toEqual({
+      shown: 0,
+      hidden: 0,
     })
     expect(fitLabelChips({ ...base, available: 0, chipWidths: [60] })).toEqual({
-      shown: 1,
+      shown: 0,
       hidden: 0,
-      firstMaxWidth: 0,
+    })
+  })
+
+  it('reserves a short title at its natural width', () => {
+    // 4+100 + 4+121 = 229. Reserving 72 leaves 228, so the second chip folds.
+    // A title naturally 40 wide leaves 260, so both chips fit.
+    expect(fitLabelChips({ ...base, chipWidths: [100, 121] })).toEqual({ shown: 1, hidden: 1 })
+    expect(fitLabelChips({ ...base, chipWidths: [100, 121], titleNatural: 40 })).toEqual({
+      shown: 2,
+      hidden: 0,
+    })
+  })
+
+  it('never reserves more than titleMin', () => {
+    expect(fitLabelChips({ ...base, chipWidths: [100, 121], titleNatural: 200 })).toEqual({
+      shown: 1,
+      hidden: 1,
+    })
+    expect(fitLabelChips({ ...base, chipWidths: [100, 121], titleNatural: 0 })).toEqual({
+      shown: 1,
+      hidden: 1,
+    })
+  })
+
+  it('counts unmeasured labels as hidden and pays for +N', () => {
+    // 4+100 + 4+120 = 228 exactly, with nothing left for +N.
+    // One pending label means +N has to be paid, so the second chip folds too.
+    expect(fitLabelChips({ ...base, chipWidths: [100, 120], pending: 1 })).toEqual({
+      shown: 1,
+      hidden: 2,
+    })
+  })
+
+  it('shows only +N when no chip width is known yet', () => {
+    expect(fitLabelChips({ ...base, chipWidths: [], pending: 3 })).toEqual({
+      shown: 0,
+      hidden: 3,
+    })
+    expect(fitLabelChips({ ...base, available: 72 + 20, chipWidths: [], pending: 3 })).toEqual({
+      shown: 0,
+      hidden: 0,
     })
   })
 

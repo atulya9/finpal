@@ -59,9 +59,46 @@ export function requestChipWidths(texts: readonly string[], scale: number): void
 export function setChipWidth(text: string, scale: number, width: number): void {
   if (!(width > 0)) return
   const k = key(text, scale)
+  // Layout repeats the same width; listeners only care about a new one.
+  if (widths.get(k) === width && !pending.has(k)) return
   pending.delete(k)
   widths.set(k, width)
   emit()
+}
+
+export type MeasuredChipPrefix = {
+  /** Full width of each leading measured label. */
+  chipWidths: number[]
+  /** Width of the "+N" chip. */
+  moreWidth: number
+  /** Labels after that prefix; still unmeasured. */
+  pending: number
+}
+
+/**
+ * The measured prefix of `texts` (label names, then the "+N" probe).
+ * Null when the probe is unknown, or when no label width is cached yet.
+ * A hole at the front still returns: `chipWidths` is empty and `pending`
+ * counts every label, so the row can show "+N" instead of guessing.
+ */
+export function measuredChipPrefix(
+  texts: readonly string[],
+  scale: number,
+): MeasuredChipPrefix | null {
+  if (texts.length === 0) return null
+  const moreWidth = widths.get(key(texts[texts.length - 1], scale))
+  if (moreWidth === undefined) return null
+  const labels = texts.slice(0, -1)
+  let prefix = 0
+  while (prefix < labels.length && widths.has(key(labels[prefix], scale))) prefix += 1
+  if (prefix === 0 && !labels.some((text) => widths.has(key(text, scale)))) return null
+  const chipWidths: number[] = []
+  for (let i = 0; i < prefix; i++) {
+    const width = widths.get(key(labels[i], scale))
+    if (width === undefined) break
+    chipWidths.push(width)
+  }
+  return { chipWidths, moreWidth, pending: labels.length - chipWidths.length }
 }
 
 /**

@@ -1,5 +1,13 @@
 import { useCallback, useMemo, useState } from 'react'
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+  type TextLayoutEvent,
+} from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { AccountIcon } from './AccountIcon'
 import {
@@ -20,6 +28,8 @@ import { useLabelChipWidths } from '../useLabelChipWidths'
 const TITLE_MIN_WIDTH = 72
 /** Space between the title and chips on the title line. */
 const TITLE_LINE_GAP = space.xs
+/** Last measured title line. Rows share it, so only the first one starts unmeasured. */
+let lastTitleLineWidth = 0
 
 type Props = {
   item: ManualTransaction
@@ -71,24 +81,60 @@ export function TransactionRow({
   first = false,
 }: Props) {
   const { colors } = useTheme()
+  const { fontScale } = useWindowDimensions()
   const styles = rowStyles(colors)
   const title = activityTitle(item)
   const mark = activityMark(item)
-  const [lineWidth, setLineWidth] = useState(0)
+  const [lineWidth, setLineWidth] = useState(lastTitleLineWidth)
   const onTitleLineLayout = useCallback((e: LayoutChangeEvent) => {
     const width = Math.floor(e.nativeEvent.layout.width)
+    if (!(width > 0)) return
+    lastTitleLineWidth = width
     setLineWidth((prev) => (prev === width ? prev : width))
   }, [])
+  // Natural width only matters under the minimum. The visible title is clipped by the
+  // chips, so a hidden copy across the whole line reports it.
+  const [titleMeasure, setTitleMeasure] = useState<{
+    title: string
+    scale: number
+    width: number
+  } | null>(null)
+  const titleNatural =
+    titleMeasure && titleMeasure.title === title && titleMeasure.scale === fontScale
+      ? titleMeasure.width
+      : undefined
+  const onTitleTextLayout = useCallback(
+    (e: TextLayoutEvent) => {
+      const lines = e.nativeEvent.lines
+      const line = lines[0]
+      if (!line || lines.length !== 1 || line.text !== title || !(line.width > 0)) return
+      const width = Math.ceil(line.width)
+      // A line that fills the probe was clipped to it. At or over the minimum the reserve
+      // doesn't change, so drop the measurement either way.
+      const clipped = width >= TITLE_MIN_WIDTH || (lineWidth > 0 && width >= lineWidth - 1)
+      setTitleMeasure((prev) => {
+        if (clipped) return prev && prev.title === title && prev.scale === fontScale ? null : prev
+        return prev && prev.title === title && prev.scale === fontScale && prev.width === width
+          ? prev
+          : { title, scale: fontScale, width }
+      })
+    },
+    [fontScale, lineWidth, title],
+  )
   const measured = useLabelChipWidths(item.labels)
-  // Widths fit the chips once measured; until then (first frame) count characters.
+  // Fitted once the line and chip widths are known. The character rule is only
+  // for the first row, before any title line has been measured, or before the
+  // first chip widths for this label set arrive.
   const chips = useMemo(() => {
     if (measured && lineWidth > 0) {
       const fit = fitLabelChips({
         available: lineWidth,
         titleMin: TITLE_MIN_WIDTH,
+        titleNatural,
         gap: TITLE_LINE_GAP,
         chipWidths: measured.chipWidths,
         moreWidth: measured.moreWidth,
+        pending: measured.pending,
       })
       return {
         shown: item.labels.slice(0, fit.shown),
@@ -102,7 +148,7 @@ export function TransactionRow({
       firstMaxWidth: undefined,
       measured: false,
     }
-  }, [measured, lineWidth, item.labels, title.length])
+  }, [measured, lineWidth, item.labels, title.length, titleNatural])
   const fromCaption = formatTxnAccount(
     {
       name: item.accountName,
@@ -199,6 +245,17 @@ export function TransactionRow({
       </View>
       <View style={styles.rowMain}>
         <View style={styles.rowTitleLine} onLayout={onTitleLineLayout}>
+          <View
+            pointerEvents="none"
+            collapsable={false}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={styles.titleProbe}
+          >
+            <Text style={styles.titleProbeText} onTextLayout={onTitleTextLayout} numberOfLines={1}>
+              {title}
+            </Text>
+          </View>
           <Text
             style={[
               styles.rowTitle,
@@ -210,11 +267,12 @@ export function TransactionRow({
           >
             {title}
           </Text>
-          {/* The title shrinks first, to a minimum. Chips keep their full width; trailing labels
-              fold into +N, and only a lone first chip that still won't fit ellipsizes. */}
+          {/* The title shrinks first, down to its natural width or the minimum. Chips keep
+              their full width; trailing labels fold into +N. The first chip truncates only
+              when that cap is still at least as wide as +N. */}
           {chips.shown.map((name, index) => (
             <View
-              key={name}
+              key={`${index}|${name}`}
               style={[
                 styles.rowLabelChip,
                 chips.measured ? styles.rowLabelChipFixed : styles.rowLabelChipFlex,
@@ -377,6 +435,18 @@ function makeStyles(colors: ThemeColors) {
       alignItems: 'center',
       gap: TITLE_LINE_GAP,
       minWidth: 0,
+    },
+    // Stretches to the title line, out of flow, so a short title can report its own width.
+    titleProbe: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      top: 0,
+      opacity: 0,
+    },
+    titleProbeText: {
+      fontSize: font.body,
+      fontWeight: '600',
     },
     rowTitle: {
       flexShrink: 1,
