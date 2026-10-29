@@ -11,6 +11,7 @@
         android:textSize="16sp"
         android:textStyle="bold" />
 
+    <!-- Plain body: summaries, and transactions with no account caption. -->
     <TextView
         android:id="@+id/finpal_notify_body"
         android:layout_width="match_parent"
@@ -19,4 +20,70 @@
         android:maxLines="1"
         android:paddingTop="2dp"
         android:textSize="14sp" />
+
+    <!--
+      Transaction body with bank marks: lead · [mark] caption → [mark] caption.
+      The row wraps its content, so a short line stays left-aligned; a long lead
+      shrinks (weight) and ellipsizes before the account captions do.
+    -->
+    <LinearLayout
+        android:id="@+id/finpal_notify_line"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="2dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/finpal_notify_lead"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textSize="14sp" />
+
+        <ImageView
+            android:id="@+id/finpal_notify_mark_from"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginEnd="4dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/finpal_notify_account_from"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/finpal_notify_arrow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:text=" → "
+            android:textSize="14sp"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/finpal_notify_mark_to"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginEnd="4dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/finpal_notify_account_to"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textSize="14sp"
+            android:visibility="gone" />
+    </LinearLayout>
 </LinearLayout>

@@ -9,6 +9,12 @@ type PresentRequest = {
   channel: 'transaction' | 'summary'
   title: string
   body: string
+  /**
+   * Transactions only: `body` split so the shade draws a bank mark beside each
+   * account caption. Without `accounts`, `body` is shown as is.
+   */
+  bodyLead?: string
+  accounts?: { iconKey: string | null; label: string }[]
   /** `#RRGGBB` for the whole title. Empty leaves it the normal text color. */
   titleColorLight: string
   titleColorDark: string

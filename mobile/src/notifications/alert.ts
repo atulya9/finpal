@@ -58,7 +58,12 @@ export type RegisteredTxn = {
   ignored: boolean
   /** Activity caption: last 4, custom name, or from → to on a transfer. */
   accountLabel?: string
+  /** The sides behind `accountLabel`, so the shade can draw each bank mark beside its caption. */
+  accounts?: AlertAccount[]
 }
+
+/** One side of the account caption. `iconKey` is `accounts.icon_key`. */
+export type AlertAccount = { iconKey: string | null; label: string }
 
 /**
  * A per-transaction alert is only for a live text that created this row.
@@ -89,10 +94,9 @@ function signedAmount(row: RegisteredTxn): string {
   return amount
 }
 
-/** The line under the amount. A review says so, then the name, then the account. */
-function descriptionFor(row: RegisteredTxn): string {
+/** The line under the amount, before the account. A review says so, then the name. */
+function leadFor(row: RegisteredTxn): string {
   const name = row.note.trim() || row.merchant?.trim() || ''
-  const account = row.accountLabel?.trim() ?? ''
   const parts: string[] = []
   if (!row.confirmed) parts.push('Needs Review')
   if (name) parts.push(name)
@@ -100,8 +104,24 @@ function descriptionFor(row: RegisteredTxn): string {
     const purpose = purposeOf(row)
     parts.push(purpose === 'income' ? 'Income' : purpose === 'transfer' ? 'Transfer' : 'Expense')
   }
-  if (account) parts.push(account)
   return parts.join(' · ')
+}
+
+/** The line under the amount. A review says so, then the name, then the account. */
+function descriptionFor(row: RegisteredTxn): string {
+  const account = row.accountLabel?.trim() ?? ''
+  return [leadFor(row), account].filter(Boolean).join(' · ')
+}
+
+/**
+ * The same line split for the shade: `lead`, then each account side with its mark.
+ * Empty `accounts` means the line is plain text.
+ */
+export function alertLine(row: RegisteredTxn): { lead: string; accounts: AlertAccount[] } {
+  const accounts = (row.accounts ?? [])
+    .map((side) => ({ iconKey: side.iconKey, label: side.label.trim() }))
+    .filter((side) => side.label.length > 0)
+  return { lead: leadFor(row), accounts }
 }
 
 export function transactionAlert(
