@@ -264,7 +264,10 @@ describe('per-transaction alert line', () => {
   it('splits the account off so the shade can draw its mark', () => {
     const row = { ...base, accountLabel: '1234', accounts: [{ iconKey: 'hdfc', label: '1234' }] }
     expect(transactionAlert(row)?.body).toBe('Swiggy · 1234')
-    expect(alertLine(row)).toEqual({ lead: 'Swiggy', accounts: [{ iconKey: 'hdfc', label: '1234' }] })
+    expect(alertLine(row)).toEqual({
+      lead: 'Swiggy',
+      accounts: [{ iconKey: 'hdfc', label: '1234' }],
+    })
   })
 
   it('keeps both sides of a transfer in order', () => {
