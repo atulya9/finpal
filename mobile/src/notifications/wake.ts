@@ -1,4 +1,5 @@
 import { drainIfAllowed } from '../sms/inbox'
+import { clearNativeDrain } from './native'
 import type { NotificationPrefs, SummaryCadence } from './prefs'
 import { presentSummary } from './present'
 import { previousDaily, previousMonthly, previousWeekly } from './schedule'
@@ -40,6 +41,8 @@ function slotFor(
 
 async function wakeOnce(cadence: string, windowAt: number | undefined): Promise<void> {
   await drainIfAllowed(() => {})
+  // The queue is empty now. Drop the retry the SMS receiver armed, so it does not wake again.
+  await clearNativeDrain()
   if (isCadence(cadence)) {
     const prefs = await loadNotificationPrefs()
     const enabled =

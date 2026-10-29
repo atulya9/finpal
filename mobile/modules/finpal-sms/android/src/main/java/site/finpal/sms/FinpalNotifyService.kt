@@ -4,28 +4,32 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.util.Log
 import com.facebook.react.HeadlessJsTaskService
-import com.facebook.react.bridge.Arguments
 import com.facebook.react.jstasks.HeadlessJsTaskConfig
 
 /** Runs the JS bundle long enough to book queued texts and post one summary. */
 class FinpalNotifyService : HeadlessJsTaskService() {
   companion object {
-    /** Start the headless wake. False when Android refuses a background start. */
+    /** Start the headless wake as a foreground service. False when Android refuses it. */
     fun start(context: Context, cadence: String, windowAt: Long): Boolean {
       val intent = Intent(context, FinpalNotifyService::class.java).apply {
         putExtra(NotifyContract.EXTRA_CADENCE, cadence)
         putExtra(NotifyContract.EXTRA_WINDOW_AT, windowAt)
       }
       return try {
-        HeadlessJsTaskService.acquireWakeLockNow(context)
         if (Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
         else context.startService(intent)
+        // Only after a start: the lock is released in onDestroy, which a refused start never reaches.
+        HeadlessJsTaskService.acquireWakeLockNow(context)
         true
-      } catch (_: Exception) {
+      } catch (error: Exception) {
+        Log.w(TAG, "Foreground wake refused: ${error.message}")
         false
       }
     }
+
+    private const val TAG = "FinpalNotify"
   }
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     try {
@@ -49,10 +53,6 @@ class FinpalNotifyService : HeadlessJsTaskService() {
   override fun getTaskConfig(intent: Intent?): HeadlessJsTaskConfig? {
     val cadence = intent?.getStringExtra(NotifyContract.EXTRA_CADENCE) ?: return null
     val windowAt = intent.getLongExtra(NotifyContract.EXTRA_WINDOW_AT, 0L)
-    val data = Arguments.createMap().apply {
-      putString("cadence", cadence)
-      putDouble("windowAt", windowAt.toDouble())
-    }
-    return HeadlessJsTaskConfig("FinpalNotify", data, 60_000L, true)
+    return HeadlessWake.config(cadence, windowAt)
   }
 }

@@ -4,6 +4,8 @@ import {
   parseNotificationOpen,
   shouldNotifyRegistration,
   summaryActions,
+  alertAccounts,
+  alertLine,
   transactionAlert,
   transactionNotificationId,
   ACTION_TITLES,
@@ -244,6 +246,68 @@ describe('summary copy', () => {
       week,
     )
     expect(summaryNotification('weekly', week, totals!).body).toBe('9–16 Oct · 1 transfer')
+  })
+})
+
+describe('per-transaction alert line', () => {
+  const base = {
+    id: 't1',
+    amountPaise: 240_00,
+    kind: 'spend' as const,
+    direction: 'debit' as const,
+    note: 'Swiggy',
+    merchant: null,
+    confirmed: true,
+    ignored: false,
+  }
+
+  it('splits the account off so the shade can draw its mark', () => {
+    const row = { ...base, accountLabel: '1234', accounts: [{ iconKey: 'hdfc', label: '1234' }] }
+    expect(transactionAlert(row)?.body).toBe('Swiggy · 1234')
+    expect(alertLine(row)).toEqual({
+      lead: 'Swiggy',
+      accounts: [{ iconKey: 'hdfc', label: '1234' }],
+    })
+  })
+
+  it('keeps both sides of a transfer in order', () => {
+    const row = {
+      ...base,
+      kind: 'transfer' as const,
+      note: '',
+      accountLabel: '1234 → 5678',
+      accounts: [
+        { iconKey: 'hdfc', label: '1234' },
+        { iconKey: null, label: '5678' },
+      ],
+    }
+    expect(alertLine(row)).toEqual({
+      lead: 'Transfer',
+      accounts: [
+        { iconKey: 'hdfc', label: '1234' },
+        { iconKey: null, label: '5678' },
+      ],
+    })
+  })
+
+  it('shows the counterparty only on a transfer, and skips a side with no caption', () => {
+    const from = { iconKey: 'hdfc', label: '1234' }
+    const to = { iconKey: 'icici', label: '5678' }
+    expect(alertAccounts('transfer', from, to)).toEqual([from, to])
+    expect(alertAccounts('spend', from, to)).toEqual([from])
+    expect(alertAccounts('transfer', { iconKey: null, label: null }, to)).toEqual([to])
+    expect(alertAccounts('income', { iconKey: 'sbi', label: null }, to)).toEqual([])
+  })
+
+  it('drops blank sides and leaves a line with no account plain', () => {
+    expect(alertLine({ ...base, accounts: [{ iconKey: 'sbi', label: '  ' }] })).toEqual({
+      lead: 'Swiggy',
+      accounts: [],
+    })
+    expect(alertLine({ ...base, confirmed: false })).toEqual({
+      lead: 'Needs Review · Swiggy',
+      accounts: [],
+    })
   })
 })
 

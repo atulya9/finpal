@@ -22,3 +22,46 @@ dependencies {
   // packages play-services-auth through @react-native-google-signin; same default version.
   compileOnly "com.google.android.gms:play-services-auth:${rootProject.ext.has('googlePlayServicesAuthVersion') ? rootProject.ext.get('googlePlayServicesAuthVersion') : '21.4.0'}"
 }
+
+// Bank marks for the transaction notification. The PNGs stay in mobile/assets/accounts
+// (bundled for Activity by Metro); this copies them in as drawables named
+// finpal_acct_<icon_key> so the shade can draw them without JavaScript. Cash is a
+// tinted tile in the app, not a mark, so it stays text only.
+abstract class FinpalAccountMarks extends DefaultTask {
+  @InputDirectory
+  abstract DirectoryProperty getSource()
+
+  @OutputDirectory
+  abstract DirectoryProperty getOutput()
+
+  @Inject
+  abstract FileSystemOperations getFs()
+
+  @TaskAction
+  void copyMarks() {
+    def bad = source.get().asFile.listFiles()
+      .findAll { it.name.endsWith('.png') && !(it.name ==~ /[a-z0-9_]+\.png/) }
+      .collect { it.name }
+    if (bad) {
+      throw new GradleException("assets/accounts: ${bad.join(', ')} must be lowercase letters, digits and _ to become Android drawables")
+    }
+    fs.sync {
+      from(source) {
+        include '*.png'
+        exclude 'cash.png'
+        rename { name -> "finpal_acct_${name}" }
+      }
+      into(output.dir('drawable-nodpi'))
+    }
+  }
+}
+
+def accountMarks = tasks.register('finpalAccountMarks', FinpalAccountMarks) {
+  source = layout.projectDirectory.dir('../../../assets/accounts')
+}
+
+androidComponents {
+  onVariants(selector().all()) { variant ->
+    variant.sources.res?.addGeneratedSourceDirectory(accountMarks) { it.output }
+  }
+}

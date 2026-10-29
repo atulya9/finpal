@@ -5,9 +5,9 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Fires a summary, or a short wake that books texts received while the app was closed.
- * An exact alarm may start the headless task. A plain SMS broadcast may not, so texts
- * schedule this alarm instead of starting the task themselves.
+ * Fires a summary, or the retry wake that books texts received while the app was closed.
+ * An exact alarm may start the foreground service; an inexact one may not start any
+ * service, so the task then runs in this process under goAsync.
  */
 class NotifyAlarmReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent?) {
@@ -19,7 +19,11 @@ class NotifyAlarmReceiver : BroadcastReceiver() {
       FinpalSmsModule.shared?.emitSummary(cadence, windowAt.toDouble())
       return
     }
-    // An exact alarm is allowed to start this service while the app is closed.
-    FinpalNotifyService.start(app, cadence, windowAt)
+    // An exact alarm may start the foreground service while the app is closed.
+    if (FinpalNotifyService.start(app, cadence, windowAt)) return
+    // An inexact alarm may not start any service. Run the task here instead, holding
+    // the broadcast (and the alarm's wake lock) open until it ends. Without this, a summary waited for the next open.
+    val pending = goAsync()
+    HeadlessWake.run(app, cadence, windowAt) { pending.finish() }
   }
 }

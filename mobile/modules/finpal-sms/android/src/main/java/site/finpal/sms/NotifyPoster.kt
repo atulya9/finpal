@@ -75,8 +75,9 @@ internal object NotifyPoster {
     val titleHex = if (night) request.optString("titleColorDark") else request.optString("titleColorLight")
     val titleColor = if (titleHex.isEmpty()) base else textColor(titleHex, night)
     val bodyText = coloredSpans(plainBody, request.optJSONArray("spans"), night)
-    val content = notificationText(context, R.layout.finpal_notification_text, plainTitle, bodyText, base, titleColor)
-    val expanded = notificationText(context, R.layout.finpal_notification_text_big, plainTitle, bodyText, base, titleColor)
+    val line = accountLine(context, request)
+    val content = notificationText(context, R.layout.finpal_notification_text, plainTitle, bodyText, line, base, titleColor)
+    val expanded = notificationText(context, R.layout.finpal_notification_text_big, plainTitle, bodyText, line, base, titleColor)
     val notification = builder(context, channel)
       .setSmallIcon(R.drawable.finpal_stat)
       .setContentTitle(plainTitle)
@@ -85,6 +86,9 @@ internal object NotifyPoster {
       .setCustomBigContentView(expanded)
       .setStyle(Notification.DecoratedCustomViewStyle())
       .setAutoCancel(true)
+      // The parsed card reuses the arrival preview's id. Replacing it must not ring again.
+      // Summaries reuse one id per cadence, so a new one must still ring over an old card.
+      .setOnlyAlertOnce(channel == TRANSACTION)
       .setColor(0xFF0E6A60.toInt())
       .setContentIntent(openActivity(context, request, id))
       .apply {
@@ -114,11 +118,41 @@ internal object NotifyPoster {
     context.getSystemService(NotificationManager::class.java)?.cancel(id)
   }
 
+  /** One account side of a transaction line: its caption and bank mark, if bundled. */
+  private class AccountSide(val label: String, val mark: Int)
+
+  /** Transaction body split around its accounts. Null keeps the plain body. */
+  private class AccountLine(val lead: String, val sides: List<AccountSide>)
+
+  private fun accountLine(context: Context, request: JSONObject): AccountLine? {
+    val accounts = request.optJSONArray("accounts") ?: return null
+    val sides = mutableListOf<AccountSide>()
+    for (index in 0 until minOf(accounts.length(), 2)) {
+      val side = accounts.optJSONObject(index) ?: continue
+      val label = side.optString("label").trim()
+      if (label.isEmpty()) continue
+      sides.add(AccountSide(label, accountMark(context, side.optString("iconKey"))))
+    }
+    // Without a mark the plain body already says the same thing.
+    if (sides.none { it.mark != 0 }) return null
+    return AccountLine(request.optString("bodyLead").trim(), sides)
+  }
+
+  /**
+   * `finpal_acct_<icon_key>`, copied from mobile/assets/accounts at build time
+   * (kept from resource shrinking by res/raw/finpal_keep.xml). 0 when none.
+   */
+  private fun accountMark(context: Context, iconKey: String): Int {
+    if (!Regex("""^[a-z0-9_]{1,40}$""").matches(iconKey)) return 0
+    return context.resources.getIdentifier("finpal_acct_$iconKey", "drawable", context.packageName)
+  }
+
   private fun notificationText(
     context: Context,
     layout: Int,
     title: String,
     body: CharSequence,
+    line: AccountLine?,
     base: Int,
     titleColor: Int,
   ): RemoteViews {
@@ -127,6 +161,31 @@ internal object NotifyPoster {
       setTextColor(R.id.finpal_notify_title, titleColor)
       setTextColor(R.id.finpal_notify_body, base)
       setTextViewText(R.id.finpal_notify_body, body)
+      if (line == null) return@apply
+      setViewVisibility(R.id.finpal_notify_body, android.view.View.GONE)
+      setViewVisibility(R.id.finpal_notify_line, android.view.View.VISIBLE)
+      setTextViewText(R.id.finpal_notify_lead, line.lead)
+      val leadShown = if (line.lead.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
+      setViewVisibility(R.id.finpal_notify_lead, leadShown)
+      setViewVisibility(R.id.finpal_notify_sep, leadShown)
+      for (id in listOf(R.id.finpal_notify_lead, R.id.finpal_notify_sep, R.id.finpal_notify_account_from, R.id.finpal_notify_arrow, R.id.finpal_notify_account_to)) {
+        setTextColor(id, base)
+      }
+      side(this, line.sides[0], R.id.finpal_notify_mark_from, R.id.finpal_notify_account_from)
+      val to = line.sides.getOrNull(1)
+      setViewVisibility(R.id.finpal_notify_arrow, if (to == null) android.view.View.GONE else android.view.View.VISIBLE)
+      setViewVisibility(R.id.finpal_notify_account_to, if (to == null) android.view.View.GONE else android.view.View.VISIBLE)
+      if (to != null) side(this, to, R.id.finpal_notify_mark_to, R.id.finpal_notify_account_to)
+    }
+  }
+
+  private fun side(views: RemoteViews, side: AccountSide, markView: Int, labelView: Int) {
+    views.setTextViewText(labelView, side.label)
+    if (side.mark == 0) {
+      views.setViewVisibility(markView, android.view.View.GONE)
+    } else {
+      views.setImageViewResource(markView, side.mark)
+      views.setViewVisibility(markView, android.view.View.VISIBLE)
     }
   }
 
