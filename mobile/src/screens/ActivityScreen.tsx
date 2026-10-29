@@ -1219,17 +1219,20 @@ export function ActivityScreen({
       {selecting ? (
         <View style={styles.footer}>
           <View style={styles.footerActions}>
-            <Button
-              variant="secondary"
-              icon="checkmark-done-outline"
-              iconSize={18}
-              label="Confirm"
-              disabled={confirmableSelected.length === 0 || confirmingBusy}
-              accessibilityLabel="Confirm selected"
-              onPress={applySelectedConfirm}
-              numberOfLines={1}
-              style={styles.footerAction}
-            />
+            {/* Shown only when this view has texts to review, so it never appears mid-selection. */}
+            {reviewRows.length > 0 ? (
+              <Button
+                variant="secondary"
+                icon="checkmark-done-outline"
+                iconSize={18}
+                label="Confirm"
+                disabled={confirmableSelected.length === 0 || confirmingBusy}
+                accessibilityLabel="Confirm selected"
+                onPress={applySelectedConfirm}
+                numberOfLines={1}
+                style={styles.footerAction}
+              />
+            ) : null}
             <Button
               variant="secondary"
               icon={unignoreSelected ? 'eye-outline' : 'eye-off-outline'}
