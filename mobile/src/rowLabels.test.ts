@@ -34,6 +34,14 @@ describe('rowLabelChips', () => {
     expect(rowLabelChips([half, half, 'C'], short.length)).toEqual({ shown: [half], hidden: 2 })
   })
 
+  it('counts the +N chip against the line', () => {
+    // 'Swiggy order' + 'trip' + 'reimbursable' fits two chips only without a +N.
+    expect(rowLabelChips(['trip', 'reimbursable', 'work'], 12)).toEqual({
+      shown: ['trip'],
+      hidden: 2,
+    })
+  })
+
   it('shows one chip plus +N for a longer title', () => {
     expect(rowLabelChips(['A', 'B'], long.length)).toEqual({ shown: ['A'], hidden: 1 })
     expect(rowLabelChips(['A', 'B', 'C'], long.length)).toEqual({ shown: ['A'], hidden: 2 })

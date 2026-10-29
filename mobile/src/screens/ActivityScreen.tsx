@@ -1227,6 +1227,7 @@ export function ActivityScreen({
               disabled={confirmableSelected.length === 0 || confirmingBusy}
               accessibilityLabel="Confirm selected"
               onPress={applySelectedConfirm}
+              numberOfLines={1}
               style={styles.footerAction}
             />
             <Button
@@ -1237,6 +1238,7 @@ export function ActivityScreen({
               disabled={selectedCount === 0}
               accessibilityLabel={unignoreSelected ? 'Unignore selected' : 'Ignore selected'}
               onPress={applySelectedIgnore}
+              numberOfLines={1}
               style={styles.footerAction}
             />
             <Button
@@ -1247,6 +1249,7 @@ export function ActivityScreen({
               disabled={selectedCount === 0}
               accessibilityLabel="Delete selected"
               onPress={confirmDeleteSelected}
+              numberOfLines={1}
               style={styles.footerAction}
             />
           </View>
@@ -1485,8 +1488,10 @@ function makeStyles(colors: ThemeColors) {
       flexDirection: 'row',
       gap: space.sm,
     },
+    // Three actions share the row, so they trade side padding for label room.
     footerAction: {
       flex: 1,
+      paddingHorizontal: space.sm,
     },
     pressed: {
       opacity: opacity.pressed,
