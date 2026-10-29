@@ -47,6 +47,7 @@ import {
   isCurrentMonthCursor,
   isCurrentMonthView,
   monthCursorTitle,
+  monthRangeFromCursor,
   rangeCaption,
   shiftMonthCursor,
   transactionMatchesFilters,
@@ -69,9 +70,12 @@ import { clampedMonthDelta, type MonthShiftResult } from '../monthSwipe'
 import { activityListKey, pinnedBudget, pinnedBudgetFitsPeriod } from '../pinnedTotals'
 import {
   createScrollMemory,
+  forgetMonthOffsets,
   monthStartMs,
   scrollContextKey,
   takeActivityScrollTopRequests,
+  tourAnchorInList,
+  type ScrollSnapshot,
 } from '../scrollMemory'
 import { useMonthPrefetch } from '../useMonthPrefetch'
 import {
@@ -132,7 +136,13 @@ type Props = {
 
 /** Activity's own view before "Open in Activity" replaced it. */
 type ReturnTripState = ActivityReturnTrip & {
-  before: { filters: ActivityFilters; query: string; reviewOnly: boolean }
+  before: {
+    filters: ActivityFilters
+    query: string
+    reviewOnly: boolean
+    /** Where each month's list was left, put back on the way home. */
+    scroll: ScrollSnapshot
+  }
   /** Filters as applied for the trip; any other filters mean the user moved on. */
   appliedKey: string | null
 }
@@ -196,6 +206,13 @@ export function ActivityScreen({
   const [reviewOnly, setReviewOnly] = useState(false)
   const monthPagerRef = useRef<MonthPagerHandle>(null)
   const listRef = useRef<FlatList<ManualTransaction>>(null)
+  // Where each month's list was left, for as long as this screen lives. A
+  // different filter set, search or date preset drops them all; changing month
+  // does not.
+  const [scrollMemory] = useState(() => createScrollMemory())
+  /** Bumped to open the mounted page at the top, even if it already is there. */
+  const [topSignal, setTopSignal] = useState(0)
+  const rangeRef = useRef({ from: 0, to: 0, listKey: '' })
   const filtersRef = useRef(filters)
   useLayoutEffect(() => {
     filtersRef.current = filters
@@ -203,6 +220,9 @@ export function ActivityScreen({
 
   useEffect(() => {
     if (!month) return
+    // A jump by route opens the month at its top, not where it was left.
+    forgetMonthOffsets(scrollMemory, monthRangeFromCursor(month).from.getTime())
+    setTopSignal((n) => n + 1)
     setFilters((prev) => ({
       ...prev,
       monthCursor: month,
@@ -213,14 +233,19 @@ export function ActivityScreen({
     // sets a fresh one right after, in the facet effect.
     setReturnTrip(null)
     navigation.setParams({ month: undefined })
-  }, [month, navigation])
+  }, [month, navigation, scrollMemory])
 
   // After the month effect above, which clears the review toggle.
   useEffect(() => {
     if (!review) return
+    // With a month param the month effect has already seen to its offset.
+    if (!month) {
+      scrollMemory.forget(rangeRef.current.listKey)
+      setTopSignal((n) => n + 1)
+    }
     setReviewOnly(true)
     navigation.setParams({ review: undefined })
-  }, [review, navigation])
+  }, [review, month, navigation, scrollMemory])
 
   // Activity's view as of the last render, i.e. before any param effect below
   // changes it in this commit.
@@ -235,10 +260,14 @@ export function ActivityScreen({
     if (!returnTo) return
     // A trip opened from inside a trip still returns Activity to the view
     // from before the first one.
-    const before = returnTripRef.current?.before ?? viewBefore.current
+    // The offsets are copied before the trip's filters clear them.
+    const before = returnTripRef.current?.before ?? {
+      ...viewBefore.current,
+      scroll: scrollMemory.snapshot(),
+    }
     pendingTrip.current = { ...returnTo, before, appliedKey: null }
     navigation.setParams({ returnTo: undefined })
-  }, [navigation, returnTo])
+  }, [navigation, returnTo, scrollMemory])
 
   useEffect(() => {
     // Once per visit. A catalog reload while this param is still set must
@@ -287,6 +316,7 @@ export function ActivityScreen({
     const { before, routes } = returnTrip
     const restore = () => {
       setReturnTrip(null)
+      scrollMemory.restore(before.scroll)
       setFilters(before.filters)
       setQuery(before.query)
       setReviewOnly(before.reviewOnly)
@@ -319,7 +349,7 @@ export function ActivityScreen({
         ],
       }),
     )
-  }, [navigation, returnTrip])
+  }, [navigation, returnTrip, scrollMemory])
 
   useEffect(() => {
     function apply() {
@@ -355,6 +385,7 @@ export function ActivityScreen({
       setSelecting(false)
       setSelected(new Set())
       setFilters(withCurrentMonth(returnTrip.before.filters))
+      scrollMemory.restore(returnTrip.before.scroll)
     } else if (!isCurrentMonthView(filters)) {
       setFilterOpen(false)
       setReviewOnly(false)
@@ -362,6 +393,10 @@ export function ActivityScreen({
       setSelected(new Set())
       setFilters(withCurrentMonth(filters))
     }
+    // A second tap opens this month at its top. Forgetting is idempotent, so a
+    // render that React throws away and repeats does no harm.
+    forgetMonthOffsets(scrollMemory, monthStartMs(Date.now()))
+    setTopSignal((n) => n + 1)
   }
 
   const range = useMemo(() => filterRange(filters), [filters])
@@ -370,27 +405,35 @@ export function ActivityScreen({
   const datePreset = filters.filter.date?.preset
   const listKey = activityListKey(datePreset, rangeFrom, rangeTo)
 
-  // Where each month's list was left, for as long as this screen lives. A
-  // different filter set, search or date preset drops them all; changing month
-  // does not. Syncing in render keeps the drop ahead of the new page's read.
-  const [scrollMemory] = useState(() => createScrollMemory())
-  scrollMemory.sync(scrollContextKey(filters, query))
-  const rangeRef = useRef({ from: rangeFrom, to: rangeTo, listKey })
   rangeRef.current = { from: rangeFrom, to: rangeTo, listKey }
+  // What the saved offsets belong to. Pages read and write through a view of
+  // this context, so a page rendered for new filters never sees the old ones'
+  // offsets; the memory itself is only cleared once that render commits.
+  const memoryContext = scrollContextKey(filters, query)
+  const memoryView = useMemo(() => scrollMemory.view(memoryContext), [scrollMemory, memoryContext])
+  useLayoutEffect(() => {
+    scrollMemory.sync(memoryContext)
+  }, [scrollMemory, memoryContext])
+
+  // Toggling the review list rewrites the rows under the same key, so the
+  // offset left in it means nothing. A swipe clears it too, but that is a new key.
+  const reviewScroll = useRef({ reviewOnly, listKey })
+  useEffect(() => {
+    const before = reviewScroll.current
+    reviewScroll.current = { reviewOnly, listKey }
+    if (before.reviewOnly !== reviewOnly && before.listKey === listKey) scrollMemory.forget(listKey)
+  }, [listKey, reviewOnly, scrollMemory])
 
   // A manual add asked for the month it landed in to open at the top. The Add
   // tab queues the request; the first focus after it takes it.
   useFocusEffect(
     useCallback(() => {
       for (const at of takeActivityScrollTopRequests()) {
-        const from = monthStartMs(at)
-        const to = rangeForMonthKey(from).to.getTime()
-        scrollMemory.forget(activityListKey('month', from, to))
-        scrollMemory.forget(activityListKey('lastMonth', from, to))
+        forgetMonthOffsets(scrollMemory, monthStartMs(at))
         const shown = rangeRef.current
         if (at >= shown.from && at < shown.to) {
           scrollMemory.forget(shown.listKey)
-          listRef.current?.scrollToOffset({ offset: 0, animated: false })
+          setTopSignal((n) => n + 1)
         }
       }
     }, [scrollMemory]),
@@ -561,6 +604,12 @@ export function ActivityScreen({
   // A Getting started step waits for one review to leave the queue. Counts
   // from another month or filter are not a confirm.
   const { notify: notifyTour, step: tourStep } = useTour()
+  // A tour step on something in the list header needs the header in view, so
+  // no restored offset may hide it, and one already in place scrolls back up.
+  const tourListAnchor = tourAnchorInList(tourStep?.anchor)
+  useEffect(() => {
+    if (tourListAnchor) setTopSignal((n) => n + 1)
+  }, [tourListAnchor])
   const reviewCount = useRef<{ key: string; n: number } | null>(null)
   const shownCount = filtered.length
   const pendingFacet = isPendingOnlyReviewFacet(filters.filter)
@@ -900,7 +949,7 @@ export function ActivityScreen({
           caption={totalsNarrow}
           showHint={showHint}
           showTourLink={showTourLink}
-          scrollOffset={scrollMemory.read(
+          scrollOffset={memoryView.read(
             activityListKey('month', key, rangeForMonthKey(key).to.getTime()),
           )}
           palette={colors}
@@ -917,7 +966,7 @@ export function ActivityScreen({
       monthMode,
       nextKey,
       previousKey,
-      scrollMemory,
+      memoryView,
       selecting,
       showHint,
       showTourLink,
@@ -1012,7 +1061,9 @@ export function ActivityScreen({
           <ActivityListPage
             key={listKey}
             listKey={listKey}
-            memory={scrollMemory}
+            memory={memoryView}
+            topSignal={topSignal}
+            skipRestore={tourListAnchor}
             listRef={listRef}
             rowsReady={rowsReady}
             hero={{

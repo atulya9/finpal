@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { defaultFilters } from './activityFilters'
-import { MONTH_PREVIEW_ROWS } from './monthPreview'
+import { MONTH_PREVIEW_ROWS, rangeForMonthKey } from './monthPreview'
+import { activityListKey } from './pinnedTotals'
 import {
   PREVIEW_ROWS_CAP,
   clampScrollOffset,
   createScrollMemory,
+  forgetMonthOffsets,
   monthStartMs,
   previewRowLimit,
   requestActivityScrollTop,
   scrollContextKey,
+  tourAnchorInList,
   takeActivityScrollTopRequests,
 } from './scrollMemory'
 
@@ -59,6 +62,75 @@ describe('createScrollMemory', () => {
     expect(memory.read('a')).toBe(300)
     expect(memory.sync('ctx-2')).toBe(true)
     expect(memory.read('a')).toBe(0)
+  })
+})
+
+describe('scroll memory views', () => {
+  it('only see offsets saved under their own context', () => {
+    const memory = createScrollMemory()
+    memory.sync('a')
+    memory.save('k', 300)
+    const same = memory.view('a')
+    const other = memory.view('b')
+    expect(same.read('k')).toBe(300)
+    expect(other.read('k')).toBe(0)
+    other.save('k', 90)
+    expect(same.read('k')).toBe(0)
+    expect(other.read('k')).toBe(90)
+  })
+
+  it('leave the memory alone until sync runs, so a discarded render loses nothing', () => {
+    const memory = createScrollMemory()
+    memory.sync('a')
+    memory.save('k', 300)
+    memory.view('b').read('k')
+    expect(memory.read('k')).toBe(300)
+    expect(memory.sync('a')).toBe(false)
+    expect(memory.read('k')).toBe(300)
+  })
+
+  it('forget a key whatever context saved it', () => {
+    const memory = createScrollMemory()
+    memory.sync('a')
+    memory.save('k', 300)
+    memory.view('b').forget('k')
+    expect(memory.view('a').read('k')).toBe(0)
+  })
+})
+
+describe('snapshot and restore', () => {
+  it('puts back the offsets of a view the user left, after other filters cleared them', () => {
+    const memory = createScrollMemory()
+    memory.sync('before')
+    memory.save('month:1:2', 420)
+    memory.save('month:2:3', 80)
+    const trip = memory.snapshot()
+    memory.sync('trip')
+    memory.save('month:1:2', 15)
+    memory.restore(trip)
+    expect(memory.sync('before')).toBe(false)
+    expect(memory.read('month:1:2')).toBe(420)
+    expect(memory.read('month:2:3')).toBe(80)
+    expect(memory.view('before').read('month:1:2')).toBe(420)
+  })
+
+  it('is a copy, so later saves do not change it', () => {
+    const memory = createScrollMemory()
+    memory.sync('a')
+    memory.save('k', 100)
+    const copy = memory.snapshot()
+    memory.save('k', 700)
+    memory.restore(copy)
+    expect(memory.read('k')).toBe(100)
+  })
+})
+
+describe('tourAnchorInList', () => {
+  it('is true for anchors in the list header only', () => {
+    expect(tourAnchorInList('activity-review')).toBe(true)
+    expect(tourAnchorInList('activity-month')).toBe(false)
+    expect(tourAnchorInList('activity-search')).toBe(false)
+    expect(tourAnchorInList(undefined)).toBe(false)
   })
 })
 
@@ -139,5 +211,23 @@ describe('scroll-to-top requests', () => {
   it('finds the month a row falls in', () => {
     const at = new Date(2026, 9, 28, 23, 59).getTime()
     expect(monthStartMs(at)).toBe(new Date(2026, 9, 1).getTime())
+  })
+})
+
+describe('forgetMonthOffsets', () => {
+  it('drops the month under both presets and leaves other months', () => {
+    const memory = createScrollMemory()
+    memory.sync('a')
+    const from = new Date(2026, 8, 1).getTime()
+    const to = rangeForMonthKey(from).to.getTime()
+    const next = new Date(2026, 9, 1).getTime()
+    const nextTo = rangeForMonthKey(next).to.getTime()
+    memory.save(activityListKey('month', from, to), 300)
+    memory.save(activityListKey('lastMonth', from, to), 200)
+    memory.save(activityListKey('month', next, nextTo), 100)
+    forgetMonthOffsets(memory, from)
+    expect(memory.read(activityListKey('month', from, to))).toBe(0)
+    expect(memory.read(activityListKey('lastMonth', from, to))).toBe(0)
+    expect(memory.read(activityListKey('month', next, nextTo))).toBe(100)
   })
 })

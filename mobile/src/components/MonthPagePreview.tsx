@@ -1,11 +1,13 @@
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
-import Animated, { useAnimatedStyle } from 'react-native-reanimated'
+import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle } from 'react-native-reanimated'
 import { ActivityBudgets } from './ActivityBudgets'
+import { ACTIVITY_SEARCH_INSET } from './ActivitySearchBar'
 import { ActivityHero, HeroSpacer, useHeroCollapse } from './ActivityHero'
 import { TransactionRow } from './TransactionRow'
 import type { ActivityFilters } from '../activityFilters'
 import { shapeSortedMonthPreview } from '../monthPreview'
+import { decideHeroSnap, heroCollapseRange } from '../heroCollapse'
 import { pinnedBudget } from '../pinnedTotals'
 import { clampScrollOffset, previewRowLimit } from '../scrollMemory'
 import type { BudgetProgress, BudgetRecord } from '../db/budgets'
@@ -116,15 +118,26 @@ export const MonthPagePreview = memo(function MonthPagePreview({
   )
 
   // The same collapse arithmetic as the live page, on a value that never moves:
-  // the saved offset, clamped to what this preview painted.
-  const collapse = useHeroCollapse(0, budget !== null)
+  // the saved offset, clamped to what this preview painted and settled at an
+  // end the way the live page settles a clamped restore. It starts at the saved
+  // offset so the first frame is already the right bar.
+  const collapse = useHeroCollapse(scrollOffset, budget !== null)
   const sizes = useRef({ viewport: 0, content: 0 })
   const applyOffset = useCallback(() => {
     const { viewport, content } = sizes.current
     if (viewport <= 0 || content <= 0) return
-    collapse.scrollY.value = clampScrollOffset(scrollOffset, content, viewport)
-  }, [collapse.scrollY, scrollOffset])
+    const clamped = clampScrollOffset(scrollOffset, content, viewport)
+    const range = heroCollapseRange(collapse.expandedHeight.value, collapse.collapsedHeight.value)
+    const snapped = decideHeroSnap(clamped, range, content - viewport)
+    collapse.scrollY.value = snapped ?? clamped
+  }, [collapse.collapsedHeight, collapse.expandedHeight, collapse.scrollY, scrollOffset])
   useEffect(applyOffset, [applyOffset, shaped])
+  // The hero measures itself after the first layout, which moves the end of its range.
+  useAnimatedReaction(
+    () => collapse.expandedHeight.value + collapse.collapsedHeight.value,
+    () => runOnJS(applyOffset)(),
+    [applyOffset],
+  )
   const onRootLayout = (event: LayoutChangeEvent) => {
     sizes.current.viewport = event.nativeEvent.layout.height
     applyOffset()
@@ -145,7 +158,7 @@ export const MonthPagePreview = memo(function MonthPagePreview({
       style={styles.root}
       onLayout={onRootLayout}
     >
-      <Animated.View onLayout={onContentLayout} style={contentStyle}>
+      <Animated.View onLayout={onContentLayout} style={[styles.content, contentStyle]}>
         <HeroSpacer totals={shaped?.totals ?? null} caption={shaped ? caption : null} />
         {shaped ? (
           <>
@@ -276,6 +289,8 @@ export const MonthPagePreview = memo(function MonthPagePreview({
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
+    // Room under the last row, as the live list has, so the offsets clamp alike.
+    content: { paddingBottom: ACTIVITY_SEARCH_INSET },
     root: {
       flex: 1,
       overflow: 'hidden',

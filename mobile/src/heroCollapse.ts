@@ -24,20 +24,34 @@ export const HERO_MONTH_SHIFT = HERO_BAR_TOP - space.lg
 export const HERO_NET_SIZE = 17
 export const HERO_NET_SCALE = HERO_NET_SIZE / font.hero
 
+/**
+ * The month row's controls drift from their open spot to the bar's, but never
+ * scale, so Cancel (which stays) sits on the trailing edge at the same height
+ * as the scaled arrows' centre.
+ */
+export const HERO_ACTIONS_SHIFT =
+  HERO_BAR_TOP + (control.back * HERO_MONTH_SCALE) / 2 - (space.lg + control.back / 2)
+
 /** Second line of the bar: net on the left, compact income and spend on the right. */
 export const HERO_LINE2_TOP = 38
 export const HERO_LINE2_HEIGHT = 22
 const HERO_BAR_PAD_BOTTOM = space.sm
 
 /** The one-budget progress row under line 2, with its gap. */
-export const HERO_BUDGET_TOP = HERO_LINE2_TOP + HERO_LINE2_HEIGHT + space.xs
+export const HERO_BUDGET_GAP = space.xs
 export const HERO_BUDGET_HEIGHT = 30
+
+/** The bar's text follows the system font size; past this it would crowd the rows. */
+export const HERO_MAX_FONT_SCALE = 1.6
 
 /** How far the fading pieces drift while they go (points). */
 export const HERO_FADE_SHIFT = 10
 
-/** Inside this many points of an end counts as being at it. */
-export const HERO_END_EPSILON = 0.5
+/**
+ * Inside this many points of an end counts as being at it. Android rounds
+ * offsets to whole pixels, which is a full point at density 1.
+ */
+export const HERO_END_EPSILON = 1
 
 /**
  * Where each piece fades, as fractions of the range. The words go first, the
@@ -54,11 +68,47 @@ export const HERO_FADE = {
 
 export type HeroFadeName = keyof typeof HERO_FADE
 
-/** Height of the pinned bar. A single-budget filter adds a progress row. */
-export function heroCollapsedHeight(withBudget: boolean): number {
+/** Geometry of the pinned bar for the system font size. All in points. */
+export type HeroBar = {
+  line2Top: number
+  line2Height: number
+  budgetTop: number
+  budgetHeight: number
+  /** Whole bar: line 2 (and the progress row when `withBudget`) plus the bottom pad. */
+  height: number
+}
+
+/** The font scale the bar follows: at least 1, at most {@link HERO_MAX_FONT_SCALE}. */
+export function heroFontScale(fontScale: number): number {
   'worklet'
-  const base = HERO_LINE2_TOP + HERO_LINE2_HEIGHT + HERO_BAR_PAD_BOTTOM
-  return withBudget ? HERO_BUDGET_TOP + HERO_BUDGET_HEIGHT + HERO_BAR_PAD_BOTTOM : base
+  if (!Number.isFinite(fontScale)) return 1
+  return Math.min(HERO_MAX_FONT_SCALE, Math.max(1, fontScale))
+}
+
+/**
+ * Line 2 and the budget row hold text that scales with the system font, so
+ * they grow with it. Line 1 is the 36pt controls, which do not.
+ */
+export function heroBar(fontScale: number, withBudget: boolean): HeroBar {
+  'worklet'
+  const scale = heroFontScale(fontScale)
+  const line2Height = Math.ceil(HERO_LINE2_HEIGHT * scale)
+  const budgetHeight = Math.ceil(HERO_BUDGET_HEIGHT * scale)
+  const budgetTop = HERO_LINE2_TOP + line2Height + HERO_BUDGET_GAP
+  const bottom = withBudget ? budgetTop + budgetHeight : HERO_LINE2_TOP + line2Height
+  return {
+    line2Top: HERO_LINE2_TOP,
+    line2Height,
+    budgetTop,
+    budgetHeight,
+    height: bottom + HERO_BAR_PAD_BOTTOM,
+  }
+}
+
+/** Height of the pinned bar. A single-budget filter adds a progress row. */
+export function heroCollapsedHeight(withBudget: boolean, fontScale = 1): number {
+  'worklet'
+  return heroBar(fontScale, withBudget).height
 }
 
 /** Scroll points over which the hero collapses. Zero while the hero is not taller than the bar. */
@@ -85,9 +135,9 @@ export function heroFadeStops(range: number, name: HeroFadeName): [number, numbe
  * How far the net text travels (negative is up) to centre on line 2 once it is
  * scaled. `top` and `height` are its box in the expanded hero.
  */
-export function heroNetShift(top: number, height: number): number {
+export function heroNetShift(top: number, height: number, line2Height = HERO_LINE2_HEIGHT): number {
   'worklet'
-  return HERO_LINE2_TOP + HERO_LINE2_HEIGHT / 2 - (height * HERO_NET_SCALE) / 2 - top
+  return HERO_LINE2_TOP + line2Height / 2 - (height * HERO_NET_SCALE) / 2 - top
 }
 
 /** Bit set by {@link heroFlags}: past halfway, so History is gone and the compact figures read. */
@@ -122,8 +172,22 @@ export function decideHeroSnap(offset: number, range: number, maxOffset: number)
 /** A drag that lifts slower than this (points/ms) is not followed by a fling, so it settles at once. */
 export const HERO_FLING_VELOCITY = 0.15
 
-export function dragEndSettlesNow(velocityY: number | undefined): boolean {
+/**
+ * Whether a drag that just ended should settle the hero now rather than wait
+ * for a fling to finish. A slow release has no fling. Neither has a drag that
+ * ends at the top or the bottom of the list: the list has nowhere to coast to,
+ * so no momentum end is coming.
+ */
+export function dragEndSettlesNow(
+  velocityY: number | undefined,
+  offset?: number,
+  maxOffset?: number,
+): boolean {
   'worklet'
+  if (offset !== undefined && offset <= HERO_END_EPSILON) return true
+  if (offset !== undefined && maxOffset !== undefined && offset >= maxOffset - HERO_END_EPSILON) {
+    return true
+  }
   return Math.abs(velocityY ?? 0) < HERO_FLING_VELOCITY
 }
 

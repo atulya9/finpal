@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   HERO_BUDGET_HEIGHT,
-  HERO_BUDGET_TOP,
+  HERO_ACTIONS_SHIFT,
+  HERO_MAX_FONT_SCALE,
+  HERO_MONTH_SCALE,
   HERO_END_EPSILON,
   HERO_FADE,
   HERO_FLING_VELOCITY,
@@ -15,7 +17,9 @@ import {
   decideHeroSnap,
   dragEndSettlesNow,
   heroCollapseRange,
+  heroBar,
   heroCollapsedHeight,
+  heroFontScale,
   heroFadeStops,
   heroFlags,
   heroInputRange,
@@ -36,8 +40,50 @@ describe('collapse range', () => {
   it('collapses further to make room for a single budget bar', () => {
     const plain = heroCollapsedHeight(false)
     expect(plain).toBe(HERO_LINE2_TOP + HERO_LINE2_HEIGHT + 8)
-    expect(heroCollapsedHeight(true)).toBe(HERO_BUDGET_TOP + HERO_BUDGET_HEIGHT + 8)
+    expect(heroCollapsedHeight(true)).toBe(
+      HERO_LINE2_TOP + HERO_LINE2_HEIGHT + 4 + HERO_BUDGET_HEIGHT + 8,
+    )
     expect(heroCollapsedHeight(true)).toBeGreaterThan(plain)
+  })
+})
+
+describe('bar geometry for large text', () => {
+  it('matches the fixed constants at normal text size', () => {
+    const bar = heroBar(1, true)
+    expect(bar.line2Height).toBe(HERO_LINE2_HEIGHT)
+    expect(bar.budgetHeight).toBe(HERO_BUDGET_HEIGHT)
+    expect(bar.budgetTop).toBe(HERO_LINE2_TOP + HERO_LINE2_HEIGHT + 4)
+  })
+
+  it('grows line 2 and the budget row with the font size, and the bar with them', () => {
+    const normal = heroBar(1, true)
+    const large = heroBar(1.4, true)
+    expect(large.line2Height).toBeGreaterThan(normal.line2Height)
+    expect(large.budgetHeight).toBeGreaterThan(normal.budgetHeight)
+    expect(large.budgetTop).toBe(HERO_LINE2_TOP + large.line2Height + 4)
+    expect(large.height).toBeGreaterThan(normal.height)
+    expect(heroCollapsedHeight(false, 1.4)).toBe(heroBar(1.4, false).height)
+  })
+
+  it('caps the scale, and ignores a smaller or broken one', () => {
+    expect(heroFontScale(3)).toBe(HERO_MAX_FONT_SCALE)
+    expect(heroBar(3, true)).toEqual(heroBar(HERO_MAX_FONT_SCALE, true))
+    expect(heroFontScale(0.8)).toBe(1)
+    expect(heroFontScale(Number.NaN)).toBe(1)
+  })
+
+  it('centres the scaled net on the taller line 2', () => {
+    const line2 = heroBar(1.5, false).line2Height
+    const shift = heroNetShift(70, 48, line2)
+    const mid = 70 + shift + (48 * HERO_NET_SCALE) / 2
+    expect(mid).toBeCloseTo(HERO_LINE2_TOP + line2 / 2, 5)
+  })
+})
+
+describe('month row actions', () => {
+  it('move up to the scaled row centre without scaling', () => {
+    expect(HERO_ACTIONS_SHIFT).toBeCloseTo(6 + (36 * HERO_MONTH_SCALE) / 2 - 34, 5)
+    expect(HERO_ACTIONS_SHIFT).toBeLessThan(0)
   })
 })
 
@@ -82,8 +128,10 @@ describe('heroFlags', () => {
     expect(heroFlags(0, 100)).toBe(0)
     expect(heroFlags(49, 100)).toBe(0)
     expect(heroFlags(50, 100)).toBe(HERO_PAST)
-    expect(heroFlags(99, 100)).toBe(HERO_PAST)
+    expect(heroFlags(98, 100)).toBe(HERO_PAST)
     expect(heroFlags(100 - HERO_END_EPSILON, 100)).toBe(HERO_PAST | HERO_PINNED)
+    // A pixel of rounding at density 1 must not unpin a settled bar.
+    expect(heroFlags(99.5, 100)).toBe(HERO_PAST | HERO_PINNED)
     expect(heroFlags(300, 100)).toBe(HERO_PAST | HERO_PINNED)
   })
 
@@ -97,6 +145,8 @@ describe('decideHeroSnap', () => {
   it('does nothing at either end or when overscrolled', () => {
     expect(decideHeroSnap(-30, 100, 900)).toBeNull()
     expect(decideHeroSnap(0, 100, 900)).toBeNull()
+    expect(decideHeroSnap(0.9, 100, 900)).toBeNull()
+    expect(decideHeroSnap(99.1, 100, 900)).toBeNull()
     expect(decideHeroSnap(100, 100, 900)).toBeNull()
     expect(decideHeroSnap(480, 100, 900)).toBeNull()
   })
@@ -125,6 +175,14 @@ describe('dragEndSettlesNow', () => {
     expect(dragEndSettlesNow(HERO_FLING_VELOCITY / 2)).toBe(true)
     expect(dragEndSettlesNow(-HERO_FLING_VELOCITY * 2)).toBe(false)
     expect(dragEndSettlesNow(1.4)).toBe(false)
+    expect(dragEndSettlesNow(1.4, 300, 900)).toBe(false)
+  })
+
+  it('settles at once at the top or bottom, where no fling can follow', () => {
+    expect(dragEndSettlesNow(1.4, 0, 900)).toBe(true)
+    expect(dragEndSettlesNow(1.4, -20, 900)).toBe(true)
+    expect(dragEndSettlesNow(1.4, 900, 900)).toBe(true)
+    expect(dragEndSettlesNow(1.4, 40, 40)).toBe(true)
   })
 })
 

@@ -1,5 +1,6 @@
 import type { ActivityFilters } from './activityFilters'
-import { MONTH_PREVIEW_ROWS } from './monthPreview'
+import { MONTH_PREVIEW_ROWS, rangeForMonthKey } from './monthPreview'
+import { activityListKey } from './pinnedTotals'
 
 /**
  * Activity remembers where each month's list was left, for as long as the
@@ -10,39 +11,82 @@ import { MONTH_PREVIEW_ROWS } from './monthPreview'
 /** Offsets below this are the top. They are not stored. */
 export const SCROLL_TOP_EPSILON = 1
 
-export type ScrollMemory = {
+/** What a page reads and writes. Bound to one filter context, see {@link ScrollMemory.view}. */
+export type ScrollMemoryView = {
   /** Saved offset for the view, or 0. */
   read: (key: string) => number
   /** Record where a list came to rest. The top, overscroll and junk values forget the view. */
   save: (key: string, offset: number) => void
   forget: (key: string) => void
+}
+
+/** A copy of the offsets for a return trip to put back. */
+export type ScrollSnapshot = { context: string | null; entries: [string, number][] }
+
+export type ScrollMemory = ScrollMemoryView & {
   clear: () => void
   /**
    * Tell the memory which filters and search the offsets belong to. A different
    * context drops every saved offset (returns true); the same one keeps them.
    * Changing month is not a context change, which is the point of the memory.
+   * Call it from a layout effect: rendering must not change what is saved.
    */
   sync: (context: string) => boolean
+  /**
+   * The memory as one context sees it. Offsets saved under another context are
+   * invisible to it and it stamps what it saves, so a page rendered for new
+   * filters never reads the old filters' offsets, before `sync` has run or if
+   * that render is thrown away.
+   */
+  view: (context: string) => ScrollMemoryView
+  snapshot: () => ScrollSnapshot
+  restore: (snapshot: ScrollSnapshot) => void
 }
 
 export function createScrollMemory(): ScrollMemory {
-  const offsets = new Map<string, number>()
-  let context: string | null = null
+  const offsets = new Map<string, { offset: number; context: string | null }>()
+  let current: string | null = null
+
+  function read(key: string, context: string | null): number {
+    const entry = offsets.get(key)
+    return entry && entry.context === context ? entry.offset : 0
+  }
+  function save(key: string, offset: number, context: string | null) {
+    if (!Number.isFinite(offset) || offset < SCROLL_TOP_EPSILON) offsets.delete(key)
+    else offsets.set(key, { offset, context })
+  }
   return {
-    read: (key) => offsets.get(key) ?? 0,
-    save: (key, offset) => {
-      if (!Number.isFinite(offset) || offset < SCROLL_TOP_EPSILON) offsets.delete(key)
-      else offsets.set(key, offset)
-    },
+    read: (key) => read(key, current),
+    save: (key, offset) => save(key, offset, current),
     forget: (key) => {
       offsets.delete(key)
     },
     clear: () => offsets.clear(),
     sync: (next) => {
-      if (next === context) return false
-      context = next
+      if (next === current) return false
+      current = next
       offsets.clear()
       return true
+    },
+    view: (context) => ({
+      read: (key) => read(key, context),
+      save: (key, offset) => save(key, offset, context),
+      forget: (key) => {
+        offsets.delete(key)
+      },
+    }),
+    snapshot: () => ({
+      context: current,
+      entries: [...offsets]
+        .filter(([, entry]) => entry.context === current)
+        .map(([key, entry]) => [key, entry.offset]),
+    }),
+    restore: (snapshot) => {
+      offsets.clear()
+      current = snapshot.context
+      for (const [key, offset] of snapshot.entries) {
+        offsets.set(key, { offset, context: snapshot.context })
+      }
     },
   }
 }
@@ -95,8 +139,23 @@ export function takeActivityScrollTopRequests(): number[] {
   return scrollTopRequests.splice(0, scrollTopRequests.length)
 }
 
+/** Forget the month starting at `from`, whichever preset keyed it (Activity's month, or last month). */
+export function forgetMonthOffsets(memory: Pick<ScrollMemoryView, 'forget'>, from: number): void {
+  const to = rangeForMonthKey(from).to.getTime()
+  memory.forget(activityListKey('month', from, to))
+  memory.forget(activityListKey('lastMonth', from, to))
+}
+
 /** Start of the local month holding `at`, the `from` of that month's range. */
 export function monthStartMs(at: number): number {
   const date = new Date(at)
   return new Date(date.getFullYear(), date.getMonth(), 1).getTime()
+}
+
+/** Tour anchors that live in Activity's list header, so they scroll away with it. */
+const LIST_TOUR_ANCHORS: readonly string[] = ['activity-review']
+
+/** Whether a tour step points at something inside the list rather than the fixed chrome. */
+export function tourAnchorInList(anchor: string | undefined): boolean {
+  return anchor !== undefined && LIST_TOUR_ANCHORS.includes(anchor)
 }

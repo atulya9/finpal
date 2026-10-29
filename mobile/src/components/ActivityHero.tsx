@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
-import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native'
+import { StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import Animated, {
   Extrapolation,
@@ -13,10 +13,8 @@ import Animated, {
 import type { ActivityTotals } from '../activityTotals'
 import { formatActivityNet, formatPaiseCompact } from '../format'
 import {
-  HERO_BUDGET_TOP,
+  HERO_ACTIONS_SHIFT,
   HERO_FADE_SHIFT,
-  HERO_LINE2_HEIGHT,
-  HERO_LINE2_TOP,
   HERO_MONTH_ROW_HEIGHT,
   HERO_MONTH_SCALE,
   HERO_MONTH_SHIFT,
@@ -25,12 +23,13 @@ import {
   HERO_PINNED,
   compactTotals,
   compactTotalsLabel,
+  heroBar,
   heroCollapseRange,
-  heroCollapsedHeight,
   heroFadeStops,
   heroFlags,
   heroInputRange,
   heroNetShift,
+  type HeroBar,
   type HeroFadeName,
 } from '../heroCollapse'
 import type { BudgetProgress } from '../storage'
@@ -61,20 +60,28 @@ export type HeroCollapse = {
   /** Box of the net amount inside the open hero. Measured. */
   netTop: SharedValue<number>
   netHeight: SharedValue<number>
+  /** Height of the bar's second line, which grows with the system font size. */
+  line2Height: SharedValue<number>
+  /** The bar's geometry for the current font size and budget, for styles and touch handling. */
+  bar: HeroBar
 }
 
 export function useHeroCollapse(initialOffset: number, withBudget: boolean): HeroCollapse {
+  const { fontScale } = useWindowDimensions()
+  const bar = useMemo(() => heroBar(fontScale, withBudget), [fontScale, withBudget])
   const scrollY = useSharedValue(initialOffset)
   const expandedHeight = useSharedValue(EXPANDED_ESTIMATE)
-  const collapsedHeight = useSharedValue(heroCollapsedHeight(withBudget))
+  const collapsedHeight = useSharedValue(bar.height)
+  const line2Height = useSharedValue(bar.line2Height)
   const netTop = useSharedValue(HERO_MONTH_ROW_HEIGHT + space.sm)
   const netHeight = useSharedValue(NET_HEIGHT_ESTIMATE)
   useEffect(() => {
-    collapsedHeight.value = heroCollapsedHeight(withBudget)
-  }, [collapsedHeight, withBudget])
+    collapsedHeight.value = bar.height
+    line2Height.value = bar.line2Height
+  }, [bar, collapsedHeight, line2Height])
   return useMemo(
-    () => ({ scrollY, expandedHeight, collapsedHeight, netTop, netHeight }),
-    [collapsedHeight, expandedHeight, netHeight, netTop, scrollY],
+    () => ({ scrollY, expandedHeight, collapsedHeight, netTop, netHeight, line2Height, bar }),
+    [bar, collapsedHeight, expandedHeight, line2Height, netHeight, netTop, scrollY],
   )
 }
 
@@ -113,6 +120,8 @@ type TotalsBlockProps = {
   captionStyle?: AnimatedStyleProp
   /** The sub line is hidden from screen readers once the compact figures replace it. */
   subHidden?: boolean
+  /** Same for the caption: the filter icon in the bar says it from then on. */
+  captionHidden?: boolean
   onNetLayout?: (event: LayoutChangeEvent) => void
 }
 
@@ -128,6 +137,7 @@ function TotalsBlock({
   subStyle,
   captionStyle,
   subHidden = false,
+  captionHidden = false,
   onNetLayout,
 }: TotalsBlockProps) {
   const { styles } = useThemedStyles(makeStyles)
@@ -170,7 +180,12 @@ function TotalsBlock({
         </Text>
       </Animated.View>
       {caption ? (
-        <Animated.View pointerEvents="none" style={[styles.captionWrap, captionStyle]}>
+        <Animated.View
+          pointerEvents="none"
+          accessibilityElementsHidden={captionHidden}
+          importantForAccessibility={captionHidden ? 'no-hide-descendants' : 'auto'}
+          style={[styles.captionWrap, captionStyle]}
+        >
           <Text style={styles.caption} numberOfLines={1}>
             {caption}
           </Text>
@@ -199,7 +214,7 @@ export function HeroSpacer({ totals, caption }: SpacerProps) {
       style={styles.spacer}
     >
       <View style={styles.monthRow} />
-      <TotalsBlock totals={totals} caption={caption} subHidden />
+      <TotalsBlock totals={totals} caption={caption} subHidden captionHidden />
     </View>
   )
 }
@@ -281,7 +296,11 @@ export function ActivityHero({
   const netStyle = useAnimatedStyle(() => {
     const offset = collapse.scrollY.value
     const range = heroInputRange(rangeOf(collapse))
-    const shift = heroNetShift(collapse.netTop.value, collapse.netHeight.value)
+    const shift = heroNetShift(
+      collapse.netTop.value,
+      collapse.netHeight.value,
+      collapse.line2Height.value,
+    )
     return {
       transform: [
         { translateY: interpolate(offset, [0, range], [0, shift], Extrapolation.CLAMP) },
@@ -293,6 +312,17 @@ export function ActivityHero({
   const captionStyle = useAnimatedStyle(() =>
     fadeOut(collapse.scrollY.value, rangeOf(collapse), 'caption'),
   )
+  const actionsStyle = useAnimatedStyle(() => {
+    const offset = collapse.scrollY.value
+    const range = heroInputRange(rangeOf(collapse))
+    return {
+      transform: [
+        {
+          translateY: interpolate(offset, [0, range], [0, HERO_ACTIONS_SHIFT], Extrapolation.CLAMP),
+        },
+      ],
+    }
+  })
   const historyStyle = useAnimatedStyle(() => ({
     opacity: fadeOut(collapse.scrollY.value, rangeOf(collapse), 'history').opacity,
   }))
@@ -321,7 +351,7 @@ export function ActivityHero({
       <Animated.View pointerEvents="none" style={[styles.panel, panelStyle]} />
       {pinned ? (
         // Rows scroll under the bar once it is whole. This keeps their taps from landing.
-        <View style={[styles.catcher, { height: heroCollapsedHeight(budget !== null) }]} />
+        <View style={[styles.catcher, { height: collapse.bar.height }]} />
       ) : null}
       <View pointerEvents="box-none" onLayout={onContentLayout}>
         <View pointerEvents="box-none" style={styles.monthRow}>
@@ -339,12 +369,13 @@ export function ActivityHero({
                 <Ionicons name="funnel-outline" size={font.small + 1} color={colors.textMuted} />
               </Animated.View>
             ) : null}
-            <View pointerEvents="box-none" style={styles.monthActions}>
-              <Animated.View pointerEvents={past ? 'none' : 'auto'} style={historyStyle}>
-                {historyAction}
-              </Animated.View>
-              {cancelAction}
-            </View>
+          </Animated.View>
+          {/* Outside the scaled row, so Cancel keeps the trailing edge. */}
+          <Animated.View pointerEvents="box-none" style={[styles.monthActions, actionsStyle]}>
+            <Animated.View pointerEvents={past ? 'none' : 'auto'} style={historyStyle}>
+              {historyAction}
+            </Animated.View>
+            {cancelAction}
           </Animated.View>
         </View>
         <TotalsBlock
@@ -354,6 +385,7 @@ export function ActivityHero({
           subStyle={subStyle}
           captionStyle={captionStyle}
           subHidden={past}
+          captionHidden={past}
           onNetLayout={onNetLayout}
         />
       </View>
@@ -364,7 +396,11 @@ export function ActivityHero({
           accessibilityLabel={compactTotalsLabel(totals)}
           accessibilityElementsHidden={!past}
           importantForAccessibility={past ? 'yes' : 'no-hide-descendants'}
-          style={[styles.compact, compactStyle]}
+          style={[
+            styles.compact,
+            { top: collapse.bar.line2Top, height: collapse.bar.line2Height },
+            compactStyle,
+          ]}
         >
           <Text style={styles.compactText} numberOfLines={1}>
             <Text style={styles.credit}>{compact.income}</Text>
@@ -378,7 +414,7 @@ export function ActivityHero({
           pointerEvents="none"
           accessibilityElementsHidden={!past}
           importantForAccessibility={past ? 'yes' : 'no-hide-descendants'}
-          style={[styles.budget, budgetStyle]}
+          style={[styles.budget, { top: collapse.bar.budgetTop }, budgetStyle]}
         >
           <BudgetProgressBar item={budget} thin />
         </Animated.View>
@@ -417,8 +453,12 @@ function makeStyles(colors: ThemeColors) {
       height: HERO_MONTH_ROW_HEIGHT,
       paddingHorizontal: space.lg,
       paddingTop: space.lg,
+      flexDirection: 'row',
+      alignItems: 'flex-start',
     },
     monthInner: {
+      flex: 1,
+      minWidth: 0,
       height: control.back,
       flexDirection: 'row',
       alignItems: 'center',
@@ -426,10 +466,10 @@ function makeStyles(colors: ThemeColors) {
       transformOrigin: 'left top',
     },
     monthActions: {
+      height: control.back,
       flexDirection: 'row',
       alignItems: 'center',
       flexShrink: 0,
-      marginLeft: 'auto',
     },
     filterIcon: {
       marginLeft: space.xs,
@@ -465,9 +505,7 @@ function makeStyles(colors: ThemeColors) {
     },
     compact: {
       position: 'absolute',
-      top: HERO_LINE2_TOP,
       right: space.lg,
-      height: HERO_LINE2_HEIGHT,
       justifyContent: 'center',
     },
     compactText: {
@@ -477,7 +515,6 @@ function makeStyles(colors: ThemeColors) {
     },
     budget: {
       position: 'absolute',
-      top: HERO_BUDGET_TOP,
       left: space.lg,
       right: space.lg,
     },
