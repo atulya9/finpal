@@ -13,7 +13,7 @@ import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-cont
 import { Ionicons } from '@expo/vector-icons'
 import { useTour } from '../TourContext'
 import { useToast } from '../ToastContext'
-import { TOURS, stepBlocksScreen, tourWaitHint } from '../tour'
+import { TOURS, stepBlocksScreen } from '../tour'
 import { clampHole, placeCard } from '../tourLayout'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
@@ -226,52 +226,52 @@ export function TourOverlay() {
         <Text style={styles.body} accessibilityLiveRegion="polite">
           {step.body}
         </Text>
-        <View style={styles.actions}>
-          {index > 0 ? (
-            <Pressable
-              onPress={back}
-              style={styles.back}
-              accessibilityRole="button"
-              accessibilityLabel="Back"
-            >
-              <Text style={styles.backText}>Back</Text>
-            </Pressable>
-          ) : (
-            <View />
-          )}
-          {waiting ? (
-            <Text style={styles.waitText} accessibilityLiveRegion="polite">
-              {tourWaitHint(step)}
-            </Text>
-          ) : (
-            <View style={styles.trailing}>
-              {nextTitle && nextId ? (
+        {/* Nothing to show on a first step that waits: no Back, no Next. */}
+        {waiting && index === 0 ? null : (
+          <View style={styles.actions}>
+            {index > 0 ? (
+              <Pressable
+                onPress={back}
+                style={styles.back}
+                accessibilityRole="button"
+                accessibilityLabel="Back"
+              >
+                <Text style={styles.backText}>Back</Text>
+              </Pressable>
+            ) : (
+              <View />
+            )}
+            {/* A waiting step has no Next. Its body already says what to tap. */}
+            {waiting ? null : (
+              <View style={styles.trailing}>
+                {nextTitle && nextId ? (
+                  <Pressable
+                    onPress={() => {
+                      if (nextId) start(nextId, { fromList })
+                    }}
+                    style={styles.chain}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Next: ${nextTitle}`}
+                  >
+                    <Text style={styles.chainText} numberOfLines={1}>
+                      Next: {nextTitle} →
+                    </Text>
+                  </Pressable>
+                ) : null}
                 <Pressable
-                  onPress={() => {
-                    if (nextId) start(nextId, { fromList })
-                  }}
-                  style={styles.chain}
+                  onPress={next}
+                  style={styles.next}
                   accessibilityRole="button"
-                  accessibilityLabel={`Next: ${nextTitle}`}
+                  accessibilityLabel={index + 1 === count ? 'Done' : 'Next'}
                 >
-                  <Text style={styles.chainText} numberOfLines={1}>
-                    Next: {nextTitle} →
+                  <Text style={[styles.nextText, { color: colors.onPrimary }]}>
+                    {index + 1 === count ? 'Done' : 'Next'}
                   </Text>
                 </Pressable>
-              ) : null}
-              <Pressable
-                onPress={next}
-                style={styles.next}
-                accessibilityRole="button"
-                accessibilityLabel={index + 1 === count ? 'Done' : 'Next'}
-              >
-                <Text style={[styles.nextText, { color: colors.onPrimary }]}>
-                  {index + 1 === count ? 'Done' : 'Next'}
-                </Text>
-              </Pressable>
-            </View>
-          )}
-        </View>
+              </View>
+            )}
+          </View>
+        )}
       </View>
     </View>
   )
@@ -397,10 +397,6 @@ function makeStyles(colors: ThemeColors) {
     nextText: {
       fontSize: font.body,
       fontWeight: '700',
-    },
-    waitText: {
-      fontSize: font.small,
-      color: colors.textMuted,
     },
   })
 }

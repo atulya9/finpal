@@ -35,8 +35,6 @@ export type TourStep = {
   ensure?: 'spend' | 'income' | 'transfer'
   /** Next waits for the user to do this. The step has no Next button. */
   advanceOn?: TourEvent
-  /** Line shown while waiting, when the default for `advanceOn` names the wrong thing here. */
-  waitHint?: string
   /** On `entry-amount`: what Add fills in when Next leaves the field empty. */
   example?: string
 }
@@ -585,24 +583,4 @@ export function isGettingStarted(id: TourId): boolean {
 /** A waiting step with no spotlight leaves the screen usable under the card. */
 export function stepBlocksScreen(step: TourStep): boolean {
   return !(step.advanceOn && !step.anchor)
-}
-
-/** Line under a waiting step: its `waitHint`, else the event default. Null if it does not wait. */
-export function tourWaitHint(step: TourStep): string | null {
-  if (step.advanceOn == null) return null
-  if (step.waitHint) return step.waitHint
-  switch (step.advanceOn) {
-    // The save button is labelled by purpose (Add expense, Add income, …), so name the act.
-    case 'transaction-saved':
-      return 'Save it to continue'
-    case 'review-opened':
-      return 'Tap the review card to continue'
-    case 'review-confirmed':
-      return 'Confirm one to continue'
-    default: {
-      // A new event needs its own line here.
-      const unhandled: never = step.advanceOn
-      return unhandled
-    }
-  }
 }
