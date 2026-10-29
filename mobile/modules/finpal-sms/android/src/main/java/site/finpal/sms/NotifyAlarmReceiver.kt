@@ -19,7 +19,11 @@ class NotifyAlarmReceiver : BroadcastReceiver() {
       FinpalSmsModule.shared?.emitSummary(cadence, windowAt.toDouble())
       return
     }
-    // An exact alarm is allowed to start this service while the app is closed.
-    FinpalNotifyService.start(app, cadence, windowAt)
+    // An exact alarm may start the foreground service while the app is closed.
+    if (FinpalNotifyService.start(app, cadence, windowAt)) return
+    // An inexact alarm may not start any service. Run the task here instead, holding
+    // the broadcast (and the alarm's wake lock) open until it ends. Without this, a summary waited for the next open.
+    val pending = goAsync()
+    HeadlessWake.run(app, cadence, windowAt) { pending.finish() }
   }
 }

@@ -85,6 +85,8 @@ internal object NotifyPoster {
       .setCustomBigContentView(expanded)
       .setStyle(Notification.DecoratedCustomViewStyle())
       .setAutoCancel(true)
+      // The parsed card reuses the arrival preview's id. Replacing it must not ring again.
+      .setOnlyAlertOnce(true)
       .setColor(0xFF0E6A60.toInt())
       .setContentIntent(openActivity(context, request, id))
       .apply {

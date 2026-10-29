@@ -25,10 +25,12 @@ class SmsReceiveReceiver : BroadcastReceiver() {
           FinpalSmsModule.shared?.emitPending()
         }
       } else if (alerts) {
-        // The shade card does not need the parser. JavaScript replaces it after booking.
-        for (item in items) NotifyPoster.preview(app, item)
-        // Best effort so the parsed amount can replace the preview while closed.
-        FinpalNotifyService.start(app, "drain", 0L)
+        // Parse first, so the parsed card is the only card. A raw-text preview is only
+        // the fallback when the wake cannot start: it is a guess, and an OTP or a
+        // promo from a bank would flash up and then be withdrawn.
+        if (!FinpalNotifyService.start(app, "drain", 0L)) {
+          for (item in items) NotifyPoster.preview(app, item)
+        }
         NotifyScheduler.scheduleDrain(app)
       }
     } catch (_: Exception) {
