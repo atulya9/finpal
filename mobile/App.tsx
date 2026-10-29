@@ -40,6 +40,7 @@ import { GettingStartedHost } from './src/components/GettingStartedHost'
 import { useToast } from './src/ToastContext'
 import { pumpSmsCapture } from './src/sms/inbox'
 import type { TrackingChoice } from './src/gettingStarted'
+import { offerActivityStart } from './src/offerActivityStart'
 import { ThemeProvider, useTheme } from './src/ThemeContext'
 import { SchemaError } from './src/db/client'
 import { startAutoBackupCatchUp } from './src/backup/autoBackupDevice'
@@ -86,6 +87,13 @@ export default function App() {
         setDebugLogEnabled(s.debugLog)
         setBoot(s)
         setInitialRoute(s.startupView === 'activity' ? 'Activity' : 'Add')
+        // Catches SMS turned on outside Customize, e.g. in system settings.
+        if (s.startSheetSeen) {
+          void offerActivityStart({
+            onSettings: (next) =>
+              setInitialRoute(next.startupView === 'activity' ? 'Activity' : 'Add'),
+          })
+        }
       } catch (error) {
         recordDebugError(error, 'boot', 'fatal')
         setBootError(
@@ -109,11 +117,14 @@ export default function App() {
     if (welcomeLock.current) return
     welcomeLock.current = true
     try {
-      // Bank-text users live on Activity, so it is where the app opens from now on.
+      // Bank-text users live on Activity, so it opens there.
+      // That choice already answers the one-time prompt.
       await updateSettings({
         startSheetSeen: true,
         gettingStartedPending: choice,
-        ...(choice === 'sms' ? { startupView: 'activity' as const } : {}),
+        ...(choice === 'sms'
+          ? { startupView: 'activity' as const, activityStartOffered: true }
+          : {}),
       })
     } catch {
       // Still enter the app. The flag can be written on a later launch.

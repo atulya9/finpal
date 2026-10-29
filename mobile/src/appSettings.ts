@@ -22,6 +22,8 @@ export type ThemeChoice<P extends string> = {
 
 export type AppSettings = {
   startupView: StartupView
+  /** Asked once, after SMS is turned on, about opening on Activity. */
+  activityStartOffered: boolean
   appearance: AppearancePreference
   themeLight: ThemeChoice<LightPaletteId>
   themeDark: ThemeChoice<DarkPaletteId>
@@ -65,6 +67,7 @@ export const DEFAULT_THEME_DARK: ThemeChoice<DarkPaletteId> = {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   startupView: 'entry',
+  activityStartOffered: false,
   appearance: 'system',
   themeLight: DEFAULT_THEME_LIGHT,
   themeDark: DEFAULT_THEME_DARK,
@@ -113,6 +116,7 @@ export function parseAppSettings(raw: unknown): AppSettings {
     record.appearance === 'light' || record.appearance === 'dark' ? record.appearance : 'system'
   return {
     startupView: record.startupView === 'activity' ? 'activity' : 'entry',
+    activityStartOffered: record.activityStartOffered === true,
     appearance,
     themeLight: parseThemeLight(record),
     themeDark: parseThemeDark(record),
