@@ -9,16 +9,14 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useSafeAreaFrame, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
-import { useTour, type TourRect } from '../TourContext'
+import { useTour } from '../TourContext'
 import { useToast } from '../ToastContext'
 import { TOURS, stepBlocksScreen, tourWaitHint } from '../tour'
+import { clampHole, placeCard } from '../tourLayout'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
-
-const HOLE_PAD = 6
-const CARD_GAP = 12
 
 /** Dims the screen around the current step and lets taps through the highlighted control. */
 export function TourOverlay() {
@@ -38,8 +36,11 @@ export function TourOverlay() {
   } = useTour()
   const { colors, styles } = useThemedStyles(makeStyles)
   const insets = useSafeAreaInsets()
+  // The frame the insets belong to, in window coordinates.
+  const safeFrame = useSafeAreaFrame()
   const { width: windowW, height: windowH } = useWindowDimensions()
   const [keyboard, setKeyboard] = useState(0)
+  const [cardHeight, setCardHeight] = useState(0)
   const toast = useToast()
   // From the list, closing returns there. Otherwise say where tours live.
   const skipTour = () => {
@@ -52,12 +53,17 @@ export function TourOverlay() {
     }
   }
   // Anchors report window coordinates. The overlay is positioned inside its
-  // parent, so subtract wherever that parent starts in the window.
+  // parent, so subtract wherever that parent starts in the window. Layout
+  // clamps to the root's own size: the window can count the nav bar or not.
   const rootRef = useRef<View>(null)
-  const [origin, setOrigin] = useState({ x: 0, y: 0 })
+  const [origin, setOrigin] = useState({ x: 0, y: 0, width: 0, height: 0 })
   const measureRoot = () => {
-    rootRef.current?.measureInWindow((x, y) => {
-      setOrigin((prev) => (prev.x === x && prev.y === y ? prev : { x, y }))
+    rootRef.current?.measureInWindow((x, y, width, height) => {
+      setOrigin((prev) =>
+        prev.x === x && prev.y === y && prev.width === width && prev.height === height
+          ? prev
+          : { x, y, width, height },
+      )
     })
   }
 
@@ -87,96 +93,122 @@ export function TourOverlay() {
 
   if (!step || !onPlace) return null
 
+  const rootW = origin.width || windowW
+  const rootH = origin.height || windowH
+  // How far the status bar and gesture bar reach into the root. A root that
+  // already starts below the status bar, or ends above the nav bar, needs less.
+  const topInset = Math.max(0, safeFrame.y + insets.top - origin.y)
+  const bottomInset = Math.max(
+    0,
+    origin.y + rootH - (safeFrame.y + safeFrame.height - insets.bottom),
+  )
   const hole = anchorRect
     ? clampHole(
         { ...anchorRect, x: anchorRect.x - origin.x, y: anchorRect.y - origin.y },
-        windowW,
-        windowH,
+        rootW,
+        rootH,
+        { top: topInset, bottom: bottomInset },
       )
     : null
   // Wide enough that the frame's border covers the screen from any hole.
-  const frame = Math.max(windowW, windowH) * 2
+  const frame = Math.max(rootW, rootH) * 2
   const blocks = stepBlocksScreen(step)
   const waiting = step.advanceOn != null
   const nextId = !waiting && tourId != null && index + 1 === count ? TOURS[tourId].next : undefined
   const nextTitle = nextId ? TOURS[nextId].title : null
   const cardPosition =
-    !hole && !stepBlocksScreen(step)
-      ? { left: space.lg, right: space.lg, top: insets.top + space.lg }
-      : placeCard(hole, windowH, Math.max(insets.bottom, keyboard))
+    !hole && !blocks
+      ? { left: space.lg, right: space.lg, top: topInset + space.lg }
+      : placeCard(hole, rootH, Math.max(bottomInset, keyboard), topInset, cardHeight)
+  // Hole geometry is in root coordinates; the clip starts at the top inset.
+  const holeTop = hole ? hole.y - topInset : 0
 
   return (
     <View ref={rootRef} onLayout={measureRoot} style={styles.root} pointerEvents="box-none">
-      {hole ? (
-        <>
-          <View style={[styles.block, { top: 0, left: 0, right: 0, height: hole.y }]} />
-          <View
-            style={[
-              styles.block,
-              {
-                top: hole.y,
-                left: 0,
-                width: hole.x,
-                height: hole.height,
-              },
-            ]}
-          />
-          <View
-            style={[
-              styles.block,
-              {
-                top: hole.y,
-                left: hole.x + hole.width,
-                right: 0,
-                height: hole.height,
-              },
-            ]}
-          />
-          <View
-            style={[
-              styles.block,
-              {
-                top: hole.y + hole.height,
-                left: 0,
-                right: 0,
-                bottom: 0,
-              },
-            ]}
-          />
-          {/* One frame with a rounded opening, so the dim follows the ring's corners. */}
-          <View
-            pointerEvents="none"
-            style={[
-              styles.frame,
-              {
-                top: hole.y - frame,
-                left: hole.x - frame,
-                width: hole.width + frame * 2,
-                height: hole.height + frame * 2,
-                borderWidth: frame,
-                borderRadius: frame + radius.lg,
-                borderColor: colors.overlay,
-              },
-            ]}
-          />
-          <View
-            pointerEvents="none"
-            style={[
-              styles.ring,
-              {
-                top: hole.y,
-                left: hole.x,
-                width: hole.width,
-                height: hole.height,
-                borderColor: colors.primary,
-              },
-            ]}
-          />
-        </>
-      ) : blocks ? (
-        <View style={[styles.dim, { top: 0, left: 0, right: 0, bottom: 0 }]} />
+      {blocks && topInset > 0 ? (
+        // Catch taps on the undimmed status-bar strip so a blocking step stays put.
+        <View style={[styles.block, { top: 0, left: 0, right: 0, height: topInset }]} />
       ) : null}
-      <View style={[styles.card, cardPosition]}>
+      {hole || blocks ? (
+        <View pointerEvents="box-none" style={[styles.clip, { top: topInset }]}>
+          {hole ? (
+            <>
+              <View style={[styles.block, { top: 0, left: 0, right: 0, height: holeTop }]} />
+              <View
+                style={[
+                  styles.block,
+                  {
+                    top: holeTop,
+                    left: 0,
+                    width: hole.x,
+                    height: hole.height,
+                  },
+                ]}
+              />
+              <View
+                style={[
+                  styles.block,
+                  {
+                    top: holeTop,
+                    left: hole.x + hole.width,
+                    right: 0,
+                    height: hole.height,
+                  },
+                ]}
+              />
+              <View
+                style={[
+                  styles.block,
+                  {
+                    top: holeTop + hole.height,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                  },
+                ]}
+              />
+              {/* One frame with a rounded opening, so the dim follows the ring's corners. */}
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.frame,
+                  {
+                    top: holeTop - frame,
+                    left: hole.x - frame,
+                    width: hole.width + frame * 2,
+                    height: hole.height + frame * 2,
+                    borderWidth: frame,
+                    borderRadius: frame + radius.lg,
+                    borderColor: colors.overlay,
+                  },
+                ]}
+              />
+              <View
+                pointerEvents="none"
+                style={[
+                  styles.ring,
+                  {
+                    top: holeTop,
+                    left: hole.x,
+                    width: hole.width,
+                    height: hole.height,
+                    borderColor: colors.primary,
+                  },
+                ]}
+              />
+            </>
+          ) : (
+            <View style={[styles.dim, { top: 0, left: 0, right: 0, bottom: 0 }]} />
+          )}
+        </View>
+      ) : null}
+      <View
+        style={[styles.card, cardPosition]}
+        onLayout={(e) => {
+          const next = e.nativeEvent.layout.height
+          setCardHeight((prev) => (prev === next ? prev : next))
+        }}
+      >
         <View style={styles.cardTop}>
           <Text style={styles.kicker}>{title}</Text>
           <Pressable
@@ -245,38 +277,6 @@ export function TourOverlay() {
   )
 }
 
-function clampHole(rect: TourRect, windowW: number, windowH: number): TourRect {
-  const x = Math.max(4, rect.x - HOLE_PAD)
-  const y = Math.max(4, rect.y - HOLE_PAD)
-  const right = Math.min(windowW - 4, rect.x + rect.width + HOLE_PAD)
-  const bottom = Math.min(windowH - 4, rect.y + rect.height + HOLE_PAD)
-  return {
-    x,
-    y,
-    width: Math.max(0, right - x),
-    height: Math.max(0, bottom - y),
-  }
-}
-
-function placeCard(
-  hole: TourRect | null,
-  windowH: number,
-  bottomInset: number,
-): { top?: number; bottom?: number; left: number; right: number } {
-  const side = { left: space.lg, right: space.lg }
-  if (!hole) return { ...side, bottom: bottomInset + space.lg }
-  const belowTop = hole.y + hole.height + CARD_GAP
-  const spaceBelow = windowH - belowTop - bottomInset
-  const spaceAbove = hole.y
-  if (spaceBelow >= 160 || spaceBelow >= spaceAbove) {
-    return { ...side, top: belowTop }
-  }
-  return {
-    ...side,
-    bottom: Math.max(windowH - hole.y + CARD_GAP, bottomInset + space.sm),
-  }
-}
-
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     root: {
@@ -287,6 +287,14 @@ function makeStyles(colors: ThemeColors) {
       bottom: 0,
       zIndex: 20,
       elevation: 24,
+    },
+    // Dim, frame and ring live here so overflow clips them off the status bar.
+    clip: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      overflow: 'hidden',
     },
     dim: {
       position: 'absolute',
