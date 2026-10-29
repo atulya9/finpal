@@ -11,9 +11,11 @@ import {
   deleteTransaction,
   deleteTransactions,
   insertTransaction,
+  latestTransactionMonth,
   loadTransactionById,
   loadTransactionYears,
   loadTransactions,
+  setTransactionsConfirmed,
   setTransactionsIgnored,
   updateTransaction,
 } from './db/transactions'
@@ -88,9 +90,11 @@ export {
   deleteTransaction,
   deleteTransactions,
   insertTransaction,
+  latestTransactionMonth,
   loadTransactionById,
   loadTransactionYears,
   loadTransactions,
+  setTransactionsConfirmed,
   setTransactionsIgnored,
   updateTransaction,
 }

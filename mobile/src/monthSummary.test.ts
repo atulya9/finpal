@@ -4,9 +4,12 @@ import {
   buildMonthSummaries,
   calendarYear,
   calendarYearsFromTimestamps,
+  historyYears,
   monthBucket,
   monthKey,
   monthsThrough,
+  summarizeMonth,
+  yearBuckets,
 } from './monthSummary'
 import type { ManualTransaction } from './types'
 
@@ -52,6 +55,48 @@ describe('monthsThrough', () => {
   it('lists each calendar month from first to last', () => {
     const months = monthsThrough(new Date(2026, 5, 20), new Date(2026, 7, 2))
     expect(months.map((m) => m.key)).toEqual(['2026-06', '2026-07', '2026-08'])
+  })
+})
+
+describe('yearBuckets', () => {
+  const keys = (year: number, max?: string | null) => yearBuckets(year, now, max).map((m) => m.key)
+
+  it('stops at the current month without a later transaction', () => {
+    expect(keys(2026)).toHaveLength(8)
+    expect(keys(2026, null).at(-1)).toBe('2026-08')
+    expect(keys(2026, '2026-05').at(-1)).toBe('2026-08')
+    expect(keys(2025)).toHaveLength(12)
+  })
+
+  it('runs through the latest transaction month in the current year', () => {
+    expect(keys(2026, '2026-11').at(-1)).toBe('2026-11')
+    expect(keys(2026, '2026-11')).toHaveLength(11)
+  })
+
+  it('shows a future year up to its latest month, and the years before whole', () => {
+    expect(keys(2027, '2027-02')).toEqual(['2027-01', '2027-02'])
+    expect(keys(2026, '2027-02')).toHaveLength(12)
+  })
+})
+
+describe('historyYears', () => {
+  it('is newest first and always has the current year', () => {
+    expect(historyYears([2025, 2027, 2024], 2026)).toEqual([2027, 2026, 2025, 2024])
+    expect(historyYears([2024], 2026)).toEqual([2026, 2024])
+    expect(historyYears([], 2026)).toEqual([2026])
+  })
+})
+
+describe('summarizeMonth in a later month', () => {
+  it('counts the whole month for the daily average', () => {
+    const [bucket] = yearBuckets(2026, now, '2026-10').slice(-1)
+    const summary = summarizeMonth(
+      [tx({ amountPaise: 3100_00, createdAt: at(2026, 9, 5) })],
+      bucket!,
+      now,
+    )
+    expect(summary.dayCount).toBe(31)
+    expect(summary.dailySpendPaise).toBe(100_00)
   })
 })
 

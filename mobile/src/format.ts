@@ -85,6 +85,13 @@ export function formatPaiseAsInr(paise: number): string {
   return `${sign}₹${groupIndian(String(rupees))}.${frac}`
 }
 
+/** Whole rupees when there are no paise, so Activity's net stays on one line. */
+export function formatActivityNet(paise: number): string {
+  const text = formatPaiseAsInr(Math.abs(paise))
+  const shown = text.endsWith('.00') ? text.slice(0, -3) : text
+  return paise < 0 ? `−${shown}` : shown
+}
+
 export function groupIndian(intDigits: string): string {
   if (intDigits.length <= 3) return intDigits
   const last3 = intDigits.slice(-3)

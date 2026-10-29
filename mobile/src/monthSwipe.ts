@@ -29,12 +29,12 @@ export function monthSwipeActivation(dx: number, dy: number): MonthSwipeActivati
   return 'fail'
 }
 
-/** Rightward is the previous month. A fling beats distance. The current month blocks the future. */
+/** Rightward is the previous month. A fling beats distance. The forward limit blocks later months. */
 export function decideMonthSwipe(input: {
   dx: number
   velocityX: number
   width: number
-  atCurrentMonth: boolean
+  atForwardLimit: boolean
 }): MonthSwipeDecision {
   'worklet'
   const distance =
@@ -45,14 +45,14 @@ export function decideMonthSwipe(input: {
   if (flung) delta = input.velocityX < 0 ? 1 : input.velocityX > 0 ? -1 : 0
   else if (crossed) delta = input.dx < 0 ? 1 : input.dx > 0 ? -1 : 0
   if (delta === 0)
-    return input.atCurrentMonth && input.dx < 0 ? { kind: 'rubber-band' } : { kind: 'snap-back' }
-  if (delta > 0 && input.atCurrentMonth) return { kind: 'rubber-band' }
+    return input.atForwardLimit && input.dx < 0 ? { kind: 'rubber-band' } : { kind: 'snap-back' }
+  if (delta > 0 && input.atForwardLimit) return { kind: 'rubber-band' }
   return { kind: 'commit', delta }
 }
 
-export function dragTranslation(dx: number, atCurrentMonth: boolean): number {
+export function dragTranslation(dx: number, atForwardLimit: boolean): number {
   'worklet'
-  if (atCurrentMonth && dx < 0) return dx * MONTH_SWIPE_RUBBER_BAND
+  if (atForwardLimit && dx < 0) return dx * MONTH_SWIPE_RUBBER_BAND
   return dx
 }
 
@@ -73,15 +73,57 @@ export function incomingTranslation(delta: number, width: number): number {
   return 0
 }
 
-/** Largest forward step that does not pass `now`. Negative steps pass through. */
-export function clampedMonthDelta(cursor: string, delta: number, now = new Date()): number {
+const cursorParts = (cursor: string | null | undefined): [number, number] | null => {
+  const [year, month] = (cursor ?? '').split('-').map(Number)
+  return year && month && month >= 1 && month <= 12 ? [year, month] : null
+}
+
+/**
+ * The latest month navigation may reach, as `YYYY-MM`: the current month, or
+ * `maxCursor` (the latest month with a transaction) when that is later.
+ */
+export function forwardLimitCursor(now = new Date(), maxCursor?: string | null): string {
+  let year = now.getFullYear()
+  let month = now.getMonth() + 1
+  const max = cursorParts(maxCursor)
+  if (max && max[0] * 12 + max[1] > year * 12 + month) [year, month] = max
+  return `${year}-${String(month).padStart(2, '0')}`
+}
+
+/**
+ * Largest forward step that does not pass the current month, or `maxCursor`
+ * (`YYYY-MM`, the latest month with a transaction) when that is later.
+ * Negative steps pass through.
+ */
+export function clampedMonthDelta(
+  cursor: string,
+  delta: number,
+  now = new Date(),
+  maxCursor?: string | null,
+): number {
   const steps = Math.trunc(delta)
   if (steps <= 0) return steps
-  const [year, month] = cursor.split('-').map(Number)
-  if (!year || !month) return 0
-  const room = (now.getFullYear() - year) * 12 + (now.getMonth() - (month - 1))
+  const from = cursorParts(cursor)
+  if (!from) return 0
+  const [limitYear, limitMonth] = cursorParts(forwardLimitCursor(now, maxCursor))!
+  const room = (limitYear - from[0]) * 12 + (limitMonth - from[1])
   if (room <= 0) return 0
   return Math.min(steps, room)
+}
+
+/**
+ * `cursor` itself, or the forward limit when the limit shrank below it (the
+ * only future row was deleted or re-dated while that month was open).
+ */
+export function cursorWithinLimit(
+  cursor: string,
+  now = new Date(),
+  maxCursor?: string | null,
+): string {
+  const at = cursorParts(cursor)
+  const limit = forwardLimitCursor(now, maxCursor)
+  const [limitYear, limitMonth] = cursorParts(limit)!
+  return at && at[0] * 12 + at[1] > limitYear * 12 + limitMonth ? limit : cursor
 }
 
 export type MonthShiftResult = {

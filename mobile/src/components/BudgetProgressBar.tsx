@@ -7,7 +7,8 @@ import { displayAccent, font, space, type ThemeColors } from '../theme'
 /** Light red accent for a full bar. `displayAccent` swaps in the dark twin. */
 const OVER_ACCENT = '#dc2626' // design-exempt: keyed into ACCENT_DARK; not a theme token
 
-export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
+/** `thin` drops the spent / limit caption and tightens the gaps, for the pinned bar. */
+export function BudgetProgressBar({ item, thin }: { item: BudgetProgress; thin?: boolean }) {
   const { scheme } = useTheme()
   const { styles } = useThemedStyles(makeStyles)
   const accent = displayAccent(item.budget.color, scheme)
@@ -19,7 +20,7 @@ export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
 
   return (
     <View
-      style={styles.item}
+      style={[styles.item, thin && styles.itemThin]}
       accessibilityRole="summary"
       accessibilityLabel={`${title}, ${hero}, ${caption}`}
     >
@@ -43,7 +44,7 @@ export function BudgetProgressBar({ item }: { item: BudgetProgress }) {
           ]}
         />
       </View>
-      <Text style={styles.caption}>{caption}</Text>
+      {thin ? null : <Text style={styles.caption}>{caption}</Text>}
     </View>
   )
 }
@@ -52,6 +53,9 @@ function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     item: {
       gap: space.sm,
+    },
+    itemThin: {
+      gap: space.xs,
     },
     top: {
       flexDirection: 'row',

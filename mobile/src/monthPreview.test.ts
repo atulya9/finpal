@@ -127,6 +127,17 @@ describe('neighbour month range keys', () => {
     expect(neighbourMonthRangeKeys('2026-08', now).next).toBeNull()
   })
 
+  it('offers future months only up to the latest transaction month', () => {
+    expect(neighbourMonthRangeKeys('2026-08', now, '2026-10').next).toBe(
+      monthRangeFromCursor('2026-09').from.getTime(),
+    )
+    expect(neighbourMonthRangeKeys('2026-09', now, '2026-10').next).toBe(
+      monthRangeFromCursor('2026-10').from.getTime(),
+    )
+    expect(neighbourMonthRangeKeys('2026-10', now, '2026-10').next).toBeNull()
+    expect(neighbourMonthRangeKeys('2026-08', now, null).next).toBeNull()
+  })
+
   it('keeps the previous month, the current one, and the next one', () => {
     const neighbours = neighbourMonthRangeKeys('2026-06', now)
     expect(monthCacheKeepKeys(monthRangeFromCursor('2026-06').from.getTime(), neighbours)).toEqual([
@@ -258,6 +269,21 @@ describe('shapeMonthPreview', () => {
     amountPaise: 80_00,
     ignored: true,
     createdAt: '2026-07-19T10:00:00.000Z',
+  })
+
+  it('keeps more rows when asked, for a month saved deep in its list', () => {
+    const many = Array.from({ length: MONTH_PREVIEW_ROWS + 8 }, (_, index) =>
+      tx({
+        id: `deep-${index}`,
+        createdAt: new Date(2026, 6, 28, 12, index).toISOString(),
+        amountPaise: 100 * (index + 1),
+      }),
+    )
+    const input = { rows: many, filters, query: '', budgets: [] }
+    expect(shapeMonthPreview(input).rows).toHaveLength(MONTH_PREVIEW_ROWS)
+    expect(shapeMonthPreview({ ...input, limit: MONTH_PREVIEW_ROWS + 5 }).rows).toHaveLength(
+      MONTH_PREVIEW_ROWS + 5,
+    )
   })
 
   it('sorts newest first, applies filters and search, and caps the rows', () => {
@@ -482,5 +508,42 @@ describe('month prefetch gate', () => {
     expect(missingNeighbourKeys('2026-06', cache, now)).toEqual([
       monthRangeFromCursor('2026-05').from.getTime(),
     ])
+  })
+
+  it('accepts a next-month result only while maxCursor allows that month', () => {
+    const key = (cursor: string) => monthRangeFromCursor(cursor).from.getTime()
+    const base = {
+      startedEpoch: 1,
+      startedCursor: '2026-08',
+      epoch: 1,
+      cursor: '2026-08',
+      enabled: true,
+      key: key('2026-09'),
+      currentKey: key('2026-08'),
+      now,
+    }
+    expect(acceptPrefetchResult({ ...base, maxCursor: '2026-10' })).toBe(true)
+    expect(acceptPrefetchResult({ ...base, maxCursor: '2026-09' })).toBe(true)
+    // Unset, null, or not after now: no next month.
+    expect(acceptPrefetchResult(base)).toBe(false)
+    expect(acceptPrefetchResult({ ...base, maxCursor: null })).toBe(false)
+    expect(acceptPrefetchResult({ ...base, maxCursor: '2026-08' })).toBe(false)
+    // The previous month is always fine.
+    expect(acceptPrefetchResult({ ...base, key: key('2026-07'), maxCursor: null })).toBe(true)
+  })
+
+  it('lists missing neighbours up to maxCursor, and re-lists when it changes', () => {
+    const key = (cursor: string) => monthRangeFromCursor(cursor).from.getTime()
+    let cache = emptyMonthCache()
+    expect(missingNeighbourKeys('2026-08', cache, now, null)).toEqual([key('2026-07')])
+    expect(missingNeighbourKeys('2026-08', cache, now, '2026-09')).toEqual([
+      key('2026-07'),
+      key('2026-09'),
+    ])
+    cache = writeMonthCache(cache, key('2026-07'), rows(1), [key('2026-07'), key('2026-08')])
+    expect(missingNeighbourKeys('2026-08', cache, now, null)).toEqual([])
+    expect(missingNeighbourKeys('2026-08', cache, now, '2026-09')).toEqual([key('2026-09')])
+    // Past the limit there is nothing further to fetch.
+    expect(missingNeighbourKeys('2026-09', cache, now, '2026-09')).toEqual([key('2026-08')])
   })
 })

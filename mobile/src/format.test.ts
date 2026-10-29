@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   accountDisplayEmoji,
+  formatActivityNet,
   formatAccountLabel,
   formatAccountShort,
   formatAccountSubtitle,
