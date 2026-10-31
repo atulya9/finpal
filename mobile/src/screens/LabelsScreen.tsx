@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
-  FlatList,
   Keyboard,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
+  type GestureResponderEvent,
+  type LayoutChangeEvent,
+  type PanResponderGestureState,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
@@ -19,19 +22,25 @@ import {
   deleteLabel,
   deleteLabels,
   loadLabelRecords,
+  setLabelOrder,
   updateLabel,
   type LabelRecord,
 } from '../storage'
 import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { BackButton, Button, Card, IconButton } from '../ui'
 import { FadeScaleModal } from '../components/FadeScaleModal'
+import { ReorderGrip, ReorderGripIcon, moveActions, onMoveAction } from '../components/ReorderGrip'
 import { TourAnchor } from '../components/TourAnchor'
 import { TourHint } from '../components/TourHint'
 import { animateLayout } from '../layoutAnim'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
+import { useDragReorder } from '../useDragReorder'
 
 const CHECKBOX_SIZE = 24
+const FLOAT_ELEVATION = 8
+const FLOAT_SHADOW_RADIUS = 10
+const FLOAT_SHADOW_OFFSET = 4
 const FOCUS_AFTER_SHOW_MS = Platform.OS === 'android' ? 120 : 0
 
 type Props = {
@@ -55,7 +64,12 @@ async function ruleCountFor(names: string[]): Promise<number> {
 
 export function LabelsScreen({ onBack }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
-  const [labels, setLabels] = useState<LabelRecord[] | null>(null)
+  const [labels, setLabelsState] = useState<LabelRecord[] | null>(null)
+  const labelsRef = useRef<LabelRecord[]>([])
+  const setLabels = useCallback((next: LabelRecord[]) => {
+    labelsRef.current = next
+    setLabelsState(next)
+  }, [])
   const [editor, setEditor] = useState<Editor>({ kind: 'closed' })
   const [editorOpen, setEditorOpen] = useState(false)
   const [draft, setDraft] = useState('')
@@ -68,7 +82,22 @@ export function LabelsScreen({ onBack }: Props) {
 
   const reload = useCallback(async () => {
     setLabels(await loadLabelRecords())
-  }, [])
+  }, [setLabels])
+
+  function persistOrder(next: LabelRecord[]) {
+    void setLabelOrder(next.map((item) => item.id)).catch(() => {
+      void reload()
+      Alert.alert('Label order', 'Could not save the label order. Please try again.')
+    })
+  }
+
+  const drag = useDragReorder({
+    itemsRef: labelsRef,
+    commit: setLabels,
+    persist: persistOrder,
+    disabled: selecting,
+  })
+  const floatItem = labels?.find((item) => item.id === drag.draggingId)
 
   useEffect(() => {
     void reload()
@@ -124,6 +153,7 @@ export function LabelsScreen({ onBack }: Props) {
   }
 
   function enterSelectMode(initial?: string) {
+    if (drag.isDragging()) return
     animateLayout(200)
     setSelecting(true)
     setSelected(initial ? new Set([initial]) : new Set())
@@ -309,7 +339,13 @@ export function LabelsScreen({ onBack }: Props) {
   )
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView
+      ref={drag.rootRef}
+      style={styles.safe}
+      edges={['top']}
+      onLayout={drag.measureRoot}
+      collapsable={false}
+    >
       <View style={styles.header}>
         <View style={styles.headerTop}>
           <BackButton label="Customize" onPress={onBack} />
@@ -328,62 +364,61 @@ export function LabelsScreen({ onBack }: Props) {
         <Text style={styles.subheading}>
           Extra names on a transaction. Create, rename, or delete. Long-press to multi-select.
         </Text>
+        <Text style={styles.subheading}>Drag to set the order used when picking a label.</Text>
       </View>
 
       <TourHint place="Settings:Labels" />
 
-      <FlatList
-        data={labels ?? []}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={labels && labels.length === 0 ? styles.listEmpty : styles.list}
-        ListEmptyComponent={
-          labels === null ? null : (
+      <View
+        ref={drag.listWrapRef}
+        style={styles.listWrap}
+        onLayout={drag.measureList}
+        collapsable={false}
+      >
+        <ScrollView
+          ref={drag.scrollRef}
+          contentContainerStyle={labels && labels.length === 0 ? styles.listEmpty : styles.list}
+          {...drag.scrollProps}
+          keyboardShouldPersistTaps="handled"
+        >
+          {labels && labels.length === 0 ? (
             <View style={styles.empty}>
               <Text style={styles.emptyTitle}>No labels yet</Text>
               <Text style={styles.emptyBody}>Add one to tag transactions later.</Text>
             </View>
-          )
-        }
-        renderItem={({ item }) => {
-          const isOn = selected.has(item.name)
-          return (
-            <Pressable
-              onPress={() => {
-                if (selecting) toggleSelected(item.name)
-                else openEdit(item)
-              }}
-              onLongPress={() => {
-                if (!selecting) enterSelectMode(item.name)
-                else toggleSelected(item.name)
-              }}
-              delayLongPress={280}
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-              accessibilityRole={selecting ? 'checkbox' : 'button'}
-              accessibilityState={selecting ? { checked: isOn } : undefined}
-              accessibilityLabel={item.name}
-              accessibilityHint={selecting ? undefined : 'Renames the label'}
-            >
-              <Text style={styles.rowTitle} numberOfLines={1}>
-                {item.name}
-              </Text>
-              <View style={[styles.rowActions, selecting && styles.rowActionsSelect]}>
-                {selecting ? (
-                  <View style={[styles.checkbox, isOn && styles.checkboxOn]}>
-                    {isOn ? <Ionicons name="checkmark" size={16} color={colors.onPrimary} /> : null}
-                  </View>
-                ) : (
-                  <IconButton
-                    icon="trash-outline"
-                    tone="danger"
-                    accessibilityLabel={`Delete ${item.name}`}
-                    onPress={() => void confirmDelete(item)}
-                  />
-                )}
-              </View>
-            </Pressable>
-          )
-        }}
-      />
+          ) : null}
+          {(labels ?? []).map((item, index) => {
+            const isOn = selected.has(item.name)
+            const canMoveUp = index > 0
+            const canMoveDown = index < (labels?.length ?? 0) - 1
+            return (
+              <LabelRow
+                key={item.id}
+                item={item}
+                selecting={selecting}
+                dragging={drag.draggingId === item.id}
+                onLayout={drag.rowLayout(item.id)}
+                onPress={() => {
+                  if (selecting) toggleSelected(item.name)
+                  else openEdit(item)
+                }}
+                onLongPress={() => {
+                  if (!selecting) enterSelectMode(item.name)
+                  else toggleSelected(item.name)
+                }}
+                isOn={isOn}
+                canMoveUp={canMoveUp}
+                canMoveDown={canMoveDown}
+                onMove={(offset) => drag.move(item.id, offset)}
+                onDragStart={(e, row) => drag.startDrag(item, e, row)}
+                onDragMove={drag.moveDrag}
+                onDragEnd={drag.endDrag}
+                onDelete={() => void confirmDelete(item)}
+              />
+            )
+          })}
+        </ScrollView>
+      </View>
 
       <View style={styles.footer}>
         {selecting ? (
@@ -409,7 +444,113 @@ export function LabelsScreen({ onBack }: Props) {
       >
         {editorCard}
       </FadeScaleModal>
+      {floatItem ? (
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[styles.row, styles.rowFloat, { top: drag.floatTop }]}
+        >
+          <Text style={styles.rowTitle} numberOfLines={1}>
+            {floatItem.name}
+          </Text>
+          <ReorderGripIcon />
+          <View style={styles.rowActions}>
+            <Ionicons name="trash-outline" size={20} color={colors.danger} />
+          </View>
+        </View>
+      ) : null}
     </SafeAreaView>
+  )
+}
+
+function LabelRow({
+  item,
+  selecting,
+  dragging,
+  isOn,
+  canMoveUp,
+  canMoveDown,
+  onLayout,
+  onPress,
+  onLongPress,
+  onMove,
+  onDragStart,
+  onDragMove,
+  onDragEnd,
+  onDelete,
+}: {
+  item: LabelRecord
+  selecting: boolean
+  dragging: boolean
+  isOn: boolean
+  canMoveUp: boolean
+  canMoveDown: boolean
+  onLayout: (e: LayoutChangeEvent) => void
+  onPress: () => void
+  onLongPress: () => void
+  onMove: (offset: number) => void
+  onDragStart: (e: GestureResponderEvent, row: View | null) => void
+  onDragMove: (e: GestureResponderEvent, g: PanResponderGestureState) => void
+  onDragEnd: () => void
+  onDelete: () => void
+}) {
+  const { colors, styles } = useThemedStyles(makeStyles)
+  const rowRef = useRef<View>(null)
+  return (
+    <View
+      ref={rowRef}
+      collapsable={false}
+      onLayout={onLayout}
+      style={[styles.row, dragging && styles.rowGhost]}
+    >
+      <Pressable
+        onPress={onPress}
+        onLongPress={onLongPress}
+        delayLongPress={280}
+        style={({ pressed }) => [styles.rowPress, pressed && !dragging && styles.rowPressed]}
+        accessibilityRole={selecting ? 'checkbox' : 'button'}
+        accessibilityState={selecting ? { checked: isOn } : undefined}
+        accessibilityLabel={item.name}
+        accessibilityHint={selecting ? undefined : 'Renames the label'}
+        accessibilityActions={selecting ? undefined : moveActions(canMoveUp, canMoveDown)}
+        onAccessibilityAction={(e) => {
+          if (!selecting) onMoveAction(e, canMoveUp, canMoveDown, onMove)
+        }}
+      >
+        <Text style={styles.rowTitle} numberOfLines={1}>
+          {item.name}
+        </Text>
+      </Pressable>
+      {!selecting ? (
+        <ReorderGrip
+          name={item.name}
+          noun="label"
+          canMoveUp={canMoveUp}
+          canMoveDown={canMoveDown}
+          onMove={onMove}
+          onDragStart={(e) => onDragStart(e, rowRef.current)}
+          onDragMove={onDragMove}
+          onDragEnd={onDragEnd}
+        />
+      ) : null}
+      <View style={[styles.rowActions, selecting && styles.rowActionsSelect]}>
+        {selecting ? (
+          <Pressable onPress={onPress} style={styles.iconBtn} accessible={false}>
+            <View style={[styles.checkbox, isOn && styles.checkboxOn]}>
+              {isOn ? <Ionicons name="checkmark" size={16} color={colors.onPrimary} /> : null}
+            </View>
+          </Pressable>
+        ) : (
+          <IconButton
+            icon="trash-outline"
+            tone="danger"
+            accessibilityLabel={`Delete ${item.name}`}
+            onPress={onDelete}
+          />
+        )}
+      </View>
+    </View>
   )
 }
 
@@ -445,6 +586,9 @@ function makeStyles(colors: ThemeColors) {
       fontSize: font.small,
       color: colors.textMuted,
       lineHeight: 18,
+    },
+    listWrap: {
+      flex: 1,
     },
     list: {
       paddingVertical: space.sm,
@@ -482,6 +626,35 @@ function makeStyles(colors: ThemeColors) {
     },
     rowPressed: {
       opacity: opacity.pressed,
+    },
+    rowPress: {
+      flex: 1,
+      minWidth: 0,
+      minHeight: touchMin,
+      flexDirection: 'row',
+      alignItems: 'center',
+    },
+    rowGhost: {
+      // Drag placeholder is fainter than opacity.disabled so the floating row reads as the original.
+      opacity: 0.28,
+    },
+    rowFloat: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      zIndex: 20,
+      elevation: FLOAT_ELEVATION,
+      shadowColor: '#000', // design-exempt: elevation shadow has no theme token
+      shadowOpacity: 0.18,
+      shadowRadius: FLOAT_SHADOW_RADIUS,
+      shadowOffset: { width: 0, height: FLOAT_SHADOW_OFFSET },
+      borderBottomWidth: 0,
+    },
+    iconBtn: {
+      minWidth: touchMin,
+      minHeight: touchMin,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     rowTitle: {
       flex: 1,

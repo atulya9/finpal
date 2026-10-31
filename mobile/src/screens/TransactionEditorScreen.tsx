@@ -21,13 +21,8 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import { AccountIcon } from '../components/AccountIcon'
 import { EditorChipSheet } from '../components/EditorChipSheet'
-import {
-  formatCategoryLabel,
-  formatPaiseAsInr,
-  formatPaiseForInput,
-  formatTxnAccount,
-  formatWhen,
-} from '../format'
+import { AccountChip, CategoryChip, QuickChipCloud, accountCaption } from '../components/TxnChips'
+import { formatCategoryLabel, formatPaiseAsInr, formatPaiseForInput, formatWhen } from '../format'
 import {
   deleteTransaction,
   loadAccountRecords,
@@ -39,13 +34,21 @@ import {
   restoreTransactionEditSnapshot,
   undoMerchantPreference,
   updateTransaction,
+  REMEMBER_FIELDS,
   type AccountRecord,
   type CategoryRecord,
   type LabelRecord,
   type MerchantPreferenceStatus,
+  type RememberField,
   type TransactionEditSnapshot,
 } from '../storage'
-import { differsFromPreference, pastCountText } from '../merchantPreferenceDiff'
+import {
+  defaultRememberSelection,
+  pastCountText,
+  rememberFieldsText,
+  rememberOffer,
+  type RememberValues,
+} from '../merchantPreferenceDiff'
 import { createAutosaver, type Autosaver, type AutosaveState } from '../editorAutosave'
 import {
   groupEditorAmount,
@@ -54,8 +57,8 @@ import {
   parseEditorAmount,
   type EditorDraft,
 } from '../transactionEditor'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
-import { BackButton, Button, Chip, IconButton, SegmentedControl } from '../ui'
+import { control, font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { BackButton, Button, Chip, DateField, IconButton, SegmentedControl } from '../ui'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { useToast } from '../ToastContext'
 import type { ManualTransaction, TxPurpose } from '../types'
@@ -93,6 +96,16 @@ function draftFrom(row: ManualTransaction): EditorDraft {
  * `getCurrent` gets the last saved row so an invalid amount can fall back to it
  * while other edits still save.
  */
+function valuesOf(row: ManualTransaction): RememberValues {
+  return {
+    name: row.note,
+    category: row.category || null,
+    labels: row.labels,
+    kind: purposeOf(row),
+    ignored: row.ignored,
+  }
+}
+
 function useEditorAutosave(
   base: ManualTransaction,
   getCurrent: (lastSaved: ManualTransaction) => ManualTransaction | null,
@@ -165,13 +178,6 @@ function useEditorAutosave(
   }
 }
 
-function accountCaption(account: AccountRecord): string {
-  return (
-    formatTxnAccount({ ...account, iconKey: account.icon_key }, { fallback: 'bank' }) ??
-    account.name
-  )
-}
-
 export function TransactionEditorScreen({ transaction, onBack, onChanged }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
   const { scheme } = useTheme()
@@ -189,17 +195,22 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
   const [loadError, setLoadError] = useState(false)
   const [loadKey, setLoadKey] = useState(0)
   const [editCount, setEditCount] = useState(0)
-  const [sheet, setSheet] = useState<'actions' | 'from' | 'to' | 'categories' | 'labels' | null>(
-    null,
-  )
+  const [sheet, setSheet] = useState<
+    'actions' | 'from' | 'to' | 'categories' | 'labels' | 'remember' | null
+  >(null)
   const [iosPickerOpen, setIosPickerOpen] = useState(false)
   const [smsOpen, setSmsOpen] = useState(false)
   const [amountFocused, setAmountFocused] = useState(false)
   const [applyToPast, setApplyToPast] = useState(false)
-  const [remembered, setRemembered] = useState<{ id: number; pastCount: number | null } | null>(
-    null,
-  )
+  const [remembered, setRemembered] = useState<{
+    id: number
+    pastCount: number | null
+    fields: RememberField[]
+    /** Values when the rule was saved; later offers measure from these. */
+    at: RememberValues
+  } | null>(null)
   const [appliedThisSession, setAppliedThisSession] = useState(false)
+  const [rememberPick, setRememberPick] = useState<RememberField[]>([])
   const [busy, setBusy] = useState(false)
   const operation = useRef<Promise<void> | null>(null)
   const leaving = useRef(false)
@@ -491,7 +502,21 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
     ])
   }
 
-  function remember() {
+  function openRemember() {
+    setRememberPick(defaultRememberSelection(status?.preference ?? null, offer))
+    openSheet('remember')
+  }
+
+  function toggleRememberField(field: RememberField) {
+    setRememberPick((pick) =>
+      pick.includes(field)
+        ? pick.filter((item) => item !== field)
+        : REMEMBER_FIELDS.filter((item) => item === field || pick.includes(item)),
+    )
+  }
+
+  function remember(fields: RememberField[]) {
+    setSheet(null)
     runOperation(async () => {
       await autosave.flush()
       const current = buildEditedTransaction(base, {
@@ -506,12 +531,13 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
       const { preferenceRevisionId } = await updateTransaction(current, {
         pinSelections: true,
         rememberMerchant: true,
+        rememberFields: fields,
         applyToPast: toPast,
       })
       autosave.markSaved(current)
       if (preferenceRevisionId !== null) {
         sessionRevisions.current.push(preferenceRevisionId)
-        setRemembered({ id: preferenceRevisionId, pastCount })
+        setRemembered({ id: preferenceRevisionId, pastCount, fields, at: valuesOf(current) })
         setAppliedThisSession(true)
       }
       setStatus(await loadMerchantPreferenceStatus(transaction.id))
@@ -549,28 +575,57 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
   const invalidAmount = parseEditorAmount(draft.amountText) === null
   // Any successful write confirms the row, so the prompt goes away after the first save.
   const needsReview = ready && base.confirmed === false && !autosave.hasSaved()
-  const current = { name: note, category, labels, kind: purpose, ignored }
-  // Offer Remember only once this visit changed something it would remember.
-  const touched =
-    appliedThisSession ||
-    differsFromPreference(
-      {
-        name: base.note,
-        category: base.category || null,
-        labels: base.labels,
-        kind: purposeOf(base),
-        ignored: base.ignored,
-      },
-      current,
-    )
-  const differs = status && touched && differsFromPreference(status.preference, current)
+  const currentValues: RememberValues = {
+    name: note,
+    category: category || null,
+    labels,
+    kind: purpose,
+    ignored,
+  }
+  // After a save, measure from what was current then, so fields left unticked stop asking
+  // until they change again.
+  const openedValues: RememberValues = remembered?.at ?? valuesOf(base)
+  // Offer Remember only for what this visit changed and the preference does not already hold.
+  const offer = status ? rememberOffer(status.preference, openedValues, currentValues) : []
   const merchantName = base.enrichment?.merchantName ?? base.merchant ?? 'this merchant'
-  const quickCategories = categories.slice(0, 5)
-  if (category && !quickCategories.some((item) => item.name === category)) {
-    const selected = categories.find((item) => item.name === category)
-    quickCategories.unshift(
-      selected ?? { id: 'selected', name: category, emoji: base.categoryEmoji, kind: 'either' },
-    )
+  const categoryItems =
+    category && !categories.some((item) => item.name === category)
+      ? [
+          { id: 'selected', name: category, emoji: base.categoryEmoji, kind: 'either' as const },
+          ...categories,
+        ]
+      : categories
+  const labelItems = [
+    ...labels
+      .filter((name) => !catalog.some((item) => item.name === name))
+      .map((name) => ({ id: `applied:${name}`, name })),
+    ...catalog,
+  ]
+  const rememberRows = REMEMBER_FIELDS.filter(
+    (field) => field !== 'category' || purpose !== 'transfer',
+  ).map((field) => ({ field, ...rememberRow(field) }))
+
+  function rememberRow(field: RememberField): { title: string; value: string } {
+    switch (field) {
+      case 'name':
+        return { title: 'Name', value: note.trim() || 'No name' }
+      case 'category':
+        return {
+          title: 'Category',
+          value: category
+            ? formatCategoryLabel(
+                category,
+                categories.find((item) => item.name === category)?.emoji ?? base.categoryEmoji,
+              )
+            : 'Uncategorised',
+        }
+      case 'labels':
+        return { title: 'Labels', value: labels.length ? labels.join(', ') : 'None' }
+      case 'kind':
+        return { title: 'Type', value: purposeLabel(purpose) }
+      case 'ignored':
+        return { title: 'Ignore', value: ignored ? 'On' : 'Off' }
+    }
   }
   const selectedAccount = accounts.find(
     (account) => account.id === (sheet === 'to' ? draft.toAccountId : draft.accountId),
@@ -582,38 +637,26 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
     const account = accounts.find((item) => item.id === id)
     const label = account ? accountCaption(account) : 'No account'
     const sideName = purpose === 'transfer' ? (side === 'from' ? 'From' : 'To') : 'Account'
-    return (
-      <Chip
-        label={purpose === 'transfer' ? `${side === 'from' ? 'From' : 'To'}: ${label}` : label}
+    const shown = purpose === 'transfer' ? `${sideName}: ${label}` : label
+    return account ? (
+      <AccountChip
+        account={account}
+        label={shown}
         onPress={() => openSheet(side)}
         accessibilityLabel={`${sideName}: ${label}`}
-        leading={
-          account ? (
-            <AccountIcon
-              iconKey={account.icon_key}
-              emoji={account.emoji}
-              type={account.type}
-              name={account.name}
-              size={20}
-            />
-          ) : undefined
-        }
-        style={styles.accountChip}
+      />
+    ) : (
+      <Chip
+        size="sm"
+        label={shown}
+        onPress={() => openSheet(side)}
+        accessibilityLabel={`${sideName}: ${label}`}
       />
     )
   }
 
   const whenLabel = formatWhen(when.toISOString())
-  const dateChip = (
-    <Pressable
-      onPress={openDateTime}
-      style={styles.dateBtn}
-      accessibilityRole="button"
-      accessibilityLabel={whenLabel}
-    >
-      <Text style={styles.dateBtnText}>{whenLabel}</Text>
-    </Pressable>
-  )
+  const dateChip = <DateField value={whenLabel} onPress={openDateTime} />
   const purposeOptions = TX_PURPOSES.map((value) => ({
     value,
     label: purposeLabel(value),
@@ -622,24 +665,19 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
+      <View style={styles.topBar}>
         <BackButton label="Activity" onPress={onBack} />
-        <View style={styles.titleRow}>
-          <Text style={styles.heading} accessibilityRole="header">
-            Edit transaction
-          </Text>
-          <Text style={styles.status} accessibilityLiveRegion="polite">
-            {autosave.saving || busy ? 'Saving…' : autosave.saved ? '✓ Saved' : ''}
-          </Text>
-          <IconButton
-            icon="ellipsis-horizontal"
-            tone="muted"
-            size={24}
-            accessibilityLabel="More actions"
-            onPress={() => openSheet('actions')}
-            disabled={locked}
-          />
-        </View>
+        <Text style={styles.status} accessibilityLiveRegion="polite">
+          {autosave.saving || busy ? 'Saving…' : autosave.saved ? '✓ Saved' : ''}
+        </Text>
+        <IconButton
+          icon="ellipsis-horizontal"
+          tone="muted"
+          size={24}
+          accessibilityLabel="More actions"
+          onPress={() => openSheet('actions')}
+          disabled={locked}
+        />
       </View>
       {autosave.error ? (
         <Text style={styles.error} accessibilityRole="alert">
@@ -689,7 +727,12 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
             accessibilityElementsHidden={locked}
             importantForAccessibility={locked ? 'no-hide-descendants' : 'auto'}
           >
-            <SegmentedControl options={purposeOptions} value={purpose} onChange={switchPurpose} />
+            <SegmentedControl
+              options={purposeOptions}
+              value={purpose}
+              onChange={switchPurpose}
+              size="sm"
+            />
 
             <View style={styles.hero}>
               <View style={[styles.amountRow, invalidAmount && styles.amountInvalid]}>
@@ -765,25 +808,21 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
                     style={styles.centered}
                   />
                 </View>
-                <View style={styles.chipCloud}>
-                  {quickCategories.map((item) => (
-                    <Chip
-                      key={item.id}
-                      label={item.name}
-                      selected={category === item.name}
-                      accessibilityLabel={formatCategoryLabel(item.name, item.emoji)}
-                      leading={
-                        item.emoji ? <Text style={styles.emoji}>{item.emoji}</Text> : undefined
-                      }
+                <QuickChipCloud
+                  items={categoryItems}
+                  keyOf={(item) => item.id}
+                  isSelected={(item) => category === item.name}
+                  renderChip={(item, selected) => (
+                    <CategoryChip
+                      name={item.name}
+                      emoji={item.emoji}
+                      selected={selected}
                       onPress={() => edit({ category: item.name })}
                     />
-                  ))}
-                  <Chip
-                    label="···"
-                    accessibilityLabel="All categories"
-                    onPress={() => openSheet('categories')}
-                  />
-                </View>
+                  )}
+                  onMore={() => openSheet('categories')}
+                  moreLabel="All categories"
+                />
                 {base.enrichment?.fields?.category ? (
                   <Text style={styles.hint}>
                     {category !== base.category
@@ -799,19 +838,37 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
             ) : null}
 
             <View style={styles.field}>
-              <Text style={styles.label}>Labels</Text>
-              <View style={styles.chipCloud}>
-                {labels.map((name) => (
-                  <Chip
-                    key={name}
-                    label={name}
-                    multiple
-                    selected
-                    onPress={() => toggleLabel(name)}
-                  />
-                ))}
-                <Chip label="+ Add" onPress={() => openSheet('labels')} />
+              <View style={styles.labelRow}>
+                <Text style={styles.label}>Labels</Text>
+                <Button
+                  variant="text"
+                  size="sm"
+                  label="All"
+                  onPress={() => openSheet('labels')}
+                  accessibilityLabel="All labels"
+                  style={styles.centered}
+                />
               </View>
+              {labelItems.length ? (
+                <QuickChipCloud
+                  items={labelItems}
+                  keyOf={(item) => item.id}
+                  isSelected={(item) => labels.includes(item.name)}
+                  renderChip={(item, selected) => (
+                    <Chip
+                      size="sm"
+                      label={item.name}
+                      multiple
+                      selected={selected}
+                      onPress={() => toggleLabel(item.name)}
+                    />
+                  )}
+                  onMore={() => openSheet('labels')}
+                  moreLabel="All labels"
+                />
+              ) : (
+                <Text style={styles.hint}>No labels yet. Create them in Customize.</Text>
+              )}
             </View>
 
             <View style={styles.ignoreRow}>
@@ -894,53 +951,59 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
           </View>
         </ScrollView>
 
-        {status && (differs || remembered) ? (
+        {status && offer.length > 0 ? (
           <View style={styles.rememberBar}>
             <View style={styles.rememberRow}>
-              <Text style={[styles.rememberText, styles.accentText]}>
-                {differs
-                  ? `${appliedThisSession ? 'Update remembered' : 'Remember'} for ${merchantName}`
-                  : `✓ Remembered for ${merchantName}`}
-              </Text>
+              <View style={styles.flex}>
+                <Text style={styles.accentText}>Use for future {merchantName} texts</Text>
+                <Text style={styles.hint}>
+                  {appliedThisSession
+                    ? 'Update what Finpal fills in next time'
+                    : 'Choose what Finpal fills in next time'}
+                </Text>
+              </View>
               <Button
                 variant="text"
                 size="sm"
-                label={differs ? 'Apply' : 'Undo'}
-                onPress={differs ? remember : undoRemembered}
-                disabled={locked || (!!differs && invalidAmount)}
+                label="Choose"
+                onPress={openRemember}
+                disabled={locked || invalidAmount}
                 style={styles.centered}
-                accessibilityLabel={
-                  differs
-                    ? `Apply remembered selections for ${merchantName}`
-                    : `Undo remembered selections for ${merchantName}`
-                }
+                accessibilityLabel={`Choose what to fill in on future ${merchantName} texts`}
               />
             </View>
-            {differs ? (
-              <Text style={styles.hint}>Saves name, type, category, labels, ignore</Text>
-            ) : null}
-            {differs && status.pastCount > 0 ? (
-              <Pressable
-                onPress={() => setApplyToPast((value) => !value)}
-                disabled={locked}
-                style={styles.checkboxRow}
-                accessibilityRole="checkbox"
-                accessibilityLabel={`Also update ${pastCountText(status.pastCount)}`}
-                accessibilityState={{ checked: applyToPast, disabled: locked }}
-              >
-                <Ionicons
-                  name={applyToPast ? 'checkbox' : 'square-outline'}
-                  size={22}
-                  color={colors.primary}
-                />
-                <Text style={[styles.hint, styles.flex]}>
-                  Also update {pastCountText(status.pastCount)}
+          </View>
+        ) : status && remembered ? (
+          <View style={styles.rememberBar}>
+            <View style={styles.rememberRow}>
+              <View style={styles.flex}>
+                <Text style={styles.accentText}>✓ Future {merchantName} texts use this</Text>
+                <Text style={styles.hint}>
+                  {rememberFieldsText(remembered.fields)}
+                  {remembered.pastCount !== null
+                    ? ` · ${pastCountText(remembered.pastCount)} updated`
+                    : ''}
                 </Text>
+              </View>
+              <Pressable
+                onPress={undoRemembered}
+                disabled={locked}
+                style={styles.quietAction}
+                accessibilityRole="button"
+                accessibilityLabel={`Undo what future ${merchantName} texts use`}
+              >
+                <Text style={styles.quietActionText}>Undo</Text>
               </Pressable>
-            ) : null}
-            {!differs && remembered && remembered.pastCount !== null ? (
-              <Text style={styles.hint}>{pastCountText(remembered.pastCount)} updated</Text>
-            ) : null}
+              <Button
+                variant="text"
+                size="sm"
+                label="Edit"
+                onPress={openRemember}
+                disabled={locked}
+                style={styles.centered}
+                accessibilityLabel={`Edit what future ${merchantName} texts use`}
+              />
+            </View>
           </View>
         ) : null}
       </KeyboardAvoidingView>
@@ -950,19 +1013,81 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
         title={
           sheet === 'actions'
             ? 'More actions'
-            : sheet === 'categories'
-              ? 'Category'
-              : sheet === 'labels'
-                ? 'Labels'
-                : sheet === 'to'
-                  ? 'To account'
-                  : purpose === 'transfer'
-                    ? 'From account'
-                    : 'Account'
+            : sheet === 'remember'
+              ? `Future ${merchantName} texts`
+              : sheet === 'categories'
+                ? 'Category'
+                : sheet === 'labels'
+                  ? 'Labels'
+                  : sheet === 'to'
+                    ? 'To account'
+                    : purpose === 'transfer'
+                      ? 'From account'
+                      : 'Account'
         }
         onClose={() => setSheet(null)}
       >
-        {sheet === 'actions' ? (
+        {sheet === 'remember' && status ? (
+          <>
+            <Text style={styles.hint}>
+              Pick what Finpal fills in when a new {merchantName} text arrives. This transaction is
+              already saved.
+            </Text>
+            <View style={styles.rememberList}>
+              {rememberRows.map(({ field, title, value }, index) => {
+                const on = rememberPick.includes(field)
+                return (
+                  <Pressable
+                    key={field}
+                    onPress={() => toggleRememberField(field)}
+                    style={[styles.rememberItem, index > 0 && styles.rememberItemDivider]}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={`${title}: ${value}`}
+                    accessibilityState={{ checked: on }}
+                  >
+                    <Ionicons
+                      name={on ? 'checkbox' : 'square-outline'}
+                      size={22}
+                      color={colors.primary}
+                    />
+                    <View style={styles.flex}>
+                      <Text style={styles.label}>{title}</Text>
+                      {offer.includes(field) ? (
+                        <Text style={[styles.hint, styles.primaryText]}>Changed just now</Text>
+                      ) : null}
+                    </View>
+                    <Text style={[styles.hint, styles.rememberValue]} numberOfLines={1}>
+                      {value}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+            {status.pastCount > 0 ? (
+              <Pressable
+                onPress={() => setApplyToPast((value) => !value)}
+                style={styles.checkboxRow}
+                accessibilityRole="checkbox"
+                accessibilityLabel={`Also update ${pastCountText(status.pastCount)}`}
+                accessibilityState={{ checked: applyToPast }}
+              >
+                <Ionicons
+                  name={applyToPast ? 'checkbox' : 'square-outline'}
+                  size={22}
+                  color={colors.primary}
+                />
+                <Text style={[styles.hint, styles.flex]}>
+                  Also update {pastCountText(status.pastCount)} from {merchantName}
+                </Text>
+              </Pressable>
+            ) : null}
+            <Button
+              label="Use for future texts"
+              onPress={() => remember(rememberPick)}
+              disabled={rememberPick.length === 0 || locked}
+            />
+          </>
+        ) : sheet === 'actions' ? (
           <>
             <Pressable
               onPress={undoChanges}
@@ -1087,17 +1212,13 @@ function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
     flex: { flex: 1 },
-    header: {
-      paddingHorizontal: space.lg,
-      paddingTop: space.sm,
-      paddingBottom: space.lg,
-      backgroundColor: colors.surface,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
-      gap: space.xs,
+    topBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+      paddingLeft: space.lg,
+      paddingRight: space.sm,
     },
-    titleRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-    heading: { fontSize: font.title, fontWeight: '700', color: colors.text, flexShrink: 1 },
     status: { flex: 1, textAlign: 'right', fontSize: font.small, color: colors.textMuted },
     error: {
       color: colors.danger,
@@ -1107,9 +1228,9 @@ function makeStyles(colors: ThemeColors) {
     },
     errorText: { color: colors.danger, fontSize: font.small },
     retry: { minHeight: touchMin, justifyContent: 'center', paddingHorizontal: space.lg },
-    scroll: { padding: space.lg, paddingBottom: space.xl },
-    fields: { gap: space.lg },
-    field: { gap: space.sm },
+    scroll: { paddingHorizontal: space.lg, paddingTop: space.xs, paddingBottom: space.lg },
+    fields: { gap: space.md },
+    field: { gap: space.xs },
     hero: { alignItems: 'center', gap: space.xs },
     amountRow: {
       flexDirection: 'row',
@@ -1130,13 +1251,13 @@ function makeStyles(colors: ThemeColors) {
       letterSpacing: -0.5,
       color: colors.text,
       textAlign: 'center',
-      paddingVertical: space.sm,
+      paddingVertical: space.xxs,
     },
     ignoredAmount: { color: colors.textMuted, textDecorationLine: 'line-through' },
     nameInput: {
       width: '100%',
-      minHeight: touchMin,
-      fontSize: font.title,
+      minHeight: control.chip,
+      fontSize: font.label,
       color: colors.text,
       textAlign: 'center',
       paddingVertical: space.xs,
@@ -1160,7 +1281,7 @@ function makeStyles(colors: ThemeColors) {
     centerText: { textAlign: 'center' },
     accountChip: { flexShrink: 1, maxWidth: '100%' },
     labelRow: {
-      minHeight: touchMin,
+      minHeight: control.chip,
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
@@ -1173,18 +1294,6 @@ function makeStyles(colors: ThemeColors) {
     chipCloud: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
     emoji: { fontSize: font.small },
     centered: { alignSelf: 'center' },
-    dateBtn: {
-      alignSelf: 'center',
-      minHeight: touchMin,
-      paddingHorizontal: space.lg,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    dateBtnText: { fontSize: font.body, color: colors.text, fontWeight: '500', flexShrink: 1 },
     ignoreRow: { minHeight: touchMin, flexDirection: 'row', alignItems: 'center', gap: space.sm },
     switch: { minWidth: touchMin, minHeight: touchMin },
     smsBody: {
@@ -1212,6 +1321,27 @@ function makeStyles(colors: ThemeColors) {
     },
     rememberRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
     rememberText: { flex: 1, fontSize: font.small },
+    primaryText: { color: colors.primary },
+    quietAction: { minHeight: touchMin, paddingHorizontal: space.sm, justifyContent: 'center' },
+    quietActionText: { fontSize: font.small, fontWeight: '600', color: colors.textMuted },
+    rememberList: {
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.lg,
+      overflow: 'hidden',
+    },
+    rememberItem: {
+      minHeight: touchMin + space.xs,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.md,
+      paddingHorizontal: space.md,
+    },
+    rememberItemDivider: {
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colors.border,
+    },
+    rememberValue: { maxWidth: '45%', textAlign: 'right' },
     checkboxRow: { minHeight: touchMin, flexDirection: 'row', alignItems: 'center', gap: space.sm },
     menuItem: {
       minHeight: touchMin,

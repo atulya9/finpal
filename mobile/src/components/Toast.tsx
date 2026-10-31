@@ -29,7 +29,8 @@ export function Toast() {
 
   // Same math as ScrollableTabBar's wrap: safe-area padding + row height,
   // then float a step above it.
-  const bottom = Math.max(insets.bottom, 8) + touchMin + TAB_BAR_ROW_PAD + space.xs
+  const bottom =
+    Math.max(insets.bottom, 8) + touchMin + TAB_BAR_ROW_PAD + space.xs + (toast?.lift ?? 0)
 
   return (
     <View pointerEvents="box-none" style={[styles.root, { bottom }]}>

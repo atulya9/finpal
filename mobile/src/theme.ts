@@ -580,6 +580,8 @@ export const control = {
   button: touchMin + 4,
   /** Selectable chip in a chip cloud. */
   chip: touchMin - 4,
+  /** Compact chip, segment or date field on the dense Add and Edit forms. */
+  chipSm: touchMin - 8,
   /** "‹ Customize" link above a screen title. */
   back: touchMin - 8,
 } as const

@@ -15,11 +15,19 @@ type Props<T extends string> = {
   options: readonly Option<T>[]
   value: T
   onChange: (value: T) => void
+  /** `sm` uses `control.chipSm` segments for dense forms. */
+  size?: 'md' | 'sm'
   style?: StyleProp<ViewStyle>
 }
 
 /** Pill switch for a few mutually exclusive options. */
-export function SegmentedControl<T extends string>({ options, value, onChange, style }: Props<T>) {
+export function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+  size = 'md',
+  style,
+}: Props<T>) {
   const { styles } = useThemedStyles(makeStyles)
   return (
     <View style={[styles.track, style]}>
@@ -29,9 +37,10 @@ export function SegmentedControl<T extends string>({ options, value, onChange, s
           <Pressable
             key={option.value}
             onPress={() => onChange(option.value)}
-            hitSlop={hitSlopFor(control.chip)}
+            hitSlop={hitSlopFor(size === 'sm' ? control.chipSm : control.chip)}
             style={({ pressed }) => [
               styles.segment,
+              size === 'sm' && styles.segmentSmall,
               selected && styles.segmentOn,
               pressed && styles.pressed,
             ]}
@@ -74,6 +83,7 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
       paddingHorizontal: space.sm,
     },
+    segmentSmall: { minHeight: control.chipSm },
     segmentOn: {
       backgroundColor: colors.segmentFill,
     },

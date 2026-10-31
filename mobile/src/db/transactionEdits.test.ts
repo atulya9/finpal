@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SCHEMA_SQL, SEED_CATEGORIES } from './schema'
+import { CURRENT_SCHEMA_SQL, SEED_CATEGORIES } from './schema'
 import { applyIncomingSms } from '../sms/applySms'
 import type { IncomingSms } from '../sms/capture'
 import { addTransactionLabel, createLabel } from './labels'
@@ -22,7 +22,7 @@ let db: SQLiteDatabase
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys=ON')
-  sqlite.exec(SCHEMA_SQL)
+  sqlite.exec(CURRENT_SCHEMA_SQL)
   for (const category of SEED_CATEGORIES)
     sqlite
       .prepare(
@@ -532,8 +532,30 @@ describe('merchant preference status', () => {
         labels: ['reimbursable', 'work'],
         kind: 'transfer',
         ignored: true,
+        fields: ['name', 'category', 'labels', 'kind', 'ignored'],
       },
     })
+  })
+
+  it('remembers only the chosen fields for future texts', async () => {
+    const first = spend('1'),
+      later = spend('2')
+    await applyIncomingSms(first)
+    const id = (await entry(first)).id
+    await updateTransaction(
+      { ...(await entry(first)), note: 'Lunch', category: 'dining', ignored: true },
+      { pinSelections: true, rememberMerchant: true, rememberFields: ['category'] },
+    )
+    expect((await loadMerchantPreferenceStatus(id))!.preference).toMatchObject({
+      category: 'dining',
+      fields: ['category'],
+    })
+    // Sent after the preference, so it applies without applyToPast.
+    await applyIncomingSms({ ...later, receivedAt: Date.now() + 60_000 })
+    const next = await entry(later)
+    expect(next.category).toBe('dining')
+    expect(next.note).not.toBe('Lunch')
+    expect(next.ignored).toBe(false)
   })
 
   it('uses the original credit direction after incoming rows become debit transfers', async () => {

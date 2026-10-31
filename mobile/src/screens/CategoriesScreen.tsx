@@ -3,19 +3,18 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import {
   Alert,
-  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
-  type AccessibilityActionEvent,
   type GestureResponderEvent,
   type LayoutChangeEvent,
   type PanResponderGestureState,
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Ionicons, MaterialIcons } from '@expo/vector-icons'
+import { Ionicons } from '@expo/vector-icons'
+import { ReorderGrip, ReorderGripIcon, moveActions, onMoveAction } from '../components/ReorderGrip'
 import { TourAnchor } from '../components/TourAnchor'
 import { TourHint } from '../components/TourHint'
 import { formatCategoryLabel } from '../format'
@@ -33,21 +32,15 @@ import { font, opacity, radius, space, touchMin, type ThemeColors } from '../the
 import { BackButton, Button, IconButton } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
+import { useDragReorder } from '../useDragReorder'
 
 const CHECKBOX_SIZE = 24
 const FLOAT_ELEVATION = 8
 const FLOAT_SHADOW_RADIUS = 10
 const FLOAT_SHADOW_OFFSET = 4
-const GRIP_MIN_WIDTH = 36
 
 type Props = {
   onBack: () => void
-}
-
-type DragSession = {
-  id: string
-  grabOffsetY: number
-  startOrder: string
 }
 
 /**
@@ -60,21 +53,8 @@ export function CategoriesScreen({ onBack }: Props) {
   const [categories, setCategories] = useState<CategoryRecord[] | null>(null)
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
-  const [draggingId, setDraggingId] = useState<string | null>(null)
-  const [floatTop, setFloatTop] = useState(0)
 
   const categoriesRef = useRef<CategoryRecord[]>([])
-  const layouts = useRef(new Map<string, { y: number; height: number }>())
-  const dragRef = useRef<DragSession | null>(null)
-  const scrollRef = useRef<ScrollView>(null)
-  const listWrapRef = useRef<View>(null)
-  const rootRef = useRef<View>(null)
-  const scrollY = useRef(0)
-  const contentHeight = useRef(0)
-  const listPageY = useRef(0)
-  const listHeight = useRef(0)
-  const rootPageY = useRef(0)
-
   const commitCategories = useCallback((next: CategoryRecord[]) => {
     categoriesRef.current = next
     setCategories(next)
@@ -90,91 +70,20 @@ export function CategoriesScreen({ onBack }: Props) {
     }, [reload]),
   )
 
+  const drag = useDragReorder({
+    itemsRef: categoriesRef,
+    commit: commitCategories,
+    persist: persistOrder,
+    disabled: selecting,
+  })
   const selectedCount = selected.size
-  const floatItem = categories?.find((item) => item.id === draggingId)
-
-  function measureList() {
-    listWrapRef.current?.measureInWindow((_x, y, _w, h) => {
-      listPageY.current = y
-      listHeight.current = h
-    })
-  }
-
-  function measureRoot() {
-    rootRef.current?.measureInWindow((_x, y) => {
-      rootPageY.current = y
-    })
-  }
+  const floatItem = categories?.find((item) => item.id === drag.draggingId)
 
   function persistOrder(next: CategoryRecord[]) {
     void setCategoryOrder(next.map((item) => item.id)).catch(() => {
       void reload()
       Alert.alert('Category order', 'Could not save the category order. Please try again.')
     })
-  }
-
-  function startDrag(item: CategoryRecord, e: GestureResponderEvent, row: View | null) {
-    if (selecting) return
-    const pageY = e.nativeEvent.pageY
-    const session = {
-      id: item.id,
-      grabOffsetY: 28,
-      startOrder: categoriesRef.current.map((row) => row.id).join(),
-    }
-    dragRef.current = session
-    setDraggingId(item.id)
-    setFloatTop(pageY - session.grabOffsetY)
-    measureRoot()
-    measureList()
-    row?.measureInWindow((_x, y) => {
-      if (dragRef.current !== session) return
-      session.grabOffsetY = pageY - y
-      setFloatTop(y)
-    })
-  }
-
-  function moveDrag(e: GestureResponderEvent, g: PanResponderGestureState) {
-    const session = dragRef.current
-    if (!session) return
-    const pageY = g.moveY || e.nativeEvent.pageY
-    setFloatTop(pageY - session.grabOffsetY)
-
-    const contentY = pageY - listPageY.current + scrollY.current
-    const items = categoriesRef.current
-    const from = items.findIndex((item) => item.id === session.id)
-    if (from < 0) return
-    const to = targetIndex(contentY, items, from, layouts.current)
-    const next = moveRow(items, from, to)
-    if (next !== items) commitCategories(next)
-
-    const yInList = pageY - listPageY.current
-    const edge = 52
-    let nextY = scrollY.current
-    if (yInList < edge) nextY -= 18
-    else if (yInList > listHeight.current - edge) nextY += 18
-    else return
-    scrollY.current = Math.max(0, Math.min(nextY, contentHeight.current - listHeight.current))
-    scrollRef.current?.scrollTo({ y: scrollY.current, animated: false })
-  }
-
-  function endDrag() {
-    const session = dragRef.current
-    dragRef.current = null
-    setDraggingId(null)
-    // A tap on the grip is a zero-length drag: nothing to save.
-    if (session && session.startOrder !== categoriesRef.current.map((row) => row.id).join()) {
-      persistOrder(categoriesRef.current)
-    }
-  }
-
-  function moveCategory(id: string, offset: number) {
-    if (selecting || dragRef.current) return
-    const items = categoriesRef.current
-    const from = items.findIndex((item) => item.id === id)
-    const next = moveRow(items, from, from + offset)
-    if (next === items) return
-    commitCategories(next)
-    persistOrder(next)
   }
 
   function exitSelectMode() {
@@ -197,7 +106,7 @@ export function CategoriesScreen({ onBack }: Props) {
   )
 
   function enterSelectMode(initial?: string) {
-    if (dragRef.current) return
+    if (drag.isDragging()) return
     animateLayout(200)
     setSelecting(true)
     setSelected(initial ? new Set([initial]) : new Set())
@@ -259,10 +168,10 @@ export function CategoriesScreen({ onBack }: Props) {
 
   return (
     <SafeAreaView
-      ref={rootRef}
+      ref={drag.rootRef}
       style={styles.safe}
       edges={['top']}
-      onLayout={measureRoot}
+      onLayout={drag.measureRoot}
       collapsable={false}
     >
       <View style={styles.header}>
@@ -288,20 +197,18 @@ export function CategoriesScreen({ onBack }: Props) {
 
       <TourHint place="Settings:Categories" />
 
-      <View ref={listWrapRef} style={styles.listWrap} onLayout={measureList} collapsable={false}>
+      <View
+        ref={drag.listWrapRef}
+        style={styles.listWrap}
+        onLayout={drag.measureList}
+        collapsable={false}
+      >
         <ScrollView
-          ref={scrollRef}
+          ref={drag.scrollRef}
           contentContainerStyle={
             categories && categories.length === 0 ? styles.listEmpty : styles.list
           }
-          scrollEnabled={draggingId === null}
-          onScroll={(e) => {
-            scrollY.current = e.nativeEvent.contentOffset.y
-          }}
-          onContentSizeChange={(_w, h) => {
-            contentHeight.current = h
-          }}
-          scrollEventThrottle={16}
+          {...drag.scrollProps}
           keyboardShouldPersistTaps="handled"
         >
           {categories && categories.length === 0 ? (
@@ -316,13 +223,10 @@ export function CategoriesScreen({ onBack }: Props) {
               item={item}
               selecting={selecting}
               selected={selected.has(item.name)}
-              dragging={draggingId === item.id}
+              dragging={drag.draggingId === item.id}
               canMoveUp={index > 0}
               canMoveDown={index < (categories?.length ?? 0) - 1}
-              onLayout={(e) => {
-                const { y, height } = e.nativeEvent.layout
-                layouts.current.set(item.id, { y, height })
-              }}
+              onLayout={drag.rowLayout(item.id)}
               onOpen={() =>
                 selecting
                   ? toggleSelected(item.name)
@@ -333,10 +237,10 @@ export function CategoriesScreen({ onBack }: Props) {
               }
               onLong={() => (selecting ? toggleSelected(item.name) : enterSelectMode(item.name))}
               onDelete={() => void confirmDelete(item)}
-              onMove={(offset) => moveCategory(item.id, offset)}
-              onDragStart={startDrag}
-              onDragMove={moveDrag}
-              onDragEnd={endDrag}
+              onMove={(offset) => drag.move(item.id, offset)}
+              onDragStart={drag.startDrag}
+              onDragMove={drag.moveDrag}
+              onDragEnd={drag.endDrag}
             />
           ))}
         </ScrollView>
@@ -367,14 +271,12 @@ export function CategoriesScreen({ onBack }: Props) {
           pointerEvents="none"
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          style={[styles.row, styles.rowFloat, { top: floatTop - rootPageY.current }]}
+          style={[styles.row, styles.rowFloat, { top: drag.floatTop }]}
         >
           <Text style={styles.rowTitle} numberOfLines={1}>
             {formatCategoryLabel(floatItem.name, floatItem.emoji)}
           </Text>
-          <View style={styles.grip}>
-            <MaterialIcons name="drag-indicator" size={22} color={colors.textMuted} />
-          </View>
+          <ReorderGripIcon />
           <View style={styles.rowActions}>
             <Ionicons name="trash-outline" size={20} color={colors.danger} />
           </View>
@@ -417,38 +319,7 @@ function CategoryRow({
 }) {
   const { colors, styles } = useThemedStyles(makeStyles)
   const rowRef = useRef<View>(null)
-  const itemRef = useRef(item)
-  itemRef.current = item
-  const cbRef = useRef({ selecting, onDragStart, onDragMove, onDragEnd })
-  cbRef.current = { selecting, onDragStart, onDragMove, onDragEnd }
-
-  const pan = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => !cbRef.current.selecting,
-      onMoveShouldSetPanResponder: () => !cbRef.current.selecting,
-      onPanResponderTerminationRequest: () => false,
-      onShouldBlockNativeResponder: () => true,
-      onPanResponderGrant: (e) => {
-        cbRef.current.onDragStart(itemRef.current, e, rowRef.current)
-      },
-      onPanResponderMove: (e, g) => cbRef.current.onDragMove(e, g),
-      onPanResponderRelease: () => cbRef.current.onDragEnd(),
-      onPanResponderTerminate: () => cbRef.current.onDragEnd(),
-    }),
-  ).current
-
-  const accessibilityActions = selecting
-    ? undefined
-    : [
-        ...(canMoveUp ? [{ name: 'moveUp', label: 'Move up' }] : []),
-        ...(canMoveDown ? [{ name: 'moveDown', label: 'Move down' }] : []),
-      ]
-  function onAccessibilityAction(e: AccessibilityActionEvent) {
-    if (selecting) return
-    const { actionName } = e.nativeEvent
-    if ((actionName === 'moveUp' || actionName === 'decrement') && canMoveUp) onMove(-1)
-    if ((actionName === 'moveDown' || actionName === 'increment') && canMoveDown) onMove(1)
-  }
+  const accessibilityActions = selecting ? undefined : moveActions(canMoveUp, canMoveDown)
 
   return (
     <View
@@ -467,29 +338,25 @@ function CategoryRow({
         accessibilityLabel={item.name}
         accessibilityHint={selecting ? undefined : 'Opens the category editor'}
         accessibilityActions={accessibilityActions}
-        onAccessibilityAction={onAccessibilityAction}
+        onAccessibilityAction={(e) => {
+          if (!selecting) onMoveAction(e, canMoveUp, canMoveDown, onMove)
+        }}
       >
         <Text style={styles.rowTitle} numberOfLines={1}>
           {formatCategoryLabel(item.name, item.emoji)}
         </Text>
       </Pressable>
       {!selecting ? (
-        <View
-          {...pan.panHandlers}
-          style={styles.grip}
-          hitSlop={{ top: space.sm, bottom: space.sm, left: space.sm, right: space.xs }}
-          accessible
-          accessibilityRole="adjustable"
-          accessibilityLabel={`Reorder ${item.name}`}
-          accessibilityHint="Hold and drag to move this category"
-          accessibilityActions={accessibilityActions?.map((action) => ({
-            name: action.name === 'moveUp' ? 'decrement' : 'increment',
-            label: action.label,
-          }))}
-          onAccessibilityAction={onAccessibilityAction}
-        >
-          <MaterialIcons name="drag-indicator" size={22} color={colors.textMuted} />
-        </View>
+        <ReorderGrip
+          name={item.name}
+          noun="category"
+          canMoveUp={canMoveUp}
+          canMoveDown={canMoveDown}
+          onMove={onMove}
+          onDragStart={(e) => onDragStart(item, e, rowRef.current)}
+          onDragMove={onDragMove}
+          onDragEnd={onDragEnd}
+        />
       ) : null}
       <View style={[styles.rowActions, selecting && styles.rowActionsSelect]}>
         {selecting ? (
@@ -515,33 +382,6 @@ function CategoryRow({
       </View>
     </View>
   )
-}
-
-function targetIndex(
-  contentY: number,
-  items: CategoryRecord[],
-  from: number,
-  layouts: Map<string, { y: number; height: number }>,
-): number {
-  let y = space.sm
-  let to = from
-  for (let i = 0; i < items.length; i++) {
-    const height = layouts.get(items[i]!.id)?.height ?? touchMin + space.sm
-    const mid = y + height / 2
-    y += height
-    if (i < from && contentY < mid) to = Math.min(to, i)
-    if (i > from && contentY > mid) to = Math.max(to, i)
-  }
-  return to
-}
-
-function moveRow(list: CategoryRecord[], from: number, to: number): CategoryRecord[] {
-  if (from === to || from < 0 || to < 0 || to >= list.length) return list
-  const next = [...list]
-  const [moved] = next.splice(from, 1)
-  if (!moved) return list
-  next.splice(to, 0, moved)
-  return next
 }
 
 function makeStyles(colors: ThemeColors) {
@@ -639,13 +479,6 @@ function makeStyles(colors: ThemeColors) {
       shadowRadius: FLOAT_SHADOW_RADIUS,
       shadowOffset: { width: 0, height: FLOAT_SHADOW_OFFSET },
       borderBottomWidth: 0,
-    },
-    grip: {
-      minWidth: GRIP_MIN_WIDTH,
-      minHeight: touchMin,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginRight: -space.xs,
     },
     rowTitle: {
       flex: 1,
