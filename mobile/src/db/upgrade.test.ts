@@ -18,6 +18,7 @@ const seeds: Partial<Record<number, (db: SQLiteDatabase) => Promise<void>>> = {
   21: seedV21,
   22: seedV22,
   23: seedV23,
+  24: seedV24,
 }
 
 type Row = Record<string, unknown>
@@ -193,6 +194,14 @@ async function seedV23(db: SQLiteDatabase): Promise<void> {
   await seedV22(db)
   await db.execAsync(
     "UPDATE budgets SET name = 'Needs' WHERE rowid = (SELECT MIN(rowid) FROM budgets)",
+  )
+}
+
+async function seedV24(db: SQLiteDatabase): Promise<void> {
+  await seedV23(db)
+  await db.execAsync(
+    `UPDATE merchant_preference_revisions SET fields_json = '["category"]'
+     WHERE rowid = (SELECT MIN(rowid) FROM merchant_preference_revisions)`,
   )
 }
 

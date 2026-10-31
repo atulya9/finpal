@@ -22,6 +22,7 @@ import {
   applicableMerchantPreference,
   merchantPreferenceDirection,
   saveMerchantPreference,
+  type RememberField,
 } from './merchantPreferences'
 import { getDb } from './client'
 import { ensureCategoryId } from './categories'
@@ -508,6 +509,8 @@ export async function loadTransactionEnrichments(
 
 export type SaveEnrichmentOptions = {
   rememberMerchant?: boolean
+  /** Fields the preference remembers; every field when omitted. */
+  rememberFields?: readonly RememberField[]
   applyToPast?: boolean
   pinSelections?: boolean
 }
@@ -583,6 +586,7 @@ export async function rememberTransactionEdits(
           categoryId,
           labels.map((label) => label.id),
           options.applyToPast === true,
+          options.rememberFields,
         )
       } else
         await db.runAsync(

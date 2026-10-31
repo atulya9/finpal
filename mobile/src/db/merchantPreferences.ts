@@ -5,6 +5,9 @@ import { readParsedEvent } from '../sms/events'
 import type { MerchantPreference } from '../sms/smsRule'
 import { getDb } from './client'
 import { nowIso } from './util'
+import { REMEMBER_FIELDS, parseRememberFields, type RememberField } from '../rememberFields'
+
+export { REMEMBER_FIELDS, type RememberField }
 
 type PreferenceRow = {
   id: number
@@ -13,6 +16,7 @@ type PreferenceRow = {
   category_id: string | null
   kind: TxPurpose | null
   ignored: number | null
+  fields_json: string | null
 }
 
 type PreferenceEvent = { sender: string; body: string; parsed_json: string | null }
@@ -40,6 +44,7 @@ export type MerchantPreferenceStatus = {
     labels: string[]
     kind: TxKind
     ignored: boolean
+    fields: RememberField[]
   } | null
   pastCount: number
 }
@@ -62,17 +67,21 @@ export async function applicableMerchantPreference(
     messageId,
   )
   if (!row) return undefined
-  const labels = await db.getAllAsync<{ label_id: string }>(
-    'SELECT label_id FROM merchant_preference_revision_labels WHERE revision_id=? ORDER BY label_id',
-    row.id,
-  )
+  const fields = new Set(parseRememberFields(row.fields_json))
+  const labels = fields.has('labels')
+    ? await db.getAllAsync<{ label_id: string }>(
+        'SELECT label_id FROM merchant_preference_revision_labels WHERE revision_id=? ORDER BY label_id',
+        row.id,
+      )
+    : null
+  // Only remembered fields are present; the enricher overlays exactly the keys it finds.
   return {
     key,
-    labelIds: labels.map((label) => label.label_id),
-    displayMerchant: row.display_name,
-    categoryId: row.category_id,
-    ...(row.kind ? { kind: row.kind } : {}),
-    ...(row.ignored !== null ? { ignored: Boolean(row.ignored) } : {}),
+    ...(labels ? { labelIds: labels.map((label) => label.label_id) } : {}),
+    ...(fields.has('name') ? { displayMerchant: row.display_name } : {}),
+    ...(fields.has('category') ? { categoryId: row.category_id } : {}),
+    ...(fields.has('kind') && row.kind ? { kind: row.kind } : {}),
+    ...(fields.has('ignored') && row.ignored !== null ? { ignored: Boolean(row.ignored) } : {}),
   }
 }
 
@@ -84,23 +93,26 @@ export async function saveMerchantPreference(
   categoryId: string | null,
   labelIds: string[],
   applyToPast: boolean,
+  fields: readonly RememberField[] = REMEMBER_FIELDS,
 ): Promise<number> {
   const now = nowIso()
+  const keep = new Set(fields)
   const revision = await db.getFirstAsync<{ id: number }>(
     `INSERT INTO merchant_preference_revisions
-    (merchant_key,direction,applies_from,display_name,category_id,kind,ignored,created_at)
-    VALUES (?,?,?,?,?,?,?,?) RETURNING id`,
+    (merchant_key,direction,applies_from,display_name,category_id,kind,ignored,fields_json,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?) RETURNING id`,
     key,
     direction,
     applyToPast ? 0 : Date.parse(now),
-    row.note || null,
-    categoryId,
-    row.kind,
-    row.ignored ? 1 : 0,
+    keep.has('name') ? row.note || null : null,
+    keep.has('category') ? categoryId : null,
+    keep.has('kind') ? row.kind : null,
+    keep.has('ignored') ? (row.ignored ? 1 : 0) : null,
+    JSON.stringify(REMEMBER_FIELDS.filter((field) => keep.has(field))),
     now,
   )
   if (!revision) throw new Error('Could not save merchant preference')
-  for (const id of labelIds)
+  for (const id of keep.has('labels') ? labelIds : [])
     await db.runAsync(
       'INSERT INTO merchant_preference_revision_labels (revision_id,label_id) VALUES (?,?)',
       revision.id,
@@ -165,6 +177,7 @@ export async function loadMerchantPreferenceStatus(
           labels: labels.map((label) => label.name),
           kind: preference.kind ?? (direction === 'credit' ? 'income' : 'spend'),
           ignored: Boolean(preference.ignored),
+          fields: parseRememberFields(preference.fields_json),
         }
       : null,
     pastCount: past.filter(

@@ -6,6 +6,7 @@ import {
   MIGRATION_21_SQL,
   MIGRATION_22_SQL,
   MIGRATION_23_SQL,
+  MIGRATION_24_SQL,
   SCHEMA_SQL,
   SCHEMA_VERSION,
   SEED_CASH_ACCOUNT,
@@ -224,12 +225,22 @@ async function migrationV23(db: SQLiteDatabase): Promise<void> {
   await db.execAsync(MIGRATION_23_SQL)
 }
 
+/** v24: which fields a merchant preference remembers. */
+async function migrationV24(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(MIGRATION_24_SQL)
+}
+
 /**
  * Ordered schema changes after the v20 baseline. MIGRATIONS[i] upgrades
  * user_version BASELINE_SCHEMA_VERSION + i to BASELINE_SCHEMA_VERSION + i + 1.
  * Append only; never edit a step that has shipped.
  */
-export const MIGRATIONS: readonly Migration[] = [migrationV21, migrationV22, migrationV23]
+export const MIGRATIONS: readonly Migration[] = [
+  migrationV21,
+  migrationV22,
+  migrationV23,
+  migrationV24,
+]
 
 export type SchemaErrorCode = 'pre-release' | 'too-new' | 'migration-failed'
 

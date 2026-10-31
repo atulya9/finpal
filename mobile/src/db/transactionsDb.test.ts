@@ -4,7 +4,7 @@ import type { SQLiteDatabase } from 'expo-sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IncomingSms } from '../sms/capture'
 import { applyIncomingSms } from '../sms/applySms'
-import { SCHEMA_SQL, SEED_CATEGORIES } from './schema'
+import { CURRENT_SCHEMA_SQL, SEED_CATEGORIES } from './schema'
 import { refreshSmsEnrichment } from './smsEnrichment'
 import {
   latestReviewAt,
@@ -27,7 +27,7 @@ let db: SQLiteDatabase
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys=ON')
-  sqlite.exec(SCHEMA_SQL)
+  sqlite.exec(CURRENT_SCHEMA_SQL)
   for (const category of SEED_CATEGORIES) {
     sqlite
       .prepare(

@@ -18,6 +18,8 @@ type Props = {
   leading?: ReactNode
   /** Defaults to `label`; set it when the label alone is ambiguous ("All"). */
   accessibilityLabel?: string
+  /** `sm` draws shorter (`control.chipSm`) for dense forms; the touch target stays 44. */
+  size?: 'md' | 'sm'
   /** Layout only (flex, maxWidth) so a parent can let a long label truncate. */
   style?: StyleProp<ViewStyle>
 }
@@ -30,15 +32,17 @@ export function Chip({
   multiple = false,
   leading,
   accessibilityLabel = label,
+  size = 'md',
   style,
 }: Props) {
   const { colors } = useTheme()
   return (
     <Pressable
       onPress={onPress}
-      hitSlop={hitSlopFor(control.chip)}
+      hitSlop={hitSlopFor(size === 'sm' ? control.chipSm : control.chip)}
       style={({ pressed }) => [
         styles.base,
+        size === 'sm' && styles.small,
         { borderColor: colors.border, backgroundColor: colors.surface },
         selected && { borderColor: colors.primary, backgroundColor: colors.primaryMuted },
         pressed && styles.pressed,
@@ -73,6 +77,7 @@ const styles = StyleSheet.create({
     gap: space.xs,
     flexShrink: 1,
   },
+  small: { minHeight: control.chipSm },
   label: {
     fontSize: font.small,
     fontWeight: '600',

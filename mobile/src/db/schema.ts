@@ -20,13 +20,17 @@ export const DB_NAME = 'finpal.db'
  * v23 adds budgets.name (MIGRATION_23_SQL), an optional user title; NULL shows
  * the budget's scope instead.
  *
+ * v24 adds merchant_preference_revisions.fields_json (MIGRATION_24_SQL): a JSON
+ * array of the fields a revision remembers (name, category, labels, kind,
+ * ignored). NULL means every field, as all revisions before v24 did.
+ *
  * Timestamps: ledger tables (categories, labels, accounts, transactions, budgets,
  * saved_filters, sms_rules, merchant_preference_revisions.created_at,
  * sms_enrichments.updated_at) store ISO-8601 text. SMS tables
  * (sms_events.received_at) and merchant_preference_revisions.applies_from
  * store epoch milliseconds.
  */
-export const SCHEMA_VERSION = 23
+export const SCHEMA_VERSION = 24
 /** Oldest user_version this build can open or restore. Older ones are pre-release dev databases. */
 export const BASELINE_SCHEMA_VERSION = 20
 
@@ -276,8 +280,13 @@ export const MIGRATION_23_SQL = `
 ALTER TABLE budgets ADD COLUMN name TEXT;
 `
 
+export const MIGRATION_24_SQL = `
+ALTER TABLE merchant_preference_revisions ADD COLUMN fields_json TEXT;
+`
+
 /** Frozen v20 baseline plus every later migration's DDL. Tests that need the schema this build opens exec this. */
 export const CURRENT_SCHEMA_SQL = `${SCHEMA_SQL}
 ${MIGRATION_21_SQL}
 ${MIGRATION_22_SQL}
-${MIGRATION_23_SQL}`
+${MIGRATION_23_SQL}
+${MIGRATION_24_SQL}`

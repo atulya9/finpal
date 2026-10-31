@@ -17,7 +17,7 @@ import DateTimePicker, {
 } from '@react-native-community/datetimepicker'
 import { useNavigation, type NavigationProp } from '@react-navigation/native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { AccountIcon } from '../components/AccountIcon'
+import { AccountChip, CategoryChip, QuickChipCloud } from '../components/TxnChips'
 import { EditorChipSheet } from '../components/EditorChipSheet'
 import { TourAnchor } from '../components/TourAnchor'
 import { useTour } from '../TourContext'
@@ -36,6 +36,7 @@ import { showEntryLegend } from '../onboarding'
 import { requestActivityScrollTop } from '../scrollMemory'
 import {
   countTransactions,
+  deleteTransaction,
   insertTransaction,
   loadAccountRecords,
   loadCategoryRecords,
@@ -49,7 +50,8 @@ import {
 } from '../storage'
 import { control, font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useTheme, useThemedStyles } from '../ThemeContext'
-import { Button, Chip, SegmentedControl } from '../ui'
+import { useToast } from '../ToastContext'
+import { Button, Chip, DateField, SegmentedControl } from '../ui'
 import type { ManualTransaction, TxPurpose } from '../types'
 import {
   TX_PURPOSES,
@@ -66,65 +68,14 @@ type Props = {
   onSaved?: () => void
 }
 
-/** Same quick row as the transaction editor. The rest open in a sheet. */
-const QUICK_CHIPS = 5
 /** After the first save this session, do not steal focus back. */
 let suppressEntryAutoFocus = false
-
-function quickChips<T>(
-  items: readonly T[],
-  selected: (item: T) => boolean,
-): { shown: T[]; more: boolean } {
-  const shown = items.slice(0, QUICK_CHIPS)
-  for (const item of items) {
-    if (selected(item) && !shown.includes(item)) shown.unshift(item)
-  }
-  return { shown, more: items.length > QUICK_CHIPS }
-}
 
 type ChipItem = {
   key: string
   name: string
   emoji?: string | null
   isNew?: boolean
-}
-
-function AccountChip({
-  item,
-  selected,
-  onPress,
-}: {
-  item: AccountRecord
-  selected: boolean
-  onPress: () => void
-}) {
-  const caption = formatTxnAccount(
-    {
-      name: item.name,
-      institution: item.institution,
-      last4: item.last4,
-      type: item.type,
-      iconKey: item.icon_key,
-    },
-    { fallback: 'bank' },
-  )
-  return (
-    <Chip
-      label={caption ?? ''}
-      selected={selected}
-      onPress={onPress}
-      accessibilityLabel={item.name}
-      leading={
-        <AccountIcon
-          iconKey={item.icon_key}
-          emoji={item.emoji}
-          type={item.type}
-          name={item.name}
-          size={18}
-        />
-      }
-    />
-  )
 }
 
 function AccountChipGroup({
@@ -141,23 +92,20 @@ function AccountChipGroup({
   onMore: () => void
 }) {
   const { styles } = useThemedStyles(makeStyles)
-  const { shown, more } = quickChips(accounts, (item) => item.id === selectedId)
   return (
     <View style={styles.chipGroup}>
       <Text style={styles.groupLabel}>{label}</Text>
-      <View style={styles.chipCloud}>
-        {shown.map((item) => (
-          <AccountChip
-            key={item.id}
-            item={item}
-            selected={selectedId === item.id}
-            onPress={() => onPick(item.id)}
-          />
-        ))}
-        {more ? (
-          <Chip label="···" onPress={onMore} accessibilityLabel={`All ${label.toLowerCase()}`} />
-        ) : null}
-      </View>
+      <QuickChipCloud
+        items={accounts}
+        keyOf={(item) => item.id}
+        isSelected={(item) => item.id === selectedId}
+        renderChip={(item, selected) => (
+          <AccountChip account={item} selected={selected} onPress={() => onPick(item.id)} />
+        )}
+        onMore={onMore}
+        moreLabel={`All ${label.toLowerCase()}`}
+        align="center"
+      />
     </View>
   )
 }
@@ -185,15 +133,7 @@ function CategoryOption({
       </Pressable>
     )
   }
-  return (
-    <Chip
-      label={item.name}
-      selected={selected}
-      onPress={onPress}
-      accessibilityLabel={formatCategoryLabel(item.name, item.emoji)}
-      leading={item.emoji ? <Text style={styles.emoji}>{item.emoji}</Text> : undefined}
-    />
-  )
+  return <CategoryChip name={item.name} emoji={item.emoji} selected={selected} onPress={onPress} />
 }
 
 /**
@@ -216,11 +156,13 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
   const { scheme } = useTheme()
   const { step: tourStep, notify: notifyTour } = useTour()
+  const toast = useToast()
+  const addBarHeight = useRef(0)
   const touringAdd = tourStep?.place.tab === 'Add'
   const touringAddRef = useRef(false)
   touringAddRef.current = touringAdd
   const { height: windowH } = useWindowDimensions()
-  const heroOffset = Math.min(96, Math.max(40, Math.round(windowH * 0.1)))
+  const heroOffset = Math.min(56, Math.max(24, Math.round(windowH * 0.06)))
   const inputRef = useRef<TextInput>(null)
   const scrollRef = useRef<ScrollView>(null)
   const savingRef = useRef(false)
@@ -548,6 +490,18 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
         void updateSettings({ hasSavedTransaction: true }).catch(() => {})
       }
       onSaved?.()
+      const what = row.note || category
+      toast.show({
+        message: `Added ${formatPaiseAsInr(amountPaise)}${what ? ` · ${what}` : ''}`,
+        actionLabel: 'Undo',
+        // Above the Add button, so the next entry can be saved while it shows.
+        lift: addBarHeight.current,
+        onAction: () => {
+          void deleteTransaction(row.id)
+            .then(() => onSaved?.())
+            .catch(() => toast.show({ message: "Couldn't undo the add." }))
+        },
+      })
     } finally {
       savingRef.current = false
     }
@@ -609,68 +563,55 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
     return () => clearTimeout(t)
   }, [iosPickerOpen])
 
-  const categoryQuick = quickChips(
-    chipItems,
-    (item) => !item.isNew && entryCategory !== null && namesMatch(entryCategory, item.name),
-  )
+  const categoryPicked = (item: ChipItem) =>
+    !item.isNew && entryCategory !== null && namesMatch(entryCategory, item.name)
   const categorySection =
     chipItems.length > 0 ? (
       <TourAnchor id="entry-category">
         <View style={styles.chipGroup}>
           <Text style={styles.groupLabel}>Category</Text>
-          <View style={styles.chipCloud}>
-            {categoryQuick.shown.map((item) => {
-              const on =
-                !item.isNew && entryCategory !== null && namesMatch(entryCategory, item.name)
-              return (
-                <CategoryOption
-                  key={item.key}
-                  item={item}
-                  selected={on}
-                  onPress={() => applyChip(item.name)}
-                />
-              )
-            })}
-            {categoryQuick.more ? (
-              <Chip
-                label="···"
-                onPress={() => setPicker('categories')}
-                accessibilityLabel="All categories"
+          <QuickChipCloud
+            items={chipItems}
+            keyOf={(item) => item.key}
+            isSelected={categoryPicked}
+            renderChip={(item, selected) => (
+              <CategoryOption
+                item={item}
+                selected={selected}
+                onPress={() => applyChip(item.name)}
               />
-            ) : null}
-          </View>
+            )}
+            onMore={() => setPicker('categories')}
+            moreLabel="All categories"
+            align="center"
+          />
         </View>
       </TourAnchor>
     ) : null
 
   const showLabelTour = tourStep?.anchor === 'entry-labels' && labelCatalog.length === 0
-  const labelQuick = quickChips(labelCatalog, (item) => pickedLabels.has(item.name))
   const labelsSection =
     labelCatalog.length > 0 ? (
       <TourAnchor id="entry-labels">
         <View style={styles.chipGroup}>
           <Text style={styles.groupLabel}>Labels</Text>
-          <View style={styles.chipCloud}>
-            {labelQuick.shown.map((item) => {
-              const on = pickedLabels.has(item.name)
-              return (
-                <Chip
-                  key={item.id}
-                  label={item.name}
-                  selected={on}
-                  multiple
-                  onPress={() => toggleLabel(item.name)}
-                />
-              )
-            })}
-            {labelQuick.more ? (
+          <QuickChipCloud
+            items={labelCatalog}
+            keyOf={(item) => item.id}
+            isSelected={(item) => pickedLabels.has(item.name)}
+            renderChip={(item, selected) => (
               <Chip
-                label="···"
-                onPress={() => setPicker('labels')}
-                accessibilityLabel="All labels"
+                size="sm"
+                label={item.name}
+                selected={selected}
+                multiple
+                onPress={() => toggleLabel(item.name)}
               />
-            ) : null}
-          </View>
+            )}
+            onMore={() => setPicker('labels')}
+            moreLabel="All labels"
+            align="center"
+          />
         </View>
       </TourAnchor>
     ) : showLabelTour ? (
@@ -735,6 +676,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
               }))}
               value={purpose}
               onChange={pickPurpose}
+              size="sm"
             />
           </TourAnchor>
 
@@ -803,17 +745,16 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             </>
           )}
 
-          <Pressable onPress={openDateTime} style={styles.dateBtn} accessibilityRole="button">
-            <Text style={styles.dateBtnText}>
-              {when.toLocaleString('en-IN', {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </Text>
-          </Pressable>
+          <DateField
+            onPress={openDateTime}
+            value={when.toLocaleString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
+          />
 
           {Platform.OS === 'ios' && iosPickerOpen ? (
             <View
@@ -847,7 +788,12 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
         <View style={styles.spacerBottom} />
       </ScrollView>
       <TourAnchor id="entry-save">
-        <View style={styles.addBar}>
+        <View
+          style={styles.addBar}
+          onLayout={(e) => {
+            addBarHeight.current = e.nativeEvent.layout.height
+          }}
+        >
           <Pressable
             onPress={() => void save()}
             style={({ pressed }) => [
@@ -925,7 +871,7 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
             {accounts.map((item) => (
               <AccountChip
                 key={item.id}
-                item={item}
+                account={item}
                 selected={(picker === 'to' ? pickedToAccountId : pickedAccountId) === item.id}
                 onPress={() => {
                   if (picker === 'to') pickToAccount(item.id)
@@ -1026,7 +972,7 @@ function makeStyles(colors: ThemeColors) {
       fontSize: font.small,
     },
     chip: {
-      minHeight: control.chip,
+      minHeight: control.chipSm,
       paddingHorizontal: space.md,
       borderRadius: radius.md,
       borderWidth: 1,
@@ -1045,22 +991,6 @@ function makeStyles(colors: ThemeColors) {
     },
     centered: {
       alignSelf: 'center',
-    },
-    dateBtn: {
-      alignSelf: 'center',
-      minHeight: touchMin,
-      paddingHorizontal: space.lg,
-      borderRadius: radius.lg,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    dateBtnText: {
-      fontSize: font.body,
-      color: colors.text,
-      fontWeight: '500',
     },
     iosPickerWrap: {
       alignItems: 'center',

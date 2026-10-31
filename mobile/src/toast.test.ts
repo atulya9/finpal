@@ -49,6 +49,16 @@ describe('toastReducer', () => {
     expect(next.nextId).toBe(1)
   })
 
+  it('keeps a lift for toasts that clear a footer, and none by default', () => {
+    expect(
+      toastReducer(emptyToastState, { type: 'show', spec: { message: 'Saved' } }).toast?.lift,
+    ).toBe(0)
+    expect(
+      toastReducer(emptyToastState, { type: 'show', spec: { message: 'Added', lift: 72 } }).toast
+        ?.lift,
+    ).toBe(72)
+  })
+
   it('replaces the current toast when a new one shows', () => {
     let state = toastReducer(emptyToastState, {
       type: 'show',
