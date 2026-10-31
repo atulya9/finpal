@@ -31,8 +31,10 @@ export {
   type TransactionEditSnapshot,
 } from './db/transactionEdits'
 export {
+  REMEMBER_FIELDS,
   loadMerchantPreferenceStatus,
   type MerchantPreferenceStatus,
+  type RememberField,
 } from './db/merchantPreferences'
 export { undoMerchantPreference, type SaveEnrichmentOptions } from './db/smsEnrichment'
 export { differsFromPreference } from './merchantPreferenceDiff'
@@ -42,6 +44,7 @@ export {
   deleteLabel,
   deleteLabels,
   loadLabelRecords,
+  setLabelOrder,
   updateLabel,
   type LabelRecord,
 } from './db/labels'

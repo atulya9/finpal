@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { differsFromPreference, pastCountText } from './merchantPreferenceDiff'
+import {
+  changedFields,
+  defaultRememberSelection,
+  differsFromPreference,
+  pastCountText,
+  rememberFieldsText,
+  rememberOffer,
+} from './merchantPreferenceDiff'
 import type { MerchantPreferenceStatus } from './db/merchantPreferences'
 
 const preference: NonNullable<MerchantPreferenceStatus['preference']> = {
@@ -8,6 +15,7 @@ const preference: NonNullable<MerchantPreferenceStatus['preference']> = {
   labels: ['work', 'reimbursable'],
   kind: 'spend',
   ignored: false,
+  fields: ['name', 'category', 'labels', 'kind', 'ignored'],
 }
 const current = { ...preference, name: 'Lunch', category: 'food' }
 
@@ -61,6 +69,35 @@ describe('differsFromPreference', () => {
     { ignored: true },
   ])('detects a changed field: %j', (change) => {
     expect(differsFromPreference(preference, { ...current, ...change })).toBe(true)
+  })
+})
+
+describe('partial preferences', () => {
+  const categoryOnly = { ...preference, fields: ['category' as const] }
+
+  it('differs when a field is not remembered, even with the same value', () => {
+    expect(differsFromPreference(categoryOnly, current)).toBe(true)
+  })
+
+  it('offers only fields changed this visit that are not already remembered with that value', () => {
+    const opened = { ...current, category: 'shopping', name: 'Old' }
+    expect(changedFields(opened, current)).toEqual(['name', 'category'])
+    expect(rememberOffer(categoryOnly, opened, current)).toEqual(['name'])
+    expect(rememberOffer(null, opened, current)).toEqual(['name', 'category'])
+    expect(rememberOffer(preference, opened, current)).toEqual([])
+  })
+
+  it('preselects remembered fields plus the offer, in display order', () => {
+    expect(defaultRememberSelection(categoryOnly, ['ignored', 'name'])).toEqual([
+      'name',
+      'category',
+      'ignored',
+    ])
+    expect(defaultRememberSelection(null, [])).toEqual([])
+  })
+
+  it('names fields for the bar', () => {
+    expect(rememberFieldsText(['name', 'category', 'kind'])).toBe('Name, category, type')
   })
 })
 

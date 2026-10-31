@@ -8,11 +8,11 @@ import it into `mobile/`.
 
 ## Layers
 
-| Layer      | Where          | What                                                                                           |
-| ---------- | -------------- | ---------------------------------------------------------------------------------------------- |
-| Tokens     | `src/theme.ts` | Palettes, accents, `space`, `radius`, `font`, `touchMin`, `control`, `opacity`                 |
-| Components | `src/ui/`      | `Button`, `BackButton`, `IconButton`, `Chip`, `SegmentedControl`, `ListRow`, `Card`, `Section` |
-| Patterns   | this file      | When to use which, and the rules for a screen                                                  |
+| Layer      | Where          | What                                                                                                        |
+| ---------- | -------------- | ----------------------------------------------------------------------------------------------------------- |
+| Tokens     | `src/theme.ts` | Palettes, accents, `space`, `radius`, `font`, `touchMin`, `control`, `opacity`                              |
+| Components | `src/ui/`      | `Button`, `BackButton`, `IconButton`, `Chip`, `SegmentedControl`, `DateField`, `ListRow`, `Card`, `Section` |
+| Patterns   | this file      | When to use which, and the rules for a screen                                                               |
 
 ## Tokens
 
@@ -31,7 +31,7 @@ import it into `mobile/`.
 - **Touch**: buttons, row actions and icon buttons are at least `touchMin` (44pt).
   Chips (`control.chip`, 40) and the back link (`control.back`, 36) draw shorter;
   `hitSlop` brings their touch target to 44. A compact `Button` (`size="sm"`) does the same.
-- **Control heights**: `control.button 48` · `control.chip 40` · `control.back 36`.
+- **Control heights**: `control.button 48` · `control.chip 40` · `control.chipSm 36` · `control.back 36`.
 - **Feedback**: pressed controls use `opacity.pressed` (0.88), disabled ones
   `opacity.disabled` (0.45).
 
@@ -104,6 +104,12 @@ A selectable option in a wrapping cloud (`flexDirection: 'row', flexWrap: 'wrap'
 - Pass `leading` for an icon or emoji before the label. An empty `label` with a
   `leading` icon renders the icon only, with no stray gap.
 
+- `size="sm"` draws at `control.chipSm` for the dense Add and Edit forms. `hitSlop` keeps 44.
+- On Add and Edit, Category, Labels and Accounts go through `QuickChipCloud`
+  (`src/components/TxnChips.tsx`): the first five in saved order, any selected one
+  further down in front, then "···" for the full sheet. `AccountChip` and
+  `CategoryChip` there draw an account (with its icon) or a category (with its emoji).
+
 ### `SegmentedControl`
 
 A few mutually exclusive options in one pill.
@@ -123,6 +129,17 @@ A few mutually exclusive options in one pill.
 - Equal-width segments, min height `control.chip`. The selected segment is
   `surface` with a `text` label at 600; the rest are `textMuted`.
 - `tint` colours the selected label (Expense / Income use debit / credit).
+- `size="sm"` uses `control.chipSm` segments (Add and Edit).
+
+### `DateField`
+
+A compact date-and-time field that opens the picker. It is an input, so it keeps the
+neutral field look (`border`, `surface`, `text` at `font.body` 500).
+
+```tsx
+<DateField value={formatWhen(when.toISOString())} onPress={openDateTime} />
+```
+
 - Each segment is a button that reports `selected`.
 
 ### `ListRow`
@@ -197,7 +214,7 @@ These stay local on purpose, until a shared component grows the prop they need:
 | ---------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------- |
 | Entry                                    | Add button                                         | `Button` can't paint a kind-coloured fill with a background label |
 | Entry, TransactionEditor                 | "(new)" category chip                              | Dashed border                                                     |
-| Entry, TransactionEditor, BudgetEditor   | Date fields                                        | They are inputs, not buttons                                      |
+| BudgetEditor                             | Date fields                                        | `DateField` has no range or empty state                           |
 | TransactionEditor                        | Sheet action rows, SMS expander                    | `ListRow` would change their layout                               |
 | Activity                                 | Filter Reset / Done, row label pills, `MonthPager` | No matching variant                                               |
 | Notifications                            | Location / frequency control                       | `SegmentedControl` has no disabled state or hugging segments      |

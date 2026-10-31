@@ -17,6 +17,27 @@ export async function loadLabelRecords(): Promise<LabelRecord[]> {
   )
 }
 
+/** Reorder labels, keeping omitted ones in their existing order. */
+export async function setLabelOrder(ids: string[]): Promise<void> {
+  const db = await getDb()
+  const now = nowIso()
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    const existing = await txn.getAllAsync<{ id: string }>(
+      'SELECT id FROM labels ORDER BY sort_order ASC, name ASC',
+    )
+    const known = new Set(existing.map((r) => r.id))
+    const next = [...new Set([...ids.filter((id) => known.has(id)), ...known])]
+    for (const [i, id] of next.entries()) {
+      await txn.runAsync(
+        'UPDATE labels SET sort_order = ?, updated_at = ? WHERE id = ?',
+        i,
+        now,
+        id,
+      )
+    }
+  })
+}
+
 export async function createLabel(name: string): Promise<LabelRecord[]> {
   const key = normalizeName(name)
   if (!key) return loadLabelRecords()

@@ -6,6 +6,8 @@ export type ToastSpec = {
   actionLabel?: string
   onAction?: () => void
   durationMs?: number
+  /** Extra space below the pill, so it clears a screen footer such as Add's button. */
+  lift?: number
 }
 
 export type Toast = {
@@ -15,6 +17,7 @@ export type Toast = {
   actionLabel?: string
   onAction?: () => void
   durationMs: number
+  lift: number
 }
 
 export type ToastState = {
@@ -51,6 +54,7 @@ export function toastReducer(state: ToastState, action: ToastAction): ToastState
           actionLabel: action.spec.actionLabel,
           onAction: action.spec.onAction,
           durationMs: toastDuration(action.spec),
+          lift: action.spec.lift ?? 0,
         },
         nextId: id,
       }
