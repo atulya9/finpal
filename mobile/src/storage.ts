@@ -24,7 +24,7 @@ export type { AppSettings } from './appSettings'
 
 export { getDb, newId } from './db/client'
 export { localMonthRange } from './db/util'
-export { loadSmsRules, saveUserSmsRules, type SmsRuleInput } from './db/smsRules'
+export { loadPastRuleRows, loadSmsRules, saveUserSmsRules, type SmsRuleInput } from './db/smsRules'
 export {
   loadTransactionEditSnapshot,
   restoreTransactionEditSnapshot,

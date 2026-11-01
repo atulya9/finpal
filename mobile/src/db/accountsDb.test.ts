@@ -2,6 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { deleteAccount, deleteAccounts, loadAccountRecords, mergeAccounts } from './accounts'
 import { CURRENT_SCHEMA_SQL } from './schema'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
@@ -76,7 +77,6 @@ describe('deleteAccounts', () => {
   it('hides the account, clears past transactions, and keeps a tombstone', async () => {
     insertAccount('hdfc', '1111', 'hdfc', 'HDFC Bank')
     insertTxn('t1', 'hdfc')
-    const { deleteAccounts, loadAccountRecords } = await import('./accounts')
     expect((await loadAccountRecords()).map((account) => account.id)).toEqual(['hdfc'])
     expect((await deleteAccounts(['hdfc'])).map((account) => account.id)).toEqual([])
     expect(visibleIds()).toEqual([])
@@ -112,7 +112,6 @@ describe('deleteAccounts', () => {
       VALUES ('s1', 'Cards', ?, 0, '2026-10-01', '2026-10-01')`,
       )
       .run(json)
-    const { deleteAccounts } = await import('./accounts')
     await deleteAccounts(['hdfc'])
     const budget = sqlite.prepare("SELECT filter_json FROM budgets WHERE id = 'b1'").get() as {
       filter_json: string
@@ -133,7 +132,6 @@ describe('deleteAccounts', () => {
          ('more', 1, '{"merchantIs":"Cafe"}', '{"action":"label","merchant":"Cafe","accountId":"hdfc"}', '2026-10-01', '2026-10-01')`,
       )
       .run()
-    const { deleteAccount } = await import('./accounts')
     await deleteAccount('hdfc')
     expect(sqlite.prepare('SELECT id, then_json FROM sms_rules ORDER BY position').all()).toEqual([
       { id: 'more', then_json: '{"action":"label","merchant":"Cafe"}' },
@@ -143,7 +141,6 @@ describe('deleteAccounts', () => {
   it('leaves an already merged account pointing at its keeper', async () => {
     insertAccount('salary', '2222', 'sbi', 'Salary')
     insertAccount('hdfc', '1111', 'hdfc', 'HDFC Bank')
-    const { deleteAccounts, mergeAccounts } = await import('./accounts')
     await mergeAccounts(['hdfc'], 'salary')
     await deleteAccounts(['hdfc'])
     expect(sqlite.prepare('SELECT merged_into_id FROM accounts WHERE id = ?').get('hdfc')).toEqual({
@@ -160,7 +157,6 @@ describe('mergeAccounts', () => {
     insertAccount('salary', '3333', 'sbi', 'Salary')
     insertTxn('from-hdfc', 'hdfc')
     insertTxn('to-hdfc', 'icici', 'hdfc')
-    const { mergeAccounts } = await import('./accounts')
     await mergeAccounts(['hdfc'], 'icici')
     await mergeAccounts(['icici'], 'salary')
     expect(visibleIds()).toEqual(['salary'])
@@ -191,18 +187,45 @@ describe('mergeAccounts', () => {
          VALUES ('rule', 0, '{"merchantIs":"Cafe"}', '{"action":"label","accountId":"hdfc"}', '2026-10-01', '2026-10-01')`,
       )
       .run()
-    const { mergeAccounts } = await import('./accounts')
     await mergeAccounts(['hdfc'], 'salary')
     expect(sqlite.prepare('SELECT then_json FROM sms_rules').get()).toEqual({
       then_json: '{"action":"label","accountId":"salary"}',
     })
   })
 
+  it('points an account condition at the keeper', async () => {
+    insertAccount('hdfc', '1111', 'hdfc')
+    insertAccount('salary', '2222', 'sbi', 'Salary')
+    sqlite
+      .prepare(
+        `INSERT INTO sms_rules (id, position, when_json, then_json, created_at, updated_at)
+         VALUES ('rule', 0, '{"merchantIs":"Cafe","accountId":"hdfc"}', '{"action":"ignore"}', '2026-10-01', '2026-10-01')`,
+      )
+      .run()
+    await mergeAccounts(['hdfc'], 'salary')
+    expect(sqlite.prepare('SELECT when_json, then_json FROM sms_rules').get()).toEqual({
+      when_json: '{"merchantIs":"Cafe","accountId":"salary"}',
+      then_json: '{"action":"ignore"}',
+    })
+  })
+
+  it('deletes a rule whose account condition names a deleted account', async () => {
+    insertAccount('hdfc', '1111', 'hdfc')
+    sqlite
+      .prepare(
+        `INSERT INTO sms_rules (id, position, when_json, then_json, created_at, updated_at) VALUES
+         ('only', 0, '{"accountId":"hdfc"}', '{"action":"ignore"}', '2026-10-01', '2026-10-01'),
+         ('more', 1, '{"merchantIs":"Cafe","accountId":"hdfc"}', '{"action":"label","merchant":"Cafe"}', '2026-10-01', '2026-10-01')`,
+      )
+      .run()
+    await deleteAccount('hdfc')
+    expect(sqlite.prepare('SELECT id FROM sms_rules').all()).toEqual([])
+  })
+
   it('turns the whole group into tombstones when the keeper is deleted', async () => {
     insertAccount('hdfc', '1111', 'hdfc')
     insertAccount('salary', '2222', 'sbi', 'Salary')
     insertTxn('t1', 'hdfc')
-    const { deleteAccount, mergeAccounts } = await import('./accounts')
     await mergeAccounts(['hdfc'], 'salary')
     await deleteAccount('salary')
     expect(visibleIds()).toEqual([])

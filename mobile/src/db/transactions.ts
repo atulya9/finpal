@@ -2,7 +2,12 @@ import type { SQLiteDatabase } from 'expo-sqlite'
 import { buildFilterSql, type Filter } from '../filter'
 import { calendarYearsFromTimestamps, monthKey } from '../monthSummary'
 import type { ManualTransaction } from '../types'
-import { kindForPurpose, purposeOf } from '../txnKind'
+import {
+  accountChangedByPerson,
+  classificationForPurpose,
+  kindForPurpose,
+  purposeOf,
+} from '../txnKind'
 import { isAccountType } from './accountFields'
 import { ensureCategoryId } from './categories'
 import { getDb } from './client'
@@ -290,10 +295,43 @@ async function writeTransactionEdit(
   const kind = kindForPurpose(purposeOf(row))
   let result: { preferenceRevisionId: number | null } = { preferenceRevisionId: null }
   const categoryId = await ensureCategoryId(txn, row.category)
-  const before = await txn.getFirstAsync<{ note: string | null; category_id: string | null }>(
-    'SELECT note, category_id FROM transactions WHERE id=?',
+  const before = await txn.getFirstAsync<{
+    note: string | null
+    category_id: string | null
+    kind: TxKind
+    direction: ManualTransaction['direction']
+    account_id: string | null
+    counterparty_account_id: string | null
+    account_last4: string | null
+    counterparty_last4: string | null
+  }>(
+    `SELECT note, category_id, kind, direction, account_id, counterparty_account_id,
+            account_last4, counterparty_last4
+     FROM transactions WHERE id=?`,
     row.id,
   )
+  const beforeSides = before
+    ? {
+        kind: before.kind,
+        direction: before.direction,
+        accountId: before.account_id,
+        counterpartyAccountId: before.counterparty_account_id,
+        accountLast4: before.account_last4,
+        counterpartyLast4: before.counterparty_last4,
+      }
+    : null
+  const accountEdited =
+    !!beforeSides &&
+    accountChangedByPerson(beforeSides, {
+      kind,
+      direction: row.direction,
+      accountId: row.accountId,
+      counterpartyAccountId: row.counterpartyAccountId,
+    })
+  // What the purpose change alone gives, so only a side the person picked is pinned.
+  const expected = beforeSides
+    ? classificationForPurpose(beforeSides, purposeOf({ kind, direction: row.direction }))
+    : undefined
   const labels = await txn.getAllAsync<{ name: string }>(
     'SELECT l.name FROM labels l JOIN transaction_labels tl ON tl.label_id=l.id WHERE tl.transaction_id=?',
     row.id,
@@ -305,6 +343,22 @@ async function writeTransactionEdit(
       { ...row, kind },
       categoryId,
       options,
+      accountEdited || before.kind !== kind
+        ? {
+            accountId: row.accountId,
+            counterpartyAccountId: row.counterpartyAccountId,
+            // A purpose change alone can swap sides; a manual account follows to its new side.
+            onlyIfManual: !accountEdited,
+            ...(expected
+              ? {
+                  expected: {
+                    accountId: expected.accountId,
+                    counterpartyAccountId: expected.counterpartyAccountId,
+                  },
+                }
+              : {}),
+          }
+        : undefined,
     )
   await txn.runAsync(
     `UPDATE transactions
@@ -418,7 +472,10 @@ export async function setTransactionsConfirmed(ids: string[]): Promise<string[]>
   return confirmed
 }
 
-/** Permanent delete. Label links cascade. */
+/**
+ * Permanent delete. Label links cascade. The texts an SMS row came from are
+ * marked deleted, so an inbox reload does not book them again.
+ */
 export async function deleteTransaction(id: string): Promise<void> {
   await deleteTransactions([id])
 }
@@ -427,7 +484,14 @@ export async function deleteTransactions(ids: string[]): Promise<void> {
   if (ids.length === 0) return
   const db = await getDb()
   await db.withExclusiveTransactionAsync(async (txn) => {
+    const now = nowIso()
     for (const id of ids) {
+      await txn.runAsync(
+        `UPDATE sms_events SET deleted_at = COALESCE(deleted_at, ?)
+         WHERE message_id IN (SELECT message_id FROM sms_messages WHERE transaction_id = ?)`,
+        now,
+        id,
+      )
       await txn.runAsync('DELETE FROM transactions WHERE id = ?', id)
     }
   })

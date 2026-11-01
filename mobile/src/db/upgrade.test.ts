@@ -19,6 +19,9 @@ const seeds: Partial<Record<number, (db: SQLiteDatabase) => Promise<void>>> = {
   22: seedV22,
   23: seedV23,
   24: seedV24,
+  25: seedV25,
+  26: seedV26,
+  27: seedV27,
 }
 
 type Row = Record<string, unknown>
@@ -205,6 +208,29 @@ async function seedV24(db: SQLiteDatabase): Promise<void> {
   )
 }
 
+async function seedV25(db: SQLiteDatabase): Promise<void> {
+  await seedV24(db)
+  await db.execAsync(
+    `UPDATE sms_rules SET applies_from = 1792411200000
+     WHERE rowid = (SELECT MIN(rowid) FROM sms_rules)`,
+  )
+}
+
+async function seedV26(db: SQLiteDatabase): Promise<void> {
+  await seedV25(db)
+  await db.execAsync(
+    `UPDATE sms_rules SET applies_until = 1792414800000
+     WHERE rowid = (SELECT MIN(rowid) FROM sms_rules)`,
+  )
+}
+
+async function seedV27(db: SQLiteDatabase): Promise<void> {
+  await seedV26(db)
+  await db.execAsync(
+    `UPDATE sms_events SET deleted_at = '2026-10-20T00:00:00.000Z' WHERE message_id = 'sms:reversal'`,
+  )
+}
+
 for (let version = BASELINE_SCHEMA_VERSION; version <= SCHEMA_VERSION; version += 1) {
   it(`keeps a seeded v${version} ledger intact when upgrading to v${SCHEMA_VERSION}`, async () => {
     const seed = seeds[version]
@@ -266,6 +292,9 @@ it('upgrades a fresh database through every migration', async () => {
   expect(columns.map((column) => column.name)).toContain('filter_json')
   expect(columns.map((column) => column.name)).toContain('pin_order')
   expect(columns.map((column) => column.name)).toContain('name')
+  const ruleColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(sms_rules)')
+  expect(ruleColumns.map((column) => column.name)).toContain('applies_from')
+  expect(ruleColumns.map((column) => column.name)).toContain('applies_until')
   expect(
     await db.getAllAsync(
       "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'budgets_display_order'",

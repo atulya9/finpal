@@ -1,5 +1,6 @@
 import { amountMatches } from '../filter/evaluate'
 import { smsConditionFromWhen, type SmsCondition } from '../filter/sms'
+import { accountConditionMatches, ruleAppliesAt, type RuleAccountRef } from './accountRule'
 import type { SenderClass } from './sender'
 import { senderMatchesPrefix } from './sender'
 import type {
@@ -70,6 +71,7 @@ function conditionSpecificity(condition: SmsCondition): number {
   if (sms.merchantWords && sms.merchantWords.length > 0) count += 1
   if (sms.merchantIs?.trim()) count += 1
   if (sms.accountLast4) count += 1
+  if (sms.accountId?.trim()) count += 1
   if (filter.kinds && filter.kinds.length > 0) count += 1
   if (filter.instruments && filter.instruments.length > 0) count += 1
   if (filter.amount?.minPaise != null) count += 1
@@ -99,7 +101,12 @@ function senderHit(facts: SmsEnrichmentFacts, prefixes: readonly string[] | unde
  * Direction on the filter is the money direction (`spend` debit, `income` credit),
  * not `facts.kind`, which may be transfer or unknown.
  */
-export function ruleMatches(rule: SmsRule, facts: SmsEnrichmentFacts): MerchantHit | null {
+export function ruleMatches(
+  rule: SmsRule,
+  facts: SmsEnrichmentFacts,
+  accounts: readonly RuleAccountRef[] = [],
+): MerchantHit | null {
+  if (!ruleAppliesAt(rule, facts.receivedAt)) return null
   const { direction } = rule.when
   // Unnormalized rules may carry another direction; it can never hold.
   if (direction != null && direction !== 'debit' && direction !== 'credit') return null
@@ -119,6 +126,7 @@ export function ruleMatches(rule: SmsRule, facts: SmsEnrichmentFacts): MerchantH
     const got = facts.accountLast4?.replace(/\D/g, '') ?? ''
     if (!wanted || got !== wanted) return null
   }
+  if (sms.accountId?.trim() && !accountConditionMatches(sms.accountId, facts, accounts)) return null
   if (filter.kinds && filter.kinds.length > 0) {
     const wanted = moneyDirection(filter.kinds)
     if (!wanted || facts.direction !== wanted) return null
@@ -176,7 +184,11 @@ export function enrichSms(
   facts: SmsEnrichmentFacts,
   userRules: readonly SmsRule[],
   shipped: readonly SmsRule[] = SHIPPED_MERCHANT_RULES,
-  options: { remembered?: MerchantPreference; overrides?: EnrichmentValues } = {},
+  options: {
+    remembered?: MerchantPreference
+    overrides?: EnrichmentValues
+    accounts?: readonly RuleAccountRef[]
+  } = {},
 ): SmsEnrichment {
   const identity = resolveMerchant(facts.merchant)
   const evidence = (
@@ -235,7 +247,9 @@ export function enrichSms(
           ...evidence(
             'catalogue',
             merchant.id,
-            merchant.caution ?? 'Category depends on the transaction purpose',
+            merchant.role === 'intermediary'
+              ? (merchant.caution ?? 'Payment service; the bank text does not name the shop')
+              : (merchant.caution ?? 'Category depends on the transaction purpose'),
           ),
           confidence: 'unknown',
         }
@@ -244,7 +258,7 @@ export function enrichSms(
   } else {
     let best: { rule: SmsRule; score: number; length: number; index: number } | null = null
     for (const [index, rule] of shipped.entries()) {
-      const hit = ruleMatches(rule, facts)
+      const hit = ruleMatches(rule, facts, options.accounts)
       if (!hit) continue
       const score = specificity(rule.when)
       if (!best || score > best.score || (score === best.score && hit.length > best.length))
@@ -306,13 +320,17 @@ export function enrichSms(
   let first = true
   const claimed = new Set<string>()
   for (const rule of userRules) {
-    if (rule.source === 'shipped' || !ruleMatches(rule, facts)) continue
+    if (rule.source === 'shipped' || !ruleMatches(rule, facts, options.accounts)) continue
     if (first) {
       result.action = rule.then.action === 'label' ? 'keep' : rule.then.action
       result.ruleId = rule.id
       if (rule.then.action === 'transfer') {
         result.kind = 'transfer'
         fields.kind = evidence('rule', rule.id, 'Your transfer rule')
+      }
+      if (rule.then.action === 'ignore') {
+        result.ignored = true
+        fields.ignored = evidence('rule', rule.id, 'Your ignore rule')
       }
       first = false
       if (rule.then.action === 'ignore' || rule.then.action === 'review') break

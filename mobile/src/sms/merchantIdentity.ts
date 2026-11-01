@@ -217,7 +217,20 @@ export function resolveMerchant(
   // is not a cut-off `BHARAT PETROLEUM`); it may still beat a shorter phrase inside it.
   const candidates = found.some((candidate) => candidate.score >= 1000) ? whole : found
   const merchants = candidates.filter((candidate) => candidate.record.role === 'merchant')
-  const pool = merchants.length ? merchants : candidates
+  // Razorpay, Cashfree and PayU name the rail. They lose when a shop or a group
+  // is named beside them. Amazon Pay stays Amazon Pay: that alias contains Amazon.
+  const mentioned = candidates.filter((candidate) => candidate.record.role !== 'intermediary')
+  const narrowed = candidates.filter(
+    (candidate) =>
+      candidate.record.role !== 'intermediary' ||
+      mentioned.every((other) =>
+        phraseIn(
+          candidate.alias.toLowerCase().split(/\s+/),
+          other.alias.toLowerCase().split(/\s+/),
+        ),
+      ),
+  )
+  const pool = merchants.length ? merchants : narrowed.length ? narrowed : candidates
   pool.sort((a, b) => b.score - a.score)
   const winner = pool[0]
   if (!winner) return unknown

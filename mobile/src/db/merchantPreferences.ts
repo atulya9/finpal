@@ -19,7 +19,12 @@ type PreferenceRow = {
   fields_json: string | null
 }
 
-type PreferenceEvent = { sender: string; body: string; parsed_json: string | null }
+type PreferenceEvent = {
+  sender: string
+  body: string
+  parsed_json: string | null
+  parser_version?: number | null
+}
 
 /** Preferences follow the bank-text direction, not an edited purpose's direction. */
 export function merchantPreferenceDirection(
@@ -28,7 +33,7 @@ export function merchantPreferenceDirection(
 ): TxDirection {
   return event
     ? (enrichmentFacts(
-        readParsedEvent(event.parsed_json, event.sender, event.body),
+        readParsedEvent(event.parsed_json, event.sender, event.body, event.parser_version),
         event.sender,
         event.body,
       )?.direction ?? fallback)
@@ -131,7 +136,7 @@ export async function loadMerchantPreferenceStatus(
   const primary = await db.getFirstAsync<
     PreferenceEvent & { merchant_key: string | null; direction: TxDirection }
   >(
-    `SELECT s.merchant_key,t.direction,e.sender,e.body,e.parsed_json
+    `SELECT s.merchant_key,t.direction,e.sender,e.body,e.parsed_json,e.parser_version
      FROM transactions t JOIN sms_messages m ON m.transaction_id=t.id
      JOIN sms_events e ON e.message_id=m.message_id
      LEFT JOIN sms_enrichments s ON s.message_id=m.message_id
@@ -156,7 +161,7 @@ export async function loadMerchantPreferenceStatus(
       )
     : []
   const past = await db.getAllAsync<PreferenceEvent & { direction: TxDirection }>(
-    `SELECT t.direction,e.sender,e.body,e.parsed_json
+    `SELECT t.direction,e.sender,e.body,e.parsed_json,e.parser_version
      FROM transactions t JOIN sms_messages m ON m.transaction_id=t.id
      JOIN sms_events e ON e.message_id=m.message_id JOIN sms_enrichments s ON s.message_id=m.message_id
      WHERE t.origin='sms' AND t.id<>? AND s.merchant_key=? AND s.name_set=0 AND s.category_set=0

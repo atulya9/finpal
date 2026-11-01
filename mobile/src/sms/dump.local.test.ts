@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { expect, it, vi } from 'vitest'
-import { SCHEMA_SQL, SCHEMA_VERSION } from '../db/schema'
+import { CURRENT_SCHEMA_SQL, SCHEMA_VERSION } from '../db/schema'
 import { replaceSmsLedger, countSmsLedger } from './reloadLedger'
 import { parseSms } from './parseSms'
 import type { IncomingSms } from './capture'
@@ -24,7 +24,7 @@ it.skipIf(!process.env.FINPAL_SMS_MESSAGES)(
     const sqlite = new DatabaseSync(process.env.FINPAL_SMS_DATABASE ?? ':memory:')
     try {
       sqlite.exec('PRAGMA foreign_keys=ON')
-      sqlite.exec(SCHEMA_SQL)
+      sqlite.exec(CURRENT_SCHEMA_SQL)
       const adapter = {
         getFirstAsync: async (sql: string, ...args: (string | number | null)[]) =>
           sqlite.prepare(sql).get(...args) ?? null,

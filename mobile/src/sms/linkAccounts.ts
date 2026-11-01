@@ -212,7 +212,7 @@ function accountLast4Of(parsed: Exclude<SmsParse, { outcome: 'ignore' }>): strin
 }
 
 function creditCardOf(parsed: Exclude<SmsParse, { outcome: 'ignore' }>): boolean {
-  return parsed.outcome === 'reversal' ? false : parsed.creditCard
+  return parsed.creditCard
 }
 
 function tombstoneSharesSuffix(rows: readonly AccountLinkRow[], last4: string): boolean {
