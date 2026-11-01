@@ -33,7 +33,10 @@ export function Toast() {
     Math.max(insets.bottom, 8) + touchMin + TAB_BAR_ROW_PAD + space.xs + (toast?.lift ?? 0)
 
   return (
-    <View pointerEvents="box-none" style={[styles.root, { bottom }]}>
+    <View
+      pointerEvents="box-none"
+      style={[styles.root, { bottom, left: insets.left, right: insets.right }]}
+    >
       {toast ? <ToastPill key={toast.id} toast={toast} /> : null}
     </View>
   )

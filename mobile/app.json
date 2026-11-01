@@ -3,7 +3,7 @@
     "name": "Finpal",
     "slug": "finpal",
     "version": "0.4.1",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -67,13 +67,32 @@
       "./plugins/withSecureStoreBackupRules",
       "expo-background-task",
       [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "-keepattributes SourceFile,LineNumberTable\n-keep class * implements expo.modules.apploader.HeadlessAppLoader { <init>(...); }"
+          }
+        }
+      ],
+      [
         "@sentry/react-native/expo",
         {
           "url": "https://sentry.io/",
           "organization": "finpal",
-          "project": "finpal"
+          "project": "finpal",
+          "experimental_android": {
+            "enableAndroidGradlePlugin": true,
+            "autoUploadProguardMapping": true,
+            "includeProguardMapping": true,
+            "uploadNativeSymbols": false,
+            "autoUploadNativeSymbols": false,
+            "includeNativeSources": false
+          }
         }
-      ]
+      ],
+      "./plugins/withoutDeprecatedBarColors"
     ]
   }
 }

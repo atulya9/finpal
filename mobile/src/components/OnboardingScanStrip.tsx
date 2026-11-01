@@ -22,7 +22,8 @@ type Props = {
  */
 export function ScanStripFrame({ onReview, children }: Props & { children: ReactNode }) {
   const { scan, dismissed } = useOnboardingScan()
-  const top = useSafeAreaInsets().top
+  const insets = useSafeAreaInsets()
+  const top = insets.top
   const shown = scan.status !== 'idle' && !dismissed
   return (
     <>
@@ -40,7 +41,8 @@ export function ScanStripFrame({ onReview, children }: Props & { children: React
 export function OnboardingScanStrip({ onReview }: Props) {
   const { scan, dismissed, dismiss, openReview } = useOnboardingScan()
   const { colors, styles } = useThemedStyles(makeStyles)
-  const top = useSafeAreaInsets().top
+  const insets = useSafeAreaInsets()
+  const top = insets.top
 
   if (scan.status === 'idle' || dismissed) return null
 
@@ -48,7 +50,14 @@ export function OnboardingScanStrip({ onReview }: Props) {
     const label = scanStripLabel(scan)
     return (
       <View
-        style={[styles.strip, { paddingTop: top + space.sm }]}
+        style={[
+          styles.strip,
+          {
+            paddingTop: top + space.sm,
+            paddingLeft: space.lg + insets.left,
+            paddingRight: space.lg + insets.right,
+          },
+        ]}
         accessibilityRole="progressbar"
         accessibilityLabel={label}
         accessibilityValue={{
@@ -76,7 +85,15 @@ export function OnboardingScanStrip({ onReview }: Props) {
 
   return (
     <View
-      style={[styles.card, { paddingTop: top, minHeight: touchMin + top }]}
+      style={[
+        styles.card,
+        {
+          paddingTop: top,
+          minHeight: touchMin + top,
+          paddingLeft: space.lg + insets.left,
+          paddingRight: space.sm + insets.right,
+        },
+      ]}
       accessibilityLiveRegion="polite"
     >
       <Ionicons

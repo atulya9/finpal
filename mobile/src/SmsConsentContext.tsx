@@ -10,6 +10,7 @@ import {
 import { Modal, StyleSheet } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { SmsDisclosureScreen } from './screens/SmsDisclosureScreen'
+import { modalOrientations } from './ui/ContentColumn'
 import { needsSmsDisclosure, type SmsConsentResult } from './sms/disclosure'
 import { readSmsAccess, requestSmsAccess } from './sms/permissions'
 import { useTheme } from './ThemeContext'
@@ -95,6 +96,7 @@ export function SmsConsentProvider({ children }: { children: ReactNode }) {
       <Modal
         visible={visible}
         animationType="slide"
+        supportedOrientations={modalOrientations}
         onRequestClose={onNotNow}
         statusBarTranslucent
         navigationBarTranslucent

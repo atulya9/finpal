@@ -15,11 +15,13 @@ export function clampHole(
   rect: TourRect,
   windowW: number,
   windowH: number,
-  insets: { top: number; bottom: number },
+  insets: { top: number; bottom: number; left?: number; right?: number },
 ): TourRect {
-  const x = Math.max(space.xs, rect.x - HOLE_PAD)
+  const leftInset = insets.left ?? 0
+  const rightInset = insets.right ?? 0
+  const x = Math.max(leftInset + space.xs, rect.x - HOLE_PAD)
   const y = Math.max(insets.top + space.xs, rect.y - HOLE_PAD)
-  const right = Math.min(windowW - space.xs, rect.x + rect.width + HOLE_PAD)
+  const right = Math.min(windowW - rightInset - space.xs, rect.x + rect.width + HOLE_PAD)
   const bottom = Math.min(windowH - insets.bottom - space.xs, rect.y + rect.height + HOLE_PAD)
   return {
     x,

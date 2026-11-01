@@ -175,8 +175,9 @@ jobs:
           mkdir -p release-artifacts
           mv mobile/android/app/build/outputs/apk/release/app-release.apk "release-artifacts/finpal-$VERSION.apk"
           mv mobile/android/app/build/outputs/bundle/release/app-release.aab "release-artifacts/finpal-$VERSION.aab"
+          cp mobile/android/app/build/outputs/mapping/release/mapping.txt "release-artifacts/finpal-$VERSION-mapping.txt"
           cd release-artifacts
-          sha256sum "finpal-$VERSION.apk" "finpal-$VERSION.aab" > SHA256SUMS.txt
+          sha256sum "finpal-$VERSION.apk" "finpal-$VERSION.aab" "finpal-$VERSION-mapping.txt" > SHA256SUMS.txt
 
       - name: Publish GitHub Release
         if: github.event_name == 'push'
@@ -188,6 +189,7 @@ jobs:
           files: |
             release-artifacts/*.apk
             release-artifacts/*.aab
+            release-artifacts/*-mapping.txt
             release-artifacts/SHA256SUMS.txt
 
       - name: Upload manual build
@@ -199,6 +201,7 @@ jobs:
           path: |
             release-artifacts/*.apk
             release-artifacts/*.aab
+            release-artifacts/*-mapping.txt
             release-artifacts/SHA256SUMS.txt
 
       - name: Remove upload keystore

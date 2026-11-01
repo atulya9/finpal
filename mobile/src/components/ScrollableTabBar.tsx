@@ -10,7 +10,16 @@ export function ScrollableTabBar({ state, descriptors, navigation }: BottomTabBa
   const { colors, styles } = useThemedStyles(makeStyles)
 
   return (
-    <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+    <View
+      style={[
+        styles.wrap,
+        {
+          paddingBottom: Math.max(insets.bottom, 8),
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}
+    >
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}

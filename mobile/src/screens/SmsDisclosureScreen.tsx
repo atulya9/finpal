@@ -3,6 +3,7 @@ import { BackHandler, Platform, ScrollView, StyleSheet, Text, View } from 'react
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { SMS_DISCLOSURE } from '../sms/disclosure'
 import { font, space, type ThemeColors } from '../theme'
+import { ContentColumn } from '../ui/ContentColumn'
 import { useThemedStyles } from '../ThemeContext'
 import { Button } from '../ui'
 
@@ -28,25 +29,27 @@ export function SmsDisclosureScreen({ onAgree, onNotNow }: Props) {
   }, [onNotNow])
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
-        alwaysBounceVertical={false}
-      >
-        <Text style={styles.title} accessibilityRole="header">
-          {SMS_DISCLOSURE.title}
-        </Text>
-        {SMS_DISCLOSURE.paragraphs.map((paragraph) => (
-          <Text key={paragraph} style={styles.body}>
-            {paragraph}
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
+      <ContentColumn>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          alwaysBounceVertical={false}
+        >
+          <Text style={styles.title} accessibilityRole="header">
+            {SMS_DISCLOSURE.title}
           </Text>
-        ))}
-      </ScrollView>
-      <View style={styles.footer}>
-        <Button label={SMS_DISCLOSURE.agree} onPress={onAgree} />
-        <Button variant="secondary" label={SMS_DISCLOSURE.notNow} onPress={onNotNow} />
-      </View>
+          {SMS_DISCLOSURE.paragraphs.map((paragraph) => (
+            <Text key={paragraph} style={styles.body}>
+              {paragraph}
+            </Text>
+          ))}
+        </ScrollView>
+        <View style={styles.footer}>
+          <Button label={SMS_DISCLOSURE.agree} onPress={onAgree} />
+          <Button variant="secondary" label={SMS_DISCLOSURE.notNow} onPress={onNotNow} />
+        </View>
+      </ContentColumn>
     </SafeAreaView>
   )
 }

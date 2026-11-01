@@ -56,7 +56,7 @@ export function ToursScreen({ onBack }: Props) {
         <Text style={styles.heading}>Tours</Text>
         <Text style={styles.subheading}>Short tours on the real screen. Tap one to start.</Text>
       </View>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
         {groups.map((section) => (
           <View key={section.id} style={styles.section}>
             <Text style={styles.sectionTitle}>{section.title}</Text>
@@ -107,6 +107,7 @@ function makeStyles(colors: ThemeColors) {
       flex: 1,
       backgroundColor: colors.background,
     },
+    fill: { flex: 1 },
     header: {
       paddingHorizontal: space.lg,
       paddingTop: space.sm,

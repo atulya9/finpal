@@ -189,6 +189,7 @@ export function AccountsScreen({ onBack }: Props) {
       <TourHint place="Settings:Accounts" />
 
       <FlatList
+        style={styles.fill}
         data={accounts ?? []}
         keyExtractor={(item) => item.id}
         contentContainerStyle={accounts && accounts.length === 0 ? styles.listEmpty : styles.list}
@@ -366,6 +367,7 @@ function makeStyles(colors: ThemeColors) {
       flex: 1,
       backgroundColor: colors.background,
     },
+    fill: { flex: 1 },
     header: {
       paddingHorizontal: space.lg,
       paddingTop: space.sm,
@@ -502,6 +504,7 @@ function makeStyles(colors: ThemeColors) {
     },
     modalList: {
       flexGrow: 0,
+      flexShrink: 1,
       maxHeight: 320,
     },
     modalRow: {

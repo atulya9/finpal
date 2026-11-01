@@ -12,6 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { font, opacity, radius, space, type ThemeColors } from '../theme'
+import { ContentColumn } from '../ui/ContentColumn'
 import { useThemedStyles } from '../ThemeContext'
 import type { TrackingChoice } from '../gettingStarted'
 
@@ -41,52 +42,56 @@ export function WelcomeScreen({ onChoose, busy = false }: Props) {
   }, [busy, onChoose])
 
   return (
-    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.hero}>
-          <View style={styles.markWrap}>
-            <Image
-              source={require('../../assets/icon.png')}
-              style={styles.mark}
-              resizeMode="cover"
-              accessibilityLabel="Finpal"
-              accessibilityIgnoresInvertColors
-            />
-          </View>
-          <Text style={styles.title} accessibilityRole="header">
-            Welcome to Finpal
-          </Text>
-          <Text style={styles.body}>
-            Keep track of everyday expenses.{'\n'}
-            Everything stays on this phone.
-          </Text>
-        </View>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom', 'left', 'right']}>
+      <ContentColumn>
+        <ScrollView style={styles.flex} contentContainerStyle={styles.scrollGrow}>
+          <View style={styles.scroll}>
+            <View style={styles.hero}>
+              <View style={styles.markWrap}>
+                <Image
+                  source={require('../../assets/icon.png')}
+                  style={styles.mark}
+                  resizeMode="cover"
+                  accessibilityLabel="Finpal"
+                  accessibilityIgnoresInvertColors
+                />
+              </View>
+              <Text style={styles.title} accessibilityRole="header">
+                Welcome to Finpal
+              </Text>
+              <Text style={styles.body}>
+                Keep track of everyday expenses.{'\n'}
+                Everything stays on this phone.
+              </Text>
+            </View>
 
-        <Text style={styles.question}>How do you want to track?</Text>
-        <View style={styles.choices}>
-          <Choice
-            icon="create-outline"
-            title="Manual tracking"
-            body="Type what you spend, like 500 coffee."
-            onPress={() => onChoose('manual')}
-            disabled={busy}
-            colors={colors}
-            styles={styles}
-          />
-          {sms ? (
-            <Choice
-              icon="chatbubble-ellipses-outline"
-              title="Automatic, from bank texts"
-              body="Finpal reads bank SMS on this phone and adds them for you."
-              onPress={() => onChoose('sms')}
-              disabled={busy}
-              colors={colors}
-              styles={styles}
-            />
-          ) : null}
-        </View>
-        <Text style={styles.note}>You can change this later in Customize → Privacy.</Text>
-      </ScrollView>
+            <Text style={styles.question}>How do you want to track?</Text>
+            <View style={styles.choices}>
+              <Choice
+                icon="create-outline"
+                title="Manual tracking"
+                body="Type what you spend, like 500 coffee."
+                onPress={() => onChoose('manual')}
+                disabled={busy}
+                colors={colors}
+                styles={styles}
+              />
+              {sms ? (
+                <Choice
+                  icon="chatbubble-ellipses-outline"
+                  title="Automatic, from bank texts"
+                  body="Finpal reads bank SMS on this phone and adds them for you."
+                  onPress={() => onChoose('sms')}
+                  disabled={busy}
+                  colors={colors}
+                  styles={styles}
+                />
+              ) : null}
+            </View>
+            <Text style={styles.note}>You can change this later in Customize → Privacy.</Text>
+          </View>
+        </ScrollView>
+      </ContentColumn>
     </SafeAreaView>
   )
 }
@@ -140,6 +145,10 @@ function makeStyles(colors: ThemeColors) {
       flex: 1,
       backgroundColor: colors.background,
     },
+    flex: { flex: 1 },
+    // The scroll view is bounded; the inner column grows and centers when short,
+    // and grows past the window so a short landscape screen can scroll.
+    scrollGrow: { flexGrow: 1 },
     scroll: {
       flexGrow: 1,
       justifyContent: 'center',

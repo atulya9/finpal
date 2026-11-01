@@ -20,7 +20,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import { Ionicons } from '@expo/vector-icons'
-import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { ActivityStack, popActivityStackToHome } from './src/ActivityStack'
 import { SettingsStack } from './src/SettingsStack'
 import { ScrollableTabBar } from './src/components/ScrollableTabBar'
@@ -45,6 +45,7 @@ import { ThemeProvider, useTheme } from './src/ThemeContext'
 import { SchemaError } from './src/db/client'
 import { startAutoBackupCatchUp } from './src/backup/autoBackupDevice'
 import { darkColors, lightColors } from './src/theme'
+import { ContentColumn, sceneLayout } from './src/ui/ContentColumn'
 import type { TabParamList } from './src/navigation'
 import { recordDebugError, setDebugLogEnabled } from './src/debug/capture'
 import {
@@ -142,11 +143,15 @@ export default function App() {
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaProvider style={{ flex: 1, backgroundColor: colors.background }}>
           <StatusBar style={dark ? 'light' : 'dark'} />
-          <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
-            <Text style={{ color: colors.text, fontSize: 16, textAlign: 'center' }}>
-              {bootError}
-            </Text>
-          </View>
+          <SafeAreaView edges={['left', 'right']} style={{ flex: 1 }}>
+            <ContentColumn>
+              <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
+                <Text style={{ color: colors.text, fontSize: 16, textAlign: 'center' }}>
+                  {bootError}
+                </Text>
+              </View>
+            </ContentColumn>
+          </SafeAreaView>
         </SafeAreaProvider>
       </GestureHandlerRootView>
     )
@@ -353,6 +358,7 @@ function ThemedApp({
                 >
                   <Tab.Screen
                     name="Add"
+                    layout={sceneLayout}
                     options={{
                       title: 'Add',
                       tabBarIcon: ({ color, size }) => (

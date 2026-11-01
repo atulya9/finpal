@@ -718,6 +718,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
       >
         <ScrollView
           ref={scrollRef}
+          style={styles.flex}
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
         >

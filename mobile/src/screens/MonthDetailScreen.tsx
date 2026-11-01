@@ -215,6 +215,7 @@ export function MonthDetailScreen({
       ) : (
         <>
           <FlatList
+            style={styles.fill}
             data={rows}
             extraData={selected}
             keyExtractor={(item) => item.id}
@@ -311,6 +312,7 @@ function toCatalogs(loaded: Loaded): MonthDetailCatalogs {
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
+    fill: { flex: 1 },
     centered: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     pageHead: {
       paddingHorizontal: space.lg,

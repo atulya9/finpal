@@ -162,7 +162,9 @@ export function EntryScreen({ focusKey = 0, onSaved }: Props) {
   const touringAddRef = useRef(false)
   touringAddRef.current = touringAdd
   const { height: windowH } = useWindowDimensions()
-  const heroOffset = Math.min(56, Math.max(24, Math.round(windowH * 0.06)))
+  // 6% of a phone is already above 24. The floor only gives way under ~400dp,
+  // so a landscape or split window can still show the amount above the keyboard.
+  const heroOffset = Math.min(56, Math.max(space.sm, Math.round(windowH * 0.06)))
   const inputRef = useRef<TextInput>(null)
   const scrollRef = useRef<ScrollView>(null)
   const savingRef = useRef(false)

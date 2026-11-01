@@ -377,6 +377,7 @@ export function LabelsScreen({ onBack }: Props) {
       >
         <ScrollView
           ref={drag.scrollRef}
+          style={styles.listWrap}
           contentContainerStyle={labels && labels.length === 0 ? styles.listEmpty : styles.list}
           {...drag.scrollProps}
           keyboardShouldPersistTaps="handled"

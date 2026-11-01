@@ -261,6 +261,7 @@ export function BudgetEditorScreen({ mode, onBack, onSaved }: Props) {
         <ScrollView
           ref={scrollRef}
           innerViewRef={contentRef as RefObject<View>}
+          style={styles.flex}
           contentContainerStyle={styles.scroll}
           keyboardShouldPersistTaps="handled"
         >
