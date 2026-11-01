@@ -7,20 +7,25 @@ import {
   loadAccountRecords,
   loadCategoryRecords,
   loadLabelRecords,
+  loadPastRuleRows,
   loadSmsRules,
   saveUserSmsRules,
 } from '../storage'
 import type { AccountRecord } from '../db/accounts'
 import { newId } from '../db/util'
+import { pastOnlyNote, planRuleSave, REVIEW_RULE_NOTICE } from '../sms/pastRule'
 import {
   clauseNeedsValue,
-  clauseToRule,
   conditionsFor,
+  draftToRule,
   IF_FIELDS,
+  keptRuleNote,
+  ruleToDraft,
   summarizeRule,
   THEN_FIELDS,
   type IfField,
   type RuleClause,
+  type RuleDraft,
   type ThenField,
 } from '../sms/ruleClause'
 import type { SmsRule } from '../sms/smsRule'
@@ -38,8 +43,15 @@ const EMPTY_CLAUSE: RuleClause = {
   ifField: 'amount',
   condition: 'less',
   ifValue: '',
+  ifAccountId: '',
   thenField: 'category',
   thenValue: '',
+}
+
+const OTHER_ACCOUNT = 'other'
+
+function blankDraft(): RuleDraft {
+  return { clause: { ...EMPTY_CLAUSE }, lockIf: false, preservedWhen: {}, preservedLabel: {} }
 }
 
 const DIRECTION_VALUES = [
@@ -70,9 +82,11 @@ export function SmsRulesScreen({ onBack }: Props) {
   const [labels, setLabels] = useState<string[]>([])
   const [accounts, setAccounts] = useState<AccountRecord[]>([])
   const [formOpen, setFormOpen] = useState(false)
-  const [clause, setClause] = useState<RuleClause>(EMPTY_CLAUSE)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [draft, setDraft] = useState<RuleDraft>(blankDraft())
   const [open, setOpen] = useState<OpenMenu>(null)
   const [error, setError] = useState<string | null>(null)
+  const clause = draft.clause
 
   const reload = useCallback(async () => {
     const [nextRules, nextCategories, nextLabels, nextAccounts] = await Promise.all([
@@ -93,6 +107,14 @@ export function SmsRulesScreen({ onBack }: Props) {
     }, [reload]),
   )
 
+  const closeForm = useCallback(() => {
+    setFormOpen(false)
+    setEditingId(null)
+    setDraft(blankDraft())
+    setOpen(null)
+    setError(null)
+  }, [])
+
   useAndroidBackPress(
     useCallback(() => {
       if (open) {
@@ -100,13 +122,12 @@ export function SmsRulesScreen({ onBack }: Props) {
         return true
       }
       if (formOpen) {
-        setFormOpen(false)
-        setError(null)
+        closeForm()
         return true
       }
       onBack()
       return true
-    }, [formOpen, onBack, open]),
+    }, [closeForm, formOpen, onBack, open]),
   )
 
   const accountNames = useMemo(
@@ -149,33 +170,76 @@ export function SmsRulesScreen({ onBack }: Props) {
     [accountNames, persist, rules],
   )
 
-  const add = useCallback(() => {
-    const built = clauseToRule(clause, newId())
+  const setClause = (next: RuleClause) => setDraft((current) => ({ ...current, clause: next }))
+
+  const commit = useCallback(
+    async (next: SmsRule[]) => {
+      closeForm()
+      await persist(next)
+    },
+    [closeForm, persist],
+  )
+
+  const save = useCallback(async () => {
+    const built = draftToRule(draft, editingId ?? newId())
     if ('error' in built) {
       setError(built.error)
       return
     }
     setError(null)
-    setClause(EMPTY_CLAUSE)
+    // Every account row, merged ones included, so a keeper matches its merged texts.
+    const past = await loadPastRuleRows()
+    const plan = planRuleSave({
+      rules: rules ?? [],
+      editingId,
+      draft: built.rule,
+      rows: past.rows,
+      accounts: past.accounts,
+      nowMs: Date.now(),
+      pastId: newId(),
+    })
+    if (plan.type === 'save') {
+      await commit(plan.rules)
+      return
+    }
+    if (plan.type === 'review') {
+      Alert.alert(REVIEW_RULE_NOTICE, undefined, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Save', onPress: () => void commit(plan.rules) },
+      ])
+      return
+    }
+    Alert.alert(plan.title, undefined, [
+      { text: 'Apply to past', onPress: () => void commit(plan.past) },
+      { text: 'Only new texts', onPress: () => void commit(plan.onlyNew) },
+      { text: 'Cancel', style: 'cancel' },
+    ])
+  }, [commit, draft, editingId, rules])
+
+  const edit = (rule: SmsRule) => {
+    setDraft(ruleToDraft(rule))
+    setEditingId(rule.id)
+    setError(null)
     setOpen(null)
-    setFormOpen(false)
-    void persist([...(rules ?? []), built.rule])
-  }, [clause, persist, rules])
+    setFormOpen(true)
+  }
 
   const setIfField = (ifField: IfField) => {
     const options = conditionsFor(ifField)
-    setClause((current) => ({
-      ...current,
+    setClause({
+      ...clause,
       ifField,
-      condition: options.some((option) => option.id === current.condition)
-        ? current.condition
+      condition: options.some((option) => option.id === clause.condition)
+        ? clause.condition
         : options[0]!.id,
       ifValue: '',
-    }))
+      ifAccountId: ifField === 'account' ? (accounts[0]?.id ?? '') : '',
+    })
     setOpen(null)
   }
 
   const conditionOptions = conditionsFor(clause.ifField)
+  const kept = keptRuleNote(draft, accountNames)
   const conditionLabel =
     conditionOptions.find((option) => option.id === clause.condition)?.label ??
     conditionOptions[0]!.label
@@ -203,71 +267,107 @@ export function SmsRulesScreen({ onBack }: Props) {
             No rules yet. A new bank text still uses the built-in names.
           </Text>
         ) : null}
-        {rules?.map((rule, index) => (
-          <Card key={rule.id} style={styles.ruleCard}>
-            <Text style={styles.cardTitle}>{summarizeRule(rule, accountNames)}</Text>
-            <View style={styles.row}>
-              <IconButton
-                icon="chevron-up"
-                accessibilityLabel="Move rule up"
-                disabled={index === 0}
-                onPress={() => move(index, -1)}
-              />
-              <IconButton
-                icon="chevron-down"
-                accessibilityLabel="Move rule down"
-                disabled={!rules || index === rules.length - 1}
-                onPress={() => move(index, 1)}
-              />
-              <IconButton
-                icon="trash-outline"
-                tone="danger"
-                size={18}
-                accessibilityLabel="Delete rule"
-                onPress={() => remove(rule)}
-              />
-            </View>
-          </Card>
-        ))}
+        {rules?.map((rule, index) => {
+          const until = pastOnlyNote(rule)
+          return (
+            <Card key={rule.id} style={styles.ruleCard}>
+              {until ? (
+                <View>
+                  <Text style={[styles.cardTitle, styles.cardTitleMuted]}>
+                    {summarizeRule(rule, accountNames)}
+                  </Text>
+                  <Text style={styles.note}>{until}</Text>
+                </View>
+              ) : (
+                <Pressable
+                  onPress={() => edit(rule)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit rule"
+                >
+                  <Text style={styles.cardTitle}>{summarizeRule(rule, accountNames)}</Text>
+                </Pressable>
+              )}
+              <View style={styles.row}>
+                {until ? null : (
+                  <IconButton
+                    icon="create-outline"
+                    accessibilityLabel="Edit rule"
+                    onPress={() => edit(rule)}
+                  />
+                )}
+                <IconButton
+                  icon="chevron-up"
+                  accessibilityLabel="Move rule up"
+                  disabled={index === 0}
+                  onPress={() => move(index, -1)}
+                />
+                <IconButton
+                  icon="chevron-down"
+                  accessibilityLabel="Move rule down"
+                  disabled={!rules || index === rules.length - 1}
+                  onPress={() => move(index, 1)}
+                />
+                <IconButton
+                  icon="trash-outline"
+                  tone="danger"
+                  size={18}
+                  accessibilityLabel="Delete rule"
+                  onPress={() => remove(rule)}
+                />
+              </View>
+            </Card>
+          )
+        })}
 
         {formOpen ? (
           <Card style={styles.form}>
-            <Dropdown
-              label="If"
-              value={ifLabel}
-              open={open === 'if'}
-              onToggle={() => setOpen(open === 'if' ? null : 'if')}
-              options={IF_FIELDS}
-              onSelect={setIfField}
-            />
-            <View style={styles.field}>
-              <Text style={styles.label}>Condition</Text>
-              <View style={styles.controls}>
-                <View style={styles.control}>
-                  <Dropdown
-                    label="Condition"
-                    hideLabel
-                    value={conditionLabel}
-                    open={open === 'condition'}
-                    onToggle={() => setOpen(open === 'condition' ? null : 'condition')}
-                    options={conditionOptions}
-                    onSelect={(condition) => {
-                      setClause({ ...clause, condition })
-                      setOpen(null)
-                    }}
-                  />
-                </View>
-                <View style={styles.control}>
-                  <ClauseValue
-                    field={clause.ifField}
-                    value={clause.ifValue}
-                    open={open === 'ifValue'}
-                    onToggle={() => setOpen(open === 'ifValue' ? null : 'ifValue')}
-                    onChange={(ifValue) => setClause({ ...clause, ifValue })}
-                  />
+            {kept ? <Text style={styles.note}>{kept}</Text> : null}
+            {draft.lockIf ? null : (
+              <Dropdown
+                label="If"
+                value={ifLabel}
+                open={open === 'if'}
+                onToggle={() => setOpen(open === 'if' ? null : 'if')}
+                options={IF_FIELDS}
+                onSelect={setIfField}
+              />
+            )}
+            {draft.lockIf ? null : (
+              <View style={styles.field}>
+                <Text style={styles.label}>Condition</Text>
+                <View style={styles.controls}>
+                  <View style={styles.control}>
+                    <Dropdown
+                      label="Condition"
+                      hideLabel
+                      value={conditionLabel}
+                      open={open === 'condition'}
+                      onToggle={() => setOpen(open === 'condition' ? null : 'condition')}
+                      options={conditionOptions}
+                      onSelect={(condition) => {
+                        setClause({ ...clause, condition })
+                        setOpen(null)
+                      }}
+                    />
+                  </View>
+                  <View style={styles.control}>
+                    <ClauseValue
+                      field={clause.ifField}
+                      value={clause.ifValue}
+                      accountId={clause.ifAccountId ?? ''}
+                      accounts={accounts}
+                      open={open === 'ifValue'}
+                      onToggle={() => setOpen(open === 'ifValue' ? null : 'ifValue')}
+                      onClose={() => setOpen(null)}
+                      onChange={(ifValue) => setClause({ ...clause, ifValue })}
+                      onAccount={(ifAccountId, ifValue) =>
+                        setClause({ ...clause, ifAccountId, ifValue })
+                      }
+                    />
+                  </View>
                 </View>
               </View>
-            </View>
+            )}
             <View style={styles.field}>
               <Text style={styles.label}>Then</Text>
               <View style={styles.controls}>
@@ -293,6 +393,7 @@ export function SmsRulesScreen({ onBack }: Props) {
                       open={open === 'thenValue'}
                       accounts={accounts}
                       onToggle={() => setOpen(open === 'thenValue' ? null : 'thenValue')}
+                      onClose={() => setOpen(null)}
                       onChange={(thenValue) => setClause({ ...clause, thenValue })}
                     />
                   </View>
@@ -311,14 +412,31 @@ export function SmsRulesScreen({ onBack }: Props) {
               />
             </View>
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Button label="Save rule" onPress={add} accessibilityLabel="Save rule" />
+            <View style={styles.controls}>
+              <View style={styles.control}>
+                <Button
+                  label="Cancel"
+                  variant="secondary"
+                  onPress={closeForm}
+                  accessibilityLabel="Cancel"
+                />
+              </View>
+              <View style={styles.control}>
+                <Button
+                  label="Save rule"
+                  onPress={() => void save()}
+                  accessibilityLabel="Save rule"
+                />
+              </View>
+            </View>
           </Card>
         ) : (
           <Button
             label="Add a rule"
             onPress={() => {
               setError(null)
-              setClause(EMPTY_CLAUSE)
+              setEditingId(null)
+              setDraft(blankDraft())
               setOpen(null)
               setFormOpen(true)
             }}
@@ -333,16 +451,61 @@ export function SmsRulesScreen({ onBack }: Props) {
 function ClauseValue({
   field,
   value,
+  accountId,
+  accounts,
   open,
   onToggle,
+  onClose,
   onChange,
+  onAccount,
 }: {
   field: IfField
   value: string
+  accountId: string
+  accounts: readonly AccountRecord[]
   open: boolean
   onToggle: () => void
+  onClose: () => void
   onChange: (value: string) => void
+  onAccount: (accountId: string, digits: string) => void
 }) {
+  const { styles } = useThemedStyles(makeStyles)
+  if (field === 'account') {
+    const known = accounts.some((account) => account.id === accountId)
+    const options = [
+      ...(accountId && !known ? [{ id: accountId, label: 'Chosen account' }] : []),
+      ...accounts.map((account) => ({ id: account.id, label: accountTitle(account) })),
+      { id: OTHER_ACCOUNT, label: 'Other — account ending…' },
+    ]
+    const selectedId = accountId || OTHER_ACCOUNT
+    const selected = options.find((option) => option.id === selectedId)?.label ?? 'Choose'
+    return (
+      <View style={styles.field}>
+        <Dropdown
+          label="Account"
+          hideLabel
+          value={selected}
+          open={open}
+          onToggle={onToggle}
+          options={options}
+          onSelect={(id) => {
+            if (id === OTHER_ACCOUNT) onAccount('', value)
+            else onAccount(id, '')
+            onClose()
+          }}
+        />
+        {accountId ? null : (
+          <TextValue
+            label="Account ending"
+            value={value}
+            placeholder="1111"
+            keyboard="number-pad"
+            onChange={onChange}
+          />
+        )}
+      </View>
+    )
+  }
   if (field === 'direction') {
     return (
       <Dropdown
@@ -352,7 +515,10 @@ function ClauseValue({
         open={open}
         onToggle={onToggle}
         options={DIRECTION_VALUES}
-        onSelect={onChange}
+        onSelect={(id) => {
+          onChange(id)
+          onClose()
+        }}
       />
     )
   }
@@ -365,23 +531,19 @@ function ClauseValue({
         open={open}
         onToggle={onToggle}
         options={INSTRUMENT_VALUES}
-        onSelect={onChange}
+        onSelect={(id) => {
+          onChange(id)
+          onClose()
+        }}
       />
     )
   }
-  const numeric = field === 'amount' || field === 'account'
   return (
     <TextValue
-      label={
-        field === 'amount'
-          ? 'Amount in rupees'
-          : field === 'account'
-            ? 'Account ending'
-            : 'Match text'
-      }
+      label={field === 'amount' ? 'Amount in rupees' : 'Match text'}
       value={value}
       placeholder={placeholderFor(field)}
-      keyboard={numeric ? (field === 'amount' ? 'decimal-pad' : 'number-pad') : 'default'}
+      keyboard={field === 'amount' ? 'decimal-pad' : 'default'}
       onChange={onChange}
     />
   )
@@ -393,6 +555,7 @@ function ThenValue({
   open,
   accounts,
   onToggle,
+  onClose,
   onChange,
 }: {
   field: ThenField
@@ -400,6 +563,7 @@ function ThenValue({
   open: boolean
   accounts: readonly AccountRecord[]
   onToggle: () => void
+  onClose: () => void
   onChange: (value: string) => void
 }) {
   if (field === 'account') {
@@ -415,6 +579,7 @@ function ThenValue({
         options={options.length > 0 ? options : [{ id: '', label: 'No accounts yet' }]}
         onSelect={(id) => {
           if (id) onChange(id)
+          onClose()
         }}
       />
     )
@@ -570,6 +735,7 @@ function makeStyles(colors: ThemeColors) {
     note: { fontSize: font.small, color: colors.textMuted, lineHeight: 20 },
     ruleCard: { padding: space.md, gap: space.sm },
     cardTitle: { fontSize: font.body, color: colors.text, fontWeight: '600' },
+    cardTitleMuted: { color: colors.textMuted },
     row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
     form: { padding: space.md, gap: space.md },
     controls: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },

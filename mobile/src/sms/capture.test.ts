@@ -484,4 +484,549 @@ describe('decideSmsCapture', () => {
       ),
     ).toEqual({ type: 'skip' })
   })
+
+  const at = 1_800_000_000_000
+  const canaraPaid = `Rs.250.00 paid thru A/C XX4321 on 3-2-26 to RAMESH KUMAR, UPI Ref 612345678901. If not done, SMS BLOCKUPI to 9901771222.-Canara Bank`
+  const canaraPlain = `An amount of INR 250.00 has been DEBITED to your account XXXX4321 on 03/02/2026. Total Avail.bal INR 12,345.67. - Canara Bank`
+
+  it('attaches a plain credit to the referenced credit', () => {
+    const decision = decideSmsCapture(
+      {
+        id: 'plain-cr',
+        receivedAt: at + 60_000,
+        sender: 'VM-CANBNK-S',
+        body: 'An amount of INR 250.00 has been CREDITED to your account XXXXX54321 on 03/02/2026. Total Avail.bal INR 12,345.67. - Canara Bank',
+      },
+      [],
+      [
+        row({
+          id: 'ref-cr',
+          kind: 'income',
+          direction: 'credit',
+          amountPaise: 25_000,
+          accountLast4: '4321',
+          institution: 'canara',
+          upiRef: '612345678903',
+          instrument: 'upi',
+          receivedAt: at,
+          messages: [
+            {
+              id: 'ref-msg',
+              sender: 'VM-CANBNK-S',
+              body: 'Your a/c no. XX4321 has been credited with Rs.250.00 on 3/2/26 9:15 PM from a/c no. XX8765 (UPI Ref no 612345678903)-Canara Bank',
+              receivedAt: at,
+              source: 'live',
+            },
+          ],
+        }),
+      ],
+    )
+    expect(decision).toMatchObject({
+      type: 'attach',
+      id: 'ref-cr',
+      balanceAfterPaise: 1_234_567,
+    })
+  })
+
+  it('does not merge a plain alert on a different rail', () => {
+    const decision = decideSmsCapture(
+      {
+        id: 'plain-imps',
+        receivedAt: at + 60_000,
+        sender: 'VM-CANBNK-S',
+        body: 'An amount of INR 250.00 has been DEBITED to your account XXXXX54321 on 03/02/2026 by IMPS. Total Avail.bal INR 100.00. - Canara Bank',
+      },
+      [],
+      [
+        row({
+          id: 'upi-pay',
+          kind: 'spend',
+          direction: 'debit',
+          amountPaise: 25_000,
+          accountLast4: '4321',
+          institution: 'canara',
+          upiRef: '612345678901',
+          instrument: 'upi',
+          receivedAt: at,
+          messages: [
+            {
+              id: 'paid',
+              sender: 'VM-CANBNK-S',
+              receivedAt: at,
+              source: 'live',
+              body: canaraPaid,
+            },
+          ],
+        }),
+      ],
+    )
+    expect(decision.type).toBe('insert')
+  })
+
+  it('does not fold another payee or a transfer row into a duplicate alert', () => {
+    const transfer = row({
+      id: 'xfer',
+      kind: 'transfer',
+      direction: 'debit',
+      amountPaise: 25_000,
+      accountLast4: '4321',
+      counterpartyLast4: '2222',
+      institution: 'canara',
+      upiRef: '612345678901',
+      instrument: 'upi',
+      receivedAt: at,
+      messages: [
+        {
+          id: 'paid',
+          sender: 'VM-CANBNK-S',
+          receivedAt: at,
+          source: 'live',
+          body: canaraPaid,
+        },
+      ],
+    })
+    expect(
+      decideSmsCapture(
+        {
+          id: 'other-payee',
+          receivedAt: at + 30_000,
+          sender: 'VM-CANBNK-S',
+          body: 'Rs.250.00 paid thru A/C XX4321 on 3-2-26 to OTHER SHOP, UPI Ref 612345678999. If not done, SMS BLOCKUPI to 9901771222.-Canara Bank',
+        },
+        [],
+        [transfer],
+      ).type,
+    ).toBe('insert')
+    expect(
+      decideSmsCapture(
+        {
+          id: 'shop',
+          receivedAt: at + 30_000,
+          sender: 'VM-CANBNK-S',
+          body: 'Rs.250.00 debited from A/c XX4321 at SHOP.',
+        },
+        [],
+        [transfer],
+      ).type,
+    ).toBe('insert')
+  })
+
+  it('does not replace a user-edited row that names another account', () => {
+    const decision = decideSmsCapture(
+      {
+        id: 'paid',
+        receivedAt: at + 60_000,
+        sender: 'VM-CANBNK-S',
+        body: canaraPaid,
+      },
+      [],
+      [
+        row({
+          id: 'edited',
+          kind: 'spend',
+          direction: 'debit',
+          amountPaise: 25_000,
+          accountLast4: '4321',
+          counterpartyLast4: '9999',
+          institution: 'canara',
+          instrument: 'other',
+          receivedAt: at,
+        }),
+      ],
+    )
+    expect(decision.type).toBe('insert')
+  })
+
+  it('keeps the fuller account tail when a referenced alert replaces the plain one', () => {
+    const decision = decideSmsCapture(
+      {
+        id: 'short-mask',
+        receivedAt: at + 60_000,
+        sender: 'VM-CANBNK-S',
+        body: 'Rs.250.00 paid thru A/C XX321 on 3-2-26 to RAMESH KUMAR, UPI Ref 612345678901. If not done, SMS BLOCKUPI to 9901771222.-Canara Bank',
+      },
+      [],
+      [
+        row({
+          id: 'plain',
+          kind: 'spend',
+          direction: 'debit',
+          amountPaise: 25_000,
+          accountLast4: '4321',
+          institution: 'canara',
+          instrument: 'other',
+          receivedAt: at,
+          messages: [
+            {
+              id: 'debited',
+              sender: 'VM-CANBNK-S',
+              receivedAt: at,
+              source: 'live',
+              body: canaraPlain,
+            },
+          ],
+        }),
+      ],
+    )
+    expect(decision).toMatchObject({
+      type: 'replace',
+      id: 'plain',
+      promote: true,
+      book: { accountLast4: '4321', upiRef: '612345678901', merchant: 'RAMESH KUMAR' },
+    })
+  })
+
+  it('does not copy a credit-leg balance onto a transfer', () => {
+    const decision = decideSmsCapture(
+      {
+        id: 'plain-credit',
+        receivedAt: at + 60_000,
+        sender: 'JD-ICICIB-T',
+        body: 'Rs.5,000.00 credited to A/c XX2222. Avl Bal Rs.20,000.00.',
+      },
+      accounts,
+      [
+        row({
+          id: 'xfer',
+          kind: 'transfer',
+          direction: 'debit',
+          amountPaise: 500_000,
+          accountLast4: '1111',
+          counterpartyLast4: '2222',
+          institution: 'hdfc',
+          upiRef: '123456789012',
+          instrument: 'imps',
+          receivedAt: at,
+          messages: [
+            {
+              id: 'debit-leg',
+              sender: 'VM-HDFCBK-S',
+              receivedAt: at,
+              source: 'live',
+              body: 'Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS Ref 123456789012.',
+            },
+            {
+              id: 'credit-leg',
+              sender: 'JD-ICICIB-T',
+              receivedAt: at,
+              source: 'live',
+              body: 'Rs.5,000.00 credited to A/c XX2222. IMPS Ref 123456789012.',
+            },
+          ],
+        }),
+      ],
+    )
+    expect(decision).toMatchObject({ type: 'attach', id: 'xfer', balanceAfterPaise: null })
+  })
+
+  it('keeps a source-account balance when a plain debit joins a transfer', () => {
+    const decision = decideSmsCapture(
+      {
+        id: 'plain-debit',
+        receivedAt: at + 60_000,
+        sender: 'VM-CANBNK-S',
+        body: canaraPlain,
+      },
+      [],
+      [
+        row({
+          id: 'xfer',
+          kind: 'transfer',
+          direction: 'debit',
+          amountPaise: 25_000,
+          accountLast4: '4321',
+          counterpartyLast4: '2222',
+          institution: 'canara',
+          upiRef: '612345678901',
+          instrument: 'upi',
+          receivedAt: at,
+          messages: [
+            {
+              id: 'paid',
+              sender: 'VM-CANBNK-S',
+              receivedAt: at,
+              source: 'live',
+              body: canaraPaid,
+            },
+          ],
+        }),
+      ],
+    )
+    expect(decision).toMatchObject({ type: 'attach', id: 'xfer', balanceAfterPaise: 1_234_567 })
+  })
+
+  it('pairs a plain-and-referenced debit with the later credit leg', () => {
+    const decision = decideSmsCapture(
+      {
+        id: 'credit-leg',
+        receivedAt: at + 90_000,
+        sender: 'JD-ICICIB-T',
+        body: 'Rs.250.00 credited to A/c XX2222 from A/c XX4321. UPI Ref 612345678901.',
+      },
+      [
+        { id: 'canara', last4: '4321', iconKey: 'canara', type: 'bank' },
+        { id: 'icici', last4: '2222', iconKey: 'icici', type: 'bank' },
+      ],
+      [
+        row({
+          id: 'spend',
+          kind: 'spend',
+          direction: 'debit',
+          amountPaise: 25_000,
+          accountLast4: '4321',
+          institution: 'canara',
+          upiRef: '612345678901',
+          instrument: 'upi',
+          receivedAt: at,
+          messages: [
+            {
+              id: 'plain',
+              sender: 'VM-CANBNK-S',
+              receivedAt: at,
+              source: 'live',
+              body: canaraPlain,
+            },
+            {
+              id: 'paid',
+              sender: 'VM-CANBNK-S',
+              receivedAt: at + 30_000,
+              source: 'live',
+              body: canaraPaid,
+            },
+          ],
+        }),
+      ],
+    )
+    expect(decision).toMatchObject({
+      type: 'replace',
+      id: 'spend',
+      book: { kind: 'transfer', accountLast4: '4321', counterpartyLast4: '2222' },
+    })
+  })
+
+  for (const paidFirst of [true, false]) {
+    it(`combines both debit alerts before pairing the credit leg (${paidFirst ? 'paid' : 'plain'} first)`, () => {
+      const plain = {
+        id: 'plain',
+        sender: 'VM-CANBNK-S',
+        receivedAt: paidFirst ? at + 30_000 : at,
+        source: 'live' as const,
+        body: canaraPlain,
+      }
+      const paid = {
+        id: 'paid',
+        sender: 'VM-CANBNK-S',
+        receivedAt: paidFirst ? at : at + 30_000,
+        source: 'live' as const,
+        body: canaraPaid,
+      }
+      const decision = decideSmsCapture(
+        {
+          id: 'credit-leg',
+          receivedAt: at + 90_000,
+          sender: 'JD-ICICIB-T',
+          // No reference: the debit legs must supply it.
+          body: 'Rs.250.00 credited to A/c XX2222 from A/c XX4321.',
+        },
+        [
+          { id: 'canara', last4: '4321', iconKey: 'canara', type: 'bank' },
+          { id: 'icici', last4: '2222', iconKey: 'icici', type: 'bank' },
+        ],
+        [
+          row({
+            id: 'spend',
+            kind: 'spend',
+            direction: 'debit',
+            amountPaise: 25_000,
+            accountLast4: '4321',
+            institution: 'canara',
+            upiRef: '612345678901',
+            instrument: 'upi',
+            receivedAt: at,
+            messages: paidFirst ? [paid, plain] : [plain, paid],
+          }),
+        ],
+      )
+      expect(decision).toMatchObject({
+        type: 'replace',
+        id: 'spend',
+        book: {
+          kind: 'transfer',
+          accountLast4: '4321',
+          counterpartyLast4: '2222',
+          instrument: 'upi',
+          upiRef: '612345678901',
+          balanceAfterPaise: 1_234_567,
+        },
+      })
+    })
+  }
+
+  it('does not carry a credit balance onto a transfer when a referenced credit replaces a plain one', () => {
+    const decision = decideSmsCapture(
+      {
+        id: 'ref-credit',
+        receivedAt: at + 60_000,
+        sender: 'JD-ICICIB-T',
+        body: 'Rs.250.00 credited to A/c XX2222 from A/c XX4321. UPI Ref 612345678901.',
+      },
+      [
+        { id: 'canara', last4: '4321', iconKey: 'canara', type: 'bank' },
+        { id: 'icici', last4: '2222', iconKey: 'icici', type: 'bank' },
+      ],
+      [
+        row({
+          id: 'income',
+          kind: 'income',
+          direction: 'credit',
+          amountPaise: 25_000,
+          accountLast4: '2222',
+          institution: 'icici',
+          receivedAt: at,
+          messages: [
+            {
+              id: 'plain-credit',
+              sender: 'JD-ICICIB-T',
+              receivedAt: at,
+              source: 'live',
+              body: 'Rs.250.00 credited to A/c XX2222. Avl Bal Rs.20,000.00.',
+            },
+          ],
+        }),
+      ],
+    )
+    expect(decision).toMatchObject({
+      type: 'replace',
+      id: 'income',
+      promote: true,
+      book: { kind: 'transfer', balanceAfterPaise: null },
+    })
+  })
+  it('does not promote a reference another open row already holds', () => {
+    // The referenced credit leg arrived first and holds the UPI reference. Writing
+    // it onto the plain debit row would break the unique upi_ref index.
+    const decision = decideSmsCapture(
+      {
+        id: 'ref-debit',
+        receivedAt: at + 90_000,
+        sender: 'VM-CANBNK-S',
+        body: 'Rs.250.00 paid thru A/C XX4321 on 3-2-26 to RAMESH KUMAR, UPI Ref 612345678901. If not done, SMS BLOCKUPI to 9901771222.-Canara Bank',
+      },
+      [],
+      [
+        row({
+          id: 'ref-credit',
+          kind: 'income',
+          direction: 'credit',
+          amountPaise: 25_000,
+          accountLast4: '2222',
+          institution: 'icici',
+          upiRef: '612345678901',
+          instrument: 'upi',
+          receivedAt: at,
+          messages: [
+            {
+              id: 'credit-msg',
+              sender: 'JD-ICICIB-T',
+              receivedAt: at,
+              source: 'live',
+              body: 'Rs.250.00 credited to A/c XX2222. UPI Ref 612345678901.',
+            },
+          ],
+        }),
+        row({
+          id: 'plain',
+          kind: 'spend',
+          direction: 'debit',
+          amountPaise: 25_000,
+          accountLast4: '4321',
+          institution: 'canara',
+          instrument: 'other',
+          receivedAt: at + 60_000,
+          messages: [
+            {
+              id: 'debited',
+              sender: 'VM-CANBNK-S',
+              receivedAt: at + 60_000,
+              source: 'live',
+              body: canaraPlain,
+            },
+          ],
+        }),
+      ],
+    )
+    expect(decision).not.toMatchObject({ type: 'replace', id: 'plain' })
+  })
+
+  it('promotes onto a plain row the user turned into a transfer', () => {
+    const decision = decideSmsCapture(
+      {
+        id: 'ref-debit',
+        receivedAt: at + 60_000,
+        sender: 'VM-CANBNK-S',
+        body: 'Rs.250.00 paid thru A/C XX4321 on 3-2-26 to RAMESH KUMAR, UPI Ref 612345678901. If not done, SMS BLOCKUPI to 9901771222.-Canara Bank',
+      },
+      [],
+      [
+        row({
+          id: 'plain',
+          kind: 'transfer',
+          direction: 'debit',
+          amountPaise: 25_000,
+          accountLast4: '4321',
+          institution: 'canara',
+          instrument: 'other',
+          receivedAt: at,
+          messages: [
+            {
+              id: 'debited',
+              sender: 'VM-CANBNK-S',
+              receivedAt: at,
+              source: 'live',
+              body: canaraPlain,
+            },
+          ],
+        }),
+      ],
+    )
+    expect(decision).toMatchObject({ type: 'replace', id: 'plain', promote: true })
+  })
+
+  it('keeps the plain credit account on the destination side of a promoted transfer', () => {
+    const decision = decideSmsCapture(
+      {
+        id: 'ref-credit',
+        receivedAt: at + 60_000,
+        sender: 'JD-ICICIB-T',
+        body: 'Rs.250.00 credited to A/c XX2222 from own account. UPI Ref 612345678901.',
+      },
+      [{ id: 'icici', last4: '2222', iconKey: 'icici', type: 'bank' }],
+      [
+        row({
+          id: 'income',
+          kind: 'income',
+          direction: 'credit',
+          amountPaise: 25_000,
+          accountLast4: '2222',
+          institution: 'icici',
+          receivedAt: at,
+          messages: [
+            {
+              id: 'plain-credit',
+              sender: 'JD-ICICIB-T',
+              receivedAt: at,
+              source: 'live',
+              body: 'Rs.250.00 credited to A/c XX2222. Avl Bal Rs.20,000.00.',
+            },
+          ],
+        }),
+      ],
+    )
+    expect(decision).toMatchObject({
+      type: 'replace',
+      id: 'income',
+      promote: true,
+      book: { kind: 'transfer', accountLast4: null, counterpartyLast4: '2222' },
+    })
+  })
 })

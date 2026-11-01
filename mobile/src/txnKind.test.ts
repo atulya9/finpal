@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  accountChangedByPerson,
   addLabelForPurpose,
   applyAccountSides,
   countsAsIncome,
@@ -141,6 +142,26 @@ describe('classificationForPurpose', () => {
       counterpartyLast4: '1111',
     })
     expect(classificationForPurpose(transfer, 'income')).toEqual(credit)
+  })
+
+  it('does not treat a purpose swap as an account the person picked', () => {
+    const transfer = classificationForPurpose(credit, 'transfer')
+    expect(
+      accountChangedByPerson(credit, {
+        kind: transfer.kind,
+        direction: transfer.direction,
+        accountId: transfer.accountId,
+        counterpartyAccountId: transfer.counterpartyAccountId,
+      }),
+    ).toBe(false)
+    expect(
+      accountChangedByPerson(credit, {
+        kind: 'income',
+        direction: 'credit',
+        accountId: 'wallet',
+        counterpartyAccountId: null,
+      }),
+    ).toBe(true)
   })
   it.each(['spend', 'income'] as const)(
     'retains the known account when a one-sided transfer becomes %s',

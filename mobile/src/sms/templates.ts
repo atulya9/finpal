@@ -31,9 +31,9 @@ export type TemplateHit = {
 }
 
 /**
- * Wordings that would be unsafe as global verbs.
- * "INR … sent" is HDFC. "Spent INR" before the account is Axis.
- * The same sentence from another bank falls through to the shared grammar.
+ * Shapes that stay sender-scoped.
+ * "INR … sent" is HDFC. Axis puts the card number between Spent and the amount.
+ * Verb-first "spent Rs/INR" for every bank is shared grammar in parseSms.
  */
 export const SMS_TEMPLATES: readonly SmsTemplate[] = [
   {

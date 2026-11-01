@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { accountConditionMatches, type RuleAccountRef } from './accountRule'
 import { merchantHit, merchantTokens, type MerchantHit } from './merchantIdentity'
 import { ruleMatches } from './enrich'
 import { senderMatchesPrefix, type SenderClass } from './sender'
@@ -8,13 +9,18 @@ import type { SmsEnrichmentFacts, SmsRule, SmsRuleWhen } from './smsRule'
  * Matcher from before SMS conditions shared Filter facets.
  * Kept inline so a drift in `ruleMatches` fails even if both copies are "updated".
  */
-function legacyRuleMatches(rule: SmsRule, facts: SmsEnrichmentFacts): MerchantHit | null {
+function legacyRuleMatches(
+  rule: SmsRule,
+  facts: SmsEnrichmentFacts,
+  accounts: readonly RuleAccountRef[] = [],
+): MerchantHit | null {
   function specificity(when: SmsRuleWhen): number {
     let count = 0
     if (when.senderPrefixes && when.senderPrefixes.length > 0) count += 1
     if (when.merchantContains && when.merchantContains.length > 0) count += 1
     if (when.merchantIs?.trim()) count += 1
     if (when.accountLast4) count += 1
+    if (when.accountId?.trim()) count += 1
     if (when.direction) count += 1
     if (when.instrument) count += 1
     if (when.amountMinPaise != null) count += 1
@@ -52,6 +58,9 @@ function legacyRuleMatches(rule: SmsRule, facts: SmsEnrichmentFacts): MerchantHi
     const wanted = when.accountLast4.replace(/\D/g, '')
     const got = facts.accountLast4?.replace(/\D/g, '') ?? ''
     if (!wanted || got !== wanted) return null
+  }
+  if (when.accountId?.trim() && !accountConditionMatches(when.accountId, facts, accounts)) {
+    return null
   }
   if (when.direction && facts.direction !== when.direction) return null
   if (when.instrument && facts.instrument !== when.instrument) return null
@@ -102,7 +111,12 @@ function rule(when: SmsRuleWhen): SmsRule {
 
 const amount = 50000
 
-const cases: { name: string; when: SmsRuleWhen; facts?: Partial<SmsEnrichmentFacts> }[] = [
+const cases: {
+  name: string
+  when: SmsRuleWhen
+  facts?: Partial<SmsEnrichmentFacts>
+  accounts?: readonly RuleAccountRef[]
+}[] = [
   { name: 'no conditions', when: {} },
   { name: 'empty merchant list', when: { merchantContains: [] } },
   { name: 'empty sender list', when: { senderPrefixes: [] } },
@@ -270,12 +284,50 @@ const cases: { name: string; when: SmsRuleWhen; facts?: Partial<SmsEnrichmentFac
       instrument: 'upi',
     },
   },
+  {
+    name: 'saved account id',
+    when: { accountId: 'acct:1' },
+    facts: { accountId: 'acct:1' },
+    accounts: [{ id: 'acct:1', last4: '1234', iconKey: 'hdfc', type: 'bank' }],
+  },
+  {
+    name: 'saved account id miss',
+    when: { accountId: 'acct:1' },
+    facts: { accountId: 'acct:2', accountLast4: '1234' },
+    accounts: [{ id: 'acct:1', last4: '1234', iconKey: 'hdfc', type: 'bank' }],
+  },
+  {
+    name: 'saved account last 4 before linking',
+    when: { accountId: 'acct:1' },
+    facts: { accountLast4: '1234', accountIconKey: 'hdfc', creditCard: false },
+    accounts: [{ id: 'acct:1', last4: '1234', iconKey: 'hdfc', type: 'bank' }],
+  },
+  {
+    name: 'account without last 4 matches only by id',
+    when: { accountId: 'wallet' },
+    facts: { accountId: 'wallet' },
+    accounts: [{ id: 'wallet', last4: null, type: 'wallet' }],
+  },
+  {
+    name: 'account without last 4 misses a suffix',
+    when: { accountId: 'wallet' },
+    facts: { accountLast4: '1234' },
+    accounts: [{ id: 'wallet', last4: null, type: 'wallet' }],
+  },
+  {
+    name: 'last 4 does not cross banks',
+    when: { accountId: 'icici' },
+    facts: { accountLast4: '1234', accountIconKey: 'hdfc', creditCard: false },
+    accounts: [{ id: 'icici', last4: '1234', iconKey: 'icici', type: 'bank' }],
+  },
 ]
 
 describe('ruleMatches parity', () => {
-  it.each(cases)('$name', ({ when, facts: partial }) => {
+  it.each(cases)('$name', ({ when, facts: partial, accounts }) => {
     const row = facts(partial)
-    expect(ruleMatches(rule(when), row)).toEqual(legacyRuleMatches(rule(when), row))
+    expect(ruleMatches(rule(when), row, accounts)).toEqual(
+      legacyRuleMatches(rule(when), row, accounts),
+    )
   })
 
   it('covers both hits and misses', () => {

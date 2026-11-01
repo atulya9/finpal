@@ -14,7 +14,8 @@ internal object BankAlert {
     """(?i)(?:(?:rs\.?|inr|₹)\s*\d|\b(?:debited|credited|spent|withdrawn|received|transferred|purchase|paid)\b)""",
   )
 
-  /** Exact registered headers. A brand prefix alone is not enough. Mirrors `sender.ts`. */
+  /** Exact registered headers. A brand prefix alone is not enough. Equals `BANK_HEADERS` in
+   * `sender.ts`; `sender.test.ts` fails when the two drift. */
   private val headers = setOf(
     "HDFC", "HDFCBK", "HDFCBANK", "HDFCBN",
     "ICICI", "ICICIB", "ICICIBK", "ICICIBANK", "ICICIT", "ICICIS", "ICICIO", "ICICBK", "ICIBNK", "ICBANK",
@@ -25,7 +26,7 @@ internal object BankAlert {
     "IDFC", "IDFCBK", "IDFCFB", "IDFCIT", "IDFCTS", "IDFCCM",
     "YESBNK", "YESBK",
     "INDUS", "INDUSA", "INDUSB", "INDUSO",
-    "PNBBNK", "PNBSMS", "PNBINB",
+    "PNBBNK", "PNBSMS", "PNBINB", "PNBCCD",
     "BOBSMS", "BOBTXN", "BOBIBK", "BARB", "BARBSM", "BARBNK",
     "CANBNK", "CNRBNK", "CAANBK",
     "UNIONB", "UBISMS", "UBIN", "UBINBK",
@@ -39,6 +40,17 @@ internal object BankAlert {
     "RBLBNK", "RBLCRD",
     "AMEX", "AMEXIN", "AMEXBK",
     "ONECRD", "PAYTMB", "AUBANK",
+    "SBMIND", "SBMBNK",
+    // TRAI header list of 16 Jun 2020: PSU, private, small finance, payments and foreign banks.
+    "CENTBK", "CBIOTP", "IOBANK", "IOBBNK", "IOBATM", "UCOBNK", "MAHABK", "PSBANK", "IDBIBK",
+    "BDNSMS", "SIBSMS", "SIBCNP", "CUBANK", "CUBLTD", "KVBANK", "KTKBNK", "KBLBNK", "CSBBNK",
+    "DCBBNK", "DHANBK", "JKBANK",
+    "EQUTAS", "EQBANK", "UJJIVN", "UJVNBP", "JANABK", "JANATX", "ESAFSF", "ESAFPB", "SSBFNK",
+    "UTKSFB", "UTKBNK", "AUBMSG", "AUBSMS",
+    "AIRBNK", "IPBMSG", "IPBOTP", "FINOPB", "FINOBK", "NSDLPB",
+    "DEUTBK",
+    "SVCTXN", "SVCINF", "TJSBNK", "ACBLBK", "KCBANK",
+    "SLCEIT",
   )
 
   fun admit(sender: String, body: String): String? {

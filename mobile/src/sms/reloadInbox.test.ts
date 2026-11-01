@@ -2,7 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { SCHEMA_SQL } from '../db/schema'
+import { MIGRATION_25_SQL, MIGRATION_26_SQL, SCHEMA_SQL } from '../db/schema'
 import { applyIncomingSms } from './applySms'
 import {
   countSmsLedger,
@@ -47,6 +47,8 @@ beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = ON')
   sqlite.exec(SCHEMA_SQL)
+  sqlite.exec(MIGRATION_25_SQL)
+  sqlite.exec(MIGRATION_26_SQL)
   state.db = adapter()
 })
 

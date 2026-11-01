@@ -75,6 +75,56 @@ describe('enrichSms', () => {
     })
   })
 
+  it('keeps a payment service unnamed as a shop, and prefers the shop it prefixes', () => {
+    expect(enrichSms({ ...facts, merchant: 'RAZORPAY' }, [])).toMatchObject({
+      displayMerchant: 'Razorpay',
+      categoryName: null,
+      merchantId: 'merchant:razorpay',
+      merchantKey: 'raw:RAZORPAY',
+      fields: {
+        category: {
+          confidence: 'unknown',
+          reason: 'Payment service; the bank text does not name the shop',
+        },
+      },
+    })
+    expect(enrichSms({ ...facts, merchant: 'CASHFREE PAYMENTS' }, [])).toMatchObject({
+      displayMerchant: 'Cashfree',
+      categoryName: null,
+      merchantKey: 'raw:CASHFREE PAYMENTS',
+    })
+    expect(enrichSms({ ...facts, merchant: 'PAYU PAYMENTS' }, [])).toMatchObject({
+      displayMerchant: 'PayU',
+      categoryName: null,
+      merchantKey: 'raw:PAYU PAYMENTS',
+    })
+    expect(enrichSms({ ...facts, merchant: 'RAZORPAY * SWIGGY' }, [])).toMatchObject({
+      displayMerchant: 'Swiggy',
+      categoryName: null,
+      merchantKey: 'raw:RAZORPAY * SWIGGY',
+    })
+    expect(enrichSms({ ...facts, merchant: 'CASHFREE * AMAZON' }, [])).toMatchObject({
+      displayMerchant: 'Amazon',
+      categoryName: null,
+      merchantKey: 'raw:CASHFREE * AMAZON',
+    })
+    expect(enrichSms({ ...facts, merchant: 'PAYU NETFLIX' }, [])).toMatchObject({
+      displayMerchant: 'Netflix',
+      categoryName: 'entertainment',
+      merchantKey: 'merchant:netflix',
+    })
+    expect(enrichSms({ ...facts, merchant: 'CASHFREE BIGBASKET' }, [])).toMatchObject({
+      displayMerchant: 'BigBasket',
+      categoryName: 'groceries',
+      merchantKey: 'merchant:bigbasket',
+    })
+    expect(enrichSms({ ...facts, merchant: 'RAZORPAY * TACO BELL' }, [])).toMatchObject({
+      displayMerchant: 'Taco Bell',
+      categoryName: 'food',
+      merchantKey: 'merchant:taco-bell',
+    })
+  })
+
   it('does not treat a short name as a substring of another word', () => {
     expect(enrichSms({ ...facts, merchant: 'SOLAR POWER' }, []).displayMerchant).toBeNull()
     expect(enrichSms({ ...facts, merchant: 'COLA COMPANY' }, []).displayMerchant).toBeNull()
@@ -145,6 +195,19 @@ describe('enrichSms', () => {
     expect(
       enrichSms({ ...facts, merchant: 'Innovative Retail' }, [], shipped).displayMerchant,
     ).toBe('BigBasket')
+  })
+
+  it('marks a matching ignore rule so a past row can be hidden and restored', () => {
+    const result = enrichSms({ ...facts, merchant: 'Innovative Retail Pvt. Ltd.' }, [
+      rule({
+        id: 'hide',
+        when: { merchantContains: ['innovative retail'] },
+        then: { action: 'ignore' },
+      }),
+    ])
+    expect(result.action).toBe('ignore')
+    expect(result.ignored).toBe(true)
+    expect(result.fields?.ignored).toMatchObject({ source: 'rule', id: 'hide' })
   })
 
   it('collects sender-only ignores for admission', () => {

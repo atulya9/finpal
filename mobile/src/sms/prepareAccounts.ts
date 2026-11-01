@@ -3,6 +3,7 @@ import { loadAccountLinkRows } from '../db/accounts'
 import type { AccountIconKey, TxInstrument } from '../db/types'
 import type { IncomingSms } from './capture'
 import { messageEnrichment } from '../db/smsEnrichment'
+import { rulesEffectiveAt } from './accountRule'
 import { blockedSenderPrefixes } from './enrich'
 import { enrichmentFacts } from './enrichmentFacts'
 import { linkBookAccounts } from './linkAccounts'
@@ -30,7 +31,8 @@ export async function prepareSmsAccounts(
   db: SQLiteDatabase,
 ): Promise<Set<string>> {
   const before = new Set((await loadAccountLinkRows(db)).map((row) => row.id))
-  const blocked = blockedSenderPrefixes(rules)
+  const blockedFor = (receivedAt: number) =>
+    blockedSenderPrefixes(rulesEffectiveAt(rules, receivedAt))
   /** Bank texts that print only a short suffix for their own account, e.g. ICICI's "XX790". */
   const shortEnds: Leg[] = []
   /** Bank texts that print the other end of a payment in full. */
@@ -42,17 +44,19 @@ export async function prepareSmsAccounts(
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
       yieldedAt = Date.now()
     }
-    const parsed = parseSms(message, { blockedSenderPrefixes: blocked })
+    const parsed = parseSms(message, { blockedSenderPrefixes: blockedFor(message.receivedAt) })
     if (parsed.outcome === 'ignore' || !parsed.accountLast4) continue
     // Booking only drafts a movement with an amount.
     if (parsed.outcome === 'movement' && parsed.amountPaise <= 0) continue
-    const facts = enrichmentFacts(parsed, message.sender, message.body)
+    const baseFacts = enrichmentFacts(parsed, message.sender, message.body)
+    const facts = baseFacts ? { ...baseFacts, receivedAt: message.receivedAt } : null
     const action = facts ? (await messageEnrichment(db, message.id, facts, rules)).action : 'keep'
     // A text the user's rules ignore never books, so it never saves an account.
     if (action === 'ignore') continue
     // A review saves its account only when the bank is known (storeReview).
     if ((parsed.outcome !== 'movement' || action === 'review') && !parsed.institution) continue
-    const creditCard = parsed.outcome === 'reversal' ? false : parsed.creditCard
+    // A reversal carries its own card flag, the same one storeReview uses.
+    const creditCard = parsed.creditCard
     if (parsed.outcome === 'movement' && action !== 'review') {
       const leg = {
         institution: parsed.institution,
@@ -142,7 +146,11 @@ async function saveAccount(
   )
 }
 
-/** Delete accounts from `ids` that no transaction uses. Returns how many went. */
+/**
+ * Delete accounts from `ids` that no transaction uses. A text a rule booked on
+ * another account still names its own account, kept as the rule's base, so that
+ * one stays. Returns how many went.
+ */
 export async function dropUnusedAccounts(
   ids: ReadonlySet<string>,
   db: SQLiteDatabase,
@@ -155,6 +163,11 @@ export async function dropUnusedAccounts(
       id,
     )
     if (used) continue
+    const ruleBase = await db.getFirstAsync<{ message_id: string }>(
+      'SELECT message_id FROM sms_enrichments WHERE instr(result_json, ?) > 0 LIMIT 1',
+      `"baseId":${JSON.stringify(id)}`,
+    )
+    if (ruleBase) continue
     const result = await db.runAsync('DELETE FROM accounts WHERE id = ?', id)
     dropped += result.changes
   }

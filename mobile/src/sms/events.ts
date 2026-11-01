@@ -2,10 +2,34 @@ import type { SQLiteDatabase } from 'expo-sqlite'
 import type { IncomingSms } from './capture'
 import { parseSms, type SmsParse } from './parseSms'
 
-export const SMS_PARSER_VERSION = 2
+/**
+ * Stamped on each saved parse. Bump when a stored snapshot would book
+ * differently, so an inbox reload rebuilds those texts with the new rules.
+ */
+export const SMS_PARSER_VERSION = 4
 
-export function readParsedEvent(raw: string | null, sender: string, body: string): SmsParse {
-  if (raw) {
+/**
+ * A stored snapshot is reused only when it was written by this parser.
+ * An older `parser_version` is parsed again so a reload books the new rules.
+ * A missing version is treated as old.
+ *
+ * Re-parsing here never rewrites the stored row. Amount, direction and the
+ * booked transaction change only when an inbox reload replays the text
+ * (`replaceSmsLedger`): it rewrites `parsed_json`/`parser_version` and rebuilds
+ * the ledger, or drops the row's transaction when the text now parses as
+ * `ignore`. Before that reload, pairing reads the new parse, and an enrichment
+ * refresh (any rule save or account edit) projects name, category and account
+ * from it onto the existing row. Nothing migrates old events on startup, so after
+ * a version bump the user needs one reload (the SMS reload in Settings) for the
+ * financial facts to agree.
+ */
+export function readParsedEvent(
+  raw: string | null,
+  sender: string,
+  body: string,
+  parserVersion?: number | null,
+): SmsParse {
+  if (raw && parserVersion != null && parserVersion >= SMS_PARSER_VERSION) {
     try {
       const value = JSON.parse(raw) as SmsParse
       if (value && ['movement', 'review', 'reversal', 'ignore'].includes(value.outcome))

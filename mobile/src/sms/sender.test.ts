@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { canBook, classifySender } from './sender'
+import { BANK_HEADERS, canBook, classifySender } from './sender'
 
 describe('classifySender', () => {
   it.each([
@@ -46,6 +46,18 @@ describe('classifySender', () => {
     expect(parsed.family).toBe('AUBANK')
   })
 
+  it.each(['BP-SBMIND-S', 'CP-SBMIND-S', 'AD-SBMIND-T', 'SBMIND'])(
+    'books SBM Bank India from %s without a catalog mark',
+    (sender) => {
+      const parsed = classifySender(sender)
+      expect(parsed.trust).toBe('bank')
+      expect(parsed.iconKey).toBeNull()
+      expect(parsed.header).toBe('SBMIND')
+      expect(parsed.family).toBe('SBM')
+      expect(canBook(parsed.trust)).toBe(true)
+    },
+  )
+
   it('exposes the bank family separately from the registered header', () => {
     const parsed = classifySender('VM-HDFCBK-S')
     expect(parsed.header).toBe('HDFCBK')
@@ -60,6 +72,84 @@ describe('classifySender', () => {
     expect(classifySender('VM-PHONEPE-S').trust).toBe('commercial')
     expect(classifySender('VM-PAYTM-S').trust).toBe('commercial')
     expect(classifySender('VM-PAYTM-S').iconKey).toBeNull()
+  })
+
+  it('keeps wallets, BNPL, and telco headers commercial', () => {
+    // JIOPAY is Reliance Jio Infocomm on the TRAI list, not Jio Payments Bank.
+    // AIRTEL is Bharti Airtel. AIRBNK is the payments bank and is booked below.
+    for (const sender of [
+      'VM-PAYTM-S',
+      'VM-PHONEPE-S',
+      'VM-AMAZON-S',
+      'VM-MOBKWK-S',
+      'VM-SIMPL-S',
+      'VM-LZPAY-S',
+      'VM-AIRTEL-S',
+      'VM-JIOPAY-S',
+    ]) {
+      expect(classifySender(sender).trust).toBe('commercial')
+    }
+  })
+
+  // Principal entity from the TRAI compiled SMS header list, 16 Jun 2020:
+  // https://trai.gov.in/node/7411
+  it.each([
+    ['VM-SBMBNK-S', 'SBM', null],
+    ['VM-PNBCCD-S', 'PNBCCD', 'pnb'],
+    ['VM-CENTBK-S', 'CENTBK', null],
+    ['VM-CBIOTP-S', 'CBIOTP', null],
+    ['VM-IOBANK-S', 'IOBANK', null],
+    ['VM-IOBBNK-S', 'IOBBNK', null],
+    ['VM-IOBATM-S', 'IOBATM', null],
+    ['VM-UCOBNK-S', 'UCOBNK', null],
+    ['VM-MAHABK-S', 'MAHABK', null],
+    ['VM-PSBANK-S', 'PSBANK', null],
+    ['VM-IDBIBK-S', 'IDBIBK', null],
+    ['VM-BDNSMS-S', 'BDNSMS', null],
+    ['VM-SIBSMS-S', 'SIBSMS', null],
+    ['VM-SIBCNP-S', 'SIBCNP', null],
+    ['VM-CUBANK-S', 'CUBANK', null],
+    ['VM-CUBLTD-S', 'CUBLTD', null],
+    ['VM-KVBANK-S', 'KVBANK', null],
+    ['VM-KTKBNK-S', 'KTKBNK', null],
+    ['VM-KBLBNK-S', 'KBLBNK', null],
+    ['VM-CSBBNK-S', 'CSBBNK', null],
+    ['VM-DCBBNK-S', 'DCBBNK', null],
+    ['VM-DHANBK-S', 'DHANBK', null],
+    ['VM-JKBANK-S', 'JKBANK', null],
+    ['VM-EQUTAS-S', 'EQUTAS', null],
+    ['VM-EQBANK-S', 'EQBANK', null],
+    ['VM-UJJIVN-S', 'UJJIVN', null],
+    ['VM-UJVNBP-S', 'UJVNBP', null],
+    ['VM-JANABK-S', 'JANABK', null],
+    ['VM-JANATX-S', 'JANATX', null],
+    ['VM-ESAFSF-S', 'ESAFSF', null],
+    ['VM-ESAFPB-S', 'ESAFPB', null],
+    ['VM-SSBFNK-S', 'SSBFNK', null],
+    ['VM-UTKSFB-S', 'UTKSFB', null],
+    ['VM-UTKBNK-S', 'UTKBNK', null],
+    ['VM-AUBMSG-S', 'AUBMSG', null],
+    ['VM-AUBSMS-S', 'AUBSMS', null],
+    ['VM-AIRBNK-S', 'AIRBNK', null],
+    ['VM-IPBMSG-S', 'IPBMSG', null],
+    ['VM-IPBOTP-S', 'IPBOTP', null],
+    ['VM-FINOPB-S', 'FINOPB', null],
+    ['VM-FINOBK-S', 'FINOBK', null],
+    ['VM-NSDLPB-S', 'NSDLPB', null],
+    ['VM-DEUTBK-S', 'DEUTBK', null],
+    ['VM-SVCTXN-S', 'SVCTXN', null],
+    ['VM-SVCINF-S', 'SVCINF', null],
+    ['VM-TJSBNK-S', 'TJSBNK', null],
+    ['VM-ACBLBK-S', 'ACBLBK', null],
+    ['VM-KCBANK-S', 'KCBANK', null],
+    ['VM-SLCEIT-S', 'SLCEIT', null],
+  ] as const)('books %s as family %s', (sender, family, iconKey) => {
+    const parsed = classifySender(sender)
+    expect(parsed.trust).toBe('bank')
+    expect(parsed.family).toBe(family)
+    expect(parsed.iconKey).toBe(iconKey)
+    expect(parsed.header).toBe(sender.split('-')[1])
+    expect(canBook(parsed.trust)).toBe(true)
   })
 
   it('rejects promo suffixes and phone numbers', () => {
@@ -126,5 +216,28 @@ describe('native inbox sender filter', () => {
     'AX-HDFCBK-G',
   ])('keeps %s', (sender) => {
     expect(skipped(sender)).toBe(false)
+  })
+})
+
+describe('closed-app bank alert headers', () => {
+  // BankAlert.kt posts a notification before JS runs. Its header set must be the
+  // exact headers this file lets book, or a new bank stays silent when closed.
+  const kotlin = readFileSync(
+    new URL(
+      '../../modules/finpal-sms/android/src/main/java/site/finpal/sms/BankAlert.kt',
+      import.meta.url,
+    ),
+    'utf8',
+  )
+  it('matches the bank headers in sender.ts exactly', () => {
+    const block = /private val headers = setOf\(([\s\S]*?)\n\s*\)/.exec(kotlin)
+    if (!block) throw new Error('headers set not found in BankAlert.kt')
+    const native = [...block[1]!.matchAll(/"([A-Z0-9]+)"/g)].map((match) => match[1]!)
+    expect(new Set(native).size).toBe(native.length)
+    expect([...native].sort()).toEqual([...BANK_HEADERS].sort())
+  })
+
+  it('books every listed header as a bank', () => {
+    for (const header of BANK_HEADERS) expect(classifySender(`VM-${header}-S`).trust).toBe('bank')
   })
 })
