@@ -50,7 +50,7 @@ gh secret set SENTRY_AUTH_TOKEN --env release --repo OWNER/REPO
 
 Release builds minify Java and Kotlin with R8 and shrink unused resources. The `expo-build-properties` plugin in `app.json` sets `android.enableMinifyInReleaseBuilds` and `android.enableShrinkResourcesInReleaseBuilds`. Debug builds are not minified.
 
-Keep rules for the SMS module live in `modules/finpal-sms/android/proguard-rules.pro` and ship as Android consumer rules (`-keep class site.finpal.sms.** { *; }`). `extraProguardRules` on that plugin also keeps `SourceFile` and `LineNumberTable` so a crash stack can be mapped back to a file and line. Expo modules, Sentry, SQLite, Reanimated, gesture-handler, screens, and Google Sign-In ship their own consumer rules.
+Keep rules for the SMS module live in `modules/finpal-sms/android/proguard-rules.pro` and ship as Android consumer rules (`-keep class site.finpal.sms.** { *; }`). `extraProguardRules` on that plugin also keeps `SourceFile` and `LineNumberTable` so a crash stack can be mapped back to a file and line, and keeps Expo's headless app loader: `expo-modules-core` names `RNHeadlessAppLoader` only in manifest meta-data, so without the rule R8 drops it and background tasks cannot start JS (logcat: `Cannot initialize app loader`). Expo modules, Sentry, SQLite, Reanimated, gesture-handler, screens, and Google Sign-In ship their own consumer rules.
 
 The Sentry Android Gradle plugin uploads the R8 mapping when `SENTRY_AUTH_TOKEN` is set. Play Console reads the same mapping from the AAB. The release workflow also copies `mapping.txt` to `finpal-<version>-mapping.txt` and lists it in `SHA256SUMS.txt` for manual reference. Native symbol upload stays off.
 

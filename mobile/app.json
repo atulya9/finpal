@@ -72,7 +72,7 @@
           "android": {
             "enableMinifyInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
-            "extraProguardRules": "-keepattributes SourceFile,LineNumberTable"
+            "extraProguardRules": "-keepattributes SourceFile,LineNumberTable\n-keep class * implements expo.modules.apploader.HeadlessAppLoader { <init>(...); }"
           }
         }
       ],
