@@ -213,15 +213,18 @@ export function formatAccountShort(item: {
   return digits ? `${bank} ••${digits}` : bank
 }
 
-/** "HDFC → Groww" when both sides have a caption. */
+/** Stands in for the unset side of a transfer, so the route keeps its direction. */
+export const NO_ACCOUNT_LABEL = 'No account'
+
+/** "HDFC → Groww". With one side set, the other reads "No account"; with neither, null. */
 export function formatAccountRoute(
   from: string | null | undefined,
   to: string | null | undefined,
 ): string | null {
   const a = from?.trim() ?? ''
   const b = to?.trim() ?? ''
-  if (a && b) return `${a} → ${b}`
-  return a || b || null
+  if (!a && !b) return null
+  return `${a || NO_ACCOUNT_LABEL} → ${b || NO_ACCOUNT_LABEL}`
 }
 
 function bankDisplayName(item: {

@@ -1,5 +1,5 @@
 import type { TxDirection, TxKind } from '../db/types'
-import { formatPaiseAsInr } from '../format'
+import { formatPaiseAsInr, NO_ACCOUNT_LABEL } from '../format'
 import { darkColors, lightColors } from '../theme'
 import { purposeOf } from '../txnKind'
 import type { SummaryCadence } from './prefs'
@@ -66,16 +66,23 @@ export type RegisteredTxn = {
 export type AlertAccount = { iconKey: string | null; label: string }
 
 /**
- * The account sides a card shows, in caption order. A transfer shows from → to;
- * anything else shows only its own account, never the counterparty.
+ * The account sides a card shows, in caption order. A transfer shows from → to, with an
+ * unset side as "No account" so the direction stays readable; anything else shows only
+ * its own account, never the counterparty.
  */
 export function alertAccounts(
   kind: TxKind,
   from: { iconKey: string | null; label: string | null },
   to: { iconKey: string | null; label: string | null },
 ): AlertAccount[] {
-  const sides = kind === 'transfer' ? [from, to] : [from]
-  return sides.flatMap((side) => (side.label ? [{ iconKey: side.iconKey, label: side.label }] : []))
+  if (kind === 'transfer') {
+    if (!from.label && !to.label) return []
+    const unset = { iconKey: null, label: NO_ACCOUNT_LABEL }
+    return [from, to].map((side) =>
+      side.label ? { iconKey: side.iconKey, label: side.label } : unset,
+    )
+  }
+  return from.label ? [{ iconKey: from.iconKey, label: from.label }] : []
 }
 
 /**
