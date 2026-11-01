@@ -38,6 +38,7 @@ mobile/web-build/
 mobile/android/
 mobile/ios/
 mobile/modules/finpal-sms/android/build/
+mobile/modules/finpal-crash/android/build/
 *.jks
 *.p8
 *.p12

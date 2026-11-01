@@ -268,10 +268,52 @@ async function deliverLater(
 
 const DROPPED_INTEGRATIONS = new Set(['Breadcrumbs', 'HttpContext', 'MobileReplay', 'Replay'])
 
+export type FinpalCrashNative = {
+  start: (dsn: string, release: string, environment: string) => void
+}
+
+/**
+ * Android starts the native SDK in FinpalCrashModule, whose beforeSend scrubs native crashes
+ * the way scrubReportEvent scrubs JS ones. Without that module (iOS), the JS SDK starts it.
+ */
+async function loadNativeCrash(): Promise<FinpalCrashNative | null> {
+  const { Platform } = await import('react-native')
+  if (Platform.OS !== 'android') return null
+  const { requireOptionalNativeModule } = await import('expo')
+  // A build without the module must not fall back to the unscrubbed native SDK.
+  return (
+    requireOptionalNativeModule<FinpalCrashNative>('FinpalCrash') ?? {
+      start() {
+        throw new Error('FinpalCrash is not in this build')
+      },
+    }
+  )
+}
+
+/** 'js': the JS SDK starts the native one. 'module': already started. 'off': none. */
+export function startNativeCrash(
+  nativeCrash: FinpalCrashNative | null,
+  dsn: string,
+  release: string,
+  environment: string,
+): 'js' | 'module' | 'off' {
+  if (!nativeCrash) return 'js'
+  try {
+    nativeCrash.start(dsn, release, environment)
+    return 'module'
+  } catch {
+    return 'off'
+  }
+}
+
 async function loadSentrySender(): Promise<ReportSender> {
   const sentry = await import('@sentry/react-native')
+  const nativeCrash = await loadNativeCrash()
   return {
     init(dsn) {
+      const release = `finpal@${app.expo.version}`
+      const environment = typeof __DEV__ !== 'undefined' && __DEV__ ? 'development' : 'production'
+      const native = startNativeCrash(nativeCrash, dsn, release, environment)
       const quiet = sentry.reactNativeErrorHandlersIntegration({
         onerror: false,
         onunhandledrejection: false,
@@ -279,8 +321,12 @@ async function loadSentrySender(): Promise<ReportSender> {
       })
       const options: import('@sentry/react-native').ReactNativeOptions = {
         dsn,
-        release: `finpal@${app.expo.version}`,
-        environment: typeof __DEV__ !== 'undefined' && __DEV__ ? 'development' : 'production',
+        release,
+        environment,
+        // Android: FinpalCrashModule started the native SDK with its own scrubbing. If it could
+        // not, native crashes stay off rather than going out unscrubbed.
+        autoInitializeNativeSdk: native === 'js',
+        enableNative: native !== 'off',
         sendDefaultPii: false,
         sendClientReports: false,
         attachScreenshot: false,
