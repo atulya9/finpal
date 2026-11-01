@@ -1,11 +1,5 @@
 import type { ReactNode } from 'react'
-import {
-  StyleSheet,
-  View,
-  type ModalProps,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native'
+import { StyleSheet, View, type ModalProps, type StyleProp, type ViewStyle } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { contentMaxWidth } from '../theme'
 import { useTheme } from '../ThemeContext'
@@ -41,8 +35,10 @@ export function ContentColumn({
 }
 
 /**
- * Side cutouts plus the readable column. Wrap a tab scene with this.
- * The tab bar stays outside so it can keep its own bottom inset.
+ * Side cutouts plus the readable column. Wrap one screen, never a navigator.
+ * A native stack has to stay full width so the iOS edge swipe starts at the
+ * screen edge. The frame background fills the window, so the gutters stay
+ * opaque while that screen slides.
  */
 export function SceneFrame({ children }: { children: ReactNode }) {
   const { colors } = useTheme()
@@ -54,6 +50,11 @@ export function SceneFrame({ children }: { children: ReactNode }) {
       <ContentColumn>{children}</ContentColumn>
     </SafeAreaView>
   )
+}
+
+/** `layout` / `screenLayout` for a single screen. Do not pass this to a navigator that hosts a stack. */
+export function sceneLayout({ children }: { children: ReactNode }) {
+  return <SceneFrame>{children}</SceneFrame>
 }
 
 const styles = StyleSheet.create({

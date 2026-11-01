@@ -89,7 +89,7 @@ export function BottomSheet({ visible, onClose, children, scroll = false, inline
       navigationBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={styles.root}>
+      <View style={[styles.root, { paddingLeft: insets.left, paddingRight: insets.right }]}>
         <Pressable
           style={[styles.backdrop, { backgroundColor: colors.overlay }]}
           onPress={onClose}
@@ -100,11 +100,7 @@ export function BottomSheet({ visible, onClose, children, scroll = false, inline
           style={[
             styles.sheet,
             wideColumnStyle,
-            {
-              paddingBottom: Math.max(insets.bottom, space.md) + space.sm,
-              paddingLeft: Math.max(space.lg, insets.left),
-              paddingRight: Math.max(space.lg, insets.right),
-            },
+            { paddingBottom: Math.max(insets.bottom, space.md) + space.sm },
           ]}
         >
           {body}

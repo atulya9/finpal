@@ -13,6 +13,7 @@ import { HistoryScreen } from './screens/HistoryScreen'
 import { MonthDetailScreen } from './screens/MonthDetailScreen'
 import { TransactionEditorScreen } from './screens/TransactionEditorScreen'
 import type { ActivityReturnTrip, ActivityStackParamList } from './navigation'
+import { sceneLayout } from './ui/ContentColumn'
 
 const Stack = createNativeStackNavigator<ActivityStackParamList>()
 
@@ -63,7 +64,7 @@ export function ActivityStack({
   const [editorRefresh, setEditorRefresh] = useState(0)
   const onEditorChanged = useCallback(() => setEditorRefresh((key) => key + 1), [])
   return (
-    <Stack.Navigator screenOptions={screenOptions}>
+    <Stack.Navigator screenOptions={screenOptions} screenLayout={sceneLayout}>
       <Stack.Screen name="ActivityHome">
         {({ route }) => (
           <ActivityScreen

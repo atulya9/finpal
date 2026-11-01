@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
   type Dispatch,
-  type ReactNode,
   type SetStateAction,
 } from 'react'
 import { Appearance, Text, View } from 'react-native'
@@ -46,7 +45,7 @@ import { ThemeProvider, useTheme } from './src/ThemeContext'
 import { SchemaError } from './src/db/client'
 import { startAutoBackupCatchUp } from './src/backup/autoBackupDevice'
 import { darkColors, lightColors } from './src/theme'
-import { ContentColumn, SceneFrame } from './src/ui/ContentColumn'
+import { ContentColumn, sceneLayout } from './src/ui/ContentColumn'
 import type { TabParamList } from './src/navigation'
 import { recordDebugError, setDebugLogEnabled } from './src/debug/capture'
 import {
@@ -60,11 +59,6 @@ import {
 void SplashScreen.preventAutoHideAsync()
 
 const Tab = createBottomTabNavigator<TabParamList>()
-
-/** Tab scenes only. The bar stays full width and keeps its own bottom inset. */
-function sceneLayout({ children }: { children: ReactNode }) {
-  return <SceneFrame>{children}</SceneFrame>
-}
 
 export default function App() {
   const [boot, setBoot] = useState<AppSettings | null>(null)
@@ -346,7 +340,6 @@ function ThemedApp({
                   initialRouteName={initialRoute}
                   tabBar={(props) => <ScrollableTabBar {...props} />}
                   backBehavior="none"
-                  screenLayout={sceneLayout}
                   screenOptions={{
                     headerShown: false,
                     animation: 'fade',
@@ -365,6 +358,7 @@ function ThemedApp({
                 >
                   <Tab.Screen
                     name="Add"
+                    layout={sceneLayout}
                     options={{
                       title: 'Add',
                       tabBarIcon: ({ color, size }) => (

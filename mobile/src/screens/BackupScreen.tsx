@@ -1287,7 +1287,14 @@ function PassphraseSheet({
       onRequestClose={onCancel}
     >
       <KeyboardAvoidingView
-        style={styles.sheetRoot}
+        style={[
+          styles.sheetRoot,
+          {
+            paddingTop: insets.top,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <Pressable
@@ -1296,57 +1303,64 @@ function PassphraseSheet({
           accessibilityRole="button"
           accessibilityLabel="Cancel"
         />
-        <View
-          style={[
-            styles.sheet,
-            wideColumnStyle,
-            {
-              maxHeight: '100%',
-              paddingBottom: Math.max(insets.bottom, space.md),
-              paddingLeft: Math.max(space.lg, insets.left),
-              paddingRight: Math.max(space.lg, insets.right),
-            },
-          ]}
-        >
-          <View style={styles.grab} />
-          <ScrollView
-            style={styles.sheetScroll}
-            contentContainerStyle={styles.sheetScrollContent}
-            keyboardShouldPersistTaps="handled"
-            bounces={false}
+        {/* maxHeight is a percent of this view. That percent ignores padding, so the
+            inset stays on the parent and this view is the already-inset frame. */}
+        <View style={styles.sheetRoot} pointerEvents="box-none">
+          <View
+            style={[
+              styles.sheet,
+              wideColumnStyle,
+              {
+                maxHeight: '100%',
+                paddingBottom: Math.max(insets.bottom, space.md),
+              },
+            ]}
           >
-            <Text style={styles.sheetTitle}>Set a backup passphrase</Text>
-            <Text style={styles.body}>
-              Every backup is encrypted with this passphrase. Finpal keeps it in this phone's secure
-              storage so scheduled backups can run on their own. You'll need it to restore on another
-              phone — write it down.
-            </Text>
-            <Text style={styles.body}>At least {MIN_PASSPHRASE_LENGTH} characters.</Text>
-            <PassphraseField
-              label="Passphrase"
-              value={passphrase}
-              onChangeText={setPassphrase}
-              disabled={disabled}
-            />
-            <PassphraseField
-              label="Confirm passphrase"
-              value={confirmation}
-              onChangeText={setConfirmation}
-              disabled={disabled}
-            />
-            {(passphrase || confirmation) && validation ? (
-              <Text style={styles.error} accessibilityLiveRegion="polite">
-                {validation}
+            <View style={styles.grab} />
+            <ScrollView
+              style={styles.sheetScroll}
+              contentContainerStyle={styles.sheetScrollContent}
+              keyboardShouldPersistTaps="handled"
+              bounces={false}
+            >
+              <Text style={styles.sheetTitle}>Set a backup passphrase</Text>
+              <Text style={styles.body}>
+                Every backup is encrypted with this passphrase. Finpal keeps it in this phone's
+                secure storage so scheduled backups can run on their own. You'll need it to restore
+                on another phone — write it down.
               </Text>
-            ) : null}
-            <Button
-              label="Save passphrase"
-              onPress={() => onConfirm(passphrase)}
-              disabled={!canSave}
-              accessibilityLabel="Save passphrase"
-            />
-            <Button variant="text" label="Cancel" onPress={onCancel} accessibilityLabel="Cancel" />
-          </ScrollView>
+              <Text style={styles.body}>At least {MIN_PASSPHRASE_LENGTH} characters.</Text>
+              <PassphraseField
+                label="Passphrase"
+                value={passphrase}
+                onChangeText={setPassphrase}
+                disabled={disabled}
+              />
+              <PassphraseField
+                label="Confirm passphrase"
+                value={confirmation}
+                onChangeText={setConfirmation}
+                disabled={disabled}
+              />
+              {(passphrase || confirmation) && validation ? (
+                <Text style={styles.error} accessibilityLiveRegion="polite">
+                  {validation}
+                </Text>
+              ) : null}
+              <Button
+                label="Save passphrase"
+                onPress={() => onConfirm(passphrase)}
+                disabled={!canSave}
+                accessibilityLabel="Save passphrase"
+              />
+              <Button
+                variant="text"
+                label="Cancel"
+                onPress={onCancel}
+                accessibilityLabel="Cancel"
+              />
+            </ScrollView>
+          </View>
         </View>
       </KeyboardAvoidingView>
     </Modal>

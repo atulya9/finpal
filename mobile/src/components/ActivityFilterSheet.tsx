@@ -192,7 +192,10 @@ export function ActivityFilterSheet({
       supportedOrientations={modalOrientations}
       onRequestClose={onClose}
     >
-      <View style={styles.root} pointerEvents="box-none">
+      <View
+        style={[styles.root, { paddingLeft: insets.left, paddingRight: insets.right }]}
+        pointerEvents="box-none"
+      >
         <Animated.View
           pointerEvents={visible ? 'auto' : 'none'}
           style={[styles.backdrop, { opacity: progress }]}
@@ -208,11 +211,7 @@ export function ActivityFilterSheet({
           style={[
             styles.sheet,
             wideColumnStyle,
-            {
-              paddingBottom: Math.max(insets.bottom, space.md),
-              paddingLeft: insets.left,
-              paddingRight: insets.right,
-            },
+            { paddingBottom: Math.max(insets.bottom, space.md) },
             {
               transform: [
                 {
