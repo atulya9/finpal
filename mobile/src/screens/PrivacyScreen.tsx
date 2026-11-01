@@ -128,7 +128,7 @@ export function PrivacyScreen({ onBack }: Props) {
         <Text style={styles.heading}>Privacy</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
         <Card style={styles.card}>
           <View style={styles.copy}>
             <Text style={styles.cardTitle}>SMS</Text>
@@ -176,6 +176,7 @@ function makeStyles(colors: ThemeColors) {
       flex: 1,
       backgroundColor: colors.background,
     },
+    fill: { flex: 1 },
     header: {
       paddingHorizontal: space.lg,
       paddingTop: space.sm,

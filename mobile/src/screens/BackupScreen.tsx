@@ -73,6 +73,7 @@ import {
 import { isMigrating, isRestoring } from '../db/client'
 import { BASELINE_SCHEMA_VERSION, SCHEMA_VERSION } from '../db/schema'
 import { control, font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
+import { modalOrientations, wideColumnStyle } from '../ui/ContentColumn'
 import { TourAnchor } from '../components/TourAnchor'
 import { TourHint } from '../components/TourHint'
 import { BackButton, Button, Card, Section } from '../ui'
@@ -653,7 +654,7 @@ export function BackupScreen({ onBack }: Props) {
         <View style={styles.header}>
           <Text style={styles.heading}>Backup</Text>
         </View>
-        <ScrollView contentContainerStyle={styles.scroll}>
+        <ScrollView style={styles.flex} contentContainerStyle={styles.scroll}>
           <Text style={styles.body} accessibilityLiveRegion="polite">
             Restore complete. Close Finpal completely and open it again.
           </Text>
@@ -703,7 +704,11 @@ export function BackupScreen({ onBack }: Props) {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+        >
           {onMain ? (
             <>
               <View style={styles.action}>
@@ -1276,6 +1281,7 @@ function PassphraseSheet({
       transparent
       animationType="slide"
       presentationStyle="overFullScreen"
+      supportedOrientations={modalOrientations}
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onCancel}
@@ -1290,39 +1296,57 @@ function PassphraseSheet({
           accessibilityRole="button"
           accessibilityLabel="Cancel"
         />
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, space.md) }]}>
+        <View
+          style={[
+            styles.sheet,
+            wideColumnStyle,
+            {
+              maxHeight: '100%',
+              paddingBottom: Math.max(insets.bottom, space.md),
+              paddingLeft: Math.max(space.lg, insets.left),
+              paddingRight: Math.max(space.lg, insets.right),
+            },
+          ]}
+        >
           <View style={styles.grab} />
-          <Text style={styles.sheetTitle}>Set a backup passphrase</Text>
-          <Text style={styles.body}>
-            Every backup is encrypted with this passphrase. Finpal keeps it in this phone's secure
-            storage so scheduled backups can run on their own. You'll need it to restore on another
-            phone — write it down.
-          </Text>
-          <Text style={styles.body}>At least {MIN_PASSPHRASE_LENGTH} characters.</Text>
-          <PassphraseField
-            label="Passphrase"
-            value={passphrase}
-            onChangeText={setPassphrase}
-            disabled={disabled}
-          />
-          <PassphraseField
-            label="Confirm passphrase"
-            value={confirmation}
-            onChangeText={setConfirmation}
-            disabled={disabled}
-          />
-          {(passphrase || confirmation) && validation ? (
-            <Text style={styles.error} accessibilityLiveRegion="polite">
-              {validation}
+          <ScrollView
+            style={styles.sheetScroll}
+            contentContainerStyle={styles.sheetScrollContent}
+            keyboardShouldPersistTaps="handled"
+            bounces={false}
+          >
+            <Text style={styles.sheetTitle}>Set a backup passphrase</Text>
+            <Text style={styles.body}>
+              Every backup is encrypted with this passphrase. Finpal keeps it in this phone's secure
+              storage so scheduled backups can run on their own. You'll need it to restore on another
+              phone — write it down.
             </Text>
-          ) : null}
-          <Button
-            label="Save passphrase"
-            onPress={() => onConfirm(passphrase)}
-            disabled={!canSave}
-            accessibilityLabel="Save passphrase"
-          />
-          <Button variant="text" label="Cancel" onPress={onCancel} accessibilityLabel="Cancel" />
+            <Text style={styles.body}>At least {MIN_PASSPHRASE_LENGTH} characters.</Text>
+            <PassphraseField
+              label="Passphrase"
+              value={passphrase}
+              onChangeText={setPassphrase}
+              disabled={disabled}
+            />
+            <PassphraseField
+              label="Confirm passphrase"
+              value={confirmation}
+              onChangeText={setConfirmation}
+              disabled={disabled}
+            />
+            {(passphrase || confirmation) && validation ? (
+              <Text style={styles.error} accessibilityLiveRegion="polite">
+                {validation}
+              </Text>
+            ) : null}
+            <Button
+              label="Save passphrase"
+              onPress={() => onConfirm(passphrase)}
+              disabled={!canSave}
+              accessibilityLabel="Save passphrase"
+            />
+            <Button variant="text" label="Cancel" onPress={onCancel} accessibilityLabel="Cancel" />
+          </ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -1519,6 +1543,8 @@ function makeStyles(colors: ThemeColors) {
       paddingHorizontal: space.lg,
       gap: space.md,
     },
+    sheetScroll: { flexGrow: 0, flexShrink: 1 },
+    sheetScrollContent: { gap: space.md },
     grab: {
       alignSelf: 'center',
       width: GRAB_WIDTH,

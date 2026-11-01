@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { radius, space, type ThemeColors } from '../theme'
+import { modalOrientations, wideColumnStyle } from '../ui/ContentColumn'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
@@ -83,6 +84,7 @@ export function BottomSheet({ visible, onClose, children, scroll = false, inline
       transparent
       animationType="fade"
       presentationStyle="overFullScreen"
+      supportedOrientations={modalOrientations}
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onClose}
@@ -95,7 +97,15 @@ export function BottomSheet({ visible, onClose, children, scroll = false, inline
           accessibilityLabel="Dismiss"
         />
         <View
-          style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, space.md) + space.sm }]}
+          style={[
+            styles.sheet,
+            wideColumnStyle,
+            {
+              paddingBottom: Math.max(insets.bottom, space.md) + space.sm,
+              paddingLeft: Math.max(space.lg, insets.left),
+              paddingRight: Math.max(space.lg, insets.right),
+            },
+          ]}
         >
           {body}
         </View>

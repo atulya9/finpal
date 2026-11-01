@@ -122,7 +122,7 @@ export function NotificationsScreen({ onBack }: Props) {
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
         {android && !supported ? (
           <Text style={styles.note}>Reinstall the Android app to turn alerts on.</Text>
         ) : null}
@@ -341,6 +341,7 @@ export function NotificationsScreen({ onBack }: Props) {
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
+    fill: { flex: 1 },
     header: {
       paddingHorizontal: space.lg,
       paddingTop: space.sm,

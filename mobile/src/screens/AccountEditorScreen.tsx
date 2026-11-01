@@ -224,6 +224,7 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
         >
           <ScrollView
             ref={scrollRef}
+            style={styles.flex}
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
           >
@@ -555,6 +556,7 @@ function makeStyles(colors: ThemeColors) {
     },
     modalList: {
       flexGrow: 0,
+      flexShrink: 1,
     },
     catalogRow: {
       minHeight: touchMin + space.sm,

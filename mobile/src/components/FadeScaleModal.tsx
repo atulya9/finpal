@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Animated, Easing, Modal, Pressable, StyleSheet, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { space } from '../theme'
+import { modalOrientations, wideColumnStyle } from '../ui/ContentColumn'
 import { useTheme } from '../ThemeContext'
 
 type Props = {
@@ -46,11 +49,18 @@ export function FadeScaleModal({
   }, [progress, visible])
 
   const { colors } = useTheme()
+  const insets = useSafeAreaInsets()
 
   if (!shown) return null
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onRequestClose}>
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      supportedOrientations={modalOrientations}
+      onRequestClose={onRequestClose}
+    >
       <View style={styles.root} accessibilityLabel={accessibilityLabel}>
         <Animated.View
           pointerEvents={visible ? 'auto' : 'none'}
@@ -67,7 +77,10 @@ export function FadeScaleModal({
           pointerEvents="box-none"
           style={[
             styles.center,
+            wideColumnStyle,
             {
+              paddingLeft: Math.max(space.lg, insets.left),
+              paddingRight: Math.max(space.lg, insets.right),
               opacity: progress,
               transform: [
                 {
@@ -102,6 +115,5 @@ const styles = StyleSheet.create({
   center: {
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: 16,
   },
 })

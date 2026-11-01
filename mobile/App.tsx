@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type Dispatch,
+  type ReactNode,
   type SetStateAction,
 } from 'react'
 import { Appearance, Text, View } from 'react-native'
@@ -20,7 +21,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs'
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import { Ionicons } from '@expo/vector-icons'
-import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import { ActivityStack, popActivityStackToHome } from './src/ActivityStack'
 import { SettingsStack } from './src/SettingsStack'
 import { ScrollableTabBar } from './src/components/ScrollableTabBar'
@@ -45,6 +46,7 @@ import { ThemeProvider, useTheme } from './src/ThemeContext'
 import { SchemaError } from './src/db/client'
 import { startAutoBackupCatchUp } from './src/backup/autoBackupDevice'
 import { darkColors, lightColors } from './src/theme'
+import { ContentColumn, SceneFrame } from './src/ui/ContentColumn'
 import type { TabParamList } from './src/navigation'
 import { recordDebugError, setDebugLogEnabled } from './src/debug/capture'
 import {
@@ -58,6 +60,11 @@ import {
 void SplashScreen.preventAutoHideAsync()
 
 const Tab = createBottomTabNavigator<TabParamList>()
+
+/** Tab scenes only. The bar stays full width and keeps its own bottom inset. */
+function sceneLayout({ children }: { children: ReactNode }) {
+  return <SceneFrame>{children}</SceneFrame>
+}
 
 export default function App() {
   const [boot, setBoot] = useState<AppSettings | null>(null)
@@ -142,11 +149,15 @@ export default function App() {
       <GestureHandlerRootView style={{ flex: 1 }}>
         <SafeAreaProvider style={{ flex: 1, backgroundColor: colors.background }}>
           <StatusBar style={dark ? 'light' : 'dark'} />
-          <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
-            <Text style={{ color: colors.text, fontSize: 16, textAlign: 'center' }}>
-              {bootError}
-            </Text>
-          </View>
+          <SafeAreaView edges={['left', 'right']} style={{ flex: 1 }}>
+            <ContentColumn>
+              <View style={{ flex: 1, justifyContent: 'center', padding: 24 }}>
+                <Text style={{ color: colors.text, fontSize: 16, textAlign: 'center' }}>
+                  {bootError}
+                </Text>
+              </View>
+            </ContentColumn>
+          </SafeAreaView>
         </SafeAreaProvider>
       </GestureHandlerRootView>
     )
@@ -335,6 +346,7 @@ function ThemedApp({
                   initialRouteName={initialRoute}
                   tabBar={(props) => <ScrollableTabBar {...props} />}
                   backBehavior="none"
+                  screenLayout={sceneLayout}
                   screenOptions={{
                     headerShown: false,
                     animation: 'fade',

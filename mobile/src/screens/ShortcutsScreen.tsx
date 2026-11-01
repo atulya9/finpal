@@ -87,7 +87,11 @@ export function ShortcutsScreen({ onBack }: Props) {
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+        >
           <Text style={styles.lead}>About five minutes, once.</Text>
           <Text style={styles.section}>Set up</Text>
           <View style={styles.card}>

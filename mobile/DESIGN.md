@@ -34,6 +34,9 @@ import it into `mobile/`.
 - **Control heights**: `control.button 48` · `control.chip 40` · `control.chipSm 36` · `control.back 36`.
 - **Feedback**: pressed controls use `opacity.pressed` (0.88), disabled ones
   `opacity.disabled` (0.45).
+- **Readable width**: `contentMaxWidth` (640). `SceneFrame` (tab scenes) and
+  `ContentColumn` center the column and keep it off side cutouts. Phones are
+  narrower, so portrait layout does not change.
 
 ## Components
 

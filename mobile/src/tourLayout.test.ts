@@ -34,6 +34,17 @@ describe('clampHole', () => {
     expect(hole.height).toBeGreaterThan(0)
     expect(hole.y).toBeGreaterThanOrEqual(48 + space.xs)
   })
+
+  it('keeps a hole inside side insets', () => {
+    const hole = clampHole({ x: 4, y: 100, width: 80, height: 40 }, windowW, windowH, {
+      top: 0,
+      bottom: 0,
+      left: 40,
+      right: 20,
+    })
+    expect(hole.x).toBe(40 + space.xs)
+    expect(hole.x + hole.width).toBeLessThanOrEqual(windowW - 20 - space.xs)
+  })
 })
 
 describe('placeCard', () => {

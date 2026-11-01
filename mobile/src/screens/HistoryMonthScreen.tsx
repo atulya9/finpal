@@ -106,7 +106,7 @@ export function HistoryMonthScreen({
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scroll}>
         <BackButton label={backLabel} onPress={onBack} />
         {summary == null || catalogs == null ? (
           <ActivityIndicator color={colors.primary} style={styles.spinner} />
@@ -271,6 +271,7 @@ function parseMonthKey(key: string): Date {
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
+    scrollView: { flex: 1 },
     scroll: { paddingHorizontal: space.lg, paddingBottom: space.xl },
     spinner: { marginTop: space.xl },
     title: {
