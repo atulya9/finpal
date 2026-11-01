@@ -5,6 +5,8 @@ import {
   nextRuleList,
   pastApplyTitle,
   pastOnlyNote,
+  planRuleDelete,
+  planRuleMove,
   planRuleSave,
   previousRuleAffectsPast,
 } from './pastRule'
@@ -252,6 +254,59 @@ describe('past rule changes', () => {
           { ...old, id: 'p', appliesUntil: 5_000 },
         ],
       })
+    })
+  })
+
+  describe('moving or deleting a rule', () => {
+    const cafe = { facts }
+    const elsewhere = { facts: { ...facts, merchant: 'Other Shop' } }
+    const dining = rule({ id: 'dining' })
+    const groceries = rule({ id: 'groceries', then: { action: 'label', category: 'groceries' } })
+    const other = rule({ id: 'other', when: { merchantContains: ['nowhere'] } })
+
+    it('asks before a move that changes which rule wins a past text', () => {
+      expect(
+        planRuleMove({ rules: [dining, groceries], index: 1, delta: -1, rows: [cafe] }),
+      ).toEqual({
+        type: 'ask',
+        title: 'Change 1 past transaction?',
+        rules: [groceries, dining],
+      })
+    })
+
+    it('saves a move that changes no past text', () => {
+      expect(
+        planRuleMove({ rules: [dining, other], index: 0, delta: 1, rows: [cafe, elsewhere] }),
+      ).toEqual({ type: 'save', rules: [other, dining] })
+    })
+
+    it('does nothing for a move off either end', () => {
+      expect(planRuleMove({ rules: [dining], index: 0, delta: -1, rows: [cafe] })).toBeNull()
+      expect(planRuleMove({ rules: [dining], index: 0, delta: 1, rows: [cafe] })).toBeNull()
+    })
+
+    it('asks before a delete that changes a past text, offering to keep it for past texts', () => {
+      expect(
+        planRuleDelete({ rules: [dining, groceries], id: 'dining', rows: [cafe], nowMs: 5_000 }),
+      ).toEqual({
+        type: 'ask',
+        title: 'Change 1 past transaction?',
+        rules: [groceries],
+        onlyNew: [{ ...dining, appliesUntil: 5_000 }, groceries],
+      })
+    })
+
+    it('saves a delete that changes no past text', () => {
+      expect(
+        planRuleDelete({ rules: [dining, other], id: 'other', rows: [cafe], nowMs: 5_000 }),
+      ).toEqual({ type: 'save', rules: [dining] })
+    })
+
+    it('offers no only-new choice for a rule that already stopped matching new texts', () => {
+      const pastOnly = { ...dining, appliesUntil: 2_000 }
+      expect(
+        planRuleDelete({ rules: [pastOnly], id: 'dining', rows: [cafe], nowMs: 5_000 }),
+      ).toEqual({ type: 'ask', title: 'Change 1 past transaction?', rules: [] })
     })
   })
 })

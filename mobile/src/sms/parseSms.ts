@@ -397,6 +397,9 @@ function upiRefOf(text: string): string | null {
   return null
 }
 
+const PACKED_PAYEE_TAIL =
+  /\s+(?:not\s+you\b|if\s+not\b|sms\s+block|call\b|avl\b|avail(?:able)?\s+bal|bal(?:ance)?\b)[\s\S]*$/i
+
 /**
  * Payee buried in a slash narration. Empty when the narration is only a
  * reversal reference. Null when this is not a packed narration at all.
@@ -404,7 +407,8 @@ function upiRefOf(text: string): string | null {
 function packedPayee(text: string): string | null {
   const trimmed = text.trim()
   const routed = /^upi\/(?:p2[amp]|p2p|dr|cr)\/\d{9,16}\/([^/]+)/i.exec(trimmed)
-  if (routed?.[1]) return routed[1]
+  // Free text can follow the payee with no slash: ".../SWIGGY Avl Bal INR 9,000".
+  if (routed?.[1]) return routed[1].replace(PACKED_PAYEE_TAIL, '')
   if (/^upi\/reversal\b/i.test(trimmed)) return ''
   const named = /^upi\/([^/]+)\/\d{9,16}\b/i.exec(trimmed)
   if (!named?.[1] || /^(?:p2[amp]|p2p|dr|cr|reversal)$/i.test(named[1].trim())) return null
@@ -539,11 +543,13 @@ const MERCHANT_BALANCE_STOP = String.raw`\.?\s*(?:the\s+)?curr(?:ent)?\.?\s*bal(
 /**
  * Footers are not the payee. SBM's "If not initiated at your end…" and
  * "For details login to HDFC Bank SmartWealth" only cut the tail, so the
- * amount index still points into the same text.
+ * amount index still points into the same text. Axis ends with "Not you? SMS
+ * BLOCKUPI Cust ID to <number>", whose "to" is not a payee.
  */
 function withoutDisputeClause(text: string): string {
   return text
     .replace(/\bif\s+not\s+initiated\b[\s\S]*$/i, '')
+    .replace(/\bnot\s+you\s*\?[\s\S]*$/i, '')
     .replace(
       /\b(?:for\s+(?:more\s+)?details,?\s+)?(?:log\s*-?\s*in|login|visit)\s+(?:to|at)\b[\s\S]*$/i,
       '',

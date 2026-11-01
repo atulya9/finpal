@@ -6,7 +6,7 @@ import { parseSms, type SmsParse } from './parseSms'
  * Stamped on each saved parse. Bump when a stored snapshot would book
  * differently, so an inbox reload rebuilds those texts with the new rules.
  */
-export const SMS_PARSER_VERSION = 4
+export const SMS_PARSER_VERSION = 5
 
 /**
  * A stored snapshot is reused only when it was written by this parser.
@@ -22,6 +22,12 @@ export const SMS_PARSER_VERSION = 4
  * from it onto the existing row. Nothing migrates old events on startup, so after
  * a version bump the user needs one reload (the SMS reload in Settings) for the
  * financial facts to agree.
+ *
+ * The refresh deliberately does not save the new parse either. The stamp means
+ * "the booked row and `outcome` follow this parse". A refresh changes only
+ * presentation, so stamping there would mark a row current whose amount,
+ * direction or outcome still come from the old parse. Parsing is deterministic,
+ * so every reader already sees the same new parse without the write.
  */
 export function readParsedEvent(
   raw: string | null,

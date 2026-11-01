@@ -1589,6 +1589,25 @@ describe('parseSms', () => {
     ).toMatchObject({ outcome: 'ignore', reason: 'otp' })
   })
 
+  it('reads a packed payee when footer text follows it without a slash', () => {
+    const notYou = movement(
+      parseSms({
+        sender: 'AX-AXISBK-S',
+        body: 'INR 400.00 debited A/c no. XX1234 07-10-26, 19:45:12 UPI/P2M/612345678901/SWIGGY Not you? SMS BLOCKUPI Cust ID to 919000000000 Axis Bank',
+      }),
+    )
+    expect(notYou.upiRef).toBe('612345678901')
+    expect(notYou.merchant).toBe('SWIGGY')
+
+    const balance = movement(
+      parseSms({
+        sender: 'AX-AXISBK-S',
+        body: 'INR 250.00 debited A/c no. XX1234 07-10-26 UPI/P2M/612345678902/EXAMPLE CAFE Avl Bal INR 9,000.00',
+      }),
+    )
+    expect(balance.merchant).toBe('EXAMPLE CAFE')
+  })
+
   it('reads Axis, Kotak, and IDFC payees out of a packed UPI narration', () => {
     const axisDebit = movement(
       parseSms({

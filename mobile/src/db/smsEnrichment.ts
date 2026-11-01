@@ -593,6 +593,7 @@ export async function refreshSmsEnrichmentInTransaction(txn: SQLiteDatabase): Pr
   const accounts = ruleAccountRefs(await loadAccountLinkRows(txn))
   const handled = new Set<string>()
   for (const row of rows) {
+    // An old snapshot is parsed again but not saved: only a reload restamps it (see events.ts).
     const parsed = readParsedEvent(row.parsed_json, row.sender, row.body, row.parser_version)
     const facts = enrichmentFacts(parsed, row.sender, row.body)
     if (!facts) continue
