@@ -8,6 +8,7 @@ import {
   exceptionForReport,
   debugReportsConfigured,
   scrubReportEvent,
+  startNativeCrash,
   stopDebugReports,
   type ReportEvent,
   type ReportSender,
@@ -231,5 +232,29 @@ describe('captureDebugEntry', () => {
     await settle()
     expect(captured).toEqual([])
     expect(marked).toBe(0)
+  })
+})
+
+describe('startNativeCrash', () => {
+  const args = ['https://example.ingest.sentry.io/1', 'finpal@1.0.0', 'production'] as const
+
+  it('lets the JS SDK start the native one where there is no module (iOS)', () => {
+    expect(startNativeCrash(null, ...args)).toBe('js')
+  })
+
+  it('starts the scrubbing native SDK with the same release and environment', () => {
+    const calls: unknown[][] = []
+    const native = { start: (...call: unknown[]) => void calls.push(call) }
+    expect(startNativeCrash(native, ...args)).toBe('module')
+    expect(calls).toEqual([[...args]])
+  })
+
+  it('keeps native crashes off when the module cannot start', () => {
+    const native = {
+      start() {
+        throw new Error('no context')
+      },
+    }
+    expect(startNativeCrash(native, ...args)).toBe('off')
   })
 })

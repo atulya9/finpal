@@ -1,0 +1,21 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'site.finpal'
+version = '1.0.0'
+
+android {
+  namespace "site.finpal.crash"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // @sentry/react-native packages sentry-android (as an api dependency); this is only for compilation.
+  compileOnly project(':sentry_react-native')
+  compileOnly "com.facebook.react:react-android"
+}

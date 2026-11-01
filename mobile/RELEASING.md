@@ -56,6 +56,8 @@ The Sentry Android Gradle plugin uploads the R8 mapping when `SENTRY_AUTH_TOKEN`
 
 If a crash appears only in a release build and the stack names `ClassNotFoundException` or `NoSuchMethodError`, R8 removed or renamed a class something reaches by reflection. Add a `-keep` rule for it: in the SMS module's `proguard-rules.pro` when it is ours, otherwise in `extraProguardRules`.
 
+Reports are sent only after the user turns on the debug log. On Android the native SDK is started by the local `modules/finpal-crash` module, not by `@sentry/react-native`, so native crashes pass `CrashScrub` in `beforeSend`. It drops the install id, breadcrumbs, permissions, memory, storage, battery, locale, time zone, and network state, and keeps the stack, release, app version, device model, and OS. Sentry still derives a coarse location from the sender's IP address on its servers; keep **Prevent Storing of IP Addresses** on in the project's security settings.
+
 ## Publish a release
 
 From `mobile/`:
