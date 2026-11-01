@@ -3,6 +3,7 @@ import {
   accountDisplayEmoji,
   formatActivityNet,
   formatAccountLabel,
+  formatAccountRoute,
   formatAccountShort,
   formatAccountSubtitle,
   formatBudgetScope,
@@ -296,6 +297,21 @@ describe('formatTxnAccount', () => {
         { fallback: 'bank' },
       ),
     ).toBe('HDFC')
+  })
+})
+
+describe('formatAccountRoute', () => {
+  it('shows both sides with an arrow', () => {
+    expect(formatAccountRoute('HDFC', 'Groww')).toBe('HDFC → Groww')
+  })
+
+  it('keeps the direction when only one side is set', () => {
+    expect(formatAccountRoute(null, '6321')).toBe('No account → 6321')
+    expect(formatAccountRoute('5544', '  ')).toBe('5544 → No account')
+  })
+
+  it('is null with neither side', () => {
+    expect(formatAccountRoute(undefined, '')).toBeNull()
   })
 })
 

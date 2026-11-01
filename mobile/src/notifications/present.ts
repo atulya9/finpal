@@ -52,7 +52,8 @@ export async function findRegisteredSms(messageId: string): Promise<RegisteredTx
     counterparty_type: string | null
   }>(
     `SELECT t.id, t.amount_paise, t.direction, t.kind, t.note, t.merchant, t.confirmed_at, t.ignored_at,
-       a.name AS account_name, a.institution AS account_institution, a.last4 AS account_last4,
+       a.name AS account_name, a.institution AS account_institution,
+       COALESCE(a.last4, t.account_last4) AS account_last4,
        a.icon_key AS account_icon_key, a.type AS account_type,
        c.name AS counterparty_name, c.institution AS counterparty_institution, c.last4 AS counterparty_last4,
        c.icon_key AS counterparty_icon_key, c.type AS counterparty_type
@@ -79,7 +80,7 @@ export async function findRegisteredSms(messageId: string): Promise<RegisteredTx
     row.counterparty_icon_key,
     row.counterparty_type,
   )
-  const accountLabel = kind === 'transfer' ? (formatAccountRoute(from, to) ?? from ?? to) : from
+  const accountLabel = kind === 'transfer' ? formatAccountRoute(from, to) : from
   const accounts = alertAccounts(
     kind,
     { iconKey: row.account_icon_key, label: from },

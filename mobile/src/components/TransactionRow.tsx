@@ -10,12 +10,7 @@ import {
 } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { AccountIcon } from './AccountIcon'
-import {
-  formatAccountRoute,
-  formatPaiseAsInr,
-  formatTxnAccount,
-  formatWhenRelative,
-} from '../format'
+import { formatPaiseAsInr, formatTxnAccount, formatWhenRelative, NO_ACCOUNT_LABEL } from '../format'
 import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useTheme } from '../ThemeContext'
 import type { ManualTransaction } from '../types'
@@ -174,26 +169,26 @@ export function TransactionRow({
   const purpose = purposeOf(item)
   const held = item.confirmed === false && !item.ignored
   const quiet = item.ignored || held
-  const accountCaption =
-    purpose === 'transfer' ? formatAccountRoute(fromCaption, toCaption) : fromCaption
   const showAccount = Boolean(
     item.accountId || item.accountName || item.accountLast4 || item.counterpartyAccountId,
   )
-  // A transfer between two known accounts shows both marks: [from] 5544 → [to] 6321.
+  // A transfer shows its direction: [from] 5544 → [to] 6321. An unset side reads
+  // "No account" without a mark, so the one account set never looks like both ends.
   const transferRoute =
-    purpose === 'transfer' &&
-    item.accountId &&
-    item.counterpartyAccountId &&
-    fromCaption &&
-    toCaption
+    purpose === 'transfer' && (fromCaption || toCaption)
       ? {
-          from: fromCaption,
-          to: toCaption,
-          toMark: {
-            iconKey: item.counterpartyAccountIconKey,
-            type: item.counterpartyAccountType,
-            name: item.counterpartyAccountName,
-          },
+          from: fromCaption ?? NO_ACCOUNT_LABEL,
+          to: toCaption ?? NO_ACCOUNT_LABEL,
+          fromMark: fromCaption
+            ? { iconKey: item.accountIconKey, type: item.accountType, name: item.accountName }
+            : null,
+          toMark: toCaption
+            ? {
+                iconKey: item.counterpartyAccountIconKey,
+                type: item.counterpartyAccountType,
+                name: item.counterpartyAccountName,
+              }
+            : null,
         }
       : null
   const accountMark = item.accountId
@@ -300,42 +295,56 @@ export function TransactionRow({
           {held ? <Text style={[styles.rowMetaText, styles.rowMetaFixed]}>Review · </Text> : null}
           {showAccount ? (
             <>
-              <AccountIcon
-                iconKey={accountMark.iconKey}
-                type={accountMark.type ?? 'other'}
-                name={accountMark.name}
-                size={16}
-              />
               {transferRoute ? (
                 <>
+                  {transferRoute.fromMark ? (
+                    <AccountIcon
+                      iconKey={transferRoute.fromMark.iconKey}
+                      type={transferRoute.fromMark.type ?? 'other'}
+                      name={transferRoute.fromMark.name}
+                      size={16}
+                    />
+                  ) : null}
                   <View style={styles.rowMetaAccount}>
                     <Text style={styles.rowMetaText} numberOfLines={1} ellipsizeMode="tail">
-                      {' '}
+                      {transferRoute.fromMark ? ' ' : ''}
                       {transferRoute.from}
                     </Text>
                   </View>
                   <Text style={[styles.rowMetaText, styles.rowMetaFixed]}> → </Text>
-                  <AccountIcon
-                    iconKey={transferRoute.toMark.iconKey}
-                    type={transferRoute.toMark.type ?? 'other'}
-                    name={transferRoute.toMark.name}
-                    size={16}
-                  />
+                  {transferRoute.toMark ? (
+                    <AccountIcon
+                      iconKey={transferRoute.toMark.iconKey}
+                      type={transferRoute.toMark.type ?? 'other'}
+                      name={transferRoute.toMark.name}
+                      size={16}
+                    />
+                  ) : null}
                   <View style={styles.rowMetaAccount}>
                     <Text style={styles.rowMetaText} numberOfLines={1} ellipsizeMode="tail">
-                      {' '}
+                      {transferRoute.toMark ? ' ' : ''}
                       {transferRoute.to}
                     </Text>
                   </View>
                 </>
-              ) : accountCaption ? (
-                <View style={styles.rowMetaAccount}>
-                  <Text style={styles.rowMetaText} numberOfLines={1} ellipsizeMode="tail">
-                    {' '}
-                    {accountCaption}
-                  </Text>
-                </View>
-              ) : null}
+              ) : (
+                <>
+                  <AccountIcon
+                    iconKey={accountMark.iconKey}
+                    type={accountMark.type ?? 'other'}
+                    name={accountMark.name}
+                    size={16}
+                  />
+                  {fromCaption ? (
+                    <View style={styles.rowMetaAccount}>
+                      <Text style={styles.rowMetaText} numberOfLines={1} ellipsizeMode="tail">
+                        {' '}
+                        {fromCaption}
+                      </Text>
+                    </View>
+                  ) : null}
+                </>
+              )}
               <Text style={[styles.rowMetaText, styles.rowMetaFixed]}> · </Text>
             </>
           ) : null}

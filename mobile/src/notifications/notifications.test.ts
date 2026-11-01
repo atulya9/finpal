@@ -295,7 +295,17 @@ describe('per-transaction alert line', () => {
     const to = { iconKey: 'icici', label: '5678' }
     expect(alertAccounts('transfer', from, to)).toEqual([from, to])
     expect(alertAccounts('spend', from, to)).toEqual([from])
-    expect(alertAccounts('transfer', { iconKey: null, label: null }, to)).toEqual([to])
+    expect(alertAccounts('transfer', { iconKey: null, label: null }, to)).toEqual([
+      { iconKey: null, label: 'No account' },
+      to,
+    ])
+    expect(alertAccounts('transfer', from, { iconKey: null, label: null })).toEqual([
+      from,
+      { iconKey: null, label: 'No account' },
+    ])
+    expect(
+      alertAccounts('transfer', { iconKey: null, label: null }, { iconKey: null, label: null }),
+    ).toEqual([])
     expect(alertAccounts('income', { iconKey: 'sbi', label: null }, to)).toEqual([])
   })
 
