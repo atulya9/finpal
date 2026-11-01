@@ -98,19 +98,34 @@ export async function updateAccount(id: string, input: AccountInput): Promise<Ac
 
   const db = await getDb()
   const now = nowIso()
-  await db.runAsync(
-    `UPDATE accounts
-     SET name = ?, type = ?, institution = ?, last4 = ?, icon_key = ?, emoji = ?, updated_at = ?
-     WHERE id = ? AND archived_at IS NULL`,
-    parsed.name,
-    parsed.type,
-    parsed.institution,
-    parsed.last4,
-    parsed.icon_key,
-    parsed.emoji,
-    now,
-    id,
-  )
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    const before = await txn.getFirstAsync<{
+      type: string
+      last4: string | null
+      icon_key: string | null
+    }>('SELECT type, last4, icon_key FROM accounts WHERE id = ? AND archived_at IS NULL', id)
+    if (!before) return
+    await txn.runAsync(
+      `UPDATE accounts
+       SET name = ?, type = ?, institution = ?, last4 = ?, icon_key = ?, emoji = ?, updated_at = ?
+       WHERE id = ? AND archived_at IS NULL`,
+      parsed.name,
+      parsed.type,
+      parsed.institution,
+      parsed.last4,
+      parsed.icon_key,
+      parsed.emoji,
+      now,
+      id,
+    )
+    // Last 4, type and bank mark decide which texts an account condition matches.
+    if (
+      before.type !== parsed.type ||
+      (before.last4 ?? null) !== (parsed.last4 ?? null) ||
+      (before.icon_key ?? null) !== (parsed.icon_key ?? null)
+    )
+      await refreshRuleAccounts(txn, false)
+  })
   return loadAccountRecords()
 }
 
@@ -129,6 +144,7 @@ export async function deleteAccounts(ids: string[]): Promise<AccountRecord[]> {
   const db = await getDb()
   const now = nowIso()
   await db.withExclusiveTransactionAsync(async (txn) => {
+    let rulesChanged = false
     for (const id of remove) {
       const row = await txn.getFirstAsync<{
         archived_at: string | null
@@ -137,7 +153,7 @@ export async function deleteAccounts(ids: string[]): Promise<AccountRecord[]> {
       // A merged account stays an alias of the keeper. Deleting the keeper handles it.
       if (!row || row.merged_into_id || row.archived_at) continue
 
-      await retargetRuleAccounts(txn, [id], null, now)
+      rulesChanged = (await retargetRuleAccounts(txn, [id], null, now)) || rulesChanged
       // Budgets drop the account (like a deleted category); saved filters keep it and match nothing.
       await retargetStoredFilters(txn, 'account', id, null)
       await txn.runAsync(
@@ -177,6 +193,7 @@ export async function deleteAccounts(ids: string[]): Promise<AccountRecord[]> {
         id,
       )
     }
+    await refreshRuleAccounts(txn, rulesChanged)
   })
   return loadAccountRecords()
 }
@@ -244,7 +261,7 @@ export async function mergeAccounts(
     }
 
     if (merged.length === 0) return
-    await retargetRuleAccounts(txn, merged, intoId, now)
+    const rulesChanged = await retargetRuleAccounts(txn, merged, intoId, now)
     for (const id of merged) await retargetStoredFilters(txn, 'account', id, intoId)
     await txn.runAsync(
       `UPDATE transactions
@@ -254,6 +271,7 @@ export async function mergeAccounts(
       intoId,
       intoId,
     )
+    await refreshRuleAccounts(txn, rulesChanged)
   })
   return loadAccountRecords()
 }
@@ -266,45 +284,107 @@ type RuleThen = {
   label?: string
 }
 
+type RuleWhen = {
+  accountId?: string
+  accountLast4?: string
+  merchantContains?: string[]
+  merchantIs?: string
+  senderPrefixes?: string[]
+  direction?: string
+  instrument?: string
+  bodyContains?: string
+  bodyIs?: string
+  amountMinPaise?: number
+  amountMaxPaise?: number
+  amountLessThanPaise?: number
+  amountGreaterThanPaise?: number
+  amountIsPaise?: number
+}
+
 /** Point SMS rules at the keeper, or drop an account that was deleted. */
 async function retargetRuleAccounts(
   txn: SQLiteDatabase,
   fromIds: readonly string[],
   toId: string | null,
   now: string,
-): Promise<void> {
-  if (fromIds.length === 0) return
+): Promise<boolean> {
+  if (fromIds.length === 0) return false
+  let changed = false
   const from = new Set(fromIds)
-  const rules = await txn.getAllAsync<{ id: string; then_json: string }>(
-    'SELECT id, then_json FROM sms_rules',
+  const rules = await txn.getAllAsync<{ id: string; when_json: string; then_json: string }>(
+    'SELECT id, when_json, then_json FROM sms_rules',
   )
   for (const rule of rules) {
     const then = parseRuleThen(rule.then_json)
-    if (!then?.accountId || !from.has(then.accountId)) continue
-    if (toId) {
-      then.accountId = toId
-      await txn.runAsync(
-        'UPDATE sms_rules SET then_json = ?, updated_at = ? WHERE id = ?',
-        JSON.stringify(then),
-        now,
-        rule.id,
-      )
+    const when = parseRuleWhen(rule.when_json)
+    if (!then && !when) continue
+    const thenHit = Boolean(then?.accountId && from.has(then.accountId))
+    const whenHit = Boolean(when?.accountId && from.has(when.accountId))
+    if (!thenHit && !whenHit) continue
+    changed = true
+    // Dropping only the account condition would make the rule match more texts.
+    if (whenHit && !toId) {
+      await txn.runAsync('DELETE FROM sms_rules WHERE id = ?', rule.id)
       continue
     }
-    delete then.accountId
-    const stillUseful =
-      then.action !== 'label' ||
-      Boolean(then.merchant?.trim() || then.category?.trim() || then.label?.trim())
-    if (!stillUseful) {
+    if (then && thenHit) {
+      if (toId) then.accountId = toId
+      else delete then.accountId
+    }
+    if (when && whenHit) {
+      if (toId) when.accountId = toId
+      else delete when.accountId
+    }
+    // An empty condition would match every text. A label with nothing left would
+    // recreate nothing, same as deleting the account on the action alone.
+    const whenGone = Boolean(whenHit && when && !whenHasCondition(when))
+    const labelGone = Boolean(then && then.action === 'label' && !labelHasEffect(then))
+    if (whenGone || labelGone) {
       await txn.runAsync('DELETE FROM sms_rules WHERE id = ?', rule.id)
       continue
     }
     await txn.runAsync(
-      'UPDATE sms_rules SET then_json = ?, updated_at = ? WHERE id = ?',
-      JSON.stringify(then),
+      'UPDATE sms_rules SET when_json = ?, then_json = ?, updated_at = ? WHERE id = ?',
+      whenHit && when ? JSON.stringify(when) : rule.when_json,
+      thenHit && then ? JSON.stringify(then) : rule.then_json,
       now,
       rule.id,
     )
+  }
+  return changed
+}
+
+/**
+ * After accounts move or go, rules may have changed and an account condition may
+ * match other texts. Recompute past SMS rows in this transaction.
+ */
+async function refreshRuleAccounts(txn: SQLiteDatabase, rulesChanged: boolean): Promise<void> {
+  const accountRules = await txn.getFirstAsync<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM sms_rules WHERE when_json LIKE '%"accountId"%'`,
+  )
+  if (!rulesChanged && !accountRules?.n) return
+  await txn.runAsync('UPDATE sms_enrichments SET catalogue_version=0')
+  const { refreshSmsEnrichmentInTransaction } = await import('./smsEnrichment')
+  await refreshSmsEnrichmentInTransaction(txn)
+}
+
+function whenHasCondition(when: RuleWhen): boolean {
+  return Object.keys(when).length > 0
+}
+
+function labelHasEffect(then: RuleThen): boolean {
+  return Boolean(
+    then.merchant?.trim() || then.category?.trim() || then.label?.trim() || then.accountId?.trim(),
+  )
+}
+
+function parseRuleWhen(raw: string): RuleWhen | null {
+  try {
+    const value = JSON.parse(raw) as unknown
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+    return value as RuleWhen
+  } catch {
+    return null
   }
 }
 

@@ -135,6 +135,52 @@ export function classificationForPurpose<
   }
 }
 
+/**
+ * True when the saved accounts are not what the purpose change would do on its own.
+ * A credit becoming a transfer swaps sides; that swap is not an account the person picked.
+ */
+export function accountChangedByPerson(
+  before: {
+    kind: TxKind
+    direction: TxDirection
+    accountId: string | null
+    counterpartyAccountId: string | null
+    accountLast4: string | null
+    counterpartyLast4: string | null
+  },
+  next: {
+    kind: TxKind
+    direction: TxDirection
+    accountId: string | null
+    counterpartyAccountId: string | null
+  },
+): boolean {
+  const classified = classificationForPurpose(before, purposeOf(next))
+  return (
+    classified.accountId !== next.accountId ||
+    classified.counterpartyAccountId !== next.counterpartyAccountId
+  )
+}
+
+export type AccountColumn = 'accountId' | 'counterpartyAccountId'
+
+/**
+ * Which column holds the account a bank text names. A credit text booked or
+ * turned into a transfer names the destination; every other text names `accountId`.
+ * Manual, rule and base accounts for a text are recorded for this side, so a
+ * purpose change that swaps columns does not move them to the wrong account.
+ */
+export function textAccountColumn(
+  kind: TxKind,
+  sourceDirection: TxDirection | null | undefined,
+): AccountColumn {
+  return kind === 'transfer' && sourceDirection === 'credit' ? 'counterpartyAccountId' : 'accountId'
+}
+
+export function otherAccountColumn(column: AccountColumn): AccountColumn {
+  return column === 'accountId' ? 'counterpartyAccountId' : 'accountId'
+}
+
 export function isCashflow(row: Pick<ManualTransaction, 'kind' | 'direction'>): boolean {
   const purpose = purposeOf(row)
   return purpose === 'spend' || purpose === 'income'

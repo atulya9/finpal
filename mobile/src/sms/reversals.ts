@@ -10,12 +10,18 @@ export async function reconcileSmsReversals(db: SQLiteDatabase): Promise<boolean
     body: string
     received_at: number
     parsed_json: string | null
-  }>(`SELECT message_id, sender, body, received_at, parsed_json FROM sms_events
+    parser_version: number | null
+  }>(`SELECT message_id, sender, body, received_at, parsed_json, parser_version FROM sms_events
       WHERE outcome = 'reversal' AND message_id NOT IN (SELECT event_id FROM sms_reversal_links)
       ORDER BY received_at, message_id`)
   let changed = false
   for (const event of events) {
-    const reversal = readParsedEvent(event.parsed_json, event.sender, event.body)
+    const reversal = readParsedEvent(
+      event.parsed_json,
+      event.sender,
+      event.body,
+      event.parser_version,
+    )
     if (reversal.outcome !== 'reversal' || !reversal.upiRef || !reversal.amountPaise) continue
     const rows = await db.getAllAsync<{
       id: string
@@ -38,13 +44,14 @@ export async function reconcileSmsReversals(db: SQLiteDatabase): Promise<boolean
         sender: string
         body: string
         parsed_json: string | null
+        parser_version: number | null
       }>(
-        `SELECT e.sender, e.body, e.parsed_json FROM sms_messages m
+        `SELECT e.sender, e.body, e.parsed_json, e.parser_version FROM sms_messages m
          JOIN sms_events e ON e.message_id=m.message_id WHERE m.transaction_id=?`,
         row.id,
       )
       const debit = legs
-        .map((leg) => readParsedEvent(leg.parsed_json, leg.sender, leg.body))
+        .map((leg) => readParsedEvent(leg.parsed_json, leg.sender, leg.body, leg.parser_version))
         .find((leg) => leg.outcome === 'movement' && leg.direction === 'debit')
       if (!debit || debit.outcome !== 'movement') continue
       if (reversal.institution && debit.institution && reversal.institution !== debit.institution)

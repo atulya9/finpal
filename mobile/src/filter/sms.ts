@@ -16,6 +16,8 @@ export type SmsOnly = {
   /** Normalized merchant words equal this name (current merchantIs semantics). */
   merchantIs?: string
   accountLast4?: string
+  /** Saved account id (current `when.accountId` semantics). */
+  accountId?: string
   bodyContains?: string
   bodyIs?: string
 }
@@ -63,6 +65,8 @@ export function smsConditionFromWhen(when: SmsRuleWhen): SmsCondition {
   if (merchantIs) sms.merchantIs = merchantIs
   const accountLast4 = copyText(when.accountLast4)
   if (accountLast4) sms.accountLast4 = accountLast4
+  const accountId = copyText(when.accountId?.trim())
+  if (accountId) sms.accountId = accountId
   const bodyContains = copyText(when.bodyContains)
   if (bodyContains) sms.bodyContains = bodyContains
   const bodyIs = copyText(when.bodyIs)
@@ -89,6 +93,8 @@ export function smsWhenFromCondition(condition: SmsCondition): SmsRuleWhen | nul
   if (merchantIs) when.merchantIs = merchantIs
   const accountLast4 = copyText(sms.accountLast4)
   if (accountLast4) when.accountLast4 = accountLast4
+  const accountId = copyText(sms.accountId?.trim())
+  if (accountId) when.accountId = accountId
   if (filter.kinds?.length === 1) {
     if (filter.kinds[0] === 'spend') when.direction = 'debit'
     else if (filter.kinds[0] === 'income') when.direction = 'credit'

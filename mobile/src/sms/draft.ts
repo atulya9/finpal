@@ -254,7 +254,8 @@ function sameSuffix(a: string, b: string): boolean {
   return a === b || a.endsWith(b) || b.endsWith(a)
 }
 
-function fullerLast4(a: string | null, b: string | null): string | null {
+/** Keep the longer account tail when one mask shows more digits (4321 over 321). */
+export function fullerLast4(a: string | null, b: string | null): string | null {
   if (!a) return b
   if (!b) return a
   if (a.endsWith(b) && a.length >= b.length) return a

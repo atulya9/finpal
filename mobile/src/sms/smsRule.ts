@@ -1,4 +1,4 @@
-import type { TxInstrument } from '../db/types'
+import type { AccountIconKey, TxInstrument } from '../db/types'
 import type { TxPurpose } from '../types'
 import type { MerchantCategoryKey } from './merchantCatalog'
 
@@ -13,6 +13,8 @@ export type SmsRuleWhen = {
   /** Normalized merchant words are exactly this name. Legal suffixes are ignored. */
   merchantIs?: string
   accountLast4?: string
+  /** Saved account. Matches that account, and its last 4 when it has one. */
+  accountId?: string
   direction?: 'debit' | 'credit'
   instrument?: TxInstrument
   amountMinPaise?: number
@@ -46,6 +48,17 @@ export type SmsRule = {
   when: SmsRuleWhen
   then: SmsRuleThen
   source: 'user' | 'shipped'
+  /**
+   * Epoch milliseconds. When set, the rule matches only texts received at or
+   * after this time. Omitted on rules that apply to every text, including
+   * rules stored before this field existed.
+   */
+  appliesFrom?: number
+  /**
+   * Epoch milliseconds, exclusive. When set, the rule matches only texts
+   * received before this time. A past-only copy of an edited rule uses it.
+   */
+  appliesUntil?: number
 }
 
 /** What enrichment is allowed to change. The amount is absent on purpose. */
@@ -101,8 +114,16 @@ export type SmsEnrichmentFacts = {
   body: string
   merchant: string | null
   accountLast4: string | null
+  /** Saved account this text resolved to, when the caller already knows it. */
+  accountId?: string | null
+  /** Bank mark from the text, so an account condition can use the same linker. */
+  accountIconKey?: AccountIconKey | null
+  /** The named account is a credit card. A debit card stays a bank account. */
+  creditCard?: boolean
   direction: 'debit' | 'credit' | null
   instrument: TxInstrument | null
   amountPaise: number | null
+  /** Epoch milliseconds the text was received. Rules with `appliesFrom` need it. */
+  receivedAt?: number | null
   kind?: 'spend' | 'income' | 'transfer' | 'unknown'
 }

@@ -6,7 +6,8 @@ import type {
   TxDirection,
   TxPurpose,
 } from '../types'
-import { classificationForPurpose } from '../txnKind'
+import { classificationForPurpose, otherAccountColumn, textAccountColumn } from '../txnKind'
+import { linkedAccountId, ruleAccountRefs, type RuleAccountRef } from '../sms/accountRule'
 import { enrichSms } from '../sms/enrich'
 import { enrichmentFacts } from '../sms/enrichmentFacts'
 import {
@@ -24,6 +25,8 @@ import {
   saveMerchantPreference,
   type RememberField,
 } from './merchantPreferences'
+import { survivorAccountId } from './accountLink'
+import { loadAccountLinkRows } from './accounts'
 import { getDb } from './client'
 import { ensureCategoryId } from './categories'
 import { ensureLabel, replaceTransactionLabels } from './labels'
@@ -140,11 +143,30 @@ export async function enrichmentCategoryId(
   return result.categoryName ? ensureCategoryId(db, result.categoryName) : null
 }
 
+async function liveAccountId(
+  db: SQLiteDatabase,
+  id: string | null | undefined,
+): Promise<string | null> {
+  if (!id) return null
+  const rows = await db.getAllAsync<{
+    id: string
+    archived_at: string | null
+    merged_into_id: string | null
+  }>('SELECT id, archived_at, merged_into_id FROM accounts')
+  return survivorAccountId(id, rows)
+}
+
+async function savedRuleAccount(db: SQLiteDatabase, result: SmsEnrichment): Promise<string | null> {
+  if (result.fields?.account?.source !== 'rule') return null
+  return liveAccountId(db, result.accountId?.trim())
+}
+
 export async function messageEnrichment(
   db: SQLiteDatabase,
   messageId: string,
   facts: SmsEnrichmentFacts,
   rules: readonly SmsRule[],
+  accounts?: readonly RuleAccountRef[],
 ): Promise<SmsEnrichment> {
   const key = resolveMerchant(facts.merchant).key
   const state = await db.getFirstAsync<EnrichmentRow>(
@@ -152,16 +174,48 @@ export async function messageEnrichment(
     messageId,
   )
   const remembered = await applicableMerchantPreference(db, key, messageId, facts.direction)
-  return enrichSms(facts, rules, undefined, { remembered, overrides: overrides(state) })
+  const known = accounts ?? ruleAccountRefs(await loadAccountLinkRows(db))
+  return enrichSms(facts, rules, undefined, {
+    remembered,
+    overrides: overrides(state),
+    accounts: known,
+  })
 }
 
-/** Apply explicit classifications without changing amounts, original texts or review decisions. */
-/** Keep a secondary leg's evidence without letting it rewrite the transaction it joined. */
+/**
+ * The accounts a person picked belong to the whole transaction, so every leg
+ * keeps them. A leg that is primary again (after a replay, or a promotion) then
+ * still books on them.
+ */
+function keptAccountEdit(raw: string | null | undefined): Record<string, unknown> {
+  try {
+    const value = JSON.parse(raw ?? '{}') as Record<string, unknown> | null
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+    const text = value.accountEdited === true && Object.hasOwn(value, 'manualAccountId')
+    return {
+      ...(text ? { accountEdited: true, manualAccountId: value.manualAccountId } : {}),
+      ...(Object.hasOwn(value, 'manualOtherAccountId')
+        ? { manualOtherAccountId: value.manualOtherAccountId }
+        : {}),
+    }
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Keep a secondary leg's evidence without letting it rewrite the transaction it
+ * joined. Accounts the person picked stay on the leg (see `keptAccountEdit`).
+ */
 export async function recordSecondaryEnrichment(
   db: SQLiteDatabase,
   messageId: string,
   result: SmsEnrichment,
 ): Promise<void> {
+  const before = await db.getFirstAsync<{ result_json: string }>(
+    'SELECT result_json FROM sms_enrichments WHERE message_id = ?',
+    messageId,
+  )
   await db.runAsync(
     `INSERT INTO sms_enrichments (message_id, catalogue_version, merchant_id, merchant_key, result_json, updated_at) VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(message_id) DO UPDATE SET catalogue_version=excluded.catalogue_version, merchant_id=excluded.merchant_id,
@@ -170,9 +224,30 @@ export async function recordSecondaryEnrichment(
     MERCHANT_CATALOG_VERSION,
     result.merchantId ?? null,
     result.merchantKey ?? null,
-    JSON.stringify(result),
+    JSON.stringify({ ...result, ...keptAccountEdit(before?.result_json) }),
     nowIso(),
   )
+}
+
+/** The account a rule wrote, and the one the row had without it. */
+type RuleAccountProvenance = { id: string; baseId: string | null }
+
+function readRuleAccount(value: unknown): RuleAccountProvenance | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const record = value as { id?: unknown; baseId?: unknown }
+  if (typeof record.id !== 'string' || !record.id) return null
+  const baseId = typeof record.baseId === 'string' && record.baseId ? record.baseId : null
+  return { id: record.id, baseId }
+}
+
+export type ProjectionOptions = {
+  /** Ingest: the account this text was booked on before any rule account. */
+  baseAccountId?: string | null
+  /**
+   * Refresh: the text's own last-4 link. Used only when no recorded base exists,
+   * as for rows saved before `ruleAccount` provenance.
+   */
+  linkedAccountId?: string | null
 }
 
 export async function applyEnrichmentProjection(
@@ -180,6 +255,7 @@ export async function applyEnrichmentProjection(
   transactionId: string,
   messageId: string,
   result: SmsEnrichment,
+  options: ProjectionOptions = {},
 ): Promise<boolean> {
   const row = await db.getFirstAsync<ProjectionRow>(
     "SELECT * FROM transactions WHERE id = ? AND origin = 'sms'",
@@ -194,6 +270,13 @@ export async function applyEnrichmentProjection(
     appliedKind?: TxKind
     appliedIgnoredAt?: string | null
     appliedLabelIds?: unknown
+    appliedAccountId?: string | null
+    accountEdited?: boolean
+    manualAccountId?: string | null
+    manualOtherAccountId?: string | null
+    ruleAccount?: unknown
+    accountId?: unknown
+    fields?: { account?: { source?: unknown } }
   } = {}
   try {
     const parsed: unknown = JSON.parse(state?.result_json ?? '{}')
@@ -221,6 +304,10 @@ export async function applyEnrichmentProjection(
     )
       ? requestedKind
       : row.kind
+  // Only an explicit edit sticks. A backfill, merge, or delete changes account_id
+  // without that flag, and must not lock the row against a later account rule.
+  const accountEdited =
+    previous.accountEdited === true && Object.hasOwn(previous, 'manualAccountId')
   const classified = classificationForPurpose(
     {
       kind: row.kind,
@@ -232,6 +319,62 @@ export async function applyEnrichmentProjection(
     },
     kind === 'unknown' ? (row.direction === 'credit' ? 'income' : 'spend') : kind,
   )
+  // Manual, rule and base accounts all name the text's own side. A credit turned
+  // transfer moves that side to the destination; resolve it after the purpose change.
+  const sourceDirection = result.sourceDirection ?? (row.kind === 'transfer' ? null : row.direction)
+  const textColumn = textAccountColumn(classified.kind, sourceDirection)
+  const otherColumn = otherAccountColumn(textColumn)
+  let textAccount = classified[textColumn]
+  let otherAccount = classified[otherColumn]
+  let manualOtherAccountId: string | null | undefined
+  let ruleAccountApplied: RuleAccountProvenance | null = null
+  // The other side of a transfer the person picked. It can be set without the
+  // text's own side, which then stays open to account rules.
+  if (Object.hasOwn(previous, 'manualOtherAccountId')) {
+    manualOtherAccountId = await liveAccountId(db, previous.manualOtherAccountId)
+    if (classified.kind === 'transfer') otherAccount = manualOtherAccountId
+  }
+  if (accountEdited) {
+    textAccount = await liveAccountId(db, previous.manualAccountId)
+    if (textAccount && textAccount === otherAccount) otherAccount = null
+  } else {
+    // Where a rule put this row before. Older snapshots only carry the rule's result.
+    const previousRule = readRuleAccount(previous.ruleAccount)
+    const legacyRuleId =
+      !previousRule &&
+      previous.fields?.account?.source === 'rule' &&
+      typeof previous.accountId === 'string'
+        ? previous.accountId
+        : null
+    const previousRuleId = previousRule?.id ?? legacyRuleId
+    const stillOnRuleAccount =
+      previousRuleId != null && (await liveAccountId(db, previousRuleId)) === textAccount
+    const fallbackBase =
+      options.linkedAccountId !== undefined ? options.linkedAccountId : classified[textColumn]
+    const ruleAccount = await savedRuleAccount(db, result)
+    // The account the row has without a rule: what ingest booked, else kept from
+    // the rule that moved it, else the current account unless a rule wrote that one.
+    const baseId =
+      options.baseAccountId !== undefined
+        ? options.baseAccountId
+        : stillOnRuleAccount
+          ? previousRule
+            ? (previousRule.baseId ?? fallbackBase)
+            : fallbackBase
+          : ruleAccount && ruleAccount === textAccount
+            ? fallbackBase
+            : textAccount
+    if (ruleAccount && ruleAccount !== otherAccount) {
+      textAccount = ruleAccount
+      ruleAccountApplied = { id: ruleAccount, baseId }
+    } else if (stillOnRuleAccount) {
+      // The rule that set this account is gone, or no longer matches.
+      const restored = await liveAccountId(db, baseId)
+      textAccount = restored !== otherAccount ? restored : null
+    }
+  }
+  const accountId = textColumn === 'accountId' ? textAccount : otherAccount
+  const counterpartyAccountId = textColumn === 'accountId' ? otherAccount : textAccount
   const fullReversal = await db.getFirstAsync<{ n: number }>(
     `SELECT COUNT(*) AS n FROM (
     SELECT 1 FROM sms_reversal_links WHERE transaction_id=? GROUP BY transaction_id HAVING SUM(amount_paise)>=MAX(original_amount_paise))`,
@@ -258,7 +401,9 @@ export async function applyEnrichmentProjection(
     note !== row.note ||
     category !== row.category_id ||
     kind !== row.kind ||
-    ignoredAt !== row.ignored_at
+    ignoredAt !== row.ignored_at ||
+    accountId !== row.account_id ||
+    counterpartyAccountId !== row.counterparty_account_id
   if (changed)
     await db.runAsync(
       `UPDATE transactions SET note=?,category_id=?,kind=?,direction=?,
@@ -267,8 +412,8 @@ export async function applyEnrichmentProjection(
       category,
       kind,
       kind === 'unknown' ? row.direction : classified.direction,
-      classified.accountId,
-      classified.counterpartyAccountId,
+      accountId,
+      counterpartyAccountId,
       classified.accountLast4,
       classified.counterpartyLast4,
       ignoredAt,
@@ -371,6 +516,11 @@ export async function applyEnrichmentProjection(
       appliedKind: kind,
       appliedIgnoredAt: ignoredAt,
       appliedLabelIds: [...automaticLabelIds],
+      appliedAccountId: accountId,
+      // The manual account is the text's own side, wherever the purpose puts it.
+      ...(accountEdited ? { accountEdited: true, manualAccountId: textAccount } : {}),
+      ...(manualOtherAccountId !== undefined ? { manualOtherAccountId } : {}),
+      ...(ruleAccountApplied ? { ruleAccount: ruleAccountApplied } : {}),
       fields: {
         ...result.fields,
         ...(labelsOverridden
@@ -423,9 +573,12 @@ export async function refreshSmsEnrichmentInTransaction(txn: SQLiteDatabase): Pr
       sender: string
       body: string
       parsed_json: string | null
+      parser_version: number | null
+      event_received_at: number
     }
   >(
-    `SELECT t.*, m.message_id, e.sender, e.body, e.parsed_json,
+    `SELECT t.*, m.message_id, e.sender, e.body, e.parsed_json, e.parser_version,
+      e.received_at AS event_received_at,
       COALESCE((SELECT message_id FROM sms_messages WHERE transaction_id=t.id AND message_id=t.origin_ref),
         (SELECT m2.message_id FROM sms_messages m2 JOIN sms_events e2 ON e2.message_id=m2.message_id
          WHERE m2.transaction_id=t.id ORDER BY e2.received_at, m2.message_id LIMIT 1)) AS primary_message_id
@@ -437,25 +590,41 @@ export async function refreshSmsEnrichmentInTransaction(txn: SQLiteDatabase): Pr
     MERCHANT_CATALOG_VERSION,
   )
   const rules = await loadSmsRules(txn)
+  const accounts = ruleAccountRefs(await loadAccountLinkRows(txn))
   const handled = new Set<string>()
   for (const row of rows) {
-    const parsed = readParsedEvent(row.parsed_json, row.sender, row.body)
+    // An old snapshot is parsed again but not saved: only a reload restamps it (see events.ts).
+    const parsed = readParsedEvent(row.parsed_json, row.sender, row.body, row.parser_version)
     const facts = enrichmentFacts(parsed, row.sender, row.body)
     if (!facts) continue
     const state = await txn.getFirstAsync<EnrichmentRow>(
       'SELECT * FROM sms_enrichments WHERE message_id=?',
       row.message_id,
     )
+    const receivedAt =
+      typeof row.event_received_at === 'number'
+        ? row.event_received_at
+        : Number(row.event_received_at)
+    const linked = linkedAccountId(facts, accounts)
     const result = await messageEnrichment(
       txn,
       row.message_id,
-      { ...facts, kind: state?.base_kind ?? row.kind },
+      {
+        ...facts,
+        kind: state?.base_kind ?? row.kind,
+        receivedAt: Number.isFinite(receivedAt) ? receivedAt : null,
+        accountId: linked,
+      },
       rules,
+      accounts,
     )
     // A paired transaction has several source messages. Only its primary leg
     // controls presentation; retain the other legs' evidence without rewriting it.
     if (!handled.has(row.id) && row.message_id === row.primary_message_id) {
-      changed = (await applyEnrichmentProjection(txn, row.id, row.message_id, result)) || changed
+      changed =
+        (await applyEnrichmentProjection(txn, row.id, row.message_id, result, {
+          linkedAccountId: linked,
+        })) || changed
       handled.add(row.id)
     } else {
       await recordSecondaryEnrichment(txn, row.message_id, result)
@@ -507,6 +676,64 @@ export async function loadTransactionEnrichments(
   return map
 }
 
+function hasManualAccount(raw: string): boolean {
+  try {
+    const value = JSON.parse(raw) as unknown
+    return Boolean(
+      value &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      (value as { accountEdited?: unknown }).accountEdited === true,
+    )
+  } catch {
+    return false
+  }
+}
+
+export type AccountEdit = {
+  accountId: string | null
+  counterpartyAccountId: string | null
+  /** Update the recorded account only when the person already picked one. */
+  onlyIfManual?: boolean
+  /**
+   * The accounts the purpose change alone would give. A side equal to this was
+   * not picked by the person. Omitted: both sides count as picked.
+   */
+  expected?: { accountId: string | null; counterpartyAccountId: string | null }
+}
+
+/**
+ * Keep a damaged snapshot readable and record the accounts the person chose:
+ * `manualAccountId` is the text's own side wherever the purpose puts it, and
+ * `manualOtherAccountId` the other side of a transfer they saved. Picking only
+ * the other side records just that, so the text's side stays open to rules.
+ */
+function withAccountEdited(raw: string, kind: TxKind, edit: AccountEdit): string {
+  let value: Record<string, unknown> = {}
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+      value = parsed as Record<string, unknown>
+  } catch {
+    /* The next projection rewrites this snapshot. */
+  }
+  const direction = value.sourceDirection
+  const textColumn = textAccountColumn(
+    kind,
+    direction === 'credit' || direction === 'debit' ? direction : null,
+  )
+  const wasManual = value.accountEdited === true && Object.hasOwn(value, 'manualAccountId')
+  const textPicked = wasManual || !edit.expected || edit[textColumn] !== edit.expected[textColumn]
+  return JSON.stringify({
+    ...value,
+    ...(textPicked ? { accountEdited: true, manualAccountId: edit[textColumn] } : {}),
+    // A purpose change alone keeps the other side the person saved before.
+    ...(kind === 'transfer' && !edit.onlyIfManual
+      ? { manualOtherAccountId: edit[otherAccountColumn(textColumn)] }
+      : {}),
+  })
+}
+
 export type SaveEnrichmentOptions = {
   rememberMerchant?: boolean
   /** Fields the preference remembers; every field when omitted. */
@@ -522,6 +749,7 @@ export async function rememberTransactionEdits(
   row: ManualTransaction,
   categoryId: string | null,
   options: SaveEnrichmentOptions,
+  accountEdit?: AccountEdit,
 ): Promise<{ preferenceRevisionId: number | null }> {
   let preferenceRevisionId: number | null = null
   const messages = await db.getAllAsync<{ message_id: string }>(
@@ -566,6 +794,13 @@ export async function rememberTransactionEdits(
       nowIso(),
       message.message_id,
     )
+    if (accountEdit && (!accountEdit.onlyIfManual || hasManualAccount(state.result_json))) {
+      await db.runAsync(
+        'UPDATE sms_enrichments SET result_json=? WHERE message_id=?',
+        withAccountEdited(state.result_json, row.kind, accountEdit),
+        message.message_id,
+      )
+    }
     if (
       message.message_id === messages[0]?.message_id &&
       options.rememberMerchant !== undefined &&
@@ -576,7 +811,11 @@ export async function rememberTransactionEdits(
           sender: string
           body: string
           parsed_json: string | null
-        }>('SELECT sender,body,parsed_json FROM sms_events WHERE message_id=?', message.message_id)
+          parser_version: number | null
+        }>(
+          'SELECT sender, body, parsed_json, parser_version FROM sms_events WHERE message_id=?',
+          message.message_id,
+        )
         const direction = merchantPreferenceDirection(event, row.direction)
         preferenceRevisionId = await saveMerchantPreference(
           db,

@@ -5,9 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CURRENT_SCHEMA_SQL, SEED_CATEGORIES } from './schema'
 import { applyIncomingSms } from '../sms/applySms'
 import { replaceSmsLedger } from '../sms/reloadLedger'
+import { backfillSmsAccounts } from '../sms/linkAccounts'
+import { nextRuleList, countPastRuleChanges } from '../sms/pastRule'
+import { classificationForPurpose } from '../txnKind'
+import {
+  createAccountRecord,
+  deleteAccounts,
+  loadAccountRecords,
+  mergeAccounts,
+  updateAccount,
+} from './accounts'
 import { loadTransactions, updateTransaction } from './transactions'
 import { catalogueCategoryId, refreshSmsEnrichment } from './smsEnrichment'
-import { loadSmsRules, saveUserSmsRules } from './smsRules'
+import { loadPastRuleRows, loadPastSmsFacts, loadSmsRules, saveUserSmsRules } from './smsRules'
 import { countRulesUsingCategories, deleteCategory, renameCategory } from './categories'
 import { createLabel, updateLabel, deleteLabel, addTransactionLabel } from './labels'
 import type { IncomingSms } from '../sms/capture'
@@ -865,6 +875,26 @@ describe('persistent on-device enrichment', () => {
     expect(sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([])
   })
 
+  it('projects an old-version event from a fresh parse but leaves the stored parse for a reload', async () => {
+    await applyIncomingSms(spend('1', 'UBER INDIA SYSTEMS'))
+    // A snapshot from an older parser that read a different payee.
+    const stale = JSON.parse(
+      (sqlite.prepare('SELECT parsed_json FROM sms_events').get() as { parsed_json: string })
+        .parsed_json,
+    ) as Record<string, unknown>
+    sqlite
+      .prepare('UPDATE sms_events SET parsed_json = ?, parser_version = 1')
+      .run(JSON.stringify({ ...stale, merchant: 'OLD PARSE' }))
+    sqlite.exec('DELETE FROM sms_enrichments; UPDATE transactions SET note=NULL')
+    const sources = sqlite.prepare('SELECT * FROM sms_events').all()
+    const financial = financialSnapshot()
+    await refreshSmsEnrichment()
+    expect((await entry(spend('1'))).note).toBe('Uber')
+    // Only a reload, which also rebooks amount, direction and outcome, restamps the event.
+    expect(sqlite.prepare('SELECT * FROM sms_events').all()).toEqual(sources)
+    expect(financialSnapshot()).toEqual(financial)
+  })
+
   it('rolls back categories, metadata and presentation if refresh fails', async () => {
     await applyIncomingSms(spend('1', 'AXELIA SOLUTIONS'))
     sqlite.exec(`DELETE FROM sms_enrichments; UPDATE transactions SET note=merchant,category_id=NULL;
@@ -913,5 +943,1002 @@ describe('persistent on-device enrichment', () => {
       note: 'Savings transfer',
       labels: ['savings'],
     })
+  })
+
+  it('stores an account condition and the time a rule starts', async () => {
+    const saved = await saveUserSmsRules([
+      {
+        id: 'later',
+        when: { accountId: 'acct:salary', merchantContains: ['cafe'] },
+        then: { action: 'label', category: 'food' },
+        appliesFrom: 1_700_000_000_000,
+        appliesUntil: 1_700_000_060_000,
+      },
+    ])
+    expect(saved[0]).toMatchObject({
+      id: 'later',
+      when: { accountId: 'acct:salary', merchantContains: ['cafe'] },
+      appliesFrom: 1_700_000_000_000,
+      appliesUntil: 1_700_000_060_000,
+    })
+    expect(await loadSmsRules()).toEqual(saved)
+  })
+
+  it('applies a label and category rule to a past text', async () => {
+    const message = spend('1')
+    await applyIncomingSms(message)
+    const rule = {
+      id: 'lunch',
+      source: 'user' as const,
+      when: { merchantContains: ['zomato'] },
+      then: { action: 'label' as const, category: 'dining out', label: 'lunch' },
+    }
+    await saveUserSmsRules([rule])
+    expect(await entry(message)).toMatchObject({ category: 'dining out', labels: ['lunch'] })
+    const past = await loadPastSmsFacts()
+    expect(
+      countPastRuleChanges(
+        [],
+        [rule],
+        past.map((facts) => ({ facts })),
+      ),
+    ).toBe(1)
+  })
+
+  it('keeps the text own account in a rebuild when a rule books it elsewhere', async () => {
+    const salary = await createAccountRecord({
+      name: 'Salary',
+      type: 'bank',
+      institution: null,
+      last4: '2222',
+      icon_key: null,
+      emoji: null,
+    })
+    await saveUserSmsRules([
+      {
+        id: 'salary',
+        when: { merchantContains: ['zomato'] },
+        then: { action: 'label', accountId: salary!.id },
+      },
+    ])
+    const message = spend('1')
+    const phases: (string | undefined)[] = []
+    await replaceSmsLedger([message], (progress) => phases.push(progress.phase))
+    expect((await entry(message)).accountId).toBe(salary!.id)
+    // The card the text names stays saved, so no second pass is needed and
+    // removing the rule can put the text back on it.
+    expect(phases).not.toContain('linking')
+    await saveUserSmsRules([])
+    const card = (await entry(message)).accountId
+    expect(card).toBeTruthy()
+    expect(card).not.toBe(salary!.id)
+  })
+
+  it('does not count a past text whose category the person set', async () => {
+    const message = spend('1')
+    await applyIncomingSms(message)
+    const rule = {
+      id: 'food',
+      source: 'user' as const,
+      when: { merchantContains: ['zomato'] },
+      then: { action: 'label' as const, category: 'groceries' },
+    }
+    let past = await loadPastRuleRows()
+    expect(countPastRuleChanges([], [rule], past.rows, past.accounts)).toBe(1)
+    await updateTransaction({ ...(await entry(message)), category: 'dining out' })
+    past = await loadPastRuleRows()
+    expect(countPastRuleChanges([], [rule], past.rows, past.accounts)).toBe(0)
+  })
+
+  it('re-checks account conditions on past texts when the account last 4 changes', async () => {
+    const message = spend('1')
+    await applyIncomingSms(message)
+    const card = (await entry(message)).accountId!
+    await saveUserSmsRules([
+      {
+        id: 'card',
+        when: { accountId: card },
+        then: { action: 'label', category: 'dining out' },
+      },
+    ])
+    expect((await entry(message)).category).toBe('dining out')
+    const record = (await loadAccountRecords()).find((row) => row.id === card)!
+    await updateAccount(card, { ...record, last4: '9999' })
+    expect((await entry(message)).category).not.toBe('dining out')
+  })
+
+  it('sets the account on a past text and keeps a later manual account', async () => {
+    const message = spend('1')
+    await applyIncomingSms(message)
+    const salary = await createAccountRecord({
+      name: 'Salary',
+      type: 'bank',
+      institution: null,
+      last4: '2222',
+      icon_key: null,
+      emoji: null,
+    })
+    const wallet = await createAccountRecord({
+      name: 'Wallet',
+      type: 'wallet',
+      institution: null,
+      last4: null,
+      icon_key: null,
+      emoji: null,
+    })
+    expect(salary && wallet).toBeTruthy()
+    await saveUserSmsRules([
+      {
+        id: 'salary',
+        when: { merchantContains: ['zomato'] },
+        then: { action: 'label', accountId: salary!.id },
+      },
+    ])
+    expect((await entry(message)).accountId).toBe(salary!.id)
+    await updateTransaction({ ...(await entry(message)), accountId: wallet!.id })
+    expect((await entry(message)).accountId).toBe(wallet!.id)
+    await saveUserSmsRules([
+      {
+        id: 'salary',
+        when: { merchantContains: ['zomato'] },
+        then: { action: 'label', accountId: salary!.id },
+      },
+    ])
+    expect((await entry(message)).accountId).toBe(wallet!.id)
+    sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
+    await refreshSmsEnrichment()
+    expect((await entry(message)).accountId).toBe(wallet!.id)
+    await replaceSmsLedger([message], () => {})
+    expect((await entry(message)).accountId).toBe(wallet!.id)
+    expect((await entry(message)).accountId).not.toBe(salary!.id)
+  })
+
+  it('does not treat a backfilled or merged account as a manual account edit', async () => {
+    const message = spend('1')
+    await applyIncomingSms(message)
+    const linked = (await entry(message)).accountId
+    expect(linked).toBeTruthy()
+    sqlite
+      .prepare(
+        `UPDATE transactions SET account_id = NULL WHERE id = ?;
+         UPDATE sms_enrichments SET result_json = '{"appliedAccountId":null}', catalogue_version = 0`,
+      )
+      .run((await entry(message)).id)
+    expect(await backfillSmsAccounts()).toBe(true)
+    const salary = await createAccountRecord({
+      name: 'Salary',
+      type: 'bank',
+      institution: null,
+      last4: '2222',
+      icon_key: null,
+      emoji: null,
+    })
+    await saveUserSmsRules([
+      {
+        id: 'salary',
+        when: { merchantContains: ['zomato'] },
+        then: { action: 'label', accountId: salary!.id },
+      },
+    ])
+    expect((await entry(message)).accountId).toBe(salary!.id)
+
+    const wallet = await createAccountRecord({
+      name: 'Wallet',
+      type: 'wallet',
+      institution: null,
+      last4: null,
+      icon_key: null,
+      emoji: null,
+    })
+    await saveUserSmsRules([])
+    await mergeAccounts([salary!.id], linked!)
+    await saveUserSmsRules([
+      {
+        id: 'wallet',
+        when: { merchantContains: ['zomato'] },
+        then: { action: 'label', accountId: wallet!.id },
+      },
+    ])
+    expect((await entry(message)).accountId).toBe(wallet!.id)
+  })
+
+  it('keeps matching an account condition after the rule moves the row', async () => {
+    const message = spend('1')
+    await applyIncomingSms(message)
+    const card = (await entry(message)).accountId
+    const salary = await createAccountRecord({
+      name: 'Salary',
+      type: 'bank',
+      institution: null,
+      last4: '2222',
+      icon_key: null,
+      emoji: null,
+    })
+    await saveUserSmsRules([
+      {
+        id: 'move',
+        when: { accountId: card! },
+        then: { action: 'label', accountId: salary!.id, category: 'dining out', label: 'lunch' },
+      },
+    ])
+    expect(await entry(message)).toMatchObject({
+      accountId: salary!.id,
+      category: 'dining out',
+      labels: ['lunch'],
+    })
+    sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
+    await refreshSmsEnrichment()
+    expect(await entry(message)).toMatchObject({
+      accountId: salary!.id,
+      category: 'dining out',
+      labels: ['lunch'],
+    })
+    await replaceSmsLedger([message], () => {})
+    expect(await entry(message)).toMatchObject({
+      accountId: salary!.id,
+      category: 'dining out',
+      labels: ['lunch'],
+    })
+  })
+
+  it('does not let an account rule use the other side of a transfer', async () => {
+    const debit = {
+      ...spend('1'),
+      body: 'Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS. Ref 987654321012.',
+    }
+    const credit = {
+      ...spend('2'),
+      sender: 'JD-ICICIB-T',
+      body: 'Rs.5,000.00 credited to A/c XX2222 from A/c XX1111. IMPS. Ref 987654321012.',
+    }
+    await applyIncomingSms(debit)
+    await applyIncomingSms(credit)
+    const booked = await entry(debit)
+    expect(booked.kind).toBe('transfer')
+    expect(booked.counterpartyAccountId).toBeTruthy()
+    await saveUserSmsRules([
+      {
+        id: 'same-side',
+        when: { instrument: 'imps' },
+        then: { action: 'label', accountId: booked.counterpartyAccountId! },
+      },
+    ])
+    expect(await entry(debit)).toMatchObject({
+      accountId: booked.accountId,
+      counterpartyAccountId: booked.counterpartyAccountId,
+    })
+    const stored = JSON.parse(
+      (
+        sqlite
+          .prepare('SELECT result_json FROM sms_enrichments WHERE message_id=?')
+          .get(debit.id) as {
+          result_json: string
+        }
+      ).result_json,
+    ) as { fields?: { account?: { source?: string } }; appliedAccountId?: string }
+    expect(stored.fields?.account?.source).toBe('rule')
+    expect(stored.appliedAccountId).toBe(booked.accountId)
+    await replaceSmsLedger([debit, credit], () => {})
+    expect(await entry(debit)).toMatchObject({
+      kind: 'transfer',
+      accountId: booked.accountId,
+      counterpartyAccountId: booked.counterpartyAccountId,
+    })
+  })
+
+  it('does not lock the account when a purpose change swaps sides', async () => {
+    const message = {
+      ...spend('1'),
+      body: 'Rs.500.00 credited to A/c XX1111 from ZOMATO LIMITED. UPI Ref 111122223333.',
+    }
+    await applyIncomingSms(message)
+    const row = await entry(message)
+    const next = classificationForPurpose(
+      {
+        kind: row.kind,
+        direction: row.direction,
+        accountId: row.accountId,
+        counterpartyAccountId: row.counterpartyAccountId,
+        accountLast4: row.accountLast4,
+        counterpartyLast4: row.counterpartyAccountLast4,
+      },
+      'transfer',
+    )
+    await updateTransaction({
+      ...row,
+      kind: next.kind,
+      direction: next.direction,
+      accountId: next.accountId,
+      counterpartyAccountId: next.counterpartyAccountId,
+    })
+    const stored = sqlite.prepare('SELECT result_json FROM sms_enrichments').get() as {
+      result_json: string
+    }
+    expect(JSON.parse(stored.result_json).accountEdited).not.toBe(true)
+    const salary = await createAccountRecord({
+      name: 'Salary',
+      type: 'bank',
+      institution: null,
+      last4: '2222',
+      icon_key: null,
+      emoji: null,
+    })
+    await saveUserSmsRules([
+      {
+        id: 'salary',
+        when: { merchantContains: ['zomato'] },
+        then: { action: 'label', accountId: salary!.id },
+      },
+    ])
+    // The rule names the text's own account, which is the destination of this transfer.
+    expect(await entry(message)).toMatchObject({
+      accountId: null,
+      counterpartyAccountId: salary!.id,
+    })
+  })
+
+  it('does not lock the text own account when only the other side of a transfer is picked', async () => {
+    const message = {
+      ...spend('1'),
+      body: 'Rs.500.00 credited to A/c XX1111 from ZOMATO LIMITED. UPI Ref 111122223333.',
+    }
+    await applyIncomingSms(message)
+    const own = (await entry(message)).accountId
+    const salary = await createAccountRecord({
+      name: 'Salary',
+      type: 'bank',
+      institution: null,
+      last4: '2222',
+      icon_key: null,
+      emoji: null,
+    })
+    const rule = {
+      id: 'salary',
+      when: { merchantContains: ['zomato'] },
+      then: { action: 'label' as const, accountId: salary!.id },
+    }
+    await saveUserSmsRules([rule])
+    const row = await entry(message)
+    expect(row.accountId).toBe(salary!.id)
+    const next = classificationForPurpose(
+      {
+        kind: row.kind,
+        direction: row.direction,
+        accountId: row.accountId,
+        counterpartyAccountId: row.counterpartyAccountId,
+        accountLast4: row.accountLast4,
+        counterpartyLast4: row.counterpartyAccountLast4,
+      },
+      'transfer',
+    )
+    const source = await createAccountRecord({
+      name: 'Source',
+      type: 'wallet',
+      institution: null,
+      last4: null,
+      icon_key: null,
+      emoji: null,
+    })
+    // Turn the credit into a transfer and fill in only the missing source.
+    await updateTransaction({
+      ...row,
+      kind: next.kind,
+      direction: next.direction,
+      accountId: source!.id,
+      counterpartyAccountId: next.counterpartyAccountId,
+    })
+    expect(await entry(message)).toMatchObject({
+      kind: 'transfer',
+      accountId: source!.id,
+      counterpartyAccountId: salary!.id,
+    })
+    const stored = sqlite.prepare('SELECT result_json FROM sms_enrichments').get() as {
+      result_json: string
+    }
+    expect(JSON.parse(stored.result_json).accountEdited).not.toBe(true)
+    // The rule still owns the text's side: removing it puts the text's own account back,
+    // and the source the person picked stays, through a refresh and a replay.
+    await saveUserSmsRules([])
+    const expected = { kind: 'transfer', accountId: source!.id, counterpartyAccountId: own }
+    expect(await entry(message)).toMatchObject(expected)
+    sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
+    await refreshSmsEnrichment()
+    expect(await entry(message)).toMatchObject(expected)
+    await replaceSmsLedger([message], () => {})
+    expect(await entry(message)).toMatchObject(expected)
+  })
+
+  it('puts a past text back on its own account when the account rule is removed', async () => {
+    const past = spend('1')
+    await applyIncomingSms(past)
+    const card = (await entry(past)).accountId
+    expect(card).toBeTruthy()
+    const salary = await createAccountRecord({
+      name: 'Salary',
+      type: 'bank',
+      institution: null,
+      last4: '2222',
+      icon_key: null,
+      emoji: null,
+    })
+    const rule = {
+      id: 'salary',
+      when: { merchantContains: ['zomato'] },
+      then: { action: 'label' as const, accountId: salary!.id },
+    }
+    await saveUserSmsRules([rule])
+    // A text booked while the rule exists records the account it had without it.
+    const later = spend('2')
+    await applyIncomingSms(later)
+    expect((await entry(past)).accountId).toBe(salary!.id)
+    expect((await entry(later)).accountId).toBe(salary!.id)
+    await saveUserSmsRules([])
+    expect((await entry(past)).accountId).toBe(card)
+    expect((await entry(later)).accountId).toBe(card)
+    // Editing the rule to stop matching reverts too, and survives a refresh.
+    await saveUserSmsRules([rule])
+    await saveUserSmsRules([{ ...rule, when: { merchantContains: ['swiggy'] } }])
+    sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
+    await refreshSmsEnrichment()
+    expect((await entry(past)).accountId).toBe(card)
+  })
+
+  it('reverts a rule account on a row saved before the base account was recorded', async () => {
+    const past = spend('1')
+    await applyIncomingSms(past)
+    const card = (await entry(past)).accountId
+    const salary = await createAccountRecord({
+      name: 'Salary',
+      type: 'bank',
+      institution: null,
+      last4: '2222',
+      icon_key: null,
+      emoji: null,
+    })
+    await saveUserSmsRules([
+      {
+        id: 'salary',
+        when: { merchantContains: ['zomato'] },
+        then: { action: 'label', accountId: salary!.id },
+      },
+    ])
+    expect((await entry(past)).accountId).toBe(salary!.id)
+    const stored = sqlite.prepare('SELECT message_id, result_json FROM sms_enrichments').get() as {
+      message_id: string
+      result_json: string
+    }
+    const legacy = JSON.parse(stored.result_json) as Record<string, unknown>
+    delete legacy.ruleAccount
+    sqlite
+      .prepare('UPDATE sms_enrichments SET result_json=? WHERE message_id=?')
+      .run(JSON.stringify(legacy), stored.message_id)
+    await saveUserSmsRules([])
+    expect((await entry(past)).accountId).toBe(card)
+  })
+
+  it('reverts to the linked account when the rule was applied before the text was linked', async () => {
+    const past = spend('1')
+    await applyIncomingSms(past)
+    const card = (await entry(past)).accountId
+    const salary = await createAccountRecord({
+      name: 'Salary',
+      type: 'bank',
+      institution: null,
+      last4: '2222',
+      icon_key: null,
+      emoji: null,
+    })
+    await saveUserSmsRules([
+      {
+        id: 'salary',
+        when: { merchantContains: ['zomato'] },
+        then: { action: 'label', accountId: salary!.id },
+      },
+    ])
+    expect((await entry(past)).accountId).toBe(salary!.id)
+    const stored = sqlite.prepare('SELECT message_id, result_json FROM sms_enrichments').get() as {
+      message_id: string
+      result_json: string
+    }
+    const unlinked = JSON.parse(stored.result_json) as Record<string, unknown>
+    unlinked.ruleAccount = { id: salary!.id, baseId: null }
+    sqlite
+      .prepare('UPDATE sms_enrichments SET result_json=? WHERE message_id=?')
+      .run(JSON.stringify(unlinked), stored.message_id)
+    await saveUserSmsRules([])
+    expect((await entry(past)).accountId).toBe(card)
+  })
+
+  it('moves a manual account with the sides when the purpose becomes transfer', async () => {
+    const message = {
+      ...spend('1'),
+      body: 'Rs.500.00 credited to A/c XX1111 from ZOMATO LIMITED. UPI Ref 111122223333.',
+    }
+    await applyIncomingSms(message)
+    const wallet = await createAccountRecord({
+      name: 'Wallet',
+      type: 'wallet',
+      institution: null,
+      last4: null,
+      icon_key: null,
+      emoji: null,
+    })
+    await updateTransaction({ ...(await entry(message)), accountId: wallet!.id })
+    const row = await entry(message)
+    expect(row).toMatchObject({ kind: 'income', accountId: wallet!.id })
+    const next = classificationForPurpose(
+      {
+        kind: row.kind,
+        direction: row.direction,
+        accountId: row.accountId,
+        counterpartyAccountId: row.counterpartyAccountId,
+        accountLast4: row.accountLast4,
+        counterpartyLast4: row.counterpartyAccountLast4,
+      },
+      'transfer',
+    )
+    await updateTransaction({
+      ...row,
+      kind: next.kind,
+      direction: next.direction,
+      accountId: next.accountId,
+      counterpartyAccountId: next.counterpartyAccountId,
+    })
+    const expected = { kind: 'transfer', accountId: null, counterpartyAccountId: wallet!.id }
+    expect(await entry(message)).toMatchObject(expected)
+    sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
+    await refreshSmsEnrichment()
+    expect(await entry(message)).toMatchObject(expected)
+    // A full replay books the text as a credit again before the purpose change.
+    await replaceSmsLedger([message], () => {})
+    expect(await entry(message)).toMatchObject(expected)
+  })
+
+  it('keeps both sides of a transfer the person picked through a full replay', async () => {
+    const message = {
+      ...spend('1'),
+      body: 'Rs.500.00 credited to A/c XX1111 from ZOMATO LIMITED. UPI Ref 111122223333.',
+    }
+    await applyIncomingSms(message)
+    const row = await entry(message)
+    const make = (name: string) =>
+      createAccountRecord({
+        name,
+        type: 'wallet',
+        institution: null,
+        last4: null,
+        icon_key: null,
+        emoji: null,
+      })
+    const source = await make('Source')
+    const destination = await make('Destination')
+    await updateTransaction({
+      ...row,
+      kind: 'transfer',
+      direction: 'debit',
+      accountId: source!.id,
+      counterpartyAccountId: destination!.id,
+    })
+    const expected = {
+      kind: 'transfer',
+      accountId: source!.id,
+      counterpartyAccountId: destination!.id,
+    }
+    expect(await entry(message)).toMatchObject(expected)
+    await replaceSmsLedger([message], () => {})
+    expect(await entry(message)).toMatchObject(expected)
+    // Changing only the destination of that transfer is kept too.
+    const other = await make('Other')
+    await updateTransaction({ ...(await entry(message)), counterpartyAccountId: other!.id })
+    await replaceSmsLedger([message], () => {})
+    expect(await entry(message)).toMatchObject({ ...expected, counterpartyAccountId: other!.id })
+  })
+
+  it('keeps a rule account on the receiving side when a credit becomes a transfer', async () => {
+    const message = {
+      ...spend('1'),
+      body: 'Rs.500.00 credited to A/c XX1111 from ZOMATO LIMITED. UPI Ref 111122223333.',
+    }
+    await applyIncomingSms(message)
+    const own = (await entry(message)).accountId
+    expect(own).toBeTruthy()
+    const salary = await createAccountRecord({
+      name: 'Salary',
+      type: 'bank',
+      institution: null,
+      last4: '2222',
+      icon_key: null,
+      emoji: null,
+    })
+    await saveUserSmsRules([
+      {
+        id: 'salary',
+        when: { merchantContains: ['zomato'] },
+        then: { action: 'label', accountId: salary!.id },
+      },
+    ])
+    const row = await entry(message)
+    expect(row).toMatchObject({ kind: 'income', accountId: salary!.id })
+    const next = classificationForPurpose(
+      {
+        kind: row.kind,
+        direction: row.direction,
+        accountId: row.accountId,
+        counterpartyAccountId: row.counterpartyAccountId,
+        accountLast4: row.accountLast4,
+        counterpartyLast4: row.counterpartyAccountLast4,
+      },
+      'transfer',
+    )
+    await updateTransaction({
+      ...row,
+      kind: next.kind,
+      direction: next.direction,
+      accountId: next.accountId,
+      counterpartyAccountId: next.counterpartyAccountId,
+    })
+    const onRule = { kind: 'transfer', accountId: null, counterpartyAccountId: salary!.id }
+    expect(await entry(message)).toMatchObject(onRule)
+    await replaceSmsLedger([message], () => {})
+    expect(await entry(message)).toMatchObject(onRule)
+    // The rule still owns that side, so removing it puts the text's own account back.
+    await saveUserSmsRules([])
+    expect(await entry(message)).toMatchObject({
+      kind: 'transfer',
+      accountId: null,
+      counterpartyAccountId: own,
+    })
+  })
+
+  it('counts past texts with the merchant preference a refresh applies to them', async () => {
+    const first = spend('1')
+    const past = spend('2')
+    await applyIncomingSms(first)
+    await applyIncomingSms(past)
+    await updateTransaction(
+      { ...(await entry(first)), kind: 'transfer' },
+      { rememberMerchant: true, rememberFields: ['kind'], applyToPast: true },
+    )
+    expect(await entry(past)).toMatchObject({ kind: 'transfer' })
+    const { rows, accounts } = await loadPastRuleRows()
+    const transfer = {
+      id: 'zomato',
+      source: 'user' as const,
+      when: { merchantContains: ['zomato'] },
+      then: { action: 'transfer' as const },
+    }
+    // Both texts are transfers already: one by hand, one by the remembered choice.
+    expect(countPastRuleChanges([], [transfer], rows, accounts)).toBe(0)
+  })
+
+  describe('the second leg of a transfer', () => {
+    const at = Date.parse('2026-10-06T05:00:00Z')
+    const debitLeg: IncomingSms = {
+      id: 'd1',
+      sender: 'VM-HDFCBK-S',
+      source: 'live',
+      receivedAt: at,
+      body: 'Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS.',
+    }
+    const creditLeg: IncomingSms = {
+      id: 'c1',
+      sender: 'JD-ICICIB-T',
+      source: 'live',
+      receivedAt: at + 1000,
+      body: 'Rs.5,000.00 credited to A/c XX2222 from A/c XX1111. IMPS.',
+    }
+    const wallet = (name: string) =>
+      createAccountRecord({
+        name,
+        type: 'wallet',
+        institution: null,
+        last4: null,
+        icon_key: null,
+        emoji: null,
+      })
+
+    it('keeps both accounts the person picked when the other leg joins on a replay', async () => {
+      await applyIncomingSms(debitLeg)
+      await applyIncomingSms(creditLeg)
+      const row = await entry(debitLeg)
+      expect(row.kind).toBe('transfer')
+      expect((await entry(creditLeg)).id).toBe(row.id)
+      const source = await wallet('Source')
+      const destination = await wallet('Destination')
+      await updateTransaction({
+        ...row,
+        accountId: source!.id,
+        counterpartyAccountId: destination!.id,
+      })
+      const expected = {
+        kind: 'transfer',
+        accountId: source!.id,
+        counterpartyAccountId: destination!.id,
+      }
+      expect(await entry(debitLeg)).toMatchObject(expected)
+      sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
+      await refreshSmsEnrichment()
+      expect(await entry(debitLeg)).toMatchObject(expected)
+      await replaceSmsLedger([debitLeg, creditLeg], () => {})
+      expect(await entry(debitLeg)).toMatchObject(expected)
+      expect((await entry(creditLeg)).id).toBe((await entry(debitLeg)).id)
+    })
+
+    it('keeps the first text in charge of a rule account when the other leg joins', async () => {
+      await applyIncomingSms(debitLeg)
+      const own = (await entry(debitLeg)).accountId
+      expect(own).toBeTruthy()
+      const source = await wallet('Source')
+      await saveUserSmsRules([
+        {
+          id: 'source',
+          when: { accountLast4: '1111' },
+          then: { action: 'label', accountId: source!.id },
+        },
+      ])
+      expect((await entry(debitLeg)).accountId).toBe(source!.id)
+      await applyIncomingSms(creditLeg)
+      const joined = await entry(creditLeg)
+      expect(joined.id).toBe((await entry(debitLeg)).id)
+      // The rule matched the first text, so it still holds that text's side.
+      expect(joined).toMatchObject({ kind: 'transfer', accountId: source!.id })
+      const destination = joined.counterpartyAccountId
+      expect(destination).toBeTruthy()
+      const primary = sqlite
+        .prepare("SELECT result_json FROM sms_enrichments WHERE message_id='d1'")
+        .get() as { result_json: string }
+      expect(JSON.parse(primary.result_json).ruleAccount).toEqual({ id: source!.id, baseId: own })
+      const secondary = sqlite
+        .prepare("SELECT result_json FROM sms_enrichments WHERE message_id='c1'")
+        .get() as { result_json: string }
+      expect(JSON.parse(secondary.result_json).ruleAccount).toBeUndefined()
+      // Removing the rule puts the text's own account back, on its own side.
+      await saveUserSmsRules([])
+      expect(await entry(debitLeg)).toMatchObject({
+        kind: 'transfer',
+        accountId: own,
+        counterpartyAccountId: destination,
+      })
+    })
+  })
+
+  it('counts past texts from an account merged into the one a rule names', async () => {
+    const message = spend('1')
+    await applyIncomingSms(message)
+    const card = (await entry(message)).accountId
+    const keeper = await createAccountRecord({
+      name: 'Everyday',
+      type: 'credit_card',
+      institution: null,
+      last4: null,
+      icon_key: null,
+      emoji: null,
+    })
+    await mergeAccounts([card!], keeper!.id)
+    const rule = {
+      id: 'everyday',
+      source: 'user' as const,
+      when: { accountId: keeper!.id },
+      then: { action: 'label' as const, category: 'dining out' },
+    }
+    const past = await loadPastRuleRows()
+    expect(past.rows[0]?.facts.accountId).toBe(keeper!.id)
+    expect(countPastRuleChanges([], [rule], past.rows, past.accounts)).toBe(1)
+    await saveUserSmsRules([rule])
+    expect((await entry(message)).category).toBe('dining out')
+  })
+
+  it('takes a deleted rule off past texts when its account is deleted', async () => {
+    const message = spend('1')
+    await applyIncomingSms(message)
+    const before = await entry(message)
+    await saveUserSmsRules([
+      {
+        id: 'card',
+        when: { accountId: before.accountId! },
+        then: { action: 'label', category: 'dining out', label: 'lunch' },
+      },
+    ])
+    expect(await entry(message)).toMatchObject({ category: 'dining out', labels: ['lunch'] })
+    await deleteAccounts([before.accountId!])
+    expect(await loadSmsRules()).toEqual([])
+    expect(await entry(message)).toMatchObject({
+      accountId: null,
+      category: before.category,
+      labels: before.labels,
+    })
+  })
+
+  it('puts a row back on its own account when the rule account is deleted', async () => {
+    const message = spend('1')
+    await applyIncomingSms(message)
+    const card = (await entry(message)).accountId
+    const salary = await createAccountRecord({
+      name: 'Salary',
+      type: 'bank',
+      institution: null,
+      last4: '2222',
+      icon_key: null,
+      emoji: null,
+    })
+    await saveUserSmsRules([
+      {
+        id: 'salary',
+        when: { merchantContains: ['zomato'] },
+        then: { action: 'label', accountId: salary!.id, category: 'dining out' },
+      },
+    ])
+    expect((await entry(message)).accountId).toBe(salary!.id)
+    await deleteAccounts([salary!.id])
+    expect(await entry(message)).toMatchObject({ accountId: card, category: 'dining out' })
+  })
+
+  it('ignores past texts for an ignore rule and restores them when the rule is removed', async () => {
+    const message = spend('1')
+    await applyIncomingSms(message)
+    expect((await entry(message)).ignored).toBe(false)
+    await saveUserSmsRules([
+      { id: 'hide', when: { merchantContains: ['zomato'] }, then: { action: 'ignore' } },
+    ])
+    expect((await entry(message)).ignored).toBe(true)
+    const provenance = sqlite.prepare('SELECT result_json FROM sms_enrichments').get() as {
+      result_json: string
+    }
+    expect(JSON.parse(provenance.result_json).fields.ignored.source).toBe('rule')
+    await saveUserSmsRules([])
+    expect((await entry(message)).ignored).toBe(false)
+  })
+
+  it('keeps the previous rule on past texts when an edit applies only to new texts', async () => {
+    const past = spend('1')
+    await applyIncomingSms(past)
+    await saveUserSmsRules([
+      {
+        id: 'lunch',
+        when: { merchantContains: ['zomato'] },
+        then: { action: 'label', category: 'dining out' },
+      },
+    ])
+    expect((await entry(past)).category).toBe('dining out')
+    const old = (await loadSmsRules())[0]!
+    const now = past.receivedAt + 60_000
+    await saveUserSmsRules(
+      nextRuleList({
+        rules: [old],
+        editingId: old.id,
+        draft: { ...old, then: { action: 'label', category: 'groceries' } },
+        choice: 'new',
+        nowMs: now,
+        pastId: 'lunch-past',
+      }),
+    )
+    expect((await entry(past)).category).toBe('dining out')
+    sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
+    await refreshSmsEnrichment()
+    expect((await entry(past)).category).toBe('dining out')
+    await replaceSmsLedger([past], () => {})
+    expect((await entry(past)).category).toBe('dining out')
+    const future = { ...spend('2'), receivedAt: now + 1000 }
+    await applyIncomingSms(future)
+    expect((await entry(future)).category).toBe('groceries')
+    await replaceSmsLedger([past, future], () => {})
+    expect((await entry(past)).category).toBe('dining out')
+    expect((await entry(future)).category).toBe('groceries')
+  })
+
+  it('does not match an account condition from a manual move onto an account with no last 4', async () => {
+    const message = spend('1')
+    await applyIncomingSms(message)
+    const linked = (await entry(message)).accountId
+    const wallet = await createAccountRecord({
+      name: 'Wallet',
+      type: 'wallet',
+      institution: null,
+      last4: null,
+      icon_key: null,
+      emoji: null,
+    })
+    await updateTransaction({ ...(await entry(message)), accountId: wallet!.id })
+    await saveUserSmsRules([
+      {
+        id: 'cash',
+        when: { accountId: wallet!.id },
+        then: { action: 'label', category: 'cash spend' },
+      },
+    ])
+    // The text still belongs to the card last 4 printed. Moving it by hand does not
+    // make an account condition true, and the chosen account stays.
+    expect(await entry(message)).toMatchObject({
+      accountId: wallet!.id,
+      category: 'food',
+    })
+    expect(linked).toBeTruthy()
+    expect(linked).not.toBe(wallet!.id)
+  })
+
+  it('leaves past texts alone when a rule applies only to new texts', async () => {
+    const past = spend('1')
+    await applyIncomingSms(past)
+    const before = await entry(past)
+    const salary = await createAccountRecord({
+      name: 'Salary',
+      type: 'bank',
+      institution: null,
+      last4: '2222',
+      icon_key: null,
+      emoji: null,
+    })
+    const appliesFrom = past.receivedAt + 60_000
+    await saveUserSmsRules([
+      {
+        id: 'later',
+        when: { merchantContains: ['zomato'] },
+        then: {
+          action: 'label',
+          category: 'dining out',
+          label: 'lunch',
+          accountId: salary!.id,
+        },
+        appliesFrom,
+      },
+    ])
+    expect(await entry(past)).toMatchObject({
+      category: before.category,
+      labels: before.labels,
+      accountId: before.accountId,
+    })
+    sqlite.exec('UPDATE sms_enrichments SET catalogue_version=0')
+    await refreshSmsEnrichment()
+    expect(await entry(past)).toMatchObject({
+      category: before.category,
+      labels: before.labels,
+      accountId: before.accountId,
+    })
+    await replaceSmsLedger([past], () => {})
+    expect(await entry(past)).toMatchObject({
+      category: before.category,
+      labels: before.labels,
+      accountId: before.accountId,
+    })
+    const future = { ...spend('2'), receivedAt: appliesFrom + 1000 }
+    await applyIncomingSms(future)
+    expect(await entry(future)).toMatchObject({
+      category: 'dining out',
+      labels: ['lunch'],
+      accountId: salary!.id,
+    })
+    await replaceSmsLedger([past, future], () => {})
+    expect(await entry(past)).toMatchObject({
+      category: before.category,
+      accountId: before.accountId,
+      labels: before.labels,
+    })
+    expect(await entry(future)).toMatchObject({
+      category: 'dining out',
+      labels: ['lunch'],
+      accountId: salary!.id,
+    })
+  })
+
+  it('does not hide an older text when a sender ignore starts later', async () => {
+    const past = spend('1')
+    await applyIncomingSms(past)
+    const appliesFrom = past.receivedAt + 60_000
+    await saveUserSmsRules([
+      {
+        id: 'later',
+        when: { senderPrefixes: ['HDFC'] },
+        then: { action: 'ignore' },
+        appliesFrom,
+      },
+    ])
+    expect(await entry(past)).toMatchObject({ kind: 'spend', ignored: false })
+    await replaceSmsLedger([past], () => {})
+    expect(await entry(past)).toMatchObject({ kind: 'spend', ignored: false })
+    const future = { ...spend('9'), receivedAt: appliesFrom + 1000 }
+    expect(await applyIncomingSms(future)).toBe(false)
+    expect(
+      sqlite.prepare('SELECT transaction_id FROM sms_messages WHERE message_id=?').get(future.id),
+    ).toBeUndefined()
   })
 })

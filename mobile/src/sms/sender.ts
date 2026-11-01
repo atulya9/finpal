@@ -89,6 +89,8 @@ const BANK_FAMILIES: readonly BankFamily[] = [
   { prefix: 'PNBBNK', iconKey: 'pnb' },
   { prefix: 'PNBSMS', iconKey: 'pnb' },
   { prefix: 'PNBINB', iconKey: 'pnb' },
+  // source: TRAI header list 16 Jun 2020, principal entity Punjab National Bank.
+  { prefix: 'PNBCCD', iconKey: 'pnb' },
   { prefix: 'BOBSMS', iconKey: 'bob' },
   { prefix: 'BOBTXN', iconKey: 'bob' },
   { prefix: 'BOBIBK', iconKey: 'bob' },
@@ -116,7 +118,72 @@ const BANK_FAMILIES: readonly BankFamily[] = [
   { prefix: 'ONECRD', iconKey: 'onecard' },
   { prefix: 'PAYTMB', iconKey: 'paytm' },
   { prefix: 'AUBANK', iconKey: null },
+  // source: tester report, GitHub #217 (BP-SBMIND-S, CP-SBMIND-S).
+  // SBMBNK: TRAI header list 16 Jun 2020, principal entity SBM Bank India Limited.
+  { prefix: 'SBM', headers: ['SBMIND', 'SBMBNK'], iconKey: null },
+  // Headers below are on the TRAI compiled list of 16 Jun 2020
+  // (https://trai.gov.in/node/7411), each owned by the bank in sender.test.ts.
+  // No catalog mark. AIRTEL stays commercial (Bharti Airtel, not AIRBNK).
+  // JIOPAY is Reliance Jio Infocomm, not a payments bank.
+  { prefix: 'CENTBK', iconKey: null },
+  { prefix: 'CBIOTP', iconKey: null },
+  { prefix: 'IOBANK', iconKey: null },
+  { prefix: 'IOBBNK', iconKey: null },
+  { prefix: 'IOBATM', iconKey: null },
+  { prefix: 'UCOBNK', iconKey: null },
+  { prefix: 'MAHABK', iconKey: null },
+  { prefix: 'PSBANK', iconKey: null },
+  { prefix: 'IDBIBK', iconKey: null },
+  { prefix: 'BDNSMS', iconKey: null },
+  { prefix: 'SIBSMS', iconKey: null },
+  { prefix: 'SIBCNP', iconKey: null },
+  { prefix: 'CUBANK', iconKey: null },
+  { prefix: 'CUBLTD', iconKey: null },
+  { prefix: 'KVBANK', iconKey: null },
+  { prefix: 'KTKBNK', iconKey: null },
+  { prefix: 'KBLBNK', iconKey: null },
+  { prefix: 'CSBBNK', iconKey: null },
+  { prefix: 'DCBBNK', iconKey: null },
+  { prefix: 'DHANBK', iconKey: null },
+  { prefix: 'JKBANK', iconKey: null },
+  { prefix: 'EQUTAS', iconKey: null },
+  { prefix: 'EQBANK', iconKey: null },
+  { prefix: 'UJJIVN', iconKey: null },
+  { prefix: 'UJVNBP', iconKey: null },
+  { prefix: 'JANABK', iconKey: null },
+  { prefix: 'JANATX', iconKey: null },
+  { prefix: 'JANATR', iconKey: null },
+  { prefix: 'ESAFSF', iconKey: null },
+  { prefix: 'ESAFPB', iconKey: null },
+  { prefix: 'SSBFNK', iconKey: null },
+  { prefix: 'UTKSFB', iconKey: null },
+  { prefix: 'UTKBNK', iconKey: null },
+  { prefix: 'AUBMSG', iconKey: null },
+  { prefix: 'AUBSMS', iconKey: null },
+  { prefix: 'AIRBNK', iconKey: null },
+  { prefix: 'IPBMSG', iconKey: null },
+  { prefix: 'IPBOTP', iconKey: null },
+  { prefix: 'FINOPB', iconKey: null },
+  { prefix: 'FINOBK', iconKey: null },
+  { prefix: 'NSDLPB', iconKey: null },
+  { prefix: 'DEUTBK', iconKey: null },
+  { prefix: 'SVCTXN', iconKey: null },
+  { prefix: 'SVCINF', iconKey: null },
+  { prefix: 'TJSBNK', iconKey: null },
+  { prefix: 'ACBLBK', iconKey: null },
+  { prefix: 'KCBANK', iconKey: null },
+  // source: TRAI header list 16 Jun 2020, principal entity Garagepreneurs (Slice).
+  { prefix: 'SLCEIT', iconKey: null },
+  // TRAI header list 16 Jun 2020: The Cosmos Co-op Bank and The Saraswat Co-op Bank.
+  // Saraswat's SBCARD is left out: it reads as SBI Card.
+  { prefix: 'COSMOS', iconKey: null },
+  { prefix: 'SARBNK', iconKey: null },
 ]
+
+/** Every exact header that may book. The Android closed-app alert mirrors this list. */
+export const BANK_HEADERS: readonly string[] = BANK_FAMILIES.flatMap(
+  (family) => family.headers ?? [family.prefix],
+)
 
 const ABSENT: SenderClass = { trust: 'absent', iconKey: null, header: null, family: null }
 

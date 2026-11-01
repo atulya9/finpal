@@ -13,6 +13,22 @@ describe('customer-relative SMS extraction', () => {
     expect(draftSms(parsed)).toMatchObject({ kind: 'income', amountPaise: 7500000 })
   })
 
+  it('keeps salary paid into the account as income and a payee receipt as a spend', () => {
+    const salary = parseSms({
+      sender: 'VM-HDFCBK-S',
+      body: 'Rs.50,000.00 paid into your A/c XX1234 on 01-02-26 by NEFT as salary.',
+    })
+    expect(salary).toMatchObject({ outcome: 'movement', direction: 'credit' })
+    expect(draftSms(salary)).toMatchObject({ kind: 'income', amountPaise: 5_000_000 })
+
+    const paidOut = parseSms({
+      sender: 'VM-HDFCBK-S',
+      body: 'SAMPLE MART has received Rs 250.00 from your A/c XX1111 on 01-02-26.',
+    })
+    expect(paidOut).toMatchObject({ outcome: 'movement', direction: 'debit' })
+    expect(draftSms(paidOut)).toMatchObject({ kind: 'spend', amountPaise: 25000 })
+  })
+
   it.each([
     [
       'VM-AXISBK-S',

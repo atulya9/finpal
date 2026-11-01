@@ -2,7 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { SCHEMA_SQL } from '../db/schema'
+import { MIGRATION_25_SQL, MIGRATION_26_SQL, MIGRATION_27_SQL, SCHEMA_SQL } from '../db/schema'
 import type { IncomingSms } from './capture'
 import { dropUnusedAccounts, prepareSmsAccounts } from './prepareAccounts'
 import { replaceSmsLedger } from './reloadLedger'
@@ -69,10 +69,30 @@ beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = ON')
   sqlite.exec(SCHEMA_SQL)
+  sqlite.exec(MIGRATION_25_SQL)
+  sqlite.exec(MIGRATION_26_SQL)
+  sqlite.exec(MIGRATION_27_SQL)
   state.db = adapter()
 })
 
 describe('prepareSmsAccounts', () => {
+  it('saves a credit-card reversal account as a card, as storeReview does', async () => {
+    await prepareSmsAccounts(
+      [
+        {
+          id: 'cc-reversal',
+          sender: 'VM-HDFCBK-S',
+          source: 'inbox',
+          receivedAt: at,
+          body: 'Rs 500.00 reversed to your HDFC Bank Credit Card XX4444 on 03-02-26.',
+        },
+      ],
+      [],
+      adapter(),
+    )
+    expect(accounts()).toEqual([{ type: 'credit_card', last4: '4444', icon_key: 'hdfc' }])
+  })
+
   it("saves each text's account, and a full number another bank prints for a short suffix", async () => {
     const created = await prepareSmsAccounts([hdfcToIcici, iciciCredit], [], adapter())
     expect(accounts()).toEqual([
