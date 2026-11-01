@@ -103,10 +103,7 @@ export function TourOverlay() {
     origin.y + rootH - (safeFrame.y + safeFrame.height - insets.bottom),
   )
   const leftInset = Math.max(0, safeFrame.x + insets.left - origin.x)
-  const rightInset = Math.max(
-    0,
-    origin.x + rootW - (safeFrame.x + safeFrame.width - insets.right),
-  )
+  const rightInset = Math.max(0, origin.x + rootW - (safeFrame.x + safeFrame.width - insets.right))
   const hole = anchorRect
     ? clampHole(
         { ...anchorRect, x: anchorRect.x - origin.x, y: anchorRect.y - origin.y },
