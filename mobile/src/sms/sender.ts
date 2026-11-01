@@ -152,6 +152,7 @@ const BANK_FAMILIES: readonly BankFamily[] = [
   { prefix: 'UJVNBP', iconKey: null },
   { prefix: 'JANABK', iconKey: null },
   { prefix: 'JANATX', iconKey: null },
+  { prefix: 'JANATR', iconKey: null },
   { prefix: 'ESAFSF', iconKey: null },
   { prefix: 'ESAFPB', iconKey: null },
   { prefix: 'SSBFNK', iconKey: null },
@@ -173,6 +174,10 @@ const BANK_FAMILIES: readonly BankFamily[] = [
   { prefix: 'KCBANK', iconKey: null },
   // source: TRAI header list 16 Jun 2020, principal entity Garagepreneurs (Slice).
   { prefix: 'SLCEIT', iconKey: null },
+  // TRAI header list 16 Jun 2020: The Cosmos Co-op Bank and The Saraswat Co-op Bank.
+  // Saraswat's SBCARD is left out: it reads as SBI Card.
+  { prefix: 'COSMOS', iconKey: null },
+  { prefix: 'SARBNK', iconKey: null },
 ]
 
 /** Every exact header that may book. The Android closed-app alert mirrors this list. */

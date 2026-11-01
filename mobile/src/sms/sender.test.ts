@@ -123,6 +123,7 @@ describe('classifySender', () => {
     ['VM-UJVNBP-S', 'UJVNBP', null],
     ['VM-JANABK-S', 'JANABK', null],
     ['VM-JANATX-S', 'JANATX', null],
+    ['VM-JANATR-S', 'JANATR', null],
     ['VM-ESAFSF-S', 'ESAFSF', null],
     ['VM-ESAFPB-S', 'ESAFPB', null],
     ['VM-SSBFNK-S', 'SSBFNK', null],
@@ -143,6 +144,8 @@ describe('classifySender', () => {
     ['VM-ACBLBK-S', 'ACBLBK', null],
     ['VM-KCBANK-S', 'KCBANK', null],
     ['VM-SLCEIT-S', 'SLCEIT', null],
+    ['VM-COSMOS-S', 'COSMOS', null],
+    ['VM-SARBNK-S', 'SARBNK', null],
   ] as const)('books %s as family %s', (sender, family, iconKey) => {
     const parsed = classifySender(sender)
     expect(parsed.trust).toBe('bank')

@@ -45,12 +45,12 @@ internal object BankAlert {
     "CENTBK", "CBIOTP", "IOBANK", "IOBBNK", "IOBATM", "UCOBNK", "MAHABK", "PSBANK", "IDBIBK",
     "BDNSMS", "SIBSMS", "SIBCNP", "CUBANK", "CUBLTD", "KVBANK", "KTKBNK", "KBLBNK", "CSBBNK",
     "DCBBNK", "DHANBK", "JKBANK",
-    "EQUTAS", "EQBANK", "UJJIVN", "UJVNBP", "JANABK", "JANATX", "ESAFSF", "ESAFPB", "SSBFNK",
-    "UTKSFB", "UTKBNK", "AUBMSG", "AUBSMS",
+    "EQUTAS", "EQBANK", "UJJIVN", "UJVNBP", "JANABK", "JANATX", "JANATR", "ESAFSF", "ESAFPB",
+    "SSBFNK", "UTKSFB", "UTKBNK", "AUBMSG", "AUBSMS",
     "AIRBNK", "IPBMSG", "IPBOTP", "FINOPB", "FINOBK", "NSDLPB",
     "DEUTBK",
     "SVCTXN", "SVCINF", "TJSBNK", "ACBLBK", "KCBANK",
-    "SLCEIT",
+    "SLCEIT", "COSMOS", "SARBNK",
   )
 
   fun admit(sender: String, body: String): String? {

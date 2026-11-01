@@ -13,7 +13,13 @@ import {
 } from '../storage'
 import type { AccountRecord } from '../db/accounts'
 import { newId } from '../db/util'
-import { pastOnlyNote, planRuleSave, REVIEW_RULE_NOTICE } from '../sms/pastRule'
+import {
+  pastOnlyNote,
+  planRuleDelete,
+  planRuleMove,
+  planRuleSave,
+  REVIEW_RULE_NOTICE,
+} from '../sms/pastRule'
 import {
   clauseNeedsValue,
   conditionsFor,
@@ -139,33 +145,53 @@ export function SmsRulesScreen({ onBack }: Props) {
     setRules(await saveUserSmsRules(next))
   }, [])
 
+  // First match wins, so a move or delete can rewrite past rows. Ask first, as edits do.
   const move = useCallback(
-    (index: number, delta: number) => {
+    async (index: number, delta: number) => {
       if (!rules) return
-      const target = index + delta
-      if (target < 0 || target >= rules.length) return
-      const next = rules.slice()
-      const [item] = next.splice(index, 1)
-      if (!item) return
-      next.splice(target, 0, item)
-      void persist(next)
+      const past = await loadPastRuleRows()
+      const plan = planRuleMove({ rules, index, delta, rows: past.rows, accounts: past.accounts })
+      if (!plan) return
+      if (plan.type === 'save') {
+        await persist(plan.rules)
+        return
+      }
+      Alert.alert(plan.title, 'Moving this rule changes which rule wins for those texts.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Move', onPress: () => void persist(plan.rules) },
+      ])
     },
     [persist, rules],
   )
 
   const remove = useCallback(
-    (rule: SmsRule) => {
-      Alert.alert('Delete this rule?', summarizeRule(rule, accountNames), [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            if (!rules) return
-            void persist(rules.filter((item) => item.id !== rule.id))
-          },
-        },
-      ])
+    async (rule: SmsRule) => {
+      if (!rules) return
+      const past = await loadPastRuleRows()
+      const plan = planRuleDelete({
+        rules,
+        id: rule.id,
+        rows: past.rows,
+        accounts: past.accounts,
+        nowMs: Date.now(),
+      })
+      if (plan.type === 'save') {
+        Alert.alert('Delete this rule?', summarizeRule(rule, accountNames), [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Delete', style: 'destructive', onPress: () => void persist(plan.rules) },
+        ])
+        return
+      }
+      const onlyNew = plan.onlyNew
+      Alert.alert(
+        plan.title,
+        `Deleting this rule changes those texts: ${summarizeRule(rule, accountNames)}`,
+        [
+          { text: 'Delete', style: 'destructive', onPress: () => void persist(plan.rules) },
+          ...(onlyNew ? [{ text: 'Only new texts', onPress: () => void persist(onlyNew) }] : []),
+          { text: 'Cancel', style: 'cancel' as const },
+        ],
+      )
     },
     [accountNames, persist, rules],
   )
@@ -299,20 +325,20 @@ export function SmsRulesScreen({ onBack }: Props) {
                   icon="chevron-up"
                   accessibilityLabel="Move rule up"
                   disabled={index === 0}
-                  onPress={() => move(index, -1)}
+                  onPress={() => void move(index, -1)}
                 />
                 <IconButton
                   icon="chevron-down"
                   accessibilityLabel="Move rule down"
                   disabled={!rules || index === rules.length - 1}
-                  onPress={() => move(index, 1)}
+                  onPress={() => void move(index, 1)}
                 />
                 <IconButton
                   icon="trash-outline"
                   tone="danger"
                   size={18}
                   accessibilityLabel="Delete rule"
-                  onPress={() => remove(rule)}
+                  onPress={() => void remove(rule)}
                 />
               </View>
             </Card>

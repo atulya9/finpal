@@ -875,6 +875,26 @@ describe('persistent on-device enrichment', () => {
     expect(sqlite.prepare('PRAGMA foreign_key_check').all()).toEqual([])
   })
 
+  it('projects an old-version event from a fresh parse but leaves the stored parse for a reload', async () => {
+    await applyIncomingSms(spend('1', 'UBER INDIA SYSTEMS'))
+    // A snapshot from an older parser that read a different payee.
+    const stale = JSON.parse(
+      (sqlite.prepare('SELECT parsed_json FROM sms_events').get() as { parsed_json: string })
+        .parsed_json,
+    ) as Record<string, unknown>
+    sqlite
+      .prepare('UPDATE sms_events SET parsed_json = ?, parser_version = 1')
+      .run(JSON.stringify({ ...stale, merchant: 'OLD PARSE' }))
+    sqlite.exec('DELETE FROM sms_enrichments; UPDATE transactions SET note=NULL')
+    const sources = sqlite.prepare('SELECT * FROM sms_events').all()
+    const financial = financialSnapshot()
+    await refreshSmsEnrichment()
+    expect((await entry(spend('1'))).note).toBe('Uber')
+    // Only a reload, which also rebooks amount, direction and outcome, restamps the event.
+    expect(sqlite.prepare('SELECT * FROM sms_events').all()).toEqual(sources)
+    expect(financialSnapshot()).toEqual(financial)
+  })
+
   it('rolls back categories, metadata and presentation if refresh fails', async () => {
     await applyIncomingSms(spend('1', 'AXELIA SOLUTIONS'))
     sqlite.exec(`DELETE FROM sms_enrichments; UPDATE transactions SET note=merchant,category_id=NULL;

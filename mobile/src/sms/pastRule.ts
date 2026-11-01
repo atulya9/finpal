@@ -219,3 +219,75 @@ export function planRuleSave(input: {
   else next.push(editingId ? { ...saved, id: editingId } : saved)
   return { type: 'save', rules: next }
 }
+
+/** Null when there is nothing to ask. Otherwise the confirm title for a move or delete. */
+export function pastChangeTitle(count: number): string | null {
+  if (count <= 0) return null
+  const noun = count === 1 ? 'transaction' : 'transactions'
+  return `Change ${count} past ${noun}?`
+}
+
+export type RuleListPlan =
+  /** Nothing in the past changes: save the list as is. */
+  | { type: 'save'; rules: SmsRule[] }
+  /**
+   * Past texts change: confirm before saving `rules`. A delete also offers
+   * `onlyNew`, which keeps the rule for texts received before now.
+   */
+  | { type: 'ask'; title: string; rules: SmsRule[]; onlyNew?: SmsRule[] }
+
+function listPlan(
+  before: readonly SmsRule[],
+  after: SmsRule[],
+  rows: readonly PastSmsRow[],
+  accounts: readonly RuleAccountRef[],
+): RuleListPlan {
+  const title = pastChangeTitle(countPastRuleChanges(before, after, rows, accounts))
+  return title ? { type: 'ask', title, rules: after } : { type: 'save', rules: after }
+}
+
+/**
+ * What moving the rule at `index` by `delta` does. First match wins, so a move
+ * can change which rule settles a past text. Null for a move off either end.
+ */
+export function planRuleMove(input: {
+  rules: readonly SmsRule[]
+  index: number
+  delta: number
+  rows: readonly PastSmsRow[]
+  accounts?: readonly RuleAccountRef[]
+}): RuleListPlan | null {
+  const { rules, index, delta, rows } = input
+  const target = index + delta
+  if (index < 0 || index >= rules.length || target < 0 || target >= rules.length) return null
+  const next = rules.slice()
+  const [item] = next.splice(index, 1)
+  next.splice(target, 0, item!)
+  return listPlan(rules, next, rows, input.accounts ?? [])
+}
+
+/**
+ * What deleting rule `id` does. When it changes a past text, Only new texts
+ * keeps the rule for texts received before `nowMs` instead of deleting it.
+ */
+export function planRuleDelete(input: {
+  rules: readonly SmsRule[]
+  id: string
+  rows: readonly PastSmsRow[]
+  accounts?: readonly RuleAccountRef[]
+  nowMs: number
+}): RuleListPlan {
+  const { rules, id, rows, nowMs } = input
+  const plan = listPlan(
+    rules,
+    rules.filter((rule) => rule.id !== id),
+    rows,
+    input.accounts ?? [],
+  )
+  const rule = rules.find((item) => item.id === id)
+  // A rule that already ends before now matches no new text; keeping it changes nothing.
+  if (plan.type === 'save' || !rule || (rule.appliesUntil != null && rule.appliesUntil <= nowMs))
+    return plan
+  const onlyNew = rules.map((item) => (item.id === id ? { ...item, appliesUntil: nowMs } : item))
+  return { ...plan, onlyNew }
+}
