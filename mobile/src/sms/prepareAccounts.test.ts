@@ -2,7 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { MIGRATION_25_SQL, MIGRATION_26_SQL, SCHEMA_SQL } from '../db/schema'
+import { MIGRATION_25_SQL, MIGRATION_26_SQL, MIGRATION_27_SQL, SCHEMA_SQL } from '../db/schema'
 import type { IncomingSms } from './capture'
 import { dropUnusedAccounts, prepareSmsAccounts } from './prepareAccounts'
 import { replaceSmsLedger } from './reloadLedger'
@@ -71,6 +71,7 @@ beforeEach(() => {
   sqlite.exec(SCHEMA_SQL)
   sqlite.exec(MIGRATION_25_SQL)
   sqlite.exec(MIGRATION_26_SQL)
+  sqlite.exec(MIGRATION_27_SQL)
   state.db = adapter()
 })
 

@@ -13,7 +13,7 @@ import { SMS_UNREFERENCED_PAIR_WINDOW_MS } from './matchWindow'
 import { replaceSmsLedger } from './reloadLedger'
 import { backfillSmsAccounts } from './linkAccounts'
 import { refreshSmsEnrichmentInTransaction } from '../db/smsEnrichment'
-import { loadTransactions, updateTransaction } from '../db/transactions'
+import { deleteTransactions, loadTransactions, updateTransaction } from '../db/transactions'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock('../db/client', () => ({
@@ -1989,5 +1989,65 @@ describe('review fixes: promotion, reversal reviews, rule short-circuits', () =>
     const booked = rows().filter((row) => row.id !== 'old')
     expect(booked).toHaveLength(1)
     expect(booked[0]).toMatchObject({ kind: 'transfer', amount_paise: 500_000 })
+  })
+})
+
+describe('deleted SMS transactions', () => {
+  const cafe = (id: string, receivedAt: number): IncomingSms => ({
+    id,
+    receivedAt,
+    sender: 'VM-HDFCBK-S',
+    source: 'live',
+    body: `Rs.500.00 debited from A/c XX1111 at CAFE ${id.toUpperCase()}.`,
+  })
+  const saved = () =>
+    sqlite
+      .prepare(
+        'SELECT message_id AS id, sender, body, received_at AS receivedAt, source FROM sms_events',
+      )
+      .all() as unknown as IncomingSms[]
+
+  it('does not book a deleted text again on a reload', async () => {
+    await applyIncomingSms(cafe('a', timestamp))
+    await applyIncomingSms(cafe('b', timestamp + 60 * 60_000))
+    const origins = () =>
+      sqlite.prepare('SELECT origin_ref FROM transactions ORDER BY origin_ref').all() as {
+        origin_ref: string
+      }[]
+    const deleted = sqlite.prepare("SELECT id FROM transactions WHERE origin_ref = 'a'").get() as {
+      id: string
+    }
+    await deleteTransactions([deleted.id])
+    expect(rows()).toHaveLength(1)
+
+    await replaceSmsLedger(saved(), () => {})
+    expect(origins().map((row) => row.origin_ref)).toEqual(['b'])
+    // The text is still saved, so the same message arriving again is not booked either.
+    expect(await applyIncomingSms(cafe('a', timestamp))).toBe(false)
+    expect(rows()).toHaveLength(1)
+  })
+
+  it('keeps every text of a merged payment out after a delete', async () => {
+    const paid: IncomingSms = {
+      id: 'p',
+      receivedAt: timestamp,
+      sender: 'VM-CANBNK-S',
+      source: 'live',
+      body: 'Rs.250.00 paid thru A/C XX4321 on 3-2-26 10:15:22 to RAMESH KUMAR, UPI Ref 612345678901. If not done, SMS BLOCKUPI to 9901771222.-Canara Bank',
+    }
+    const plain: IncomingSms = {
+      id: 'd',
+      receivedAt: timestamp + 60_000,
+      sender: 'VM-CANBNK-S',
+      source: 'live',
+      body: 'An amount of INR 250.00 has been DEBITED to your account XXXXX54321 on 03/02/2026. Total Avail.bal INR 12,345.67.Dial 1930 to report cyber fraud - Canara Bank',
+    }
+    await applyIncomingSms(paid)
+    await applyIncomingSms(plain)
+    expect(rows()).toHaveLength(1)
+    await deleteTransactions([rows()[0]!.id])
+
+    await replaceSmsLedger(saved(), () => {})
+    expect(rows()).toHaveLength(0)
   })
 })

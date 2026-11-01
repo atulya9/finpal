@@ -472,7 +472,10 @@ export async function setTransactionsConfirmed(ids: string[]): Promise<string[]>
   return confirmed
 }
 
-/** Permanent delete. Label links cascade. */
+/**
+ * Permanent delete. Label links cascade. The texts an SMS row came from are
+ * marked deleted, so an inbox reload does not book them again.
+ */
 export async function deleteTransaction(id: string): Promise<void> {
   await deleteTransactions([id])
 }
@@ -481,7 +484,14 @@ export async function deleteTransactions(ids: string[]): Promise<void> {
   if (ids.length === 0) return
   const db = await getDb()
   await db.withExclusiveTransactionAsync(async (txn) => {
+    const now = nowIso()
     for (const id of ids) {
+      await txn.runAsync(
+        `UPDATE sms_events SET deleted_at = COALESCE(deleted_at, ?)
+         WHERE message_id IN (SELECT message_id FROM sms_messages WHERE transaction_id = ?)`,
+        now,
+        id,
+      )
       await txn.runAsync('DELETE FROM transactions WHERE id = ?', id)
     }
   })

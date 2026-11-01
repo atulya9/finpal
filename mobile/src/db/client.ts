@@ -9,6 +9,7 @@ import {
   MIGRATION_24_SQL,
   MIGRATION_25_SQL,
   MIGRATION_26_SQL,
+  MIGRATION_27_SQL,
   SCHEMA_SQL,
   SCHEMA_VERSION,
   SEED_CASH_ACCOUNT,
@@ -242,6 +243,11 @@ async function migrationV26(db: SQLiteDatabase): Promise<void> {
   await db.execAsync(MIGRATION_26_SQL)
 }
 
+/** v27: a deleted SMS transaction is not booked again by a reload. */
+async function migrationV27(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(MIGRATION_27_SQL)
+}
+
 /**
  * Ordered schema changes after the v20 baseline. MIGRATIONS[i] upgrades
  * user_version BASELINE_SCHEMA_VERSION + i to BASELINE_SCHEMA_VERSION + i + 1.
@@ -254,6 +260,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migrationV24,
   migrationV25,
   migrationV26,
+  migrationV27,
 ]
 
 export type SchemaErrorCode = 'pre-release' | 'too-new' | 'migration-failed'

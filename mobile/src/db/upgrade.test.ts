@@ -21,6 +21,7 @@ const seeds: Partial<Record<number, (db: SQLiteDatabase) => Promise<void>>> = {
   24: seedV24,
   25: seedV25,
   26: seedV26,
+  27: seedV27,
 }
 
 type Row = Record<string, unknown>
@@ -220,6 +221,13 @@ async function seedV26(db: SQLiteDatabase): Promise<void> {
   await db.execAsync(
     `UPDATE sms_rules SET applies_until = 1792414800000
      WHERE rowid = (SELECT MIN(rowid) FROM sms_rules)`,
+  )
+}
+
+async function seedV27(db: SQLiteDatabase): Promise<void> {
+  await seedV26(db)
+  await db.execAsync(
+    `UPDATE sms_events SET deleted_at = '2026-10-20T00:00:00.000Z' WHERE message_id = 'sms:reversal'`,
   )
 }
 

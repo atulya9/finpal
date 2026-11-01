@@ -83,6 +83,15 @@ export async function seenSmsBody(db: SQLiteDatabase, body: string): Promise<boo
   return found != null
 }
 
+/** The person deleted the transaction this text booked; a reload leaves it out. */
+export async function deletedSmsEvent(db: SQLiteDatabase, messageId: string): Promise<boolean> {
+  const row = await db.getFirstAsync<{ deleted_at: string | null }>(
+    'SELECT deleted_at FROM sms_events WHERE message_id = ?',
+    messageId,
+  )
+  return row?.deleted_at != null
+}
+
 export async function saveSmsEvent(
   db: SQLiteDatabase,
   message: IncomingSms,

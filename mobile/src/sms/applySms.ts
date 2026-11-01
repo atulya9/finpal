@@ -32,7 +32,13 @@ import {
   type SmsReview,
 } from './parseSms'
 import type { SmsRule } from './smsRule'
-import { readParsedEvent, saveSmsEvent, seenSmsEvent, SMS_PARSER_VERSION } from './events'
+import {
+  deletedSmsEvent,
+  readParsedEvent,
+  saveSmsEvent,
+  seenSmsEvent,
+  SMS_PARSER_VERSION,
+} from './events'
 import { reconcileSmsReversals } from './reversals'
 import { otherAccountColumn, textAccountColumn } from '../txnKind'
 
@@ -1121,6 +1127,8 @@ export async function applySmsInTransaction(
     }
     return false
   }
+  // The person deleted what this text booked. A reload must not bring it back.
+  if (await deletedSmsEvent(db, message.id)) return false
   const seen = await db.getFirstAsync<{ id: string }>(
     `SELECT message_id AS id FROM sms_messages WHERE message_id = ?
      UNION ALL SELECT id FROM transactions WHERE origin = 'sms' AND origin_ref = ? LIMIT 1`,
