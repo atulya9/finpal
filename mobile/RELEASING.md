@@ -46,6 +46,8 @@ gh secret set SENTRY_AUTH_TOKEN --env release --repo OWNER/REPO
 
 `expo prebuild` applies `@sentry/react-native/expo` with organization `finpal` and project `finpal`. The release Gradle build then uploads source maps for `finpal@` plus `expo.version`. Debug builds do not upload. A local release build uploads when `SENTRY_AUTH_TOKEN` is set, and the upload step fails when it is not.
 
+Reports are sent only after the user turns on the debug log. On Android the native SDK is started by the local `modules/finpal-crash` module, not by `@sentry/react-native`, so native crashes pass `CrashScrub` in `beforeSend`. It drops the install id, breadcrumbs, permissions, memory, storage, battery, locale, time zone, and network state, and keeps the stack, release, app version, device model, and OS. Sentry still derives a coarse location from the sender's IP address on its servers; keep **Prevent Storing of IP Addresses** on in the project's security settings.
+
 ## Publish a release
 
 From `mobile/`:

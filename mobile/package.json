@@ -27,6 +27,7 @@
     "expo-sqlite": "~57.0.4",
     "expo-status-bar": "~57.0.1",
     "expo-task-manager": "~57.0.21",
+    "finpal-crash": "file:./modules/finpal-crash",
     "finpal-sms": "file:./modules/finpal-sms",
     "react": "19.2.3",
     "react-native": "0.86.3",
