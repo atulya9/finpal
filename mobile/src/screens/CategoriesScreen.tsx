@@ -205,6 +205,7 @@ export function CategoriesScreen({ onBack }: Props) {
       >
         <ScrollView
           ref={drag.scrollRef}
+          style={styles.listWrap}
           contentContainerStyle={
             categories && categories.length === 0 ? styles.listEmpty : styles.list
           }

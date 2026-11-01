@@ -15,7 +15,7 @@ import { useTour } from '../TourContext'
 import { useToast } from '../ToastContext'
 import { TOURS, stepBlocksScreen } from '../tour'
 import { clampHole, placeCard } from '../tourLayout'
-import { font, radius, space, touchMin, type ThemeColors } from '../theme'
+import { contentMaxWidth, font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 
 /** Dims the screen around the current step and lets taps through the highlighted control. */
@@ -102,12 +102,17 @@ export function TourOverlay() {
     0,
     origin.y + rootH - (safeFrame.y + safeFrame.height - insets.bottom),
   )
+  const leftInset = Math.max(0, safeFrame.x + insets.left - origin.x)
+  const rightInset = Math.max(
+    0,
+    origin.x + rootW - (safeFrame.x + safeFrame.width - insets.right),
+  )
   const hole = anchorRect
     ? clampHole(
         { ...anchorRect, x: anchorRect.x - origin.x, y: anchorRect.y - origin.y },
         rootW,
         rootH,
-        { top: topInset, bottom: bottomInset },
+        { top: topInset, bottom: bottomInset, left: leftInset, right: rightInset },
       )
     : null
   // Wide enough that the frame's border covers the screen from any hole.
@@ -120,6 +125,13 @@ export function TourOverlay() {
     !hole && !blocks
       ? { left: space.lg, right: space.lg, top: topInset + space.lg }
       : placeCard(hole, rootH, Math.max(bottomInset, keyboard), topInset, cardHeight)
+  // Clear a side cutout, and keep the card in the readable column on a wide window.
+  // On a phone the gutter stays space.lg, which is what placeCard already uses.
+  const gutter = Math.max(
+    space.lg + leftInset,
+    space.lg + rightInset,
+    (rootW - contentMaxWidth) / 2,
+  )
   // Hole geometry is in root coordinates; the clip starts at the top inset.
   const holeTop = hole ? hole.y - topInset : 0
 
@@ -203,7 +215,7 @@ export function TourOverlay() {
         </View>
       ) : null}
       <View
-        style={[styles.card, cardPosition]}
+        style={[styles.card, cardPosition, { left: gutter, right: gutter }]}
         onLayout={(e) => {
           const next = e.nativeEvent.layout.height
           setCardHeight((prev) => (prev === next ? prev : next))

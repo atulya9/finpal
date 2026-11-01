@@ -111,7 +111,11 @@ export function CategoryEditorScreen({ mode, existing, onBack, onSaved }: Props)
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={styles.field}>
             <Text style={styles.label}>Emoji</Text>
             <Text style={styles.hint}>Optional. One emoji, shown next to the name.</Text>

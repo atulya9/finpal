@@ -16,6 +16,7 @@ import { SmsRulesScreen } from './screens/SmsRulesScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { ToursScreen } from './screens/ToursScreen'
 import type { SettingsStackParamList } from './navigation'
+import { sceneLayout } from './ui/ContentColumn'
 import { loadCategoryRecords, type CategoryRecord } from './storage'
 
 const Stack = createNativeStackNavigator<SettingsStackParamList>()
@@ -28,7 +29,7 @@ const screenOptions = {
 
 export function SettingsStack({ onStartupViewChange }: { onStartupViewChange?: () => void }) {
   return (
-    <Stack.Navigator screenOptions={screenOptions}>
+    <Stack.Navigator screenOptions={screenOptions} screenLayout={sceneLayout}>
       <Stack.Screen name="SettingsHome">
         {() => <SettingsScreen onStartupViewChange={onStartupViewChange} />}
       </Stack.Screen>

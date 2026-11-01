@@ -1,5 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Animated, Easing, Modal, Pressable, StyleSheet, View } from 'react-native'
+import {
+  Animated,
+  Easing,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { space } from '../theme'
+import { modalOrientations, wideColumnStyle } from '../ui/ContentColumn'
 import { useTheme } from '../ThemeContext'
 
 type Props = {
@@ -46,12 +58,45 @@ export function FadeScaleModal({
   }, [progress, visible])
 
   const { colors } = useTheme()
+  const insets = useSafeAreaInsets()
 
   if (!shown) return null
 
+  const card = (
+    <Animated.View
+      pointerEvents="box-none"
+      style={[
+        styles.center,
+        wideColumnStyle,
+        {
+          opacity: progress,
+          transform: [
+            {
+              scale: progress.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.96, 1],
+              }),
+            },
+          ],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  )
+
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onRequestClose}>
-      <View style={styles.root} accessibilityLabel={accessibilityLabel}>
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      supportedOrientations={modalOrientations}
+      onRequestClose={onRequestClose}
+    >
+      <View
+        style={[styles.root, { paddingLeft: insets.left, paddingRight: insets.right }]}
+        accessibilityLabel={accessibilityLabel}
+      >
         <Animated.View
           pointerEvents={visible ? 'auto' : 'none'}
           style={[styles.backdropFill, { backgroundColor: colors.overlay, opacity: progress }]}
@@ -63,25 +108,13 @@ export function FadeScaleModal({
             accessibilityLabel="Dismiss"
           />
         </Animated.View>
-        <Animated.View
-          pointerEvents="box-none"
-          style={[
-            styles.center,
-            {
-              opacity: progress,
-              transform: [
-                {
-                  scale: progress.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0.96, 1],
-                  }),
-                },
-              ],
-            },
-          ]}
-        >
-          {children}
-        </Animated.View>
+        {Platform.OS === 'ios' ? (
+          <KeyboardAvoidingView behavior="padding" style={styles.avoid} pointerEvents="box-none">
+            {card}
+          </KeyboardAvoidingView>
+        ) : (
+          card
+        )}
       </View>
     </Modal>
   )
@@ -99,9 +132,12 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
   },
+  avoid: {
+    flex: 1,
+  },
   center: {
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: space.lg,
   },
 })

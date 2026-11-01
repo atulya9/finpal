@@ -313,6 +313,7 @@ export function BudgetsScreen({ onBack }: Props) {
             >
               <ScrollView
                 ref={scrollRef}
+                style={styles.listWrap}
                 contentContainerStyle={styles.list}
                 scrollEnabled={draggingId === null}
                 onScroll={onScroll}

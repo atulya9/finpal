@@ -33,6 +33,7 @@ import { displayAccent, font, radius, space, touchMin, type ThemeColors } from '
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { TX_PURPOSES, purposeLabel } from '../txnKind'
 import { Chip } from '../ui'
+import { modalOrientations, wideColumnStyle } from '../ui/ContentColumn'
 
 type Props = {
   visible: boolean
@@ -184,8 +185,17 @@ export function ActivityFilterSheet({
   if (!shown) return null
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose}>
-      <View style={styles.root} pointerEvents="box-none">
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      supportedOrientations={modalOrientations}
+      onRequestClose={onClose}
+    >
+      <View
+        style={[styles.root, { paddingLeft: insets.left, paddingRight: insets.right }]}
+        pointerEvents="box-none"
+      >
         <Animated.View
           pointerEvents={visible ? 'auto' : 'none'}
           style={[styles.backdrop, { opacity: progress }]}
@@ -200,6 +210,7 @@ export function ActivityFilterSheet({
         <Animated.View
           style={[
             styles.sheet,
+            wideColumnStyle,
             { paddingBottom: Math.max(insets.bottom, space.md) },
             {
               transform: [
@@ -240,7 +251,11 @@ export function ActivityFilterSheet({
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.body}
+            keyboardShouldPersistTaps="handled"
+          >
             <Section title="Duration">
               <View style={styles.chipCloud}>
                 {DATE_PRESETS.map((item) => (
@@ -514,6 +529,10 @@ function makeStyles(colors: ThemeColors) {
       backgroundColor: colors.surface,
       borderTopLeftRadius: radius.xl,
       borderTopRightRadius: radius.xl,
+    },
+    scroll: {
+      flexGrow: 0,
+      flexShrink: 1,
     },
     handle: {
       alignSelf: 'center',

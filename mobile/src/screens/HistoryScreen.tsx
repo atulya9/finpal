@@ -91,7 +91,7 @@ export function HistoryScreen({ year: yearProp, onBack, onOpenMonth }: Props) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
         <BackButton label="Activity" onPress={onBack} />
 
         <View style={styles.yearLine}>
@@ -216,6 +216,7 @@ function signedCompact(paise: number): string {
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
+    fill: { flex: 1 },
     scroll: { paddingHorizontal: space.lg, paddingBottom: space.xl },
     yearLine: {
       flexDirection: 'row',
@@ -262,7 +263,7 @@ function makeStyles(colors: ThemeColors) {
       fontWeight: '600',
     },
     rowAmt: { fontSize: font.body, fontWeight: '700', color: colors.text },
-    yearList: { maxHeight: 320 },
+    yearList: { maxHeight: 320, flexShrink: 1 },
     sheetLabel: {
       color: colors.textMuted,
       fontSize: font.small,
