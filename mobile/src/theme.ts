@@ -591,3 +591,9 @@ export const opacity = {
   pressed: 0.88,
   disabled: 0.45,
 } as const
+
+/**
+ * Forms and lists stay in this column on tablets and foldables.
+ * Phones are narrower, so portrait layout does not change.
+ */
+export const contentMaxWidth = 640

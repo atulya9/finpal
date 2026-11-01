@@ -193,7 +193,11 @@ export function SmsRulesScreen({ onBack }: Props) {
           what the bank printed.
         </Text>
       </View>
-      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={styles.scroll}
+        keyboardShouldPersistTaps="handled"
+      >
         {rules?.length === 0 ? (
           <Text style={styles.note}>
             No rules yet. A new bank text still uses the built-in names.
@@ -550,6 +554,7 @@ function Dropdown<T extends string>({
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     safe: { flex: 1, backgroundColor: colors.background },
+    fill: { flex: 1 },
     header: {
       paddingHorizontal: space.lg,
       paddingTop: space.sm,

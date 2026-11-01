@@ -44,7 +44,17 @@ gh secret set EXPO_PUBLIC_SENTRY_DSN --env release --repo OWNER/REPO
 gh secret set SENTRY_AUTH_TOKEN --env release --repo OWNER/REPO
 ```
 
-`expo prebuild` applies `@sentry/react-native/expo` with organization `finpal` and project `finpal`. The release Gradle build then uploads source maps for `finpal@` plus `expo.version`. Debug builds do not upload. A local release build uploads when `SENTRY_AUTH_TOKEN` is set, and the upload step fails when it is not.
+`expo prebuild` applies `@sentry/react-native/expo` with organization `finpal` and project `finpal`, including the Android Gradle plugin so a release build can upload the ProGuard mapping. The release Gradle build then uploads source maps for `finpal@` plus `expo.version`. Debug builds do not upload. A local release build uploads when `SENTRY_AUTH_TOKEN` is set, and the upload step fails when it is not.
+
+## R8 / ProGuard
+
+Release builds minify Java and Kotlin with R8 and shrink unused resources. The `expo-build-properties` plugin in `app.json` sets `android.enableMinifyInReleaseBuilds` and `android.enableShrinkResourcesInReleaseBuilds`. Debug builds are not minified.
+
+Keep rules for the SMS module live in `modules/finpal-sms/android/proguard-rules.pro` and ship as Android consumer rules (`-keep class site.finpal.sms.** { *; }`). `extraProguardRules` on that plugin also keeps `SourceFile` and `LineNumberTable` so a crash stack can be mapped back to a file and line, and keeps Expo's headless app loader: `expo-modules-core` names `RNHeadlessAppLoader` only in manifest meta-data, so without the rule R8 drops it and background tasks cannot start JS (logcat: `Cannot initialize app loader`). Expo modules, Sentry, SQLite, Reanimated, gesture-handler, screens, and Google Sign-In ship their own consumer rules.
+
+The Sentry Android Gradle plugin uploads the R8 mapping when `SENTRY_AUTH_TOKEN` is set. Play Console reads the same mapping from the AAB. The release workflow also copies `mapping.txt` to `finpal-<version>-mapping.txt` and lists it in `SHA256SUMS.txt` for manual reference. Native symbol upload stays off.
+
+If a crash appears only in a release build and the stack names `ClassNotFoundException` or `NoSuchMethodError`, R8 removed or renamed a class something reaches by reflection. Add a `-keep` rule for it: in the SMS module's `proguard-rules.pro` when it is ours, otherwise in `extraProguardRules`.
 
 ## Publish a release
 
@@ -66,15 +76,15 @@ git tag v1.1.0
 git push origin v1.1.0
 ```
 
-The tag must equal `v` plus `expo.version` in `mobile/app.json`. The workflow checks that the native build numbers match and that the Android code is a positive integer, runs mobile tests and typechecking, regenerates Android through Expo config plugins, and builds both files. Release builds contain native code for `arm64-v8a` only, so they install on 64-bit ARM phones but not on 32-bit-only phones or x86 emulators. It checks both signing certificate fingerprints and rejects an APK signed with the debug certificate. The release contains `finpal-1.1.0.apk`, `finpal-1.1.0.aab`, and `SHA256SUMS.txt`. Versions containing `-` (for example `1.1.0-rc.1`) are marked as prereleases.
+The tag must equal `v` plus `expo.version` in `mobile/app.json`. The workflow checks that the native build numbers match and that the Android code is a positive integer, runs mobile tests and typechecking, regenerates Android through Expo config plugins, and builds both files. Release builds contain native code for `arm64-v8a` only, so they install on 64-bit ARM phones but not on 32-bit-only phones or x86 emulators. It checks both signing certificate fingerprints and rejects an APK signed with the debug certificate. The release contains `finpal-1.1.0.apk`, `finpal-1.1.0.aab`, `finpal-1.1.0-mapping.txt`, and `SHA256SUMS.txt`. Versions containing `-` (for example `1.1.0-rc.1`) are marked as prereleases.
 
-To build without publishing a release, run **Android release** manually against an existing `v*` tag, for example `gh workflow run release-android.yml --ref v1.1.0`. The environment rule blocks branch runs, including the default branch selected by the Actions tab. Manual tag runs still need the signing secrets, the Sentry secrets, and the fingerprint variable, and upload the three files as an Actions artifact instead.
+To build without publishing a release, run **Android release** manually against an existing `v*` tag, for example `gh workflow run release-android.yml --ref v1.1.0`. The environment rule blocks branch runs, including the default branch selected by the Actions tab. Manual tag runs still need the signing secrets, the Sentry secrets, and the fingerprint variable, and upload the four files as an Actions artifact instead.
 
 Native folders are generated output; do not edit them. Local `npx expo run:android --variant release` uses debug signing when `FINPAL_UPLOAD_STORE_FILE` is unset. For local upload-key signing, set `FINPAL_UPLOAD_STORE_FILE`, `FINPAL_UPLOAD_STORE_PASSWORD`, `FINPAL_UPLOAD_KEY_ALIAS`, and `FINPAL_UPLOAD_KEY_PASSWORD` as environment variables or Gradle properties (properties take precedence).
 
 ## Verify a download
 
-Download the APK, AAB, and `SHA256SUMS.txt` from the same release into one directory, then run:
+Download the APK, AAB, `finpal-<version>-mapping.txt`, and `SHA256SUMS.txt` from the same release into one directory, then run:
 
 ```bash
 sha256sum --check SHA256SUMS.txt
