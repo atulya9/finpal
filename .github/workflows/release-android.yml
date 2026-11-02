@@ -115,6 +115,8 @@ jobs:
 
       - name: Build signed APK and AAB
         working-directory: mobile/android
+        # Gradle can hang after an out-of-memory failure; fail here instead of at the job timeout.
+        timeout-minutes: 45
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           FINPAL_UPLOAD_STORE_FILE: ${{ runner.temp }}/upload.jks
@@ -122,7 +124,10 @@ jobs:
           FINPAL_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
           FINPAL_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         # Release builds target 64-bit ARM phones only. Local and emulator builds keep Expo's default ABIs.
-        run: ./gradlew assembleRelease bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+        # R8 runs out of metaspace under prebuild's default 2 GiB heap / 512 MiB metaspace; the runner has 16 GB.
+        run: >-
+          ./gradlew assembleRelease bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+          "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
 
       - name: Verify APK and AAB signatures
         env:
