@@ -4,10 +4,10 @@ import { cn } from '@/lib/utils'
 import { FORM_LABELS, type ItrForm, type ItrRecommendation } from '@/itr-recommender'
 
 const FORM_BLURBS: Record<ItrForm, string> = {
-  'ITR-1': 'Salary, ≤2 house properties, other sources, LTCG u/s 112A ≤ ₹1.25L',
+  'ITR-1': 'Salary, ≤2 house properties, other sources, LTCG under §112A (now s.198) ≤ ₹1.25L',
   'ITR-2': 'No business income — capital gains, foreign assets, high income, etc.',
   'ITR-3': 'Business/profession (regular books) or complex cases',
-  'ITR-4': 'Presumptive business u/s 44AD / 44ADA / 44AE within limits',
+  'ITR-4': 'Presumptive business under §44AD / §44ADA / §44AE (now s.58) within limits',
 }
 
 interface ItrRecommendationCardProps {

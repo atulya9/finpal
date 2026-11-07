@@ -64,7 +64,7 @@ export function cumulativePaidByDueDate(paidWindows: number[]): number[] {
 
 /**
  * Advance tax schedule and simplified 234B/234C interest for individuals
- * (and other non-company assessees) for FY 2026–27.
+ * (and other non-company assessees) for tax year 2026–27.
  *
  * §234C per due date: shortfall × 1% × months (3 / 3 / 3 / 1).
  * No 234C if paid ≥ 12% by 15 Jun (vs 15% target) or ≥ 36% by 15 Sep (vs 45%).
@@ -92,7 +92,7 @@ export function computeAdvanceTax(input: AdvanceTaxInput): AdvanceTaxBreakdown {
 
   if (!advanceTaxRequired) {
     notes.push(
-      `Advance tax is not required when tax after TDS/TCS is less than ₹${ADVANCE_TAX_THRESHOLD.toLocaleString('en-IN')} (Section 208).`,
+      `Advance tax is not required when tax after TDS/TCS is less than ₹${ADVANCE_TAX_THRESHOLD.toLocaleString('en-IN')} (§208, now s.404).`,
     )
   }
 
@@ -177,11 +177,11 @@ export function computeAdvanceTax(input: AdvanceTaxInput): AdvanceTaxBreakdown {
         waived: false,
       }
       notes.push(
-        `§234B: paid ${totalPaid.toLocaleString('en-IN')} is below 90% threshold ${ninetyPercentThreshold.toLocaleString('en-IN')}; interest ≈ unpaid × 1% × ${INTEREST_234B_MONTHS} months (sketch from 1 Apr ${meta.assessmentYear.slice(0, 4)}).`,
+        `§234B (now s.424): paid ${totalPaid.toLocaleString('en-IN')} is below 90% threshold ${ninetyPercentThreshold.toLocaleString('en-IN')}; interest ≈ unpaid × 1% × ${INTEREST_234B_MONTHS} months (sketch from 1 Apr ${meta.assessmentYear.slice(0, 4)}).`,
       )
     } else {
       notes.push(
-        '§234B: not charged in this sketch because advance tax paid is at least 90% of net tax.',
+        '§234B (now s.424): not charged in this sketch because advance tax paid is at least 90% of net tax.',
       )
     }
   }
@@ -193,7 +193,7 @@ export function computeAdvanceTax(input: AdvanceTaxInput): AdvanceTaxBreakdown {
     'Instalments: 15% by 15 Jun, 45% by 15 Sep, 75% by 15 Dec, 100% by 15 Mar (non-company).',
   )
   notes.push(
-    '§234C per due date: shortfall × 1% × months (3 months for Jun/Sep/Dec, 1 month for Mar). No 234C if ≥12% paid by 15 Jun or ≥36% by 15 Sep (shortfall still vs 15% / 45% when interest applies).',
+    '§234C (now s.425) per due date: shortfall × 1% × months (3 months for Jun/Sep/Dec, 1 month for Mar). No §234C if ≥12% paid by 15 Jun or ≥36% by 15 Sep (shortfall still vs 15% / 45% when interest applies).',
   )
   notes.push(
     'Enter total paid on or before each due date. Paying more early reduces later “still due” (succeeding quarters only).',

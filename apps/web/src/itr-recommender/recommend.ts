@@ -91,7 +91,7 @@ function collectDisqualifications(
     d.push({
       code: 'other_capital_gains',
       message:
-        'Capital gains other than LTCG u/s 112A (e.g. STCG or other LTCG) rule out ITR-1 and ITR-4.',
+        'Capital gains other than LTCG under §112A (now s.198) (e.g. STCG or other LTCG) rule out ITR-1 and ITR-4.',
       blocks: ['ITR-1', 'ITR-4'],
     })
   }
@@ -99,7 +99,7 @@ function collectDisqualifications(
   if (ltcg112A > LTCG_112A_ITR1_LIMIT) {
     d.push({
       code: 'ltcg_112a_limit',
-      message: `LTCG u/s 112A above ₹1.25 lakh (₹${ltcg112A.toLocaleString('en-IN')}) rules out ITR-1 and ITR-4.`,
+      message: `LTCG under §112A (now s.198) above ₹1.25 lakh (₹${ltcg112A.toLocaleString('en-IN')}) rules out ITR-1 and ITR-4.`,
       blocks: ['ITR-1', 'ITR-4'],
     })
   }
@@ -167,7 +167,7 @@ function collectDisqualifications(
     d.push({
       code: 'not_presumptive',
       message:
-        'Business/profession income is not under presumptive taxation (Section 44AD / 44ADA / 44AE) — ITR-4 not available.',
+        'Business/profession income is not under presumptive taxation (§44AD / §44ADA / §44AE, now s.58) — ITR-4 not available.',
       blocks: ['ITR-4'],
     })
   }
@@ -204,7 +204,7 @@ export function recommendItr(input: ItrProfileInput): ItrRecommendation {
     recommended = 'ITR-1'
     reasons.push('Resident individual (ordinarily resident) with total income within ₹50 lakh.')
     reasons.push(
-      'Income appears limited to salary/pension, up to two house properties, other sources, and/or LTCG u/s 112A within ₹1.25 lakh.',
+      'Income appears limited to salary/pension, up to two house properties, other sources, and/or LTCG under §112A (now s.198) within ₹1.25 lakh.',
     )
     reasons.push(
       'No business income, foreign assets/income, directorship, or other ITR-1 blockers indicated.',
@@ -216,7 +216,7 @@ export function recommendItr(input: ItrProfileInput): ItrRecommendation {
   ) {
     recommended = 'ITR-4'
     reasons.push(
-      'Business/profession income under presumptive taxation (Section 44AD / 44ADA / 44AE).',
+      'Business/profession income under presumptive taxation (§44AD / §44ADA / §44AE, now s.58).',
     )
     reasons.push(
       'Resident with estimated total income within ₹50 lakh and no ITR-4 disqualifiers indicated.',

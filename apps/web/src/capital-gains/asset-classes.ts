@@ -11,7 +11,8 @@ export const ASSET_CLASS_META: Record<CapitalAssetClass, AssetClassMeta> = {
     label: 'Listed equity shares (STT)',
     longTermMonths: 12,
     isEquity112A: true,
-    description: 'Listed shares with STT — LTCG if held > 12 months (§111A / §112A).',
+    description:
+      'Listed shares with STT — LTCG if held > 12 months (STCG §111A, now s.196; LTCG §112A, now s.198).',
   },
   equityOrientedMf: {
     id: 'equityOrientedMf',
@@ -20,7 +21,7 @@ export const ASSET_CLASS_META: Record<CapitalAssetClass, AssetClassMeta> = {
     longTermMonths: 12,
     isEquity112A: true,
     description:
-      'Equity-oriented funds with STT — LTCG if held > 12 months (same 111A–112A path as listed equity).',
+      'Equity-oriented funds with STT — LTCG if held > 12 months (same §111A / §112A path as listed equity).',
   },
   unlistedShares: {
     id: 'unlistedShares',

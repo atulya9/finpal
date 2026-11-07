@@ -49,7 +49,7 @@ export function HraInputsCard() {
         <div>
           <CardTitle className="text-base">HRA details</CardTitle>
           <CardDescription className="mt-1">
-            Annual amounts for Section 10(13A) / Rule 2A exemption
+            Annual amounts for the §10(13A) (now Sch. III (11)) exemption
           </CardDescription>
         </div>
         <Button type="button" variant="ghost" size="sm" onClick={() => reset(defaultHraValues)}>
@@ -92,7 +92,7 @@ export function HraInputsCard() {
               <option value="nonMetro">Non-metro — 40% of salary</option>
             </Select>
             <p className="text-xs text-muted-foreground">
-              Metros (FY 2026–27): {HRA_METRO_CITIES_SHORT_LABEL}.
+              Metros (tax year 2026–27): {HRA_METRO_CITIES_SHORT_LABEL}.
             </p>
           </div>
           <MoneyField

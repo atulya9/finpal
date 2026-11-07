@@ -8,3 +8,4 @@ export const SHARED_PACKAGE_NAME = '@finpal/shared'
 
 export * from './taxYear'
 export * from './taxConcepts'
+export * from './taxSections'

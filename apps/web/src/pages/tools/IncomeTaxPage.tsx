@@ -179,10 +179,9 @@ export function IncomeTaxPage() {
           </Link>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Income tax calculator</h1>
           <p className="mt-1.5 max-w-2xl text-muted-foreground">
-            FY {comparison.financialYear} (AY {neu.assessmentYear}) — enter income and deductions,
-            then review regime and ITR recommendations. HRA, capital gains, and take-home can
-            pre-fill fields via their <span className="font-medium text-foreground">Next step</span>{' '}
-            callouts.
+            Tax year {comparison.financialYear} — enter income and deductions, then review regime
+            and ITR recommendations. HRA, capital gains, and take-home can pre-fill fields via their{' '}
+            <span className="font-medium text-foreground">Next step</span> callouts.
           </p>
         </div>
 
@@ -211,8 +210,8 @@ export function IncomeTaxPage() {
               </CollapsibleSection>
 
               <CollapsibleSection
-                title="Section 80 deductions"
-                subtitle="80C, 80D, NPS (80CCD(2) also helps under new regime)"
+                title="§80 deductions (now Chapter VIII)"
+                subtitle="§80C, §80D, NPS (§80CCD(2) also helps under new regime)"
                 open={section80Open}
                 onToggle={() => setSection80Open((o) => !o)}
               >
@@ -335,7 +334,7 @@ export function IncomeTaxPage() {
         <div className="grid gap-4 md:grid-cols-2">
           <RegimeResultCard
             title="New regime"
-            subtitle="Default under Section 115BAC"
+            subtitle="Default under §115BAC (now s.202)"
             result={neu}
             highlighted={hasIncome && (isTie || recommended === 'new')}
             tie={hasIncome && isTie}

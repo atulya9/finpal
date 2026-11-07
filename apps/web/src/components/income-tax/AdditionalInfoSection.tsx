@@ -64,7 +64,7 @@ export function AdditionalInfoSection() {
           />
           <span>
             <span className="block text-sm font-medium leading-snug">
-              Presumptive taxation (Section 44AD / 44ADA / 44AE)
+              Presumptive taxation (§44AD / §44ADA / §44AE, now s.58)
             </span>
             <span className="mt-0.5 block text-xs text-muted-foreground">
               Needed for ITR-4. Otherwise business income usually means ITR-3.
@@ -74,14 +74,14 @@ export function AdditionalInfoSection() {
         <MoneyField
           control={control}
           name="ltcg112A"
-          label="LTCG u/s 112A (listed equity / equity MFs)"
+          label="LTCG under §112A (now s.198) — listed equity / equity MFs"
           hint="12.5% on gains above ₹1.25 lakh (not slab rates)"
           error={errors.ltcg112A?.message}
         />
         <MoneyField
           control={control}
           name="otherCapitalGains"
-          label="STCG u/s 111A / other LTCG"
+          label="STCG under §111A (now s.196) / other LTCG"
           hint="Listed-equity STCG and non-equity LTCG — simplified flat 20% (other LTCG is usually 12.5%)"
           error={errors.otherCapitalGains?.message}
         />

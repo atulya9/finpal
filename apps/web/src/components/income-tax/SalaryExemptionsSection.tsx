@@ -43,21 +43,21 @@ export function SalaryExemptionsSection() {
           control={control}
           name="ltaExemption"
           label="LTA exemption"
-          hint="Leave travel allowance exempt amount u/s 10(5)"
+          hint="Leave travel allowance exempt amount under §10(5) (now Sch. III (8))"
           error={errors.ltaExemption?.message}
         />
         <MoneyField
           control={control}
           name="professionalTax"
           label="Professional tax"
-          hint={`Max ₹${DEDUCTION_LIMITS.professionalTax.toLocaleString('en-IN')} u/s 16(iii)`}
+          hint={`Max ₹${DEDUCTION_LIMITS.professionalTax.toLocaleString('en-IN')} under §16(iii) (now s.19(1))`}
           error={errors.professionalTax?.message}
         />
         <MoneyField
           control={control}
           name="otherSalaryExemptions"
           label="Other salary exemptions"
-          hint="Other Section 10 allowances (simplified total)"
+          hint="Other §10 (now s.11) allowances (simplified total)"
           error={errors.otherSalaryExemptions?.message}
         />
       </div>

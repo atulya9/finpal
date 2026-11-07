@@ -115,12 +115,12 @@ export function computeChapterVia(input: ChapterViaInput): ChapterViaResult {
 
   const section80C = Math.min(clampNonNegative(input.section80C ?? 0), LIMIT_80C)
   if ((input.section80C ?? 0) > LIMIT_80C) {
-    notes.push(`Section 80C capped at ₹${LIMIT_80C.toLocaleString('en-IN')}.`)
+    notes.push(`§80C (now s.123) capped at ₹${LIMIT_80C.toLocaleString('en-IN')}.`)
   }
 
   const section80Ccd1b = Math.min(clampNonNegative(input.section80Ccd1b ?? 0), LIMIT_80CCD1B)
   if ((input.section80Ccd1b ?? 0) > LIMIT_80CCD1B) {
-    notes.push(`Section 80CCD(1B) capped at ₹${LIMIT_80CCD1B.toLocaleString('en-IN')}.`)
+    notes.push(`§80CCD(1B) (now s.124(3)) capped at ₹${LIMIT_80CCD1B.toLocaleString('en-IN')}.`)
   }
 
   const selfCap = isSeniorSelf ? LIMIT_80D_SENIOR : LIMIT_80D_NORMAL
@@ -133,7 +133,7 @@ export function computeChapterVia(input: ChapterViaInput): ChapterViaResult {
   const section80G = clampNonNegative(input.section80G ?? 0)
   if (section80G > 0) {
     notes.push(
-      'Section 80G applied at full amount entered (simplified — real claims may be 50% and/or limited to 10% of AGI).',
+      '§80G (now s.133) applied at full amount entered (simplified — real claims may be 50% and/or limited to 10% of AGI).',
     )
   }
   const section80Other = clampNonNegative(input.section80Other ?? 0)
@@ -143,12 +143,12 @@ export function computeChapterVia(input: ChapterViaInput): ChapterViaResult {
   if (isSeniorSelf) {
     section80Ttb = Math.min(clampNonNegative(input.section80Ttb ?? 0), LIMIT_80TTB)
     if ((input.section80Tta ?? 0) > 0) {
-      notes.push('Section 80TTA does not apply to senior citizens; use Section 80TTB instead.')
+      notes.push('§80TTA does not apply to senior citizens; use §80TTB instead (both now s.153).')
     }
   } else {
     section80Tta = Math.min(clampNonNegative(input.section80Tta ?? 0), LIMIT_80TTA)
     if ((input.section80Ttb ?? 0) > 0) {
-      notes.push('Section 80TTB is for senior citizens only; amount ignored.')
+      notes.push('§80TTB (now s.153) is for senior citizens only; amount ignored.')
     }
   }
 
@@ -212,7 +212,7 @@ export function computeSection80Ccd2(
   const base = clampNonNegative(salaryForCcd2)
   if (base <= 0) {
     notes.push(
-      'Section 80CCD(2) needs basic + DA to apply the statutory cap; enter that amount or the employer NPS deduction cannot be applied.',
+      '§80CCD(2) (now s.124(1)) needs basic + DA to apply the statutory cap; enter that amount or the employer NPS deduction cannot be applied.',
     )
     return { amount: 0, notes, cap: 0, rate }
   }
@@ -228,7 +228,7 @@ export function computeSection80Ccd2(
           ? 'new regime'
           : 'old regime (private employer)'
     notes.push(
-      `Section 80CCD(2) capped at ${pct}% of basic + DA (₹${cap.toLocaleString('en-IN')}) under the ${kindLabel}.`,
+      `§80CCD(2) (now s.124(1)) capped at ${pct}% of basic + DA (₹${cap.toLocaleString('en-IN')}) under the ${kindLabel}.`,
     )
   }
   return { amount, notes, cap, rate }

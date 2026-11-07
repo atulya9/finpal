@@ -30,7 +30,8 @@ export type ToolsJsonCatalog = {
   tools: ToolsJsonTool[]
 }
 
-const FY_NOTE = 'FY 2026–27 (assessment year 2027–28) unless a tool page says otherwise.'
+const TAX_YEAR_NOTE =
+  'Tax year 2026–27 (1 Apr 2026 – 31 Mar 2027, the first year under the Income-tax Act, 2025; formerly called FY 2026–27 / AY 2027–28) unless a tool page says otherwise.'
 const PRIVACY_NOTE =
   'All calculations run in the browser. Finpal does not upload user financial inputs to a server; optional saves use localStorage on this device only.'
 const DISCLAIMER_NOTE =
@@ -64,7 +65,7 @@ ${tools}
 
 ## Scope and limits
 
-- ${FY_NOTE}
+- ${TAX_YEAR_NOTE}
 - ${DISCLAIMER_NOTE}
 - ${PRIVACY_NOTE}
 - No account required. No cloud sync of calculator inputs.
@@ -105,7 +106,7 @@ ${PRIVACY_NOTE}
 
 ${DISCLAIMER_NOTE}
 
-${FY_NOTE}
+${TAX_YEAR_NOTE}
 
 ${sections}
 ## Related files

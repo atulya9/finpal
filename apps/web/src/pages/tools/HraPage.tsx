@@ -50,8 +50,8 @@ export function HraPage() {
           title="HRA exemption"
           description={
             <>
-              Calculate house rent allowance exemption under Section 10(13A) and Rule 2A (old tax
-              regime). For full tax liability, use the{' '}
+              Calculate house rent allowance exemption under §10(13A) (now Sch. III (11)) and Rule
+              2A (now Rule 279) (old tax regime). For full tax liability, use the{' '}
               <Link
                 to="/tools/income-tax"
                 className="font-medium text-primary underline-offset-4 hover:underline"
@@ -82,7 +82,7 @@ export function HraPage() {
                     </>
                   }
                   stats={[
-                    { label: 'Salary (Rule 2A)', value: formatInr(result.salaryForHra) },
+                    { label: 'Salary (Rule 279)', value: formatInr(result.salaryForHra) },
                     { label: 'HRA received', value: formatInr(result.hraReceived) },
                   ]}
                 >
@@ -108,7 +108,7 @@ export function HraPage() {
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">Three-leg comparison</CardTitle>
                   <CardDescription>
-                    Exemption is the least of these (Section 10(13A) / Rule 2A)
+                    Exemption is the least of these (Rule 279, formerly Rule 2A)
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-1.5 text-sm">
@@ -143,7 +143,7 @@ export function HraPage() {
                 <CardContent className="space-y-1.5 text-sm">
                   <DetailRow label="HRA received" value={formatInr(result.hraReceived)} />
                   <DetailRow
-                    label="Exempt under 10(13A)"
+                    label="Exempt under §10(13A)"
                     value={`− ${formatInr(result.exemptHra)}`}
                   />
                   <DetailRow label="Taxable HRA" value={formatInr(result.taxableHra)} strong />

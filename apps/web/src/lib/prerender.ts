@@ -146,12 +146,12 @@ function renderHomeBody(): string {
 function renderToolsIndexBody(): string {
   const tools = TOOL_ORDER.map((id) => {
     const t = TOOL_META[id]
-    return `<a href="${escapeAttr(t.path)}">${escapeHtml(t.name)}</a> — ${escapeHtml(t.seoDescription)}`
+    return `<a href="${escapeAttr(t.path)}">${escapeHtml(t.name)}</a> — ${escapeHtml(t.description)}`
   })
   return `
 <article class="seo-prerender">
   <h1>All finance tools</h1>
-  <p>On-device Indian finance calculators for tax, salary, investments, and compliance. FY 2026–27 sketches — not professional advice.</p>
+  <p>On-device Indian finance calculators for tax, salary, investments, and compliance. Tax year 2026–27 sketches — not professional advice.</p>
   ${listHtml(tools)}
 </article>`.trim()
 }

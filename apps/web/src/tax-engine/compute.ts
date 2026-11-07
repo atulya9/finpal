@@ -115,14 +115,16 @@ export function computeTax(input: TaxInput): TaxResult {
     notes.push(...chapterVia.notes)
     notes.push(...ccd2.notes)
     if (salaryEx.hra > 0) {
-      notes.push(`HRA exemption of ₹${salaryEx.hra.toLocaleString('en-IN')} u/s 10(13A).`)
+      notes.push(
+        `HRA exemption of ₹${salaryEx.hra.toLocaleString('en-IN')} under §10(13A) (now Sch. III (11)).`,
+      )
     }
     if (salaryEx.lta > 0) {
       notes.push(`LTA exemption of ₹${salaryEx.lta.toLocaleString('en-IN')}.`)
     }
     if (salaryEx.professionalTax > 0) {
       notes.push(
-        `Professional tax of ₹${salaryEx.professionalTax.toLocaleString('en-IN')} u/s 16(iii).`,
+        `Professional tax of ₹${salaryEx.professionalTax.toLocaleString('en-IN')} under §16(iii) (now s.19(1)).`,
       )
     }
     if (chapterViaApplied > 0) {
@@ -132,7 +134,7 @@ export function computeTax(input: TaxInput): TaxResult {
     }
     if (section80Ccd2Applied > 0) {
       notes.push(
-        `Employer NPS u/s 80CCD(2) of ₹${section80Ccd2Applied.toLocaleString('en-IN')} applied.`,
+        `Employer NPS under §80CCD(2) (now s.124(1)) of ₹${section80Ccd2Applied.toLocaleString('en-IN')} applied.`,
       )
     }
   } else {
@@ -142,12 +144,12 @@ export function computeTax(input: TaxInput): TaxResult {
     const claimedOldOnly = salaryEx.total > 0 || chapterVia.total > 0 || (input.deductions ?? 0) > 0
     if (claimedOldOnly) {
       notes.push(
-        'HRA, LTA, professional tax, and most Chapter VI-A deductions (80C, 80D, etc.) are not available under the new tax regime and were ignored.',
+        'HRA, LTA, professional tax, and most Chapter VI-A (now Chapter VIII) deductions (§80C, §80D, etc.) are not available under the new tax regime and were ignored.',
       )
     }
     if (section80Ccd2Applied > 0) {
       notes.push(
-        `Employer NPS u/s 80CCD(2) of ₹${section80Ccd2Applied.toLocaleString('en-IN')} applied (allowed under new regime).`,
+        `Employer NPS under §80CCD(2) (now s.124(1)) of ₹${section80Ccd2Applied.toLocaleString('en-IN')} applied (allowed under new regime).`,
       )
     }
   }
@@ -196,7 +198,7 @@ export function computeTax(input: TaxInput): TaxResult {
 
   if (ltcg112A > 0) {
     notes.push(
-      `LTCG u/s 112A: ${(rules.ltcg112A.rate * 100).toFixed(1)}% on gains above ₹${rules.ltcg112A.exemption.toLocaleString('en-IN')} (tax ₹${taxOnLtcg112A.toLocaleString('en-IN')}).`,
+      `LTCG under §112A (now s.198): ${(rules.ltcg112A.rate * 100).toFixed(1)}% on gains above ₹${rules.ltcg112A.exemption.toLocaleString('en-IN')} (tax ₹${taxOnLtcg112A.toLocaleString('en-IN')}).`,
     )
   }
   if (slabCapitalGains > 0) {
@@ -253,7 +255,9 @@ export function computeTax(input: TaxInput): TaxResult {
   }
 
   if (rebate87A > 0) {
-    notes.push(`Rebate u/s 87A of ₹${rebate87A.toLocaleString('en-IN')} applied on slab tax.`)
+    notes.push(
+      `Rebate under §87A (now s.156) of ₹${rebate87A.toLocaleString('en-IN')} applied on slab tax.`,
+    )
   }
 
   const taxAfterRebate = taxOrdinaryAfterRebate + taxOnCapitalGains

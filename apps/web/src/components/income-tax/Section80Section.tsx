@@ -15,37 +15,37 @@ export function Section80Section() {
 
   return (
     <SectionCard
-      title="Section 80 deductions"
-      description="Chapter VI-A — most items old regime only; employer NPS (80CCD(2)) applies under both"
+      title="§80 deductions (now Chapter VIII)"
+      description="Chapter VI-A (now Chapter VIII) — most items old regime only; employer NPS (§80CCD(2)) applies under both"
     >
       <div className="grid gap-5 sm:grid-cols-2">
         <MoneyField
           control={control}
           name="section80C"
-          label="Section 80C (EPF, PPF, ELSS, insurance…)"
-          hint={`Max ₹${DEDUCTION_LIMITS.section80C.toLocaleString('en-IN')} (includes 80CCC / 80CCD(1) employee share)`}
+          label="§80C (now s.123) — EPF, PPF, ELSS, insurance…"
+          hint={`Max ₹${DEDUCTION_LIMITS.section80C.toLocaleString('en-IN')} (includes §80CCC / §80CCD(1) employee share)`}
           error={errors.section80C?.message}
           infoKey="section80C"
         />
         <MoneyField
           control={control}
           name="section80Ccd1b"
-          label="Section 80CCD(1B) additional NPS"
-          hint={`Max ₹${DEDUCTION_LIMITS.section80Ccd1b.toLocaleString('en-IN')} over 80C (old regime)`}
+          label="§80CCD(1B) (now s.124(3)) — additional NPS"
+          hint={`Max ₹${DEDUCTION_LIMITS.section80Ccd1b.toLocaleString('en-IN')} over §80C (old regime)`}
           error={errors.section80Ccd1b?.message}
           infoKey="section80Ccd1b"
         />
         <MoneyField
           control={control}
           name="npsBasicAndDa"
-          label="Basic + DA for 80CCD(2)"
+          label="Basic + DA for §80CCD(2)"
           hint="Basic + retirement DA only — not HRA commission or other allowances"
           error={errors.npsBasicAndDa?.message}
         />
         <MoneyField
           control={control}
           name="section80Ccd2"
-          label="Section 80CCD(2) employer NPS"
+          label="§80CCD(2) (now s.124(1)) — employer NPS"
           hint={`Private: ${formatPercent(DEDUCTION_LIMITS.section80Ccd2PctOldPrivate)} old / ${formatPercent(DEDUCTION_LIMITS.section80Ccd2PctNew)} new of basic+DA; government ${formatPercent(DEDUCTION_LIMITS.section80Ccd2PctGovernment)} either regime`}
           error={errors.section80Ccd2?.message}
           infoKey="section80Ccd2"
@@ -60,7 +60,7 @@ export function Section80Section() {
         <span>
           <span className="block text-sm font-medium">Government employee</span>
           <span className="mt-0.5 block text-xs text-muted-foreground">
-            14% of basic+DA u/s 80CCD(2) under both regimes (Central/State).
+            14% of basic+DA under §80CCD(2) (now s.124(1)) in both regimes (Central/State).
           </span>
         </span>
       </label>
@@ -68,7 +68,7 @@ export function Section80Section() {
         <MoneyField
           control={control}
           name="section80DSelf"
-          label="Section 80D — self & family"
+          label="§80D (now s.126) — self & family"
           hint={`Max ₹${(isSenior ? DEDUCTION_LIMITS.section80DSenior : DEDUCTION_LIMITS.section80DNormal).toLocaleString('en-IN')}`}
           error={errors.section80DSelf?.message}
           infoKey="section80DSelf"
@@ -76,7 +76,7 @@ export function Section80Section() {
         <MoneyField
           control={control}
           name="section80DParents"
-          label="Section 80D — parents"
+          label="§80D (now s.126) — parents"
           error={errors.section80DParents?.message}
           infoKey="section80DParents"
         />
@@ -96,7 +96,7 @@ export function Section80Section() {
         <MoneyField
           control={control}
           name="section80E"
-          label="Section 80E — education loan interest"
+          label="§80E (now s.129) — education loan interest"
           hint="No upper limit"
           error={errors.section80E?.message}
           infoKey="section80E"
@@ -104,7 +104,7 @@ export function Section80Section() {
         <MoneyField
           control={control}
           name="section80G"
-          label="Section 80G — donations"
+          label="§80G (now s.133) — donations"
           hint="Simplified 100% of amount entered — real claims may be 50% / 10% of AGI"
           error={errors.section80G?.message}
           infoKey="section80G"
@@ -113,7 +113,7 @@ export function Section80Section() {
           <MoneyField
             control={control}
             name="section80Ttb"
-            label="Section 80TTB — interest (senior)"
+            label="§80TTB (now s.153) — interest (senior)"
             hint={`Max ₹${DEDUCTION_LIMITS.section80Ttb.toLocaleString('en-IN')}`}
             error={errors.section80Ttb?.message}
             infoKey="section80Ttb"
@@ -122,7 +122,7 @@ export function Section80Section() {
           <MoneyField
             control={control}
             name="section80Tta"
-            label="Section 80TTA — savings interest"
+            label="§80TTA (now s.153) — savings interest"
             hint={`Max ₹${DEDUCTION_LIMITS.section80Tta.toLocaleString('en-IN')}`}
             error={errors.section80Tta?.message}
             infoKey="section80Tta"
@@ -132,7 +132,7 @@ export function Section80Section() {
           control={control}
           name="section80Other"
           label="Other Chapter VI-A"
-          hint="80EEA, 80U, etc. (simplified total)"
+          hint="§80EEA, §80U, etc. (simplified total)"
           error={errors.section80Other?.message}
           infoKey="section80Other"
         />
