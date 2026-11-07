@@ -1,6 +1,6 @@
 import type { MerchantPreferenceStatus } from './db/merchantPreferences'
 import { REMEMBER_FIELDS, type RememberField } from './rememberFields'
-import type { TxKind } from './types'
+import type { TxDirection, TxKind } from './types'
 
 export type RememberValues = {
   name: string | null
@@ -91,4 +91,42 @@ export function rememberFieldsText(fields: readonly RememberField[]): string {
 
 export function pastCountText(count: number): string {
   return `${count} past transaction${count === 1 ? '' : 's'}`
+}
+
+export type RememberSubject = {
+  /** "Zomato texts" or "unnamed HDFC x1234 credits". */
+  plural: string
+  /** "Zomato text" or "unnamed HDFC x1234 credit". */
+  one: string
+  /** What past rows came from: the merchant, or the unnamed group. */
+  group: string
+}
+
+/** Readable bank from a stored header such as HDFCBK. */
+function bankLabel(bank: string): string {
+  const trimmed = bank.replace(/(?:BNK|BK|BANK)$/, '')
+  return trimmed.length >= 3 ? trimmed : bank
+}
+
+/** The bank/account/direction group behind an `unnamed:` key, else null. */
+export function unnamedGroup(
+  key: string,
+): { bank: string; last4: string | null; direction: TxDirection } | null {
+  const [prefix, bank, last4, direction, ...rest] = key.split(':')
+  if (prefix !== 'unnamed' || !bank || !last4 || rest.length) return null
+  if (direction !== 'debit' && direction !== 'credit') return null
+  return { bank: bankLabel(bank), last4: last4 === '-' ? null : last4, direction }
+}
+
+/** How the Remember bar names what a preference applies to. */
+export function rememberSubject(
+  status: Pick<MerchantPreferenceStatus, 'merchantKey'>,
+  merchantName: string,
+): RememberSubject {
+  const group = unnamedGroup(status.merchantKey)
+  if (!group)
+    return { plural: `${merchantName} texts`, one: `${merchantName} text`, group: merchantName }
+  const noun = group.direction === 'credit' ? 'credit' : 'debit'
+  const base = `unnamed ${group.bank}${group.last4 ? ` x${group.last4}` : ''} ${noun}`
+  return { plural: `${base}s`, one: base, group: `${base}s` }
 }

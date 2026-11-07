@@ -35,13 +35,17 @@ export const DB_NAME = 'finpal.db'
  * v27 adds sms_events.deleted_at (MIGRATION_27_SQL): ISO-8601 text. Set when the
  * person deletes the transaction a text booked, so a reload does not book it again.
  *
+ * v28 adds sms_enrichments.manual_edit_json (MIGRATION_28_SQL): what a person changed
+ * on an SMS row beyond the other overrides (date, amount, confirmation), plus the row
+ * itself, so a reload keeps it even when the text no longer books. See db/manualEdits.ts.
+ *
  * Timestamps: ledger tables (categories, labels, accounts, transactions, budgets,
  * saved_filters, sms_rules, merchant_preference_revisions.created_at,
  * sms_enrichments.updated_at) store ISO-8601 text. SMS tables
  * (sms_events.received_at), merchant_preference_revisions.applies_from, and
  * sms_rules.applies_from and sms_rules.applies_until store epoch milliseconds.
  */
-export const SCHEMA_VERSION = 27
+export const SCHEMA_VERSION = 28
 /** Oldest user_version this build can open or restore. Older ones are pre-release dev databases. */
 export const BASELINE_SCHEMA_VERSION = 20
 
@@ -310,6 +314,11 @@ export const MIGRATION_27_SQL = `
 ALTER TABLE sms_events ADD COLUMN deleted_at TEXT;
 `
 
+/** v28: manual date, amount and confirmation survive an SMS reload. */
+export const MIGRATION_28_SQL = `
+ALTER TABLE sms_enrichments ADD COLUMN manual_edit_json TEXT;
+`
+
 /** Frozen v20 baseline plus every later migration's DDL. Tests that need the schema this build opens exec this. */
 export const CURRENT_SCHEMA_SQL = `${SCHEMA_SQL}
 ${MIGRATION_21_SQL}
@@ -318,4 +327,5 @@ ${MIGRATION_23_SQL}
 ${MIGRATION_24_SQL}
 ${MIGRATION_25_SQL}
 ${MIGRATION_26_SQL}
-${MIGRATION_27_SQL}`
+${MIGRATION_27_SQL}
+${MIGRATION_28_SQL}`

@@ -23,7 +23,8 @@ import {
   recordSecondaryEnrichment,
 } from '../db/smsEnrichment'
 import { linkBookAccounts } from './linkAccounts'
-import { smsMatchSince } from './matchWindow'
+import { SMS_MATCH_WINDOW_MS, smsMatchSince } from './matchWindow'
+import { smsTransactionAt } from './smsDate'
 import {
   AMOUNT_CAP_PAISE,
   parseSms,
@@ -65,6 +66,13 @@ function isUnique(err: unknown): boolean {
 }
 
 /**
+ * When a row's text arrived, in epoch ms: its origin event's time. The row's own
+ * `received_at` can be the transaction date written in the text, or a manual edit,
+ * so matching never reads it. A row with no event falls back to it.
+ */
+const ARRIVAL_SQL = `COALESCE(e.received_at, CAST(strftime('%s', t.received_at) AS INTEGER) * 1000)`
+
+/**
  * Open SMS rows a bank text can pair with: the newest 300 in its window, then
  * only those with its amount or reference. `decideSmsCapture` ignores the rest,
  * so filtering in SQLite keeps them from crossing into JS.
@@ -84,14 +92,27 @@ async function loadRecentSms(
     account_last4: string | null
     account_icon_key: string | null
     counterparty_icon_key: string | null
-    received_at: string
+    arrival: number
     upi_ref: string | null
     instrument: string | null
     ignored_at: string | null
     confirmed_at: string | null
     counterparty_last4: string | null
   }>(
-    `SELECT * FROM (
+    `WITH arrivals(id, arrival) AS (
+       SELECT t.id, e.received_at
+       FROM sms_events e CROSS JOIN transactions t ON t.origin_ref = e.message_id
+       WHERE e.received_at BETWEEN ? AND ? AND t.origin = 'sms'
+       UNION
+       SELECT t.id, ${ARRIVAL_SQL}
+       FROM transactions t LEFT JOIN sms_events e ON e.message_id = t.origin_ref
+       WHERE t.origin = 'sms' AND t.upi_ref = ?
+       UNION
+       SELECT t.id, ${ARRIVAL_SQL}
+       FROM transactions t LEFT JOIN sms_events e ON e.message_id = t.origin_ref
+       WHERE t.origin = 'sms' AND e.message_id IS NULL AND t.received_at >= ?
+     )
+     SELECT * FROM (
      SELECT t.id, t.origin_ref, t.kind, t.direction, t.amount_paise,
             COALESCE(t.account_last4, a.last4) AS account_last4,
             CASE
@@ -114,20 +135,23 @@ async function loadRecentSms(
                 cp.icon_key
               )
             END AS counterparty_icon_key,
-            t.received_at,
+            c.arrival,
             t.upi_ref, t.instrument, t.ignored_at, t.confirmed_at,
             COALESCE(t.counterparty_last4, cp.last4) AS counterparty_last4
      FROM transactions t
+     JOIN arrivals c ON c.id = t.id
      LEFT JOIN accounts a ON a.id = t.account_id
      LEFT JOIN accounts cp ON cp.id = t.counterparty_account_id
-     WHERE t.origin = 'sms' AND (t.received_at >= ? OR t.upi_ref = ?)
-     ORDER BY CASE WHEN t.upi_ref = ? THEN 0 ELSE 1 END, t.received_at DESC
+     ORDER BY CASE WHEN t.upi_ref = ? THEN 0 ELSE 1 END, c.arrival DESC
      LIMIT 300
      )
      WHERE amount_paise = ? OR upi_ref = ?
-     ORDER BY CASE WHEN upi_ref = ? THEN 0 ELSE 1 END, received_at DESC`,
-    sinceIso,
+     ORDER BY CASE WHEN upi_ref = ? THEN 0 ELSE 1 END, arrival DESC`,
+    Date.parse(sinceIso),
+    // A reload saves every text up front; only ones near this text can pair with it.
+    Date.parse(sinceIso) + 2 * SMS_MATCH_WINDOW_MS,
     reference,
+    sinceIso,
     reference,
     amountPaise,
     reference,
@@ -165,7 +189,7 @@ async function loadRecentSms(
       row.counterparty_icon_key && isAccountIconKey(row.counterparty_icon_key)
         ? row.counterparty_icon_key
         : null,
-    receivedAt: Date.parse(row.received_at),
+    receivedAt: row.arrival,
     messages: messages
       .filter((sms) => sms.transaction_id === row.id)
       .map((sms) => ({
@@ -292,6 +316,7 @@ async function insertSms(
   db: SQLiteDatabase,
   originRef: string,
   receivedAt: number,
+  body: string,
   book: SmsBook,
   enrichment: SmsEnrichment,
   categoryId: string | null,
@@ -317,7 +342,7 @@ async function insertSms(
     book.direction,
     book.kind,
     originRef,
-    receivedIso(receivedAt),
+    receivedIso(smsTransactionAt(body, receivedAt) ?? receivedAt),
     now,
     now,
     book.accountId,
@@ -366,7 +391,7 @@ async function insertReview(
     amountPaise,
     review.direction ?? 'debit',
     message.id,
-    receivedIso(message.receivedAt),
+    receivedIso(smsTransactionAt(message.body, message.receivedAt) ?? message.receivedAt),
     now,
     now,
     accountId,
@@ -436,6 +461,36 @@ async function touchSms(db: SQLiteDatabase, id: string): Promise<void> {
   await db.runAsync(
     `UPDATE transactions SET updated_at = ? WHERE id = ? AND origin = 'sms'`,
     nowIso(),
+    id,
+  )
+}
+
+/**
+ * A later leg may be the one that writes the date. A row still on a text's arrival
+ * time takes it; a date the person or an earlier text set stays.
+ */
+async function adoptWrittenDate(
+  db: SQLiteDatabase,
+  id: string,
+  message: IncomingSms,
+): Promise<void> {
+  const written = smsTransactionAt(message.body, message.receivedAt)
+  if (written == null) return
+  const row = await db.getFirstAsync<{ received_at: string }>(
+    'SELECT received_at FROM transactions WHERE id = ?',
+    id,
+  )
+  if (!row) return
+  const leg = await db.getFirstAsync<{ message_id: string }>(
+    `SELECT e.message_id FROM sms_messages m JOIN sms_events e ON e.message_id = m.message_id
+     WHERE m.transaction_id = ? AND e.received_at = ? LIMIT 1`,
+    id,
+    Date.parse(row.received_at),
+  )
+  if (!leg) return
+  await db.runAsync(
+    'UPDATE transactions SET received_at = ? WHERE id = ?',
+    receivedIso(written),
     id,
   )
 }
@@ -781,11 +836,11 @@ async function movePrimaryEnrichment(
        message_id, merchant_id, merchant_key, catalogue_version, result_json,
        applied_note, applied_category_id, applied_label,
        override_name, name_set, override_category_id, category_set, override_labels_json,
-       override_kind, override_ignored, base_kind, base_ignored_at, updated_at)
+       override_kind, override_ignored, base_kind, base_ignored_at, manual_edit_json, updated_at)
      SELECT ?, merchant_id, merchant_key, catalogue_version, result_json,
        applied_note, applied_category_id, applied_label,
        override_name, name_set, override_category_id, category_set, override_labels_json,
-       override_kind, override_ignored, base_kind, base_ignored_at, ?
+       override_kind, override_ignored, base_kind, base_ignored_at, manual_edit_json, ?
      FROM sms_enrichments WHERE message_id = ?
      ON CONFLICT(message_id) DO UPDATE SET
        result_json = excluded.result_json,
@@ -801,9 +856,15 @@ async function movePrimaryEnrichment(
        override_ignored = excluded.override_ignored,
        base_kind = excluded.base_kind,
        base_ignored_at = excluded.base_ignored_at,
+       manual_edit_json = COALESCE(excluded.manual_edit_json, manual_edit_json),
        updated_at = excluded.updated_at`,
     messageId,
     nowIso(),
+    plainId,
+  )
+  // One text holds the edit, or a plain text that stops booking would rebook a duplicate.
+  await db.runAsync(
+    'UPDATE sms_enrichments SET manual_edit_json = NULL WHERE message_id = ?',
     plainId,
   )
   return {
@@ -917,7 +978,15 @@ async function bookReversalCredit(
   const baseAccountId = book[textAccountColumn(book.kind, movement.direction)]
   const categoryId = await enrichmentCategoryId(db, enrichment, book.kind)
   await ensureRuleLabel(db, enrichment.labelName)
-  const id = await insertSms(db, message.id, message.receivedAt, book, enrichment, categoryId)
+  const id = await insertSms(
+    db,
+    message.id,
+    message.receivedAt,
+    message.body,
+    book,
+    enrichment,
+    categoryId,
+  )
   await attachRuleLabel(db, id, enrichment)
   await db.runAsync(
     'INSERT INTO sms_messages (message_id, transaction_id) VALUES (?, ?)',
@@ -1004,13 +1073,22 @@ async function nearbyFailedOrIgnoredDebit(
     )
       return true
   }
+  // Arrival time, not the row's own date, which can be backdated to the text's date.
   const ignored = await db.getFirstAsync<{ id: string }>(
-    `SELECT id FROM transactions
-     WHERE origin = 'sms' AND direction = 'debit' AND amount_paise = ? AND ignored_at IS NOT NULL
-       AND received_at BETWEEN ? AND ?`,
+    `SELECT t.id FROM sms_events e JOIN transactions t ON t.origin_ref = e.message_id
+     WHERE e.received_at BETWEEN ? AND ?
+       AND t.origin = 'sms' AND t.direction = 'debit' AND t.amount_paise = ? AND t.ignored_at IS NOT NULL
+     UNION ALL
+     SELECT t.id FROM transactions t LEFT JOIN sms_events e ON e.message_id = t.origin_ref
+     WHERE e.message_id IS NULL AND t.received_at BETWEEN ? AND ?
+       AND t.origin = 'sms' AND t.direction = 'debit' AND t.amount_paise = ? AND t.ignored_at IS NOT NULL
+     LIMIT 1`,
+    since,
+    until,
     amountPaise,
     receivedIso(since),
     receivedIso(until),
+    amountPaise,
   )
   return ignored != null
 }
@@ -1206,6 +1284,7 @@ export async function applySmsInTransaction(
   let id: string
   if (decision.type === 'attach') {
     id = decision.id
+    await adoptWrittenDate(db, id, message)
     if (decision.balanceAfterPaise != null) {
       await db.runAsync(
         `UPDATE transactions SET balance_after_paise = COALESCE(balance_after_paise, ?), updated_at = ?
@@ -1217,10 +1296,19 @@ export async function applySmsInTransaction(
     } else await touchSms(db, id)
   } else if (decision.type === 'replace' && book) {
     id = decision.id
+    await adoptWrittenDate(db, id, message)
     if (decision.promote) await promoteReferencedSms(db, id, message, parsed, book, rules)
     else await replaceSms(db, id, book, rules)
   } else if (decision.type === 'insert' && book) {
-    id = await insertSms(db, decision.originRef, message.receivedAt, book, enrichment, categoryId)
+    id = await insertSms(
+      db,
+      decision.originRef,
+      message.receivedAt,
+      message.body,
+      book,
+      enrichment,
+      categoryId,
+    )
   } else throw new Error('Missing SMS book')
   await attachRuleLabel(db, id, enrichment)
   await db.runAsync(

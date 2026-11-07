@@ -5,8 +5,9 @@ import { matchSmsTemplate } from './templates'
 
 /**
  * Read one SMS into a movement, a reversal, a review, or a drop.
- * Money is integer paise. The clock stays outside: the inbox timestamp is the
- * transaction time, not a date parsed out of the text.
+ * Money is integer paise. The clock stays outside: parsing reads no date from
+ * the text. Booking picks the transaction time (`smsTransactionAt`, else the
+ * inbox timestamp).
  *
  * Three stages. Admission (`admitSender`) decides whether the sender may book.
  * Extraction below reads the amount: sender templates, then shared debit and

@@ -1,4 +1,5 @@
 import { getDb, trackDbWork } from '../db/client'
+import { applyManualEdits } from '../db/manualEdits'
 import { applySmsInTransaction } from './applySms'
 import { loadSmsRules } from '../db/smsRules'
 import { syncQueries } from '../db/syncQueries'
@@ -140,6 +141,7 @@ async function rebuildSmsLedger(
         if (after === before) break
         before = after
       }
+      await applyManualEdits(txn)
     } finally {
       sync.close()
     }
@@ -264,6 +266,6 @@ export function describeSmsReload(source: SmsReloadSource, counts: SmsReloadCoun
       `${phrase(counts.skipped, 'message was', 'messages were')} skipped. Codes, offers, wallet alerts, and summaries are not added.`,
     )
   }
-  lines.push('Entries you typed were kept.')
+  lines.push('Entries you typed and your edits were kept.')
   return lines
 }

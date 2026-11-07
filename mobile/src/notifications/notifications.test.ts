@@ -195,13 +195,23 @@ describe('summary copy', () => {
       transferCount: 0,
     })
     expect(summaryNotification('daily', window, totals!)).toEqual({
-      title: 'Today',
+      title: 'Last 24 hours',
       body: '15–16 Oct · −₹240.00 · +₹80.00 · Needs Review',
       spans: [
         { text: '−₹240.00', light: '#9E3D3D', dark: '#F0A8A8' },
         { text: '+₹80.00', light: '#1C6B48', dark: '#9AD4B4' },
       ],
     })
+  })
+
+  it('titles each summary for the period that just ended', () => {
+    const totals = { spendPaise: 100, incomePaise: 0, reviewCount: 0, transferCount: 0 }
+    const end = at(2026, 11, 1, 9, 0)
+    const titleFor = (cadence: 'daily' | 'weekly' | 'monthly') =>
+      summaryNotification(cadence, summaryWindow(cadence, end), totals).title
+    expect(titleFor('daily')).toBe('Last 24 hours')
+    expect(titleFor('weekly')).toBe('Last 7 days')
+    expect(titleFor('monthly')).toBe('Last month')
   })
 
   it('includes a text after the previous alert and leaves out one before it', () => {

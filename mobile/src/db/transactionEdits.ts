@@ -17,6 +17,7 @@ type EnrichmentEditSnapshot = {
   applied_label: string | null
   base_kind: TxKind | null
   base_ignored_at: string | null
+  manual_edit_json: string | null
 }
 
 export type TransactionEditSnapshot = {
@@ -42,7 +43,7 @@ export async function loadTransactionEditSnapshot(
     )
     const enrichments = await txn.getAllAsync<EnrichmentEditSnapshot>(
       `SELECT s.message_id,s.override_name,s.name_set,s.override_category_id,s.category_set,
-         s.override_labels_json,s.override_kind,s.override_ignored,s.result_json,s.applied_label,s.base_kind,s.base_ignored_at
+         s.override_labels_json,s.override_kind,s.override_ignored,s.result_json,s.applied_label,s.base_kind,s.base_ignored_at,s.manual_edit_json
        FROM sms_enrichments s JOIN sms_messages m ON m.message_id=s.message_id WHERE m.transaction_id=? ORDER BY s.message_id`,
       id,
     )
@@ -108,7 +109,7 @@ export async function restoreTransactionEditSnapshot(
     for (const state of snapshot.enrichments) {
       await txn.runAsync(
         `UPDATE sms_enrichments SET override_name=?,name_set=?,override_category_id=?,category_set=?,
-        override_labels_json=?,override_kind=?,override_ignored=?,result_json=?,applied_label=?,base_kind=?,base_ignored_at=?,catalogue_version=0 WHERE message_id=?`,
+        override_labels_json=?,override_kind=?,override_ignored=?,result_json=?,applied_label=?,base_kind=?,base_ignored_at=?,manual_edit_json=?,catalogue_version=0 WHERE message_id=?`,
         state.override_name,
         state.name_set,
         state.override_category_id,
@@ -120,6 +121,7 @@ export async function restoreTransactionEditSnapshot(
         state.applied_label,
         state.base_kind,
         state.base_ignored_at,
+        state.manual_edit_json,
         state.message_id,
       )
     }

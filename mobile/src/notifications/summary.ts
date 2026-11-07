@@ -81,7 +81,8 @@ export function summaryNotification(
   window: TimeWindow,
   totals: SummaryTotals,
 ): { title: string; body: string; spans: AmountSpan[] } {
-  const title = cadence === 'daily' ? 'Today' : cadence === 'weekly' ? 'This week' : 'This month'
+  const title =
+    cadence === 'daily' ? 'Last 24 hours' : cadence === 'weekly' ? 'Last 7 days' : 'Last month'
   const bits = [rangeLabel(window)]
   const spans: AmountSpan[] = []
   if (totals.spendPaise > 0) {

@@ -10,11 +10,13 @@ import {
   MIGRATION_25_SQL,
   MIGRATION_26_SQL,
   MIGRATION_27_SQL,
+  MIGRATION_28_SQL,
   SCHEMA_SQL,
   SCHEMA_VERSION,
   SEED_CASH_ACCOUNT,
   SEED_CATEGORIES,
 } from './schema'
+import { backfillManualEdits } from './manualEdits'
 import { nowIso } from './util'
 
 let dbPromise: Promise<SQLiteDatabase> | null = null
@@ -248,6 +250,12 @@ async function migrationV27(db: SQLiteDatabase): Promise<void> {
   await db.execAsync(MIGRATION_27_SQL)
 }
 
+/** v28: manual edits survive an SMS reload, including ones made before this version. */
+async function migrationV28(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(MIGRATION_28_SQL)
+  await backfillManualEdits(db)
+}
+
 /**
  * Ordered schema changes after the v20 baseline. MIGRATIONS[i] upgrades
  * user_version BASELINE_SCHEMA_VERSION + i to BASELINE_SCHEMA_VERSION + i + 1.
@@ -261,6 +269,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migrationV25,
   migrationV26,
   migrationV27,
+  migrationV28,
 ]
 
 export type SchemaErrorCode = 'pre-release' | 'too-new' | 'migration-failed'
