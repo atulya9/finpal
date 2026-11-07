@@ -7,7 +7,7 @@
 - [ ] If you declare collection, confirm which types Play requires. In doubt: Financial info (purchase history and/or other financial info, and whether user payment info is pulled in by bank SMS text), Messages → SMS or MMS, Personal info → name and email from Google Sign-In, and Files and docs for the `.finpal` file itself. Do not tick a type just to be safe, and do not omit one because this draft left it open.
 - [ ] Check the Google Sign-In SDK's own data collection against Google's published disclosures (Google Play services / Google Sign-In for iOS privacy manifest & Play SDK Index) before submitting. SDK collection has to be included even when Finpal's server list is empty.
 - [ ] Confirm the merged Android manifest's INTERNET permission is expected now.
-- [ ] OAuth brand verification / Testing-mode limits before public release. See `mobile/GOOGLE_DRIVE.md`.
+- [ ] OAuth brand verification / Testing-mode limits before public release. See `apps/mobile/GOOGLE_DRIVE.md`.
 
 Draft answers for the Play Console **Data safety** form and the separate
 **SMS and Call Log permissions declaration**, plus foreground-service checks.
@@ -15,16 +15,16 @@ The maintainer pastes these by hand into the console.
 
 **Privacy policy URL:** https://finpal.site/privacy
 
-Checked against `mobile/` on 2026-10-20. Ledger, SMS storage, permissions, and
+Checked against `apps/mobile/` on 2026-10-20. Ledger, SMS storage, permissions, and
 the Sign-In dependency below were read in this tree. Drive backup behavior is
 the feature the disclosures have to match; re-read
-`mobile/src/backup/googleAuth.ts` before pasting, in case the request list
+`apps/mobile/src/backup/googleAuth.ts` before pasting, in case the request list
 changed.
 
 - `@react-native-google-signin/google-signin` is a dependency
-  (`mobile/package.json`). `mobile/app.json` registers its config plugin.
-  Setup and client IDs: `mobile/GOOGLE_DRIVE.md`. IDs in code:
-  `mobile/src/backup/googleAuth.ts`.
+  (`apps/mobile/package.json`). `apps/mobile/app.json` registers its config plugin.
+  Setup and client IDs: `apps/mobile/GOOGLE_DRIVE.md`. IDs in code:
+  `apps/mobile/src/backup/googleAuth.ts`.
 - `@sentry/react-native` is a dependency. It does not initialize, and it
   sends nothing, unless the user turns Customize → Privacy on and the
   build was bundled with `EXPO_PUBLIC_SENTRY_DSN`. There is no DSN in the
@@ -50,8 +50,8 @@ changed.
 - Ledger is on-device SQLite (`finpal.db`); settings in AsyncStorage. Parsing
   runs on the device. Sign-in tokens are held by the SDK, not stored by Finpal.
 - Full SMS text is stored in `sms_events.body`, `sms_messages.body`, and
-  `transactions.sms_body` (`mobile/src/db/schema.ts`), and in the native pending
-  queue (`mobile/modules/finpal-sms/android/src/main/java/site/finpal/sms/SmsQueue.kt`).
+  `transactions.sms_body` (`apps/mobile/src/db/schema.ts`), and in the native pending
+  queue (`apps/mobile/modules/finpal-sms/android/src/main/java/site/finpal/sms/SmsQueue.kt`).
   Deleting a transaction does not delete its `sms_events` text. There is no Trash
   feature.
 - Settings → "Backup & restore" can back up the whole ledger (transactions,
@@ -102,7 +102,7 @@ changed.
 - Opening `finpal.site` in the browser attaches no ledger or SMS data;
   merchant-source URLs are static reference metadata, not uploads.
 - **OS backup caveat:** Android Auto Backup now ships with explicit rules
-  (`mobile/app.json` via `mobile/plugins/withSecureStoreBackupRules.js`) that
+  (`apps/mobile/app.json` via `apps/mobile/plugins/withSecureStoreBackupRules.js`) that
   keep the default "back up everything" and exclude only SecureStore, so
   `android.allowBackup` stays effectively on, and the user's own Google/Apple
   backup may copy the database and bank texts. Finpal
@@ -261,7 +261,7 @@ not a Data safety "shared = No" answer.
 ## Form 2 — SMS and Call Log permissions declaration
 
 Required because the app declares `READ_SMS` and `RECEIVE_SMS`
-(`mobile/app.json` and `mobile/modules/finpal-sms/android/src/main/AndroidManifest.xml`).
+(`apps/mobile/app.json` and `apps/mobile/modules/finpal-sms/android/src/main/AndroidManifest.xml`).
 Path: Play Console → App content → "SMS and Call Log permissions".
 
 ### Which permissions does your app request?
@@ -269,9 +269,9 @@ Path: Play Console → App content → "SMS and Call Log permissions".
 **Answer:** `READ_SMS` and `RECEIVE_SMS`.
 
 - `RECEIVE_SMS` — receives **new incoming texts** to identify bank transactions
-  locally (`mobile/modules/finpal-sms/android/src/main/java/site/finpal/sms/SmsReceiveReceiver.kt`).
+  locally (`apps/mobile/modules/finpal-sms/android/src/main/java/site/finpal/sms/SmsReceiveReceiver.kt`).
 - `READ_SMS` — reads **existing inbox texts** when the user uses
-  **Settings → Reload messages** (`mobile/src/sms/reloadInbox.ts`), not merely
+  **Settings → Reload messages** (`apps/mobile/src/sms/reloadInbox.ts`), not merely
   by turning capture on. The permission is **not scoped to bank SMS**: the
   native inbox reader reads existing inbox texts, then the local parser
   identifies transactions (`FinpalSmsModule.kt`). New incoming texts also enter
@@ -315,7 +315,7 @@ the demo video described below.
 ### Prominent disclosure / consent
 
 The **Privacy** switch calls the runtime permission prompt directly
-(`mobile/src/screens/PrivacyScreen.tsx`, around lines 66–68). **Settings → Reload
+(`apps/mobile/src/screens/PrivacyScreen.tsx`, around lines 66–68). **Settings → Reload
 messages** can also request access if it is missing (`reloadInbox.ts`). As of
 2026-10-20 the Privacy screen says the original text is saved on the device, and
 that data leaves the phone in a Google Drive backup the user makes or
@@ -372,7 +372,7 @@ declaration. **Confirm in Console** whether it is required for this release's
 - **Permission — Answer: `FOREGROUND_SERVICE`.** `shortService` needs only this
   foreground-service permission, not a type-specific one.
 - **Manifest issue / open question:**
-  `mobile/modules/finpal-sms/android/src/main/AndroidManifest.xml` also declares
+  `apps/mobile/modules/finpal-sms/android/src/main/AndroidManifest.xml` also declares
   `FOREGROUND_SERVICE_SHORT_SERVICE`. This is **not a real Android permission**
   and can be removed. Will the maintainer remove it and verify the merged
   release manifest? No code is changed here.
@@ -397,7 +397,7 @@ declaration. **Confirm in Console** whether it is required for this release's
    Then lock encryption-in-transit, deletion, and the data-type rows.
 2. **`INTERNET` in the shipped manifest.** It is expected now. After a release
    prebuild, confirm `android.permission.INTERNET` is in the merged
-   `mobile/android/**/AndroidManifest.xml` and that nothing strips it with
+   `apps/mobile/android/**/AndroidManifest.xml` and that nothing strips it with
    `tools:node="remove"`. Do not claim the installed app has no network access.
 3. **Sign-In SDK disclosures.** Play SDK Index and the iOS privacy manifest,
    per the checklist at the top. Include whatever Google says the SDK collects.
@@ -406,7 +406,7 @@ declaration. **Confirm in Console** whether it is required for this release's
    verification (name, logo, https://finpal.site, https://finpal.site/privacy,
    domain `finpal.site`) before public release. `drive.appdata` is a
    non-sensitive scope; confirm in the console that no restricted-scope
-   assessment is required. See `mobile/GOOGLE_DRIVE.md`.
+   assessment is required. See `apps/mobile/GOOGLE_DRIVE.md`.
 5. **Demo video for the SMS declaration.** Record the **Privacy switch**,
    disclosure/accept flow and runtime prompt, capture of a new bank SMS,
    **Settings → Reload messages**, and the resulting ledger. Use synthetic bank

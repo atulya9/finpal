@@ -28,9 +28,7 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            mobile/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - uses: actions/setup-java@v6
         with:
@@ -39,24 +37,20 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
 
-      - name: Install website test runner
-        run: npm ci
-
-      - name: Install mobile dependencies
-        working-directory: mobile
+      # One lockfile for all workspaces; the app's dependencies install under apps/mobile/node_modules.
+      - name: Install dependencies
         run: npm ci
 
       - name: Test
-        run: npm run test -- --config vitest.mobile.config.ts
+        run: npm run test -w apps/mobile
 
       - name: Typecheck
-        working-directory: mobile
-        run: npx tsc --noEmit
+        run: npm run typecheck -w apps/mobile
 
       - name: Verify native build numbers
         run: |
           node <<'NODE'
-          const { version, android, ios } = require('./mobile/app.json').expo
+          const { version, android, ios } = require('./apps/mobile/app.json').expo
           if (!Number.isInteger(android?.versionCode) || android.versionCode <= 0) {
             console.error('::error::expo.android.versionCode must be a positive integer')
             process.exit(1)
@@ -75,9 +69,9 @@ jobs:
       - name: Verify version
         id: version
         run: |
-          VERSION=$(node -p "require('./mobile/app.json').expo.version")
+          VERSION=$(node -p "require('./apps/mobile/app.json').expo.version")
           if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME must match v$VERSION from mobile/app.json"
+            echo "::error::Tag $GITHUB_REF_NAME must match v$VERSION from apps/mobile/app.json"
             exit 1
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -110,11 +104,11 @@ jobs:
           done
 
       - name: Generate Android project
-        working-directory: mobile
+        working-directory: apps/mobile
         run: npx expo prebuild --platform android --clean --no-install
 
       - name: Build signed APK and AAB
-        working-directory: mobile/android
+        working-directory: apps/mobile/android
         # Gradle can hang after an out-of-memory failure; fail here instead of at the job timeout.
         timeout-minutes: 45
         env:
@@ -150,7 +144,7 @@ jobs:
             echo "::error::apksigner was not found in the Android SDK build-tools"
             exit 1
           fi
-          "$APKSIGNER" verify --print-certs mobile/android/app/build/outputs/apk/release/app-release.apk | tee "$RUNNER_TEMP/apk-certs.txt"
+          "$APKSIGNER" verify --print-certs apps/mobile/android/app/build/outputs/apk/release/app-release.apk | tee "$RUNNER_TEMP/apk-certs.txt"
           if grep -qiE 'CN[[:space:]]*=[[:space:]]*Android Debug' "$RUNNER_TEMP/apk-certs.txt"; then
             echo "::error::Refusing to publish an APK signed with the Android debug certificate"
             exit 1
@@ -166,7 +160,7 @@ jobs:
             echo "::error::APK signing certificate does not match ANDROID_UPLOAD_CERT_SHA256"
             exit 1
           fi
-          keytool -printcert -jarfile mobile/android/app/build/outputs/bundle/release/app-release.aab | tee "$RUNNER_TEMP/aab-certs.txt"
+          keytool -printcert -jarfile apps/mobile/android/app/build/outputs/bundle/release/app-release.aab | tee "$RUNNER_TEMP/aab-certs.txt"
           AAB_SHA256=$(awk '/^[[:space:]]*SHA256:/ { print $2; exit }' "$RUNNER_TEMP/aab-certs.txt")
           if [[ "$(normalize_fingerprint "$AAB_SHA256")" != "$EXPECTED_SHA256" ]]; then
             echo "::error::AAB signing certificate does not match ANDROID_UPLOAD_CERT_SHA256"
@@ -178,9 +172,9 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           mkdir -p release-artifacts
-          mv mobile/android/app/build/outputs/apk/release/app-release.apk "release-artifacts/finpal-$VERSION.apk"
-          mv mobile/android/app/build/outputs/bundle/release/app-release.aab "release-artifacts/finpal-$VERSION.aab"
-          cp mobile/android/app/build/outputs/mapping/release/mapping.txt "release-artifacts/finpal-$VERSION-mapping.txt"
+          mv apps/mobile/android/app/build/outputs/apk/release/app-release.apk "release-artifacts/finpal-$VERSION.apk"
+          mv apps/mobile/android/app/build/outputs/bundle/release/app-release.aab "release-artifacts/finpal-$VERSION.aab"
+          cp apps/mobile/android/app/build/outputs/mapping/release/mapping.txt "release-artifacts/finpal-$VERSION-mapping.txt"
           cd release-artifacts
           sha256sum "finpal-$VERSION.apk" "finpal-$VERSION.aab" "finpal-$VERSION-mapping.txt" > SHA256SUMS.txt
 

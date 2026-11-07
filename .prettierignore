@@ -1,9 +1,8 @@
 # .gitignore entries (build output, native projects, node_modules) are ignored too.
 package-lock.json
-mobile/package-lock.json
 
 # Rewritten by `npx expo install` in Expo's own JSON style.
-mobile/app.json
+apps/mobile/app.json
 
 # Signed agreement text; keep it byte-for-byte.
 CLA.md
