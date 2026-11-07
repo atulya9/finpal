@@ -236,3 +236,8 @@ describe('review regressions', () => {
     expect(new Date(long!).getHours()).toBe(11)
   })
 })
+
+it('keeps the arrival date on a refund that names the purchase date', () => {
+  const arrival = new Date(2026, 2, 20, 11, 0, 0).getTime()
+  expect(smsTransactionAt('Refund of Rs 500 for order dated 05-03-26 credited', arrival)).toBeNull()
+})

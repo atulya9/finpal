@@ -22,6 +22,7 @@ const ISO = /^(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)(?![-/.]\d)/
  */
 const OTHER_DATE_BEFORE =
   /(?:\b(?:as|due|bill|statement|by|before|from|expiry|expires?|maturity|matures?|validity|valid\s+(?:till|upto|up\s+to|until))\s+(?:on|of|dated|dt|date)|\bdue\s+date|\b(?:next|will|scheduled|upcoming|renew\w*)(?:\s+[\w-]+){0,2}\s+(?:on|dated|dt|date)|\b(?:valid\s+(?:till|upto|up\s+to|until)|validity|expiry|expires?|maturity|matures?)\s+date)\W*$/i
+const REFUND_WORDS = /\b(?:refund\w*|revers\w*|chargeback)\b/i
 const MANDATE_WORDS = /\b(?:auto[- ]?debit|auto[- ]?pay|mandate|standing\s+instruction)\b/i
 const FUTURE_WORDS = /\b(?:will|shall|scheduled|upcoming|to\s+be|due)\b/i
 
@@ -95,6 +96,8 @@ function dayNumber(y: number, m: number, d: number): number {
  */
 export function smsTransactionAt(body: string, receivedAt: number): number | null {
   if (!Number.isFinite(receivedAt) || receivedAt <= 0) return null
+  // The date in a refund is usually the purchase; the money moved when the text came.
+  if (REFUND_WORDS.test(body)) return null
   const arrival = new Date(receivedAt)
   const today = dayNumber(arrival.getFullYear(), arrival.getMonth(), arrival.getDate())
   for (const anchor of body.matchAll(ANCHOR)) {

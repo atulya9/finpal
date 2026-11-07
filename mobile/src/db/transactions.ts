@@ -12,6 +12,7 @@ import { isAccountType } from './accountFields'
 import { ensureCategoryId } from './categories'
 import { getDb } from './client'
 import { loadLabelsForTransactions, replaceTransactionLabels } from './labels'
+import { recordManualEdit } from './manualEdits'
 import type { AccountType, TxInstrument, TxKind } from './types'
 import { nowIso } from './util'
 import {
@@ -304,9 +305,11 @@ async function writeTransactionEdit(
     counterparty_account_id: string | null
     account_last4: string | null
     counterparty_last4: string | null
+    received_at: string
+    amount_paise: number
   }>(
     `SELECT note, category_id, kind, direction, account_id, counterparty_account_id,
-            account_last4, counterparty_last4
+            account_last4, counterparty_last4, received_at, amount_paise
      FROM transactions WHERE id=?`,
     row.id,
   )
@@ -388,6 +391,7 @@ async function writeTransactionEdit(
     row.id,
   )
   await replaceTransactionLabels(txn, row.id, row.labels)
+  await recordManualEdit(txn, row.id, before, { confirmed: true })
   return result
 }
 
@@ -434,6 +438,7 @@ export async function setTransactionsIgnored(ids: string[], ignored: boolean): P
       now,
       ...ids,
     )
+    for (const id of ids) await recordManualEdit(txn, id, null, { confirmed: false })
   })
 }
 

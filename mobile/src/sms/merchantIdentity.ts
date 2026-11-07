@@ -276,5 +276,5 @@ export function merchantKeyForFacts(
   if (key) return key
   const bank = (facts.family?.trim() || facts.header?.trim() || '').toUpperCase()
   if (!bank || !facts.direction) return null
-  return `unnamed:${bank}:${facts.accountLast4?.trim() || '-'}:${facts.direction}`
+  return `unnamed:${bank}:${facts.accountLast4?.trim().slice(-4) || '-'}:${facts.direction}`
 }

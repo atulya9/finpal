@@ -2,7 +2,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { MIGRATION_25_SQL, MIGRATION_26_SQL, MIGRATION_27_SQL, SCHEMA_SQL } from '../db/schema'
+import { CURRENT_SCHEMA_SQL } from '../db/schema'
 import { applyIncomingSms } from './applySms'
 import {
   countSmsLedger,
@@ -46,10 +46,7 @@ const timestamp = Date.parse('2026-10-06T05:00:00Z')
 beforeEach(() => {
   sqlite = new DatabaseSync(':memory:')
   sqlite.exec('PRAGMA foreign_keys = ON')
-  sqlite.exec(SCHEMA_SQL)
-  sqlite.exec(MIGRATION_25_SQL)
-  sqlite.exec(MIGRATION_26_SQL)
-  sqlite.exec(MIGRATION_27_SQL)
+  sqlite.exec(CURRENT_SCHEMA_SQL)
   state.db = adapter()
 })
 
@@ -145,7 +142,7 @@ describe('describeSmsReload', () => {
       'Activity now has 640 spends, 119 income entries, 41 transfers, and 20 reviews from these texts.',
       'Reviews stay in the list and do not count as spend or income until you confirm them.',
       '1,955 messages were skipped. Codes, offers, wallet alerts, and summaries are not added.',
-      'Entries you typed were kept.',
+      'Entries you typed and your edits were kept.',
     ])
   })
 
@@ -165,7 +162,7 @@ describe('describeSmsReload', () => {
       'Read 1 text already saved in Finpal. This install could not open the phone inbox.',
       'Activity now has 1 spend from these texts.',
       '1 reversal was marked ignored and left out of spend.',
-      'Entries you typed were kept.',
+      'Entries you typed and your edits were kept.',
     ])
   })
 

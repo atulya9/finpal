@@ -23,7 +23,7 @@ import {
   recordSecondaryEnrichment,
 } from '../db/smsEnrichment'
 import { linkBookAccounts } from './linkAccounts'
-import { smsMatchSince } from './matchWindow'
+import { SMS_MATCH_WINDOW_MS, smsMatchSince } from './matchWindow'
 import { smsTransactionAt } from './smsDate'
 import {
   AMOUNT_CAP_PAISE,
@@ -101,8 +101,8 @@ async function loadRecentSms(
   }>(
     `WITH arrivals(id, arrival) AS (
        SELECT t.id, e.received_at
-       FROM sms_events e JOIN transactions t ON t.origin_ref = e.message_id
-       WHERE e.received_at >= ? AND t.origin = 'sms'
+       FROM sms_events e CROSS JOIN transactions t ON t.origin_ref = e.message_id
+       WHERE e.received_at BETWEEN ? AND ? AND t.origin = 'sms'
        UNION
        SELECT t.id, ${ARRIVAL_SQL}
        FROM transactions t LEFT JOIN sms_events e ON e.message_id = t.origin_ref
@@ -148,6 +148,8 @@ async function loadRecentSms(
      WHERE amount_paise = ? OR upi_ref = ?
      ORDER BY CASE WHEN upi_ref = ? THEN 0 ELSE 1 END, arrival DESC`,
     Date.parse(sinceIso),
+    // A reload saves every text up front; only ones near this text can pair with it.
+    Date.parse(sinceIso) + 2 * SMS_MATCH_WINDOW_MS,
     reference,
     sinceIso,
     reference,
@@ -834,11 +836,11 @@ async function movePrimaryEnrichment(
        message_id, merchant_id, merchant_key, catalogue_version, result_json,
        applied_note, applied_category_id, applied_label,
        override_name, name_set, override_category_id, category_set, override_labels_json,
-       override_kind, override_ignored, base_kind, base_ignored_at, updated_at)
+       override_kind, override_ignored, base_kind, base_ignored_at, manual_edit_json, updated_at)
      SELECT ?, merchant_id, merchant_key, catalogue_version, result_json,
        applied_note, applied_category_id, applied_label,
        override_name, name_set, override_category_id, category_set, override_labels_json,
-       override_kind, override_ignored, base_kind, base_ignored_at, ?
+       override_kind, override_ignored, base_kind, base_ignored_at, manual_edit_json, ?
      FROM sms_enrichments WHERE message_id = ?
      ON CONFLICT(message_id) DO UPDATE SET
        result_json = excluded.result_json,
@@ -854,9 +856,15 @@ async function movePrimaryEnrichment(
        override_ignored = excluded.override_ignored,
        base_kind = excluded.base_kind,
        base_ignored_at = excluded.base_ignored_at,
+       manual_edit_json = COALESCE(excluded.manual_edit_json, manual_edit_json),
        updated_at = excluded.updated_at`,
     messageId,
     nowIso(),
+    plainId,
+  )
+  // One text holds the edit, or a plain text that stops booking would rebook a duplicate.
+  await db.runAsync(
+    'UPDATE sms_enrichments SET manual_edit_json = NULL WHERE message_id = ?',
     plainId,
   )
   return {
@@ -1276,6 +1284,7 @@ export async function applySmsInTransaction(
   let id: string
   if (decision.type === 'attach') {
     id = decision.id
+    await adoptWrittenDate(db, id, message)
     if (decision.balanceAfterPaise != null) {
       await db.runAsync(
         `UPDATE transactions SET balance_after_paise = COALESCE(balance_after_paise, ?), updated_at = ?
