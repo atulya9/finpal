@@ -6,6 +6,8 @@ import {
   pastCountText,
   rememberFieldsText,
   rememberOffer,
+  rememberSubject,
+  unnamedGroup,
 } from './merchantPreferenceDiff'
 import type { MerchantPreferenceStatus } from './db/merchantPreferences'
 
@@ -105,5 +107,31 @@ describe('pastCountText', () => {
   it('pluralises', () => {
     expect(pastCountText(1)).toBe('1 past transaction')
     expect(pastCountText(12)).toBe('12 past transactions')
+  })
+})
+
+describe('rememberSubject', () => {
+  it('keeps the named-merchant wording', () => {
+    expect(rememberSubject({ merchantKey: 'raw:ZOMATO' }, 'Zomato')).toEqual({
+      plural: 'Zomato texts',
+      one: 'Zomato text',
+      group: 'Zomato',
+    })
+  })
+
+  it('describes an unnamed bank, account and direction', () => {
+    expect(rememberSubject({ merchantKey: 'unnamed:HDFC:1234:credit' }, 'x')).toEqual({
+      plural: 'unnamed HDFC x1234 credits',
+      one: 'unnamed HDFC x1234 credit',
+      group: 'unnamed HDFC x1234 credits',
+    })
+    expect(rememberSubject({ merchantKey: 'unnamed:ICICIBK:-:debit' }, 'x').plural).toBe(
+      'unnamed ICICI debits',
+    )
+  })
+
+  it('does not treat other keys as unnamed groups', () => {
+    expect(unnamedGroup('raw:UNNAMED:HDFC:1:debit')).toBeNull()
+    expect(unnamedGroup('unnamed:HDFC:1234:sideways')).toBeNull()
   })
 })
