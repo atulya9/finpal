@@ -1,4 +1,5 @@
 import { MERCHANT_CATALOG, type MerchantRecord } from './merchantCatalog'
+import type { SmsEnrichmentFacts } from './smsRule'
 
 const LEGAL_TOKENS = new Set([
   'PRIVATE',
@@ -260,4 +261,20 @@ export function resolveMerchant(
     reason: record.caution ?? `Matched merchant alias: ${winner.alias}`,
     record,
   }
+}
+
+/**
+ * Key a preference is stored under. A named payee keeps its catalogue or `raw:`
+ * key. A text with no payee falls back to bank, account and direction, so one
+ * preference never reaches a different account or the opposite direction.
+ */
+export function merchantKeyForFacts(
+  facts: Pick<SmsEnrichmentFacts, 'merchant' | 'family' | 'header' | 'accountLast4' | 'direction'>,
+  catalogue: readonly MerchantRecord[] = MERCHANT_CATALOG,
+): string | null {
+  const key = resolveMerchant(facts.merchant, catalogue).key
+  if (key) return key
+  const bank = (facts.family?.trim() || facts.header?.trim() || '').toUpperCase()
+  if (!bank || !facts.direction) return null
+  return `unnamed:${bank}:${facts.accountLast4?.trim() || '-'}:${facts.direction}`
 }

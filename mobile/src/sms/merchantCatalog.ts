@@ -1,7 +1,7 @@
 import type { TxPurpose } from '../types'
 
 /** Public merchant facts only. Personal payees and learned aliases stay in SQLite. */
-export const MERCHANT_CATALOG_VERSION = 8
+export const MERCHANT_CATALOG_VERSION = 9
 export const MERCHANT_CATALOG_REVIEWED_AT = '2026-10-22'
 
 export const ENRICHMENT_CATEGORIES = {

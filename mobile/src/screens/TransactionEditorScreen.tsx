@@ -44,6 +44,7 @@ import {
 } from '../storage'
 import {
   defaultRememberSelection,
+  rememberSubject,
   pastCountText,
   rememberFieldsText,
   rememberOffer,
@@ -588,6 +589,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
   // Offer Remember only for what this visit changed and the preference does not already hold.
   const offer = status ? rememberOffer(status.preference, openedValues, currentValues) : []
   const merchantName = base.enrichment?.merchantName ?? base.merchant ?? 'this merchant'
+  const subject = rememberSubject(status ?? { merchantKey: '' }, merchantName)
   const categoryItems =
     category && !categories.some((item) => item.name === category)
       ? [
@@ -956,7 +958,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
           <View style={styles.rememberBar}>
             <View style={styles.rememberRow}>
               <View style={styles.flex}>
-                <Text style={styles.accentText}>Use for future {merchantName} texts</Text>
+                <Text style={styles.accentText}>Use for future {subject.plural}</Text>
                 <Text style={styles.hint}>
                   {appliedThisSession
                     ? 'Update what Finpal fills in next time'
@@ -970,7 +972,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
                 onPress={openRemember}
                 disabled={locked || invalidAmount}
                 style={styles.centered}
-                accessibilityLabel={`Choose what to fill in on future ${merchantName} texts`}
+                accessibilityLabel={`Choose what to fill in on future ${subject.plural}`}
               />
             </View>
           </View>
@@ -978,7 +980,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
           <View style={styles.rememberBar}>
             <View style={styles.rememberRow}>
               <View style={styles.flex}>
-                <Text style={styles.accentText}>✓ Future {merchantName} texts use this</Text>
+                <Text style={styles.accentText}>✓ Future {subject.plural} use this</Text>
                 <Text style={styles.hint}>
                   {rememberFieldsText(remembered.fields)}
                   {remembered.pastCount !== null
@@ -991,7 +993,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
                 disabled={locked}
                 style={styles.quietAction}
                 accessibilityRole="button"
-                accessibilityLabel={`Undo what future ${merchantName} texts use`}
+                accessibilityLabel={`Undo what future ${subject.plural} use`}
               >
                 <Text style={styles.quietActionText}>Undo</Text>
               </Pressable>
@@ -1002,7 +1004,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
                 onPress={openRemember}
                 disabled={locked}
                 style={styles.centered}
-                accessibilityLabel={`Edit what future ${merchantName} texts use`}
+                accessibilityLabel={`Edit what future ${subject.plural} use`}
               />
             </View>
           </View>
@@ -1015,7 +1017,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
           sheet === 'actions'
             ? 'More actions'
             : sheet === 'remember'
-              ? `Future ${merchantName} texts`
+              ? `Future ${subject.plural}`
               : sheet === 'categories'
                 ? 'Category'
                 : sheet === 'labels'
@@ -1031,7 +1033,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
         {sheet === 'remember' && status ? (
           <>
             <Text style={styles.hint}>
-              Pick what Finpal fills in when a new {merchantName} text arrives. This transaction is
+              Pick what Finpal fills in when a new {subject.one} arrives. This transaction is
               already saved.
             </Text>
             <View style={styles.rememberList}>
@@ -1078,7 +1080,7 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
                   color={colors.primary}
                 />
                 <Text style={[styles.hint, styles.flex]}>
-                  Also update {pastCountText(status.pastCount)} from {merchantName}
+                  Also update {pastCountText(status.pastCount)} from {subject.group}
                 </Text>
               </Pressable>
             ) : null}

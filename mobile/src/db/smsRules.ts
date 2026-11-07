@@ -3,7 +3,7 @@ import type { TxInstrument } from './types'
 import { loadAccountLinkRows } from './accounts'
 import { getDb } from './client'
 import { applicableMerchantPreference } from './merchantPreferences'
-import { resolveMerchant } from '../sms/merchantIdentity'
+import { merchantKeyForFacts } from '../sms/merchantIdentity'
 import { newId, nowIso } from './util'
 import { linkedAccountId, ruleAccountRefs, type RuleAccountRef } from '../sms/accountRule'
 import { readParsedEvent } from '../sms/events'
@@ -266,7 +266,7 @@ async function loadPastRows(
     // The same merchant preference a refresh would apply to this text.
     const remembered = await applicableMerchantPreference(
       db,
-      resolveMerchant(parsed.merchant).key,
+      merchantKeyForFacts(parsed),
       row.message_id,
       parsed.direction,
     )

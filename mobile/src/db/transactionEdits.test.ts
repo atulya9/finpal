@@ -8,6 +8,7 @@ import type { IncomingSms } from '../sms/capture'
 import { addTransactionLabel, createLabel } from './labels'
 import { loadTransactionById, updateTransaction } from './transactions'
 import { loadTransactionEditSnapshot, restoreTransactionEditSnapshot } from './transactionEdits'
+import { replaceSmsLedger } from '../sms/reloadLedger'
 import { loadMerchantPreferenceStatus } from './merchantPreferences'
 import { refreshSmsEnrichment, undoMerchantPreference } from './smsEnrichment'
 
@@ -473,16 +474,10 @@ describe('remember revisions and undo', () => {
 })
 
 describe('merchant preference status', () => {
-  it('returns null for missing/manual transactions and SMS rows without a primary merchant key', async () => {
+  it('returns null for missing and manual transactions', async () => {
     manual()
     expect(await loadMerchantPreferenceStatus('missing')).toBeNull()
     expect(await loadMerchantPreferenceStatus('manual')).toBeNull()
-    const message = {
-      ...spend('1'),
-      body: 'Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS. Ref 987654321012.',
-    }
-    await applyIncomingSms(message)
-    expect(await loadMerchantPreferenceStatus((await entry(message)).id)).toBeNull()
   })
 
   it('loads selections as names and counts only other unedited matching primary legs', async () => {
@@ -588,5 +583,93 @@ describe('merchant preference status', () => {
     expect(
       sqlite.prepare('SELECT direction FROM merchant_preference_revisions ORDER BY id').all(),
     ).toEqual([{ direction: 'credit' }, { direction: 'debit' }])
+  })
+
+  describe('unnamed-payee preferences', () => {
+    const body = (text: string, id: string, extra: Partial<IncomingSms> = {}): IncomingSms => ({
+      id,
+      sender: 'VM-HDFCBK-S',
+      source: 'live',
+      receivedAt: Date.parse('2026-10-06T05:00:00Z') + Number(id) * 1000,
+      body: text,
+      ...extra,
+    })
+    const credit = (id: string, last4 = '1111') =>
+      body(`Rs.700.00 credited to A/c XX${last4} on 06-10-26. Ref 5550${id}.`, id)
+    const debit = (id: string) =>
+      body(`Rs.700.00 debited from A/c XX1111 on 06-10-26. Ref 6660${id}.`, id)
+    const named = (id: string) =>
+      body(`Rs.700.00 credited to A/c XX1111 from ZOMATO LIMITED. UPI Ref 7770${id}.`, id)
+
+    it('offers Remember for income and card-payment texts with no payee', async () => {
+      const income = credit('1')
+      const cardPayment = body(
+        'Rs.20,000.00 debited from A/c XX1111 towards credit card payment XX9999.',
+        '2',
+      )
+      await applyIncomingSms(income)
+      await applyIncomingSms(cardPayment)
+      expect((await loadMerchantPreferenceStatus((await entry(income)).id))?.merchantKey).toBe(
+        'unnamed:HDFC:1111:credit',
+      )
+      const transfer = await entry(cardPayment)
+      expect(transfer.kind).toBe('transfer')
+      expect((await loadMerchantPreferenceStatus(transfer.id))?.merchantKey).toBe(
+        'unnamed:HDFC:1111:debit',
+      )
+    })
+
+    it('applies only to the same bank, account and direction, also after a reload', async () => {
+      const first = credit('1'),
+        past = credit('2'),
+        other = credit('3', '2222'),
+        opposite = debit('4'),
+        payee = named('5')
+      for (const message of [first, past, other, opposite, payee]) await applyIncomingSms(message)
+      const id = (await entry(first)).id
+      expect((await loadMerchantPreferenceStatus(id))!.pastCount).toBe(1)
+      await updateTransaction(
+        { ...(await entry(first)), note: 'Salary' },
+        {
+          pinSelections: true,
+          rememberMerchant: true,
+          applyToPast: true,
+          rememberFields: ['name'],
+        },
+      )
+      const check = async () => {
+        expect((await entry(first)).note).toBe('Salary')
+        expect((await entry(past)).note).toBe('Salary')
+        expect((await entry(other)).note).not.toBe('Salary')
+        expect((await entry(opposite)).note).not.toBe('Salary')
+        expect((await entry(payee)).note).not.toBe('Salary')
+      }
+      await check()
+      const later = credit('6')
+      await applyIncomingSms({ ...later, receivedAt: Date.now() + 60_000 })
+      expect((await entry(later)).note).toBe('Salary')
+      await replaceSmsLedger([first, past, other, opposite, payee, later], () => {})
+      await check()
+      expect((await entry(later)).note).toBe('Salary')
+    })
+
+    it('does not apply a named-merchant preference to an unnamed text', async () => {
+      const first = named('1'),
+        unnamed = credit('2')
+      await applyIncomingSms(first)
+      await applyIncomingSms(unnamed)
+      await updateTransaction(
+        { ...(await entry(first)), note: 'Zomato refund' },
+        { pinSelections: true, rememberMerchant: true, applyToPast: true },
+      )
+      expect((await entry(unnamed)).note).not.toBe('Zomato refund')
+    })
+
+    it('has no key for a review text with no direction', async () => {
+      const review = body('Rs.700.00 transaction alert on A/c XX1111.', '1')
+      await applyIncomingSms(review)
+      const rows = sqlite.prepare('SELECT merchant_key FROM sms_enrichments').all()
+      expect(rows.every((row) => row.merchant_key === null)).toBe(true)
+    })
   })
 })
