@@ -12,7 +12,13 @@ import type {
   MerchantPreference,
   EnrichmentEvidence,
 } from './smsRule'
-import { merchantTokens, merchantHit, resolveMerchant, type MerchantHit } from './merchantIdentity'
+import {
+  merchantTokens,
+  merchantHit,
+  merchantKeyForFacts,
+  resolveMerchant,
+  type MerchantHit,
+} from './merchantIdentity'
 import { MERCHANT_CATALOG, MERCHANT_CATALOG_VERSION } from './merchantCatalog'
 
 export type {
@@ -191,6 +197,7 @@ export function enrichSms(
   } = {},
 ): SmsEnrichment {
   const identity = resolveMerchant(facts.merchant)
+  const key = merchantKeyForFacts(facts)
   const evidence = (
     source: EnrichmentEvidence['source'],
     id: string | null,
@@ -204,7 +211,7 @@ export function enrichSms(
   const result: SmsEnrichment = {
     ...KEEP,
     merchantId: identity.id,
-    merchantKey: identity.key,
+    merchantKey: key,
     catalogueVersion: MERCHANT_CATALOG_VERSION,
     sourceDirection: facts.direction,
     fields: {
@@ -278,7 +285,7 @@ export function enrichSms(
       result.displayMerchant = values.displayMerchant ?? ''
       fields.displayMerchant = evidence(
         source,
-        identity.key,
+        key,
         source === 'edit' ? 'Your edit to this transaction' : 'Your saved merchant preference',
       )
     }
@@ -288,7 +295,7 @@ export function enrichSms(
       result.categoryKey = null
       fields.category = evidence(
         source,
-        identity.key,
+        key,
         source === 'edit' ? 'Your edit to this transaction' : 'Your saved merchant preference',
       )
     }
@@ -296,7 +303,7 @@ export function enrichSms(
       result.kind = values.kind
       fields.kind = evidence(
         source,
-        identity.key,
+        key,
         source === 'edit' ? 'Your transaction type' : 'Your saved transaction type',
       )
     }
@@ -304,17 +311,17 @@ export function enrichSms(
       result.ignored = values.ignored
       fields.ignored = evidence(
         source,
-        identity.key,
+        key,
         source === 'edit' ? 'Your ignored setting' : 'Your saved ignored setting',
       )
     }
   }
-  if (options.remembered && options.remembered.key === identity.key) {
+  if (options.remembered && options.remembered.key === key) {
     overlay(options.remembered, 'remembered')
     if (options.remembered.labelIds) {
       result.labelIds = [...new Set(options.remembered.labelIds)]
       if (result.labelIds.length)
-        fields.label = evidence('remembered', identity.key, 'Your saved merchant labels')
+        fields.label = evidence('remembered', key, 'Your saved merchant labels')
     }
   }
   let first = true

@@ -6,7 +6,14 @@ import { CURRENT_SCHEMA_SQL, SEED_CATEGORIES } from './schema'
 import { applyIncomingSms } from '../sms/applySms'
 import type { IncomingSms } from '../sms/capture'
 import { addTransactionLabel, createLabel } from './labels'
-import { loadTransactionById, updateTransaction } from './transactions'
+import {
+  deleteTransaction,
+  loadTransactionById,
+  setTransactionsConfirmed,
+  updateTransaction,
+} from './transactions'
+import { backfillManualEdits } from './manualEdits'
+import { replaceSmsLedger } from '../sms/reloadLedger'
 import { loadTransactionEditSnapshot, restoreTransactionEditSnapshot } from './transactionEdits'
 import { loadMerchantPreferenceStatus } from './merchantPreferences'
 import { refreshSmsEnrichment, undoMerchantPreference } from './smsEnrichment'
@@ -473,16 +480,10 @@ describe('remember revisions and undo', () => {
 })
 
 describe('merchant preference status', () => {
-  it('returns null for missing/manual transactions and SMS rows without a primary merchant key', async () => {
+  it('returns null for missing and manual transactions', async () => {
     manual()
     expect(await loadMerchantPreferenceStatus('missing')).toBeNull()
     expect(await loadMerchantPreferenceStatus('manual')).toBeNull()
-    const message = {
-      ...spend('1'),
-      body: 'Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS. Ref 987654321012.',
-    }
-    await applyIncomingSms(message)
-    expect(await loadMerchantPreferenceStatus((await entry(message)).id)).toBeNull()
   })
 
   it('loads selections as names and counts only other unedited matching primary legs', async () => {
@@ -588,5 +589,262 @@ describe('merchant preference status', () => {
     expect(
       sqlite.prepare('SELECT direction FROM merchant_preference_revisions ORDER BY id').all(),
     ).toEqual([{ direction: 'credit' }, { direction: 'debit' }])
+  })
+
+  describe('unnamed-payee preferences', () => {
+    const body = (text: string, id: string, extra: Partial<IncomingSms> = {}): IncomingSms => ({
+      id,
+      sender: 'VM-HDFCBK-S',
+      source: 'live',
+      receivedAt: Date.parse('2026-10-06T05:00:00Z') + Number(id) * 1000,
+      body: text,
+      ...extra,
+    })
+    const credit = (id: string, last4 = '1111') =>
+      body(`Rs.700.00 credited to A/c XX${last4} on 06-10-26. Ref 5550${id}.`, id)
+    const debit = (id: string) =>
+      body(`Rs.700.00 debited from A/c XX1111 on 06-10-26. Ref 6660${id}.`, id)
+    const named = (id: string) =>
+      body(`Rs.700.00 credited to A/c XX1111 from ZOMATO LIMITED. UPI Ref 7770${id}.`, id)
+
+    it('offers Remember for income and card-payment texts with no payee', async () => {
+      const income = credit('1')
+      const cardPayment = body(
+        'Rs.20,000.00 debited from A/c XX1111 towards credit card payment XX9999.',
+        '2',
+      )
+      await applyIncomingSms(income)
+      await applyIncomingSms(cardPayment)
+      expect((await loadMerchantPreferenceStatus((await entry(income)).id))?.merchantKey).toBe(
+        'unnamed:HDFC:1111:credit',
+      )
+      const transfer = await entry(cardPayment)
+      expect(transfer.kind).toBe('transfer')
+      expect((await loadMerchantPreferenceStatus(transfer.id))?.merchantKey).toBe(
+        'unnamed:HDFC:1111:debit',
+      )
+    })
+
+    it('applies only to the same bank, account and direction, also after a reload', async () => {
+      const first = credit('1'),
+        past = credit('2'),
+        other = credit('3', '2222'),
+        opposite = debit('4'),
+        payee = named('5')
+      for (const message of [first, past, other, opposite, payee]) await applyIncomingSms(message)
+      const id = (await entry(first)).id
+      expect((await loadMerchantPreferenceStatus(id))!.pastCount).toBe(1)
+      await updateTransaction(
+        { ...(await entry(first)), note: 'Salary' },
+        {
+          pinSelections: true,
+          rememberMerchant: true,
+          applyToPast: true,
+          rememberFields: ['name'],
+        },
+      )
+      const check = async () => {
+        expect((await entry(first)).note).toBe('Salary')
+        expect((await entry(past)).note).toBe('Salary')
+        expect((await entry(other)).note).not.toBe('Salary')
+        expect((await entry(opposite)).note).not.toBe('Salary')
+        expect((await entry(payee)).note).not.toBe('Salary')
+      }
+      await check()
+      const later = credit('6')
+      await applyIncomingSms({ ...later, receivedAt: Date.now() + 60_000 })
+      expect((await entry(later)).note).toBe('Salary')
+      await replaceSmsLedger([first, past, other, opposite, payee, later], () => {})
+      await check()
+      expect((await entry(later)).note).toBe('Salary')
+    })
+
+    it('does not apply a named-merchant preference to an unnamed text', async () => {
+      const first = named('1'),
+        unnamed = credit('2')
+      await applyIncomingSms(first)
+      await applyIncomingSms(unnamed)
+      await updateTransaction(
+        { ...(await entry(first)), note: 'Zomato refund' },
+        { pinSelections: true, rememberMerchant: true, applyToPast: true },
+      )
+      expect((await entry(unnamed)).note).not.toBe('Zomato refund')
+    })
+
+    it('has no key for a review text with no direction', async () => {
+      const review = body('Rs.700.00 transaction alert on A/c XX1111.', '1')
+      await applyIncomingSms(review)
+      const rows = sqlite.prepare('SELECT merchant_key FROM sms_enrichments').all()
+      expect(rows.every((row) => row.merchant_key === null)).toBe(true)
+    })
+  })
+})
+
+describe('manual edits across an SMS reload', () => {
+  const text = (id: string, body: string, receivedAt: number): IncomingSms => ({
+    id,
+    sender: 'VM-HDFCBK',
+    body,
+    receivedAt,
+    source: 'inbox',
+  })
+  const at = Date.parse('2026-10-10T10:00:00.000Z')
+  const spend = text(
+    'sms:spend',
+    'Rs.500.00 debited from a/c **1234 to SHOP via UPI Ref 111222333444',
+    at,
+  )
+
+  async function bookedRow(id = spend.id) {
+    return db.getFirstAsync<{
+      id: string
+      received_at: string
+      amount_paise: number
+      confirmed_at: string | null
+      kind: string
+    }>(
+      `SELECT t.id, t.received_at, t.amount_paise, t.confirmed_at, t.kind FROM transactions t
+       JOIN sms_messages m ON m.transaction_id = t.id WHERE m.message_id = ?`,
+      id,
+    )
+  }
+
+  it('keeps an edited date and amount, and leaves an untouched row alone', async () => {
+    await applyIncomingSms(spend)
+    const before = await bookedRow()
+    const row = (await loadTransactionById(before!.id))!
+    const date = '2026-10-08T06:30:00.000Z'
+    await updateTransaction({ ...row, createdAt: date, amountPaise: 12_300 })
+    await replaceSmsLedger([spend], () => {})
+    const after = await bookedRow()
+    expect(after?.received_at).toBe(date)
+    expect(after?.amount_paise).toBe(12_300)
+    await replaceSmsLedger([spend], () => {})
+    expect((await bookedRow())?.received_at).toBe(date)
+  })
+
+  it('pins only the field changed', async () => {
+    await applyIncomingSms(spend)
+    const row = (await loadTransactionById((await bookedRow())!.id))!
+    await updateTransaction({ ...row, amountPaise: 12_300 })
+    await replaceSmsLedger([spend], () => {})
+    const after = await bookedRow()
+    expect(after?.amount_paise).toBe(12_300)
+    expect(Date.parse(after!.received_at)).toBe(at)
+  })
+
+  it('keeps an edited row when its text no longer books, and not a deleted one', async () => {
+    await applyIncomingSms(spend)
+    const row = (await loadTransactionById((await bookedRow())!.id))!
+    await updateTransaction({ ...row, note: 'Mine', amountPaise: 12_300 })
+    // A text the parser now drops: an OTP-shaped body under the same message id.
+    const dropped = text(spend.id, 'Your OTP is 123456', at)
+    await replaceSmsLedger([dropped], () => {})
+    const kept = await bookedRow()
+    expect(kept?.amount_paise).toBe(12_300)
+    await replaceSmsLedger([dropped], () => {})
+    expect(
+      (
+        sqlite.prepare("SELECT COUNT(*) AS n FROM transactions WHERE origin='sms'").get() as {
+          n: number
+        }
+      ).n,
+    ).toBe(1)
+    // A rebuild gives the row a new id.
+    await deleteTransaction((await bookedRow())!.id)
+    await replaceSmsLedger([dropped], () => {})
+    expect(await bookedRow()).toBeNull()
+  })
+
+  it('keeps a confirmed review confirmed', async () => {
+    const review: IncomingSms = {
+      id: 'sms:review',
+      sender: 'VM-ICICIT-S',
+      body: 'Transaction of Rs.500.00 on ICICI Bank A/c XX321. UPI Ref 123456789012.',
+      receivedAt: at,
+      source: 'inbox',
+    }
+    await applyIncomingSms(review)
+    const row = (await bookedRow(review.id))!
+    expect(row).toMatchObject({ kind: 'unknown', confirmed_at: null })
+    const loaded = (await loadTransactionById(row.id))!
+    await updateTransaction({ ...loaded, kind: 'spend', direction: 'debit' })
+    const settled = await bookedRow(review.id)
+    expect(settled?.confirmed_at).not.toBeNull()
+    await replaceSmsLedger([review], () => {})
+    const after = await bookedRow(review.id)
+    expect(after?.confirmed_at).toBe(settled?.confirmed_at)
+    expect(after?.kind).toBe('spend')
+  })
+
+  it('backfills edits made before v28, and not an untouched row', async () => {
+    const other = text(
+      'sms:other',
+      'Rs.90.00 debited from a/c **1234 to CAFE via UPI Ref 999888777666',
+      at + 86_400_000,
+    )
+    await applyIncomingSms(spend)
+    await applyIncomingSms(other)
+    const row = (await loadTransactionById((await bookedRow())!.id))!
+    const date = '2026-10-08T06:30:00.000Z'
+    await updateTransaction({ ...row, createdAt: date, amountPaise: 12_300 })
+    // As an older build leaves it: the row holds the edit and nothing records it.
+    sqlite.exec('UPDATE sms_enrichments SET manual_edit_json = NULL')
+    await backfillManualEdits(db)
+    const stored = sqlite
+      .prepare('SELECT message_id FROM sms_enrichments WHERE manual_edit_json IS NOT NULL')
+      .all() as { message_id: string }[]
+    expect(stored.map((item) => item.message_id)).toEqual([spend.id])
+    await replaceSmsLedger([spend, other], () => {})
+    expect(await bookedRow()).toMatchObject({ received_at: date, amount_paise: 12_300 })
+    expect(Date.parse((await bookedRow(other.id))!.received_at)).toBe(other.receivedAt)
+  })
+
+  it('does not duplicate a paired row when its primary text stops booking', async () => {
+    await applyIncomingSms(spend)
+    const row = (await loadTransactionById((await bookedRow())!.id))!
+    const leg = text(
+      'sms:leg',
+      'Rs.500.00 credited to a/c **5678 from a/c **1234. UPI Ref 111222333444',
+      at + 30_000,
+    )
+    await applyIncomingSms(leg)
+    await updateTransaction({ ...row, amountPaise: 12_300 })
+    const stored = sqlite
+      .prepare('SELECT message_id FROM sms_messages WHERE transaction_id = ?')
+      .all(row.id) as { message_id: string }[]
+    expect(stored).toHaveLength(2)
+    await replaceSmsLedger([text(spend.id, 'Your OTP is 123456', at), leg], () => {})
+    const rows = sqlite.prepare("SELECT amount_paise FROM transactions WHERE origin='sms'").all()
+    expect(rows).toEqual([{ amount_paise: 12_300 }])
+  })
+
+  it('takes a later refund off a typed amount across a reload', async () => {
+    await applyIncomingSms(spend)
+    const row = (await loadTransactionById((await bookedRow())!.id))!
+    await updateTransaction({ ...row, amountPaise: 40_000 })
+    const refund = text(
+      'sms:refund',
+      'Rs.100.00 reversed to a/c **1234 for UPI Ref 111222333444',
+      at + 60_000,
+    )
+    await applyIncomingSms(refund)
+    await replaceSmsLedger([spend, refund], () => {})
+    const links = sqlite.prepare('SELECT amount_paise FROM sms_reversal_links').all() as {
+      amount_paise: number
+    }[]
+    const refunded = links.reduce((sum, link) => sum + link.amount_paise, 0)
+    expect(refunded).toBe(10_000)
+    expect((await bookedRow())?.amount_paise).toBe(30_000)
+  })
+
+  it('undo removes the kept edit', async () => {
+    await applyIncomingSms(spend)
+    const row = (await loadTransactionById((await bookedRow())!.id))!
+    const snapshot = (await loadTransactionEditSnapshot(row.id))!
+    await updateTransaction({ ...row, amountPaise: 12_300 })
+    await restoreTransactionEditSnapshot(snapshot)
+    await replaceSmsLedger([spend], () => {})
+    expect((await bookedRow())?.amount_paise).toBe(row.amountPaise)
   })
 })

@@ -286,7 +286,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
     }
     Alert.alert(
       'Reload messages?',
-      'Bank texts on this phone are read again. Entries that came from SMS are replaced. Entries you typed stay.\n\nCodes, offers, wallet alerts, and summaries are skipped. A review stays in Activity until you confirm it. Nothing is uploaded.',
+      'Bank texts on this phone are read again. Entries that came from SMS are rebuilt, keeping your edits. Entries you typed stay.\n\nCodes, offers, wallet alerts, and summaries are skipped. A review stays in Activity until you confirm it. Nothing is uploaded.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -638,7 +638,7 @@ function BankTextRowView({
   return (
     <ListRow
       title="Reload texts"
-      subtitle="Replaces SMS entries. Entries you typed stay."
+      subtitle="Rebuilds SMS entries, keeping your edits. Entries you typed stay."
       trailing={<Ionicons name="refresh" size={18} color={colors.textMuted} />}
       onPress={onReload}
       accessibilityLabel="Reload texts"

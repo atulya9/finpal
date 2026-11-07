@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MERCHANT_CATALOG, MERCHANT_CATALOG_VERSION } from './merchantCatalog'
-import { resolveMerchant } from './merchantIdentity'
+import { merchantKeyForFacts, resolveMerchant } from './merchantIdentity'
 import { enrichSms } from './enrich'
 import type { SmsEnrichmentFacts, SmsRule } from './smsRule'
 
@@ -165,5 +165,35 @@ describe('merchant identity and category evidence', () => {
       for (const alias of entry.aliases)
         expect(resolveMerchant(alias.value).id, `${entry.id}: ${alias.value}`).toBe(entry.id)
     }
+  })
+})
+
+describe('merchantKeyForFacts', () => {
+  it('keeps the named-payee key', () => {
+    expect(merchantKeyForFacts(facts)).toBe(resolveMerchant('ZOMATO LIMITED').key)
+    expect(merchantKeyForFacts({ ...facts, merchant: 'Some Shop' })).toBe('raw:SOME SHOP')
+  })
+
+  it('falls back to bank, account and direction with no payee', () => {
+    const unnamed = { ...facts, merchant: null }
+    expect(merchantKeyForFacts(unnamed)).toBe('unnamed:HDFC:1111:debit')
+    expect(merchantKeyForFacts({ ...unnamed, merchant: '  ' })).toBe('unnamed:HDFC:1111:debit')
+    expect(merchantKeyForFacts({ ...unnamed, direction: 'credit' })).toBe(
+      'unnamed:HDFC:1111:credit',
+    )
+  })
+
+  it('uses a dash with no account and the header with no family', () => {
+    const unnamed = { ...facts, merchant: null }
+    expect(merchantKeyForFacts({ ...unnamed, accountLast4: null })).toBe('unnamed:HDFC:-:debit')
+    expect(merchantKeyForFacts({ ...unnamed, family: null, header: 'hdfcbk' })).toBe(
+      'unnamed:HDFCBK:1111:debit',
+    )
+  })
+
+  it('stays null without a bank or a direction', () => {
+    const unnamed = { ...facts, merchant: null }
+    expect(merchantKeyForFacts({ ...unnamed, family: null, header: null })).toBeNull()
+    expect(merchantKeyForFacts({ ...unnamed, direction: null })).toBeNull()
   })
 })

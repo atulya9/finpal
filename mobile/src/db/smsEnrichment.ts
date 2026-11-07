@@ -16,7 +16,7 @@ import {
   MERCHANT_CATALOG_VERSION,
   type MerchantCategoryKey,
 } from '../sms/merchantCatalog'
-import { resolveMerchant } from '../sms/merchantIdentity'
+import { merchantKeyForFacts } from '../sms/merchantIdentity'
 import { readParsedEvent } from '../sms/events'
 import type { EnrichmentValues, SmsEnrichment, SmsEnrichmentFacts, SmsRule } from '../sms/smsRule'
 import {
@@ -168,7 +168,7 @@ export async function messageEnrichment(
   rules: readonly SmsRule[],
   accounts?: readonly RuleAccountRef[],
 ): Promise<SmsEnrichment> {
-  const key = resolveMerchant(facts.merchant).key
+  const key = merchantKeyForFacts(facts)
   const state = await db.getFirstAsync<EnrichmentRow>(
     'SELECT * FROM sms_enrichments WHERE message_id = ?',
     messageId,
