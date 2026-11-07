@@ -356,6 +356,27 @@ describe('filter SQL parity', () => {
     },
     { name: 'this year', filter: { version: 1, date: { preset: 'year' } }, expected: year2026 },
     {
+      name: 'tax year 2026-27',
+      filter: { version: 1, date: { preset: 'taxYear', year: '2026-27' } },
+      expected: except(['tx-old', 'tx-newyear', 'tx-march']),
+    },
+    {
+      name: 'tax year 2025-26',
+      filter: { version: 1, date: { preset: 'taxYear', year: '2025-26' } },
+      expected: ['tx-old', 'tx-newyear', 'tx-march'],
+    },
+    {
+      name: 'tax year ignores the clock',
+      filter: { version: 1, date: { preset: 'taxYear', year: '2025-26' } },
+      clock: new Date(2031, 5, 1),
+      expected: ['tx-old', 'tx-newyear', 'tx-march'],
+    },
+    {
+      name: 'tax year with no rows',
+      filter: { version: 1, date: { preset: 'taxYear', year: '2024-25' } },
+      expected: [],
+    },
+    {
       name: 'custom inclusive',
       filter: { version: 1, date: { preset: 'custom', from: '2026-08-10', to: '2026-08-12' } },
       expected: ['tx-ignored', 'tx-pending', 'tx-end'],

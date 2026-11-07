@@ -69,6 +69,25 @@ describe('resolveDateRange', () => {
     })
   })
 
+  it('resolves a tax year to 1 April through 31 March, whatever the clock', () => {
+    const range = { from: new Date(2026, 3, 1), to: new Date(2027, 3, 1) }
+    expect(resolveDateRange({ preset: 'taxYear', year: '2026-27' }, august)).toEqual(range)
+    expect(resolveDateRange({ preset: 'taxYear', year: '2026-27' }, new Date(2030, 0, 1))).toEqual(
+      range,
+    )
+    expect(resolveDateRange({ preset: 'taxYear', year: '2025-26' }, august)).toEqual({
+      from: new Date(2025, 3, 1),
+      to: new Date(2026, 3, 1),
+    })
+  })
+
+  it('matches nothing for a malformed tax year that bypassed parsing', () => {
+    const bad = { preset: 'taxYear', year: '2026-28' } as unknown as Parameters<
+      typeof resolveDateRange
+    >[0]
+    expect(resolveDateRange(bad)).toEqual({ from: new Date(0), to: new Date(0) })
+  })
+
   it('keeps a custom end day and swaps a reversed range', () => {
     const forward = { preset: 'custom' as const, from: '2026-08-10', to: '2026-08-12' }
     const reversed = { preset: 'custom' as const, from: '2026-08-12', to: '2026-08-10' }
@@ -386,6 +405,14 @@ describe('matchesFilter', () => {
     expect(matchesFilter(tx({ createdAt: at(2026, 8, 13, 0, 0) }), reversed)).toBe(false)
   })
 
+  it('applies a tax year at 1 April local midnight', () => {
+    const fy = filter({ date: { preset: 'taxYear', year: '2026-27' } })
+    expect(matchesFilter(tx({ createdAt: at(2026, 3, 31, 23, 59) }), fy)).toBe(false)
+    expect(matchesFilter(tx({ createdAt: at(2026, 4, 1, 0, 0) }), fy)).toBe(true)
+    expect(matchesFilter(tx({ createdAt: at(2027, 3, 31, 23, 59) }), fy)).toBe(true)
+    expect(matchesFilter(tx({ createdAt: at(2027, 4, 1, 0, 0) }), fy)).toBe(false)
+  })
+
   it('applies month, last month, and year at the year boundary', () => {
     const january = new Date(2026, 0, 15)
     expect(
@@ -520,6 +547,28 @@ describe('parseFilter', () => {
     expect(parseFilter({ version: 1, match: () => false })).toEqual({ version: 1 })
   })
 
+  it('reads a tax-year date and drops extra keys', () => {
+    const stored = { version: 1, date: { preset: 'taxYear', year: '2026-27', from: 'x' } }
+    expect(parseFilter(JSON.parse(JSON.stringify(stored)))).toEqual({
+      version: 1,
+      date: { preset: 'taxYear', year: '2026-27' },
+    })
+  })
+
+  it('still reads every date shape stored before the tax-year preset', () => {
+    for (const date of [
+      { preset: 'month' },
+      { preset: 'lastMonth' },
+      { preset: 'year' },
+      { preset: 'custom', from: '2026-08-10', to: '2026-08-12' },
+    ]) {
+      expect(parseFilter(JSON.parse(JSON.stringify({ version: 1, date })))).toEqual({
+        version: 1,
+        date,
+      })
+    }
+  })
+
   it('rejects a bad shape', () => {
     expect(parseFilter(undefined)).toBeNull()
     expect(parseFilter(null)).toBeNull()
@@ -543,6 +592,10 @@ describe('parseFilter', () => {
       }),
     ).toEqual({ version: 1, merchants: [{ op: 'contains', value: 'oil' }] })
     expect(parseFilter({ version: 1, date: { preset: 'week' } })).toBeNull()
+    expect(parseFilter({ version: 1, date: { preset: 'taxYear' } })).toBeNull()
+    expect(parseFilter({ version: 1, date: { preset: 'taxYear', year: '2026-28' } })).toBeNull()
+    expect(parseFilter({ version: 1, date: { preset: 'taxYear', year: 2026 } })).toBeNull()
+    expect(parseFilter({ version: 1, date: { preset: 'taxYear', year: 'FY27' } })).toBeNull()
     expect(parseFilter({ version: 1, date: null })).toBeNull()
     expect(
       parseFilter({

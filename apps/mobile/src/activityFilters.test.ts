@@ -126,6 +126,18 @@ describe('filterRange', () => {
     })
   })
 
+  it('uses a fixed tax year, ignoring the month cursor', () => {
+    const filters = facet(
+      { date: { preset: 'taxYear', year: '2025-26' } },
+      { monthCursor: '2026-03' },
+    )
+    expect(filterRange(filters, now)).toEqual({
+      from: new Date(2025, 3, 1),
+      to: new Date(2026, 3, 1),
+    })
+    expect(isCurrentMonthView(filters, now)).toBe(false)
+  })
+
   it('uses this calendar year', () => {
     const filters = facet({ date: { preset: 'year' } })
     expect(filterRange(filters, now)).toEqual(localYearRange(now))
@@ -222,6 +234,9 @@ describe('rangeCaption', () => {
     expect(rangeCaption(defaultFilters(now), now)).toBe('August 2026')
     expect(rangeCaption(facet({ date: { preset: 'lastMonth' } }), now)).toBe('Last month')
     expect(rangeCaption(facet({ date: { preset: 'year' } }), now)).toBe('2026')
+    expect(rangeCaption(facet({ date: { preset: 'taxYear', year: '2026-27' } }), now)).toBe(
+      'Tax year 2026-27',
+    )
   })
 
   it('formats a custom span', () => {

@@ -46,7 +46,10 @@ type Props = {
   onClose: () => void
 }
 
-const DATE_PRESETS: { value: DatePreset; label: string }[] = [
+/** Tax-year views come from the Tax screen (#243), not this sheet. */
+type SheetDatePreset = Exclude<DatePreset, 'taxYear'>
+
+const DATE_PRESETS: { value: SheetDatePreset; label: string }[] = [
   { value: 'month', label: 'This month' },
   { value: 'lastMonth', label: 'Last month' },
   { value: 'year', label: 'This year' },
@@ -115,7 +118,7 @@ export function ActivityFilterSheet({
     })
   }, [progress, visible])
 
-  function setPreset(preset: DatePreset) {
+  function setPreset(preset: SheetDatePreset) {
     setIosField(null)
     setDraft((prev) => ({
       ...prev,

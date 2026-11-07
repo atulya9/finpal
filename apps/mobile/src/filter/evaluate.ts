@@ -1,3 +1,4 @@
+import { isTaxYear, taxYearRange } from '@finpal/shared'
 import type { ManualTransaction } from '../types'
 import { purposeOf } from '../txnKind'
 import {
@@ -63,6 +64,11 @@ export function resolveDateRange(date: FilterDate, now = new Date()): { from: Da
     const from = start.getTime() <= end.getTime() ? start : end
     const inclusive = start.getTime() <= end.getTime() ? end : start
     return { from, to: addLocalDays(inclusive, 1) }
+  }
+  if (date.preset === 'taxYear') {
+    // A malformed year matches nothing, like an invalid custom day.
+    if (!isTaxYear(date.year)) return { from: new Date(0), to: new Date(0) }
+    return taxYearRange(date.year)
   }
   if (date.preset === 'lastMonth') return localLastMonthRange(now)
   if (date.preset === 'year') return localYearRange(now)
@@ -230,6 +236,9 @@ function parseDate(value: unknown): FilterDate | null {
   const { preset } = value
   if (preset === 'month' || preset === 'lastMonth' || preset === 'year') {
     return { preset }
+  }
+  if (preset === 'taxYear') {
+    return isTaxYear(value.year) ? { preset: 'taxYear', year: value.year } : null
   }
   if (preset !== 'custom') return null
   if (typeof value.from !== 'string' || typeof value.to !== 'string') return null

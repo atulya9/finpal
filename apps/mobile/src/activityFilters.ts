@@ -239,6 +239,7 @@ export function rangeCaption(filters: ActivityFilters, now = new Date()): string
   if (preset === 'lastMonth') return 'Last month'
   if (preset === 'year') return String(now.getFullYear())
   const date = filters.filter.date
+  if (date?.preset === 'taxYear') return `Tax year ${date.year}`
   if (date?.preset === 'custom') {
     const { from, to } = resolveDateRange(date, now)
     const end = addLocalDays(to, -1)

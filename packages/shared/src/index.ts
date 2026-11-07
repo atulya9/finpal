@@ -5,3 +5,6 @@
  * side-effect free, so the website (Vite) and the app (Metro) bundle the same source.
  */
 export const SHARED_PACKAGE_NAME = '@finpal/shared'
+
+export * from './taxYear'
+export * from './taxConcepts'

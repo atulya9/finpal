@@ -1,11 +1,17 @@
+import type { TaxYear } from '@finpal/shared'
 import type { TxInstrument } from '../db/types'
 import type { TxPurpose } from '../types'
 
 export const FILTER_VERSION = 1
 
-/** Relative presets resolve against "now" every time; custom stores fixed local days. */
+/**
+ * Relative presets resolve against "now" every time; custom stores fixed local days.
+ * `taxYear` is a fixed Indian tax year, 1 Apr–31 Mar local (`year: '2026-27'`).
+ */
 export type FilterDate =
-  { preset: 'month' | 'lastMonth' | 'year' } | { preset: 'custom'; from: string; to: string } // inclusive local days, 'YYYY-MM-DD'
+  | { preset: 'month' | 'lastMonth' | 'year' }
+  | { preset: 'custom'; from: string; to: string } // inclusive local days, 'YYYY-MM-DD'
+  | { preset: 'taxYear'; year: TaxYear }
 
 export type TextMatch = { op: 'is' | 'contains'; value: string }
 

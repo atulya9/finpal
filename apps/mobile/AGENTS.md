@@ -20,6 +20,7 @@ Tracker-first React Native app. Root [`AGENTS.md`](../../AGENTS.md) has product 
 - Android date/time: use imperative `DateTimePickerAndroid.open` (date then time).
 - v20 is the baseline in `src/db/schema.ts`. Schema changes are appended as steps to the ordered `MIGRATIONS` list in `src/db/client.ts` (each step runs in a transaction and bumps `user_version` by one; bump `SCHEMA_VERSION` with it; foreign keys are off during steps and `foreign_key_check` must pass before each commits). Databases older than v20 are unsupported pre-release builds.
 - Pending migrations first write a backup to `<documents>/pre-migration/` (newest 3 kept) and roll back to it if a step fails.
+- Filters: `FilterDate` presets are `month | lastMonth | year | custom | taxYear`. `taxYear` is a fixed tax year (`{ preset: 'taxYear', year: '2026-27' }`, 1 Apr–31 Mar local) from `@finpal/shared`; it is not in the Activity filter sheet yet (the Tax screen will set it). `parseFilter` must keep accepting every older stored shape.
 - Pure TS shared with the website (tax concepts, tax-year utilities) lives in `@finpal/shared` (`packages/shared`). No React Native or DOM imports there. Keep mobile UI native.
 - This is the `apps/mobile` npm workspace: install from the repo root (one `package-lock.json`). Checks: `npm run test`, `npm run typecheck` here, and `npx oxlint apps/mobile` / `npx prettier --check apps/mobile` from the root.
 - Expo docs: https://docs.expo.dev/versions/v57.0.0/
