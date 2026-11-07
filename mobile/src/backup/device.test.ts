@@ -345,6 +345,20 @@ describe('restoreBackup', () => {
     })
   })
 
+  it.each([true, false])(
+    'keeps this phone’s app lock at %s whatever the backup has',
+    async (on) => {
+      mocks.loadSettings.mockResolvedValue({ ...DEFAULT_SETTINGS, biometricLock: on })
+      contents = { ...contents, settings: { appearance: 'dark', biometricLock: !on } }
+      await restoreBackup(contents)
+      expect(mocks.saveSettings).toHaveBeenCalledExactlyOnceWith({
+        ...parseAppSettings(contents.settings),
+        debugLog: false,
+        biometricLock: on,
+      })
+    },
+  )
+
   it('forces the debug log off when current settings cannot be read', async () => {
     mocks.loadSettings.mockRejectedValue(new Error('settings unreadable'))
     contents = { ...contents, settings: { appearance: 'dark', amoled: true, debugLog: true } }
@@ -354,6 +368,17 @@ describe('restoreBackup', () => {
       debugLog: false,
     })
     expect(mocks.reload).toHaveBeenCalledOnce()
+  })
+
+  it('takes the app lock from the backup when current settings cannot be read', async () => {
+    mocks.loadSettings.mockRejectedValue(new Error('settings unreadable'))
+    contents = { ...contents, settings: { appearance: 'dark', biometricLock: true } }
+    await restoreBackup(contents)
+    expect(mocks.saveSettings).toHaveBeenCalledExactlyOnceWith({
+      ...parseAppSettings(contents.settings),
+      debugLog: false,
+      biometricLock: true,
+    })
   })
 })
 
