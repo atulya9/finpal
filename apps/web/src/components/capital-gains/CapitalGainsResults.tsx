@@ -29,6 +29,7 @@ export function CapitalGainsResultSummary({
 
       {hasActivity ? (
         <ResultHero
+          toolId="capital-gains"
           badge="Estimate"
           badgeIcon={TrendingUp}
           label="Estimated CG tax (incl. cess)"

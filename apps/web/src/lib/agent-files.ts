@@ -6,6 +6,7 @@
 // Relative imports: also loaded from vite.config (no `@/*` alias).
 import { getToolContent } from '../tools/content'
 import { TOOL_META, TOOL_ORDER, type ToolId, type ToolMeta } from '../tools/registry'
+import { METHODOLOGY_PATH } from './methodology'
 import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN, absoluteUrl } from './site'
 
 export type ToolsJsonTool = {
@@ -62,6 +63,7 @@ ${tools}
 - Structured catalog: ${absoluteUrl('/tools.json')}
 - HTML sitemap: ${absoluteUrl('/sitemap.xml')}
 - Human tool index: ${absoluteUrl('/tools')}
+- Assumptions and out-of-scope list: ${absoluteUrl(METHODOLOGY_PATH)}
 
 ## Scope and limits
 
@@ -112,6 +114,7 @@ ${sections}
 ## Related files
 
 - Short summary: ${absoluteUrl('/llms.txt')}
+- Assumptions and out-of-scope list: ${absoluteUrl(METHODOLOGY_PATH)}
 - JSON catalog: ${absoluteUrl('/tools.json')}
 `
 }

@@ -65,6 +65,7 @@ export function TakeHomePage() {
 
               {hasCtc ? (
                 <ResultHero
+                  toolId="take-home"
                   badge="Estimate"
                   badgeIcon={Wallet}
                   label="Monthly take-home"

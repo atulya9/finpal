@@ -13,6 +13,16 @@ import { TOOL_META, TOOL_ORDER, getToolMetaByPath, type ToolId } from '../tools/
 import { routeSeoForPath, type RouteSeo } from './seo-route'
 import { publicSitemapPaths } from './sitemap'
 import {
+  METHODOLOGY_INTRO,
+  METHODOLOGY_PATH,
+  METHODOLOGY_REPORT_TEXT,
+  METHODOLOGY_REPORT_URL,
+  METHODOLOGY_SECTIONS,
+  METHODOLOGY_UPDATED,
+  WHO_BUILDS_FINPAL,
+  type MethodologySection,
+} from './methodology'
+import {
   PRIVACY_CONTACT_URL,
   PRIVACY_EFFECTIVE_DATE,
   PRIVACY_INTRO,
@@ -123,7 +133,7 @@ function renderToolBody(toolId: ToolId): string {
   ${listHtml(content.doesNotCover.map(escapeHtml))}
   <h2>Frequently asked questions</h2>
   ${faqHtml}
-  <p><small>${escapeHtml(content.disclaimer)}</small></p>
+  <p><small>${escapeHtml(content.disclaimer)} <a href="${METHODOLOGY_PATH}">Assumptions and limits</a></small></p>
 </article>`.trim()
 }
 
@@ -139,7 +149,7 @@ function renderHomeBody(): string {
   <p>Coming soon: An expense tracker for everyday spending, as its own phone app.</p>
   <h2>The calculators</h2>
   ${listHtml(tools)}
-  <p>Estimates only. Not tax, legal, or lending advice.</p>
+  <p>Estimates only. Not tax, legal, or lending advice. <a href="${METHODOLOGY_PATH}">Assumptions and limits</a></p>
 </article>`.trim()
 }
 
@@ -174,12 +184,33 @@ function renderPrivacyBody(): string {
 </article>`.trim()
 }
 
+function methodologySectionHtml(section: MethodologySection): string {
+  const paragraphs = (section.paragraphs ?? []).map((p) => `<p>${escapeHtml(p)}</p>`).join('')
+  const bullets = section.bullets ? listHtml(section.bullets.map(escapeHtml)) : ''
+  return `<section><h2>${escapeHtml(section.title)}</h2>${paragraphs}${bullets}</section>`
+}
+
+function renderMethodologyBody(): string {
+  const sections = [...METHODOLOGY_SECTIONS, ...(WHO_BUILDS_FINPAL ? [WHO_BUILDS_FINPAL] : [])]
+  return `
+<article class="seo-prerender">
+  <p><a href="/tools">All tools</a></p>
+  <h1>How Finpal estimates</h1>
+  <p>Last updated: ${escapeHtml(METHODOLOGY_UPDATED)}</p>
+  <p>${escapeHtml(METHODOLOGY_INTRO)}</p>
+  ${sections.map(methodologySectionHtml).join('\n  ')}
+  <h2>Found a mistake?</h2>
+  <p>${escapeHtml(METHODOLOGY_REPORT_TEXT)} <a href="${escapeAttr(METHODOLOGY_REPORT_URL)}">Open an issue</a></p>
+</article>`.trim()
+}
+
 /** Static HTML placed inside #root for crawlers (replaced when React mounts). */
 export function prerenderBodyHtml(pathname: string): string {
   const pathNorm = pathname.replace(/\/+$/, '') || '/'
   if (pathNorm === '/') return renderHomeBody()
   if (pathNorm === '/tools') return renderToolsIndexBody()
   if (pathNorm === '/privacy') return renderPrivacyBody()
+  if (pathNorm === METHODOLOGY_PATH) return renderMethodologyBody()
   const tool = getToolMetaByPath(pathNorm)
   if (tool) return renderToolBody(tool.id)
   return renderHomeBody()

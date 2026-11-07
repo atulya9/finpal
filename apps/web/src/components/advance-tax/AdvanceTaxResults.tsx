@@ -31,6 +31,7 @@ export function AdvanceTaxResultSummary({
 
       {hasTax ? (
         <ResultHero
+          toolId="advance-tax"
           badge="Estimate"
           badgeIcon={Landmark}
           label={result.advanceTaxRequired ? 'Net tax for advance tax' : 'Advance tax not required'}

@@ -26,6 +26,7 @@ import { RegimeResultCard } from '@/components/income-tax/RegimeResultCard'
 import { EmptyResult } from '@/components/tools/EmptyResult'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { HeroSurface } from '@/components/tools/HeroSurface'
+import { ResultDisclaimer } from '@/components/tools/ResultDisclaimer'
 import { ToolDock } from '@/components/tools/ToolDock'
 import { ToolExplainer } from '@/components/tools/ToolExplainer'
 import { ToolSplit } from '@/components/tools/ToolSplit'
@@ -323,6 +324,8 @@ export function IncomeTaxPage() {
                       )
                     }
                   />
+
+                  <ResultDisclaimer toolId="income-tax" />
                 </HeroSurface>
               ) : (
                 <EmptyResult>Enter income above to see regime and ITR recommendations.</EmptyResult>

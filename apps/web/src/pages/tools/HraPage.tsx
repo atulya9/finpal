@@ -71,6 +71,7 @@ export function HraPage() {
 
               {hasInputs ? (
                 <ResultHero
+                  toolId="hra"
                   badge="Estimate"
                   badgeIcon={Building2}
                   label="Exempt HRA (annual)"
