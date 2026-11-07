@@ -17,80 +17,70 @@ Private, **on-device** finance toolkit for Indian taxpayers. Calculations run in
 
 ## Stack
 
-- **Website** (`/`): Vite + React 19 + TypeScript, Tailwind CSS v4, React Router, calculators on Cloudflare Pages
-- **Mobile** (`mobile/`): Expo (React Native) — native app, described below; not a WebView of the site
-- Pure calculation engines under `src/*` (shared with mobile later)
+- **Website** (`apps/web/`): Vite + React 19 + TypeScript, Tailwind CSS v4, React Router, calculators on Cloudflare (Worker with static assets)
+- **Mobile** (`apps/mobile/`): Expo (React Native) — native app, described below; not a WebView of the site
+- Pure calculation engines under `apps/web/src/*`; pure TypeScript shared by both apps (tax concepts, tax-year utilities) in `packages/shared` (`@finpal/shared`)
+- npm workspaces: one `package-lock.json` at the repo root; run `npm install` there
 
 ## Mobile app
 
-[`mobile/`](mobile/README.md) is a **tracker-first, on-device expense tracker** (Expo React Native):
+[`apps/mobile/`](apps/mobile/README.md) is a **tracker-first, on-device expense tracker** (Expo React Native):
 
 - SQLite ledger (`expo-sqlite`) with amounts stored as **integer paise**
 - Add / Activity / Settings tabs; categories, labels, accounts, and budgets
-- On-device bank message capture — Android via a local native module (`mobile/modules/finpal-sms`), iOS via Apple Shortcuts — parsed on device by `mobile/src/sms/parseSms.ts` (bank wordings in `mobile/src/sms/templates.ts`)
+- On-device bank message capture — Android via a local native module (`apps/mobile/modules/finpal-sms`), iOS via Apple Shortcuts — parsed on device by `apps/mobile/src/sms/parseSms.ts` (bank wordings in `apps/mobile/src/sms/templates.ts`)
 
-**No financial data leaves the device.** See [`mobile/README.md`](mobile/README.md) for setup and commands.
+**No financial data leaves the device.** See [`apps/mobile/README.md`](apps/mobile/README.md) for setup and commands.
 
 ## Scripts
 
-Website (repo root):
+From the repo root (npm workspaces):
 
 ```bash
-npm install
-npm run dev      # local website
-npm run build    # typecheck + production build
-npm run test     # vitest
-npm run lint     # oxlint
+npm install                # all workspaces
+npm run dev                # local website (apps/web)
+npm run build              # typecheck + production build → apps/web/dist
+npm run test               # vitest: packages/shared + apps/web
+npm run lint               # oxlint, whole repo
+npm run test:mobile        # vitest: apps/mobile
+npm run typecheck:mobile   # tsc: apps/mobile
 ```
+
+Root scripts don't forward extra arguments; use the workspace directly, e.g. `npm run test -w apps/web -- --run src/fire`.
 
 Mobile (real simulators — **not** Expo Go):
 
 ```bash
-cd mobile
-npm install
+cd apps/mobile
 npm run ios       # build + install on iOS Simulator
 npm run android   # build + install on Android emulator (use JDK 21)
 ```
 
-See [`mobile/README.md`](mobile/README.md).
-CI (GitHub Actions) runs website `lint`, `test`, and `build` when website files change, and mobile tests/typecheck when `mobile/` changes.
+See [`apps/mobile/README.md`](apps/mobile/README.md).
+CI (GitHub Actions) runs website `lint`, `test`, and `build` when `apps/web/` or `packages/shared/` change, and mobile tests/typecheck when `apps/mobile/` or `packages/shared/` change.
 
 ## Deploy (Cloudflare)
 
-No custom domain required — you get a free `*.pages.dev` / workers.dev URL. **Private GitHub repos work.**
+The site is a **Cloudflare Worker with static assets**, built by Workers Builds (Git integration). Private GitHub repos work.
 
-Config lives in `wrangler.toml`: static assets from `./dist`, with
+Config lives in the repo-root `wrangler.toml`: static assets from `./apps/web/dist` (built by the root `npm run build`), with
 `not_found_handling = "single-page-application"` so React Router paths work on refresh,
 and `html_handling = "drop-trailing-slash"` so prerendered `/tools/foo` URLs match
 the sitemap and canonicals (no 307 to `/tools/foo/`).
 
-### Option A — Dashboard (Git)
+### Dashboard (Git)
 
-1. [Cloudflare Dashboard](https://dash.cloudflare.com) → **Workers & Pages** → **Create**.
-2. Prefer **Pages** → **Connect to Git** → select **finpal** (private is fine).
-3. Build settings:
-   - **Build command:** `npm run build`
-   - **Build output directory:** `dist`
-   - **Root directory:** `/`
-4. Deploy. You should get a URL like `https://finpal.pages.dev`.
+**Workers & Pages** → **finpal** → **Settings** → **Build**:
 
-Workers Git integration builds on every push by default, including mobile-only commits. To skip those, in the **finpal** Worker go to **Settings → Build → Build watch paths**:
+- **Build command:** `npm run build`
+- **Deploy command:** `npx wrangler deploy`
+- **Version command** (non-production branches): `npx wrangler versions upload`
+- **Root directory:** `/`
+- **Build watch paths:** include `*`; optionally exclude `apps/mobile/*` so app-only pushes don't redeploy the site. GitHub Actions already skip the website job when only `apps/mobile/` changes.
 
-- **Include:** `*`
-- **Exclude:** `mobile/*`
+The output folder is not a dashboard setting for Workers; it comes from `[assets] directory` in `wrangler.toml`.
 
-That is a dashboard setting (not `ci.yml`). GitHub Actions already skip the website job when only `mobile/` changes.
-
-If the project is treated as a **Worker** with assets, ensure `wrangler.toml` has:
-
-```toml
-[assets]
-directory = "./dist"
-not_found_handling = "single-page-application"
-html_handling = "drop-trailing-slash"
-```
-
-### Option B — CLI
+### CLI
 
 ```bash
 npm run build
@@ -105,24 +95,24 @@ Production builds run TypeScript check + Vite (`npm run build`). Pushes to the p
 
 Crawl and social baseline (Phase A):
 
-| Asset                                                 | How it is produced                                                                                    |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `https://finpal.site/robots.txt`                      | Static file in `public/robots.txt`                                                                    |
-| `https://finpal.site/sitemap.xml`                     | Generated at build (and in dev) from `TOOL_META` via the `seoAssetsPlugin` in `vite.config.ts`        |
-| Homepage OG / Twitter / canonical                     | Tags in root `index.html` + `public/og-image.png`                                                     |
-| Per-route HTML (Phase D)                              | `seoAssetsPlugin` prerenders home, `/tools`, and each tool into `dist/**/index.html` after Vite build |
-| `llms.txt` / `llms-full.txt` / `tools.json` (Phase E) | Generated at build (and in dev) from `TOOL_META` + content via `src/lib/agent-files.ts`               |
+| Asset                                                 | How it is produced                                                                                             |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `https://finpal.site/robots.txt`                      | Static file in `apps/web/public/robots.txt`                                                                    |
+| `https://finpal.site/sitemap.xml`                     | Generated at build (and in dev) from `TOOL_META` via the `seoAssetsPlugin` in `apps/web/vite.config.ts`        |
+| Homepage OG / Twitter / canonical                     | Tags in `apps/web/index.html` + `apps/web/public/og-image.png`                                                 |
+| Per-route HTML (Phase D)                              | `seoAssetsPlugin` prerenders home, `/tools`, and each tool into `apps/web/dist/**/index.html` after Vite build |
+| `llms.txt` / `llms-full.txt` / `tools.json` (Phase E) | Generated at build (and in dev) from `TOOL_META` + content via `apps/web/src/lib/agent-files.ts`               |
 
-Constants and builders live in `src/lib/site.ts`, `src/lib/sitemap.ts`, `src/lib/seo*.ts`, `src/lib/prerender.ts`, and `src/lib/agent-files.ts`. Adding a tool in the registry automatically includes it in the next build’s sitemap, prerendered HTML, and agent discovery files.
+Constants and builders live in `apps/web/src/lib/` (`site.ts`, `sitemap.ts`, `seo*.ts`, `prerender.ts`, `agent-files.ts`). Adding a tool in the registry automatically includes it in the next build’s sitemap, prerendered HTML, and agent discovery files.
 
-The share image is designed in `scripts/og-image.html` (logo, title, tagline). Regenerate the PNG after edits:
+The share image is designed in `apps/web/scripts/og-image.html` (logo, title, tagline). Regenerate the PNG after edits:
 
 ```bash
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
   --headless=new --disable-gpu --hide-scrollbars \
   --window-size=1200,630 \
-  --screenshot=public/og-image.png \
-  "file://$(pwd)/scripts/og-image.html"
+  --screenshot=apps/web/public/og-image.png \
+  "file://$(pwd)/apps/web/scripts/og-image.html"
 ```
 
 ### After deploy (manual)
@@ -131,11 +121,11 @@ The share image is designed in `scripts/og-image.html` (logo, title, tagline). R
 2. [Bing Webmaster Tools](https://www.bing.com/webmasters) — same sitemap URL (optional but useful).
 3. Use URL inspection / “Request indexing” for the homepage after the first deploy of these assets.
 
-**Per-route head (Phase B):** after React mounts, `useDocumentSeo` applies title, description, canonical, Open Graph / Twitter tags, and JSON-LD from `TOOL_META.seoTitle` / `seoDescription` (and static routes in `src/lib/seo.ts`). Settings is `noindex`.
+**Per-route head (Phase B):** after React mounts, `useDocumentSeo` applies title, description, canonical, Open Graph / Twitter tags, and JSON-LD from `TOOL_META.seoTitle` / `seoDescription` (and static routes in `apps/web/src/lib/seo.ts`). Settings is `noindex`.
 
-**Tool explainers (Phase C):** each tool page ends with crawlable about + FAQ copy from `src/tools/content.ts` (`ToolExplainer`). FAQ answers also feed `FAQPage` JSON-LD.
+**Tool explainers (Phase C):** each tool page ends with crawlable about + FAQ copy from `apps/web/src/tools/content.ts` (`ToolExplainer`). FAQ answers also feed `FAQPage` JSON-LD.
 
-**Prerender (Phase D):** `npm run build` writes unique static HTML per public URL under `dist/` (meta + explainer/FAQ in `#root`). The SPA still bootstraps from the same shell; React replaces `#root` on load. Cloudflare serves real files when present and falls back to SPA for other paths.
+**Prerender (Phase D):** `npm run build` writes unique static HTML per public URL under `apps/web/dist/` (meta + explainer/FAQ in `#root`). The SPA still bootstraps from the same shell; React replaces `#root` on load. Cloudflare serves real files when present and falls back to SPA for other paths.
 
 **Agent discovery (Phase E):** after build, open:
 
@@ -147,9 +137,9 @@ A quiet “For agents” link in the app footer points at `/llms.txt`.
 
 ```bash
 # After build, first-byte HTML should name the tool (no JS required):
-grep -o '<title>[^<]*</title>' dist/tools/income-tax/index.html
+grep -o '<title>[^<]*</title>' apps/web/dist/tools/income-tax/index.html
 # Agent files:
-head -20 dist/llms.txt
+head -20 apps/web/dist/llms.txt
 ```
 
 ## Cross-tool handoffs

@@ -14,9 +14,9 @@ Recurring work that keeps Finpal correct and installable. This is a one-person p
 The app is on Expo SDK 57. Expo ships about three SDKs a year; skipping to one upgrade a year keeps the work batched.
 
 1. Read the SDK release notes and breaking changes for each SDK being skipped.
-2. In `mobile/`: `npx expo install expo@^<new>` then `npx expo install --fix`.
-3. Rebuild both platforms (`npm run ios`, `npm run android`) and run the mobile tests: `npm run test -- --config vitest.mobile.config.ts`.
-4. Check the native module (`mobile/modules/finpal-sms`), SMS capture, notifications, Drive backup and the release workflow.
+2. In `apps/mobile/`: `npx expo install expo@^<new>` then `npx expo install --fix`.
+3. Rebuild both platforms (`npm run ios`, `npm run android`) and run the mobile tests: `npm run test:mobile` from the repo root.
+4. Check the native module (`apps/mobile/modules/finpal-sms`), SMS capture, notifications, Drive backup and the release workflow.
 5. Confirm the new SDK meets Play's target API requirement before the August deadline.
 
 Dependabot skips minor and major updates for Expo SDK packages (`.github/dependabot.yml`), so they only move during this upgrade.

@@ -8,7 +8,7 @@ generated from the codebase).
 | [`play-data-safety.md`](./play-data-safety.md)   | Google Play — **Data safety**, **SMS and Call Log permissions**, and **Foreground service permissions** | Do not paste "No user data collected or shared" until that file's Google Drive checklist is confirmed. Still request the "SMS-based money management" exception (approval is up to Play). |
 | [`app-store-privacy.md`](./app-store-privacy.md) | App Store Connect — **App Privacy** questionnaire                                                       | Do not paste "Data Not Collected" until that file's Google Drive checklist is confirmed.                                                                                                  |
 
-Shared premise (checked against `mobile/` on 2026-10-21): no analytics or
+Shared premise (checked against `apps/mobile/` on 2026-10-21): no analytics or
 ad SDK. Customize → Privacy is where the debug log lives. It is optional and off by default. While it is
 on, a build bundled with
 `EXPO_PUBLIC_SENTRY_DSN` sends each new error to Sentry automatically. Finpal also keeps a short error list on the phone. With the
@@ -25,7 +25,7 @@ no DSN in the repo. The Android release workflow injects
 `EXPO_PUBLIC_SENTRY_DSN` from the `release` environment and uploads source
 maps with `SENTRY_AUTH_TOKEN`, so those APKs and AABs do send when the debug
 log is on. A build without that variable does not send. The
-`@sentry/react-native/expo` plugin is in `mobile/app.json` (organization
+`@sentry/react-native/expo` plugin is in `apps/mobile/app.json` (organization
 `finpal`, project `finpal`). Debug builds do not upload maps. A release
 build without `SENTRY_AUTH_TOKEN` fails the upload step.
 Finpal tries to remove bank-message text, amounts, account numbers, and
@@ -41,8 +41,8 @@ or shared is **not** decided in these drafts — confirm it against the cited
 rules.
 
 Dependency `@react-native-google-signin/google-signin` is in
-`mobile/package.json`. The config plugin, including `iosUrlScheme`, is in
-`mobile/app.json`. Owner setup: [`mobile/GOOGLE_DRIVE.md`](../../mobile/GOOGLE_DRIVE.md).
+`apps/mobile/package.json`. The config plugin, including `iosUrlScheme`, is in
+`apps/mobile/app.json`. Owner setup: [`apps/mobile/GOOGLE_DRIVE.md`](../../apps/mobile/GOOGLE_DRIVE.md).
 
 Facts the forms have to match:
 
