@@ -2051,3 +2051,128 @@ describe('deleted SMS transactions', () => {
     expect(rows()).toHaveLength(0)
   })
 })
+
+describe('transaction date written in the text', () => {
+  const day = 24 * 60 * 60 * 1000
+  const stamp = (d: Date) => {
+    const p = (n: number) => String(n).padStart(2, '0')
+    return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()}`
+  }
+  // Arrival is mid-day local time; the text names a date three days earlier.
+  const arrivedAt = new Date(2026, 9, 20, 12, 0, 0).getTime()
+  const writtenDay = new Date(2026, 9, 17)
+  const written = stamp(writtenDay)
+  const backdated = (id: string, ref = '', receivedAt = arrivedAt): IncomingSms => ({
+    ...debit(id, ref, receivedAt),
+    body: `Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222 on ${written}. IMPS.${ref ? ` Ref ${ref}.` : ''}`,
+  })
+  const storedAt = () =>
+    (sqlite.prepare('SELECT received_at FROM transactions').all() as { received_at: string }[]).map(
+      (r) => r.received_at,
+    )
+
+  it('books under the written date, keeps the arrival clock and the event time', async () => {
+    await applyIncomingSms(backdated('d'))
+    const [at] = storedAt()
+    const row = new Date(at!)
+    expect(stamp(row)).toBe(written)
+    expect(row.getHours()).toBe(12)
+    expect(sqlite.prepare('SELECT received_at FROM sms_events').get()).toEqual({
+      received_at: arrivedAt,
+    })
+  })
+
+  it('shows a backdated row under the written date', async () => {
+    await applyIncomingSms(backdated('d'))
+    const from = new Date(2026, 9, 17).toISOString()
+    const to = new Date(2026, 9, 18).toISOString()
+    const hit = sqlite
+      .prepare('SELECT COUNT(*) AS n FROM transactions WHERE received_at >= ? AND received_at < ?')
+      .get(from, to)!.n
+    expect(hit).toBe(1)
+  })
+
+  it('keeps arrival time when the text has no date', async () => {
+    await applyIncomingSms(debit('d', '', arrivedAt))
+    expect(storedAt()).toEqual([new Date(arrivedAt).toISOString()])
+  })
+
+  it('keeps arrival time for a date older than a month', async () => {
+    await applyIncomingSms({
+      ...debit('d', '', arrivedAt),
+      body: `Rs.5,000.00 debited from A/c XX1111 on ${stamp(new Date(arrivedAt - 45 * day))}.`,
+    })
+    expect(storedAt()).toEqual([new Date(arrivedAt).toISOString()])
+  })
+
+  it('still pairs a backdated debit with its credit leg arriving 2 minutes later', async () => {
+    seedAccounts()
+    await applyIncomingSms(backdated('d'))
+    await applyIncomingSms(credit('c', '', arrivedAt + 2 * 60 * 1000))
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toMatchObject({ kind: 'transfer' })
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(2)
+    expect(stamp(new Date(storedAt()[0]!))).toBe(written)
+  })
+
+  it('pairs when the credit leg arrives first and the debit is backdated', async () => {
+    seedAccounts()
+    await applyIncomingSms(credit('c', '', arrivedAt))
+    await applyIncomingSms(backdated('d', '', arrivedAt + 60 * 1000))
+    expect(rows()).toHaveLength(1)
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(2)
+    // The later leg wrote the date, so the row takes it.
+    expect(stamp(new Date(storedAt()[0]!)).slice(0, 10)).toBe(written.slice(0, 10))
+  })
+
+  it('does not pair a backdated row with a credit that arrives long after the text', async () => {
+    seedAccounts()
+    await applyIncomingSms(backdated('d'))
+    await applyIncomingSms(credit('c', '', arrivedAt + 3 * day))
+    expect(rows()).toHaveLength(2)
+  })
+
+  it('links a reversal to a backdated original', async () => {
+    await applyIncomingSms({
+      ...debit('purchase', '123456789012', arrivedAt),
+      body: `Rs.500.00 debited from A/c XX1111 at CAFE on ${written}. Ref 123456789012.`,
+    })
+    await applyIncomingSms({
+      ...debit('return', '123456789012', arrivedAt + 1000),
+      body: 'Rs.500.00 reversed to A/c XX1111. Ref 123456789012.',
+    })
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]!.ignored_at).not.toBeNull()
+    expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_reversal_links').get()!.n).toBe(1)
+  })
+
+  it('gives the same ledger when the saved texts are replayed twice', async () => {
+    seedAccounts()
+    await applyIncomingSms(backdated('d'))
+    await applyIncomingSms(credit('c', '', arrivedAt + 2 * 60 * 1000))
+    await applyIncomingSms({
+      ...debit('x', '', arrivedAt + day),
+      body: 'Rs.70.00 debited from A/c XX1111 at CAFE.',
+    })
+    const ledger = () =>
+      sqlite
+        .prepare(
+          `SELECT m.message_id, t.kind, t.received_at FROM sms_messages m
+           JOIN transactions t ON t.id = m.transaction_id ORDER BY m.message_id`,
+        )
+        .all()
+    const saved = () =>
+      sqlite
+        .prepare(
+          'SELECT message_id AS id, sender, body, received_at AS receivedAt, source FROM sms_events',
+        )
+        .all() as unknown as IncomingSms[]
+    const first = ledger()
+    await replaceSmsLedger(saved(), () => {})
+    const second = ledger()
+    await replaceSmsLedger(saved(), () => {})
+    expect(ledger()).toEqual(second)
+    expect(second).toEqual(first)
+    expect(rows()).toHaveLength(2)
+  })
+})
