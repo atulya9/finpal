@@ -39,13 +39,19 @@ export const DB_NAME = 'finpal.db'
  * on an SMS row beyond the other overrides (date, amount, confirmation), plus the row
  * itself, so a reload keeps it even when the text no longer books. See db/manualEdits.ts.
  *
+ * v29 adds tax_mappings and tax_profile (MIGRATION_29_SQL, #119 §2–3). A mapping points a
+ * tax concept for one tax year at a saved filter (ON DELETE SET NULL: deleting the filter
+ * leaves the mapping "not mapped") plus a manual amount. tax_profile is a one-row table
+ * (id = 1, seeded by the migration) holding age bands, metro and regime intent, and
+ * rollover_year: the newest tax year mappings were rolled into (src/tax/rollover.ts).
+ *
  * Timestamps: ledger tables (categories, labels, accounts, transactions, budgets,
  * saved_filters, sms_rules, merchant_preference_revisions.created_at,
  * sms_enrichments.updated_at) store ISO-8601 text. SMS tables
  * (sms_events.received_at), merchant_preference_revisions.applies_from, and
  * sms_rules.applies_from and sms_rules.applies_until store epoch milliseconds.
  */
-export const SCHEMA_VERSION = 28
+export const SCHEMA_VERSION = 29
 /** Oldest user_version this build can open or restore. Older ones are pre-release dev databases. */
 export const BASELINE_SCHEMA_VERSION = 20
 
@@ -319,6 +325,33 @@ export const MIGRATION_28_SQL = `
 ALTER TABLE sms_enrichments ADD COLUMN manual_edit_json TEXT;
 `
 
+/** v29: tax concept mappings and the one-row tax profile (#119 §2–3). */
+export const MIGRATION_29_SQL = `
+CREATE TABLE tax_mappings (
+  concept_id          TEXT NOT NULL,
+  tax_year            TEXT NOT NULL,
+  saved_filter_id     TEXT REFERENCES saved_filters(id) ON DELETE SET NULL,
+  manual_amount_paise INTEGER NOT NULL DEFAULT 0 CHECK (manual_amount_paise >= 0),
+  manual_note         TEXT,
+  updated_at          TEXT NOT NULL,
+  PRIMARY KEY (concept_id, tax_year)
+);
+CREATE INDEX tax_mappings_saved_filter ON tax_mappings (saved_filter_id);
+CREATE TABLE tax_profile (
+  id               INTEGER PRIMARY KEY NOT NULL CHECK (id = 1),
+  age_band         TEXT NOT NULL DEFAULT 'under60'
+                   CHECK (age_band IN ('under60', '60to80', 'over80')),
+  parents_age_band TEXT NOT NULL DEFAULT 'none'
+                   CHECK (parents_age_band IN ('none', 'under60', 'over60')),
+  metro            INTEGER CHECK (metro IN (0, 1)),
+  regime_intent    TEXT NOT NULL DEFAULT 'undecided'
+                   CHECK (regime_intent IN ('new', 'old', 'undecided')),
+  rollover_year    TEXT,
+  updated_at       TEXT NOT NULL
+);
+INSERT INTO tax_profile (id, updated_at) VALUES (1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+`
+
 /** Frozen v20 baseline plus every later migration's DDL. Tests that need the schema this build opens exec this. */
 export const CURRENT_SCHEMA_SQL = `${SCHEMA_SQL}
 ${MIGRATION_21_SQL}
@@ -328,4 +361,5 @@ ${MIGRATION_24_SQL}
 ${MIGRATION_25_SQL}
 ${MIGRATION_26_SQL}
 ${MIGRATION_27_SQL}
-${MIGRATION_28_SQL}`
+${MIGRATION_28_SQL}
+${MIGRATION_29_SQL}`

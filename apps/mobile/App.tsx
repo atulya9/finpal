@@ -45,6 +45,7 @@ import type { TrackingChoice } from './src/gettingStarted'
 import { offerActivityStart } from './src/offerActivityStart'
 import { ThemeProvider, useTheme } from './src/ThemeContext'
 import { SchemaError } from './src/db/client'
+import { rolloverTaxMappings } from './src/db/taxMappings'
 import { startAutoBackupCatchUp } from './src/backup/autoBackupDevice'
 import { darkColors, lightColors } from './src/theme'
 import { ContentColumn, sceneLayout } from './src/ui/ContentColumn'
@@ -98,6 +99,12 @@ export default function App() {
           // The ledger open below still runs. Logging stays at the on-disk flag.
         }
         await readyLedger()
+        try {
+          // First open on or after 1 April copies last tax year's mappings (#242).
+          await rolloverTaxMappings()
+        } catch (error) {
+          recordDebugError(error, 'boot')
+        }
         const s = await noteExistingLedger()
         setDebugLogEnabled(s.debugLog)
         const lockCanAsk = s.biometricLock && (await appLock.deviceCanAsk())
