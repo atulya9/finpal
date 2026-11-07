@@ -296,13 +296,19 @@ export async function restoreBackup(contents: BackupContents): Promise<{ reloade
   try {
     const restored = parseAppSettings(contents.settings)
     // The debug log is this phone's choice. A backup must not turn uploads on or off.
+    // So is the lock: it asks this phone's biometrics, whatever the backup's phone had.
     let debugLog = false
+    let biometricLock = false
     try {
-      debugLog = (await loadSettings()).debugLog
+      const current = await loadSettings()
+      debugLog = current.debugLog
+      biometricLock = current.biometricLock
     } catch {
       debugLog = false
+      // This phone's choice is unknown, so take the backup's rather than drop a lock.
+      biometricLock = restored.biometricLock
     }
-    await saveSettings({ ...restored, debugLog })
+    await saveSettings({ ...restored, debugLog, biometricLock })
   } catch {
     console.warn('Could not restore app settings; reloading the restored ledger.')
   }

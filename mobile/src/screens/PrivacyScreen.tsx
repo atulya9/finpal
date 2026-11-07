@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useFocusEffect } from '@react-navigation/native'
+import { appLock } from '../appLockDevice'
 import { debugLogSnapshot, debugReportsConfigured, setDebugLogEnabled } from '../debug/capture'
 import { pumpSmsCapture, smsListenerInstalled } from '../sms/inbox'
 import { openSmsSettings, readSmsAccess, type SmsAccess } from '../sms/permissions'
@@ -32,6 +33,9 @@ export function PrivacyScreen({ onBack }: Props) {
   const [debugOn, setDebugOn] = useState<boolean | null>(null)
   const [debugBusy, setDebugBusy] = useState(false)
   const debugWrite = useRef(0)
+  const [lockOn, setLockOn] = useState<boolean | null>(null)
+  const [lockBusy, setLockBusy] = useState(false)
+  const lockWrite = useRef(0)
 
   const refresh = useCallback(() => {
     void readSmsAccess().then(setAccess)
@@ -44,6 +48,17 @@ export function PrivacyScreen({ onBack }: Props) {
       .catch(() => {
         if (seen !== debugWrite.current) return
         setDebugOn(debugLogSnapshot().enabled)
+      })
+    // The prompt passes through here on its way back to active. That read can
+    // land after the write, so each finished write retires the reads before it.
+    const lockSeen = lockWrite.current
+    void loadSettings()
+      .then((settings) => {
+        if (lockSeen !== lockWrite.current) return
+        setLockOn(settings.biometricLock)
+      })
+      .catch(() => {
+        // Leave the switch as it is. It stays disabled until a read succeeds.
       })
   }, [])
 
@@ -90,6 +105,37 @@ export function PrivacyScreen({ onBack }: Props) {
       }
     },
     [debugBusy, toast],
+  )
+
+  const onLockToggle = useCallback(
+    async (next: boolean) => {
+      if (lockBusy) return
+      setLockBusy(true)
+      try {
+        // Prove it works first, so turning it on cannot lock anyone out by surprise.
+        if (next) {
+          if (!(await appLock.hasBiometric())) {
+            toast.show({
+              message: 'Set up a fingerprint or face unlock on this phone first.',
+              durationMs: 4000,
+            })
+            return
+          }
+          if ((await appLock.unlock()) !== 'unlocked') {
+            toast.show({ message: 'Not unlocked, so app lock stays off.', durationMs: 3000 })
+            return
+          }
+        }
+        await updateSettings({ biometricLock: next })
+        lockWrite.current += 1
+        setLockOn(next)
+      } catch {
+        toast.show({ message: 'Could not save the app lock setting', durationMs: 2000 })
+      } finally {
+        setLockBusy(false)
+      }
+    },
+    [lockBusy, toast],
   )
 
   const onToggle = useCallback(
@@ -149,6 +195,22 @@ export function PrivacyScreen({ onBack }: Props) {
             Reinstall the Android app to start listening on this phone.
           </Text>
         ) : null}
+
+        <Card style={styles.card}>
+          <View style={styles.copy}>
+            <Text style={styles.cardTitle}>App lock</Text>
+            <Text style={styles.cardBody}>Ask for your fingerprint or face when Finpal opens.</Text>
+          </View>
+          <Switch
+            value={lockOn === true}
+            onValueChange={(next) => void onLockToggle(next)}
+            disabled={lockOn === null || lockBusy}
+            trackColor={{ false: colors.segmentTrack, true: colors.primary }}
+            thumbColor={lockOn ? colors.onPrimary : colors.knob}
+            ios_backgroundColor={colors.segmentTrack}
+            accessibilityLabel={`App lock, ${lockOn ? 'on' : 'off'}`}
+          />
+        </Card>
 
         <Card style={styles.card}>
           <View style={styles.copy}>

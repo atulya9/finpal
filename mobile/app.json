@@ -60,8 +60,14 @@
       [
         "expo-secure-store",
         {
-          "faceIDPermission": false,
+          "faceIDPermission": "Finpal uses Face ID to unlock the app when it opens.",
           "configureAndroidBackup": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Finpal uses Face ID to unlock the app when it opens."
         }
       ],
       "./plugins/withSecureStoreBackupRules",

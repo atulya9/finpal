@@ -8,7 +8,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react'
-import { Appearance, Text, View } from 'react-native'
+import { Alert, Appearance, Text, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import {
   DarkTheme,
@@ -32,7 +32,9 @@ import { ToastProvider } from './src/ToastContext'
 import { EntryScreen } from './src/screens/EntryScreen'
 import { useNotifications } from './src/notifications/useNotifications'
 import { useSmsCapture } from './src/sms/useSmsCapture'
+import { LockScreen } from './src/screens/LockScreen'
 import { WelcomeScreen } from './src/screens/WelcomeScreen'
+import { appLock } from './src/appLockDevice'
 import { SmsConsentProvider, useSmsConsent } from './src/SmsConsentContext'
 import { OnboardingScanProvider } from './src/OnboardingScanContext'
 import { ScanStripFrame } from './src/components/OnboardingScanStrip'
@@ -71,8 +73,20 @@ export default function App() {
   const [smsSkipped, setSmsSkipped] = useState(false)
   const [welcomeChoice, setWelcomeChoice] = useState<TrackingChoice | null>(null)
   const welcomeLock = useRef(false)
+  /** The lock is on and this launch has not passed it. */
+  const [locked, setLocked] = useState(false)
+  /** The lock is on, but this phone has no biometric to ask. */
+  const [lockUnavailable, setLockUnavailable] = useState(false)
 
   useEffect(() => startAutoBackupCatchUp(), [])
+
+  // Catches SMS turned on outside Customize, e.g. in system settings.
+  // Its dialog waits for the lock, which it would otherwise sit on top of.
+  const offerStartView = useCallback(() => {
+    void offerActivityStart({
+      onSettings: (next) => setInitialRoute(next.startupView === 'activity' ? 'Activity' : 'Add'),
+    })
+  }, [])
 
   useEffect(() => {
     void (async () => {
@@ -86,15 +100,13 @@ export default function App() {
         await readyLedger()
         const s = await noteExistingLedger()
         setDebugLogEnabled(s.debugLog)
+        const lockCanAsk = s.biometricLock && (await appLock.deviceCanAsk())
+        setLocked(lockCanAsk)
+        setLockUnavailable(s.biometricLock && !lockCanAsk)
         setBoot(s)
         setInitialRoute(s.startupView === 'activity' ? 'Activity' : 'Add')
-        // Catches SMS turned on outside Customize, e.g. in system settings.
-        if (s.startSheetSeen) {
-          void offerActivityStart({
-            onSettings: (next) =>
-              setInitialRoute(next.startupView === 'activity' ? 'Activity' : 'Add'),
-          })
-        }
+        // With the lock on, the lock screen or its notice goes first.
+        if (s.startSheetSeen && !s.biometricLock) offerStartView()
       } catch (error) {
         recordDebugError(error, 'boot', 'fatal')
         setBootError(
@@ -106,7 +118,16 @@ export default function App() {
         await SplashScreen.hideAsync()
       }
     })()
-  }, [])
+  }, [offerStartView])
+
+  const onUnlocked = useCallback(
+    (available: boolean) => {
+      setLocked(false)
+      setLockUnavailable(!available)
+      if (available && boot?.startSheetSeen) offerStartView()
+    },
+    [boot?.startSheetSeen, offerStartView],
+  )
 
   const onStartupViewChange = useCallback(() => {
     void loadSettings().then((s) => {
@@ -181,7 +202,9 @@ export default function App() {
       <SafeAreaProvider>
         <ThemeProvider initial={boot}>
           <SmsConsentProvider>
-            {showWelcome ? (
+            {locked ? (
+              <LockHost onUnlocked={onUnlocked} />
+            ) : showWelcome ? (
               <WelcomeHost onDone={(choice, skipped) => void finishWelcome(choice, skipped)} />
             ) : (
               <ThemedApp
@@ -194,12 +217,23 @@ export default function App() {
                 gettingStarted={welcomeChoice ?? boot.gettingStartedPending}
                 scanNow={welcomeChoice === 'sms'}
                 smsSkipped={smsSkipped}
+                lockUnavailable={lockUnavailable}
               />
             )}
           </SmsConsentProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
+  )
+}
+
+function LockHost({ onUnlocked }: { onUnlocked: (available: boolean) => void }) {
+  const { scheme } = useTheme()
+  return (
+    <>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <LockScreen onUnlocked={onUnlocked} />
+    </>
   )
 }
 
@@ -261,6 +295,23 @@ function SmsSkippedNotice({ show }: { show: boolean }) {
   return null
 }
 
+/**
+ * The lock is on but cannot ask on this phone, so the app opened without it.
+ * An alert, because the Add tab opens with its keyboard over where a toast sits.
+ */
+function LockUnavailableNotice({ show }: { show: boolean }) {
+  const shown = useRef(false)
+  useEffect(() => {
+    if (!show || shown.current) return
+    shown.current = true
+    Alert.alert(
+      'App lock is not active',
+      'This phone has no screen lock set up, so Finpal opened without asking.',
+    )
+  }, [show])
+  return null
+}
+
 function ThemedApp({
   initialRoute,
   activityRefresh,
@@ -271,6 +322,7 @@ function ThemedApp({
   gettingStarted,
   scanNow,
   smsSkipped,
+  lockUnavailable,
 }: {
   initialRoute: 'Add' | 'Activity'
   activityRefresh: number
@@ -282,6 +334,7 @@ function ThemedApp({
   /** Bank texts were just allowed on the welcome screen. */
   scanNow: boolean
   smsSkipped: boolean
+  lockUnavailable: boolean
 }) {
   const { colors, scheme } = useTheme()
   const [navReady, setNavReady] = useState(false)
@@ -417,6 +470,7 @@ function ThemedApp({
                 intro={scanNow}
               />
               <SmsSkippedNotice show={smsSkipped} />
+              <LockUnavailableNotice show={lockUnavailable} />
             </View>
           </NavigationContainer>
         </ToastProvider>

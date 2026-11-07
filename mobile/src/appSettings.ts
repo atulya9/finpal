@@ -51,6 +51,8 @@ export type AppSettings = {
   gettingStartedPending: 'manual' | 'sms' | null
   /** On-device error log. Off until the user opts in. */
   debugLog: boolean
+  /** Ask for a biometric on a cold start. Off until the user opts in. */
+  biometricLock: boolean
 }
 
 export const DEFAULT_THEME_LIGHT: ThemeChoice<LightPaletteId> = {
@@ -82,6 +84,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   tourPromptDismissed: false,
   gettingStartedPending: null,
   debugLog: false,
+  biometricLock: false,
 }
 
 /** Top-level fields, with each theme merged on its own so a palette write cannot drop the accent. */
@@ -137,6 +140,7 @@ export function parseAppSettings(raw: unknown): AppSettings {
         ? record.gettingStartedPending
         : null,
     debugLog: record.debugLog === true,
+    biometricLock: record.biometricLock === true,
   }
 }
 
