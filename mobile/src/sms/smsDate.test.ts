@@ -211,3 +211,28 @@ describe('smsTransactionAt time of day', () => {
     expect(smsTransactionAt('spent on 05-03-26 Rs 12 bal 4:30', arrival)).toBe(local(2026, 3, 5))
   })
 })
+
+describe('review regressions', () => {
+  const arrival = new Date(2026, 2, 20, 11, 0, 0).getTime()
+
+  it('reads a clock time joined to the date with a colon', () => {
+    const at = smsTransactionAt('Sent Rs.5 On 2026-03-16:09:40:54 To X', arrival)
+    expect(new Date(at!).getHours()).toBe(9)
+    expect(new Date(at!).getDate()).toBe(16)
+    const numeric = smsTransactionAt('Sent Rs.5 on 16-03-26:09:40 to X', arrival)
+    expect(new Date(numeric!).getMinutes()).toBe(40)
+  })
+
+  it('stops at a transaction dated today, ignoring a later older date', () => {
+    expect(
+      smsTransactionAt('Rs.5 credited on 20-03-26 for order dated 05-03-26', arrival),
+    ).toBeNull()
+  })
+
+  it('does not read a clock from another sentence or a longer number', () => {
+    const next = smsTransactionAt('Rs.5 debited on 16-03-26. Call 10:15 for help', arrival)
+    expect(new Date(next!).getHours()).toBe(11)
+    const long = smsTransactionAt('Rs.5 debited on 16-03-26 Ref 12:3456', arrival)
+    expect(new Date(long!).getHours()).toBe(11)
+  })
+})

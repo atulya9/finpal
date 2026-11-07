@@ -2121,6 +2121,8 @@ describe('transaction date written in the text', () => {
     await applyIncomingSms(backdated('d', '', arrivedAt + 60 * 1000))
     expect(rows()).toHaveLength(1)
     expect(sqlite.prepare('SELECT COUNT(*) AS n FROM sms_messages').get()!.n).toBe(2)
+    // The later leg wrote the date, so the row takes it.
+    expect(stamp(new Date(storedAt()[0]!)).slice(0, 10)).toBe(written.slice(0, 10))
   })
 
   it('does not pair a backdated row with a credit that arrives long after the text', async () => {

@@ -463,6 +463,36 @@ async function touchSms(db: SQLiteDatabase, id: string): Promise<void> {
   )
 }
 
+/**
+ * A later leg may be the one that writes the date. A row still on a text's arrival
+ * time takes it; a date the person or an earlier text set stays.
+ */
+async function adoptWrittenDate(
+  db: SQLiteDatabase,
+  id: string,
+  message: IncomingSms,
+): Promise<void> {
+  const written = smsTransactionAt(message.body, message.receivedAt)
+  if (written == null) return
+  const row = await db.getFirstAsync<{ received_at: string }>(
+    'SELECT received_at FROM transactions WHERE id = ?',
+    id,
+  )
+  if (!row) return
+  const leg = await db.getFirstAsync<{ message_id: string }>(
+    `SELECT e.message_id FROM sms_messages m JOIN sms_events e ON e.message_id = m.message_id
+     WHERE m.transaction_id = ? AND e.received_at = ? LIMIT 1`,
+    id,
+    Date.parse(row.received_at),
+  )
+  if (!leg) return
+  await db.runAsync(
+    'UPDATE transactions SET received_at = ? WHERE id = ?',
+    receivedIso(written),
+    id,
+  )
+}
+
 async function replaceSms(
   db: SQLiteDatabase,
   id: string,
@@ -1257,6 +1287,7 @@ export async function applySmsInTransaction(
     } else await touchSms(db, id)
   } else if (decision.type === 'replace' && book) {
     id = decision.id
+    await adoptWrittenDate(db, id, message)
     if (decision.promote) await promoteReferencedSms(db, id, message, parsed, book, rules)
     else await replaceSms(db, id, book, rules)
   } else if (decision.type === 'insert' && book) {

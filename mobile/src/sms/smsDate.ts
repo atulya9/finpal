@@ -13,8 +13,8 @@ const NAMED_MONTH = new RegExp(
   `^(\\d{1,2})[-\\s./]*(${MONTH_WORD})(?![a-z])[-\\s,./]*(\\d{4}|\\d{2})(?![\\d:])`,
   'i',
 )
-const NUMERIC = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})(?![\d:])(?![-/.]\d)/
-const ISO = /^(\d{4})-(\d{1,2})-(\d{1,2})(?![\d:])(?![-/.]\d)/
+const NUMERIC = /^(\d{1,2})([-/.])(\d{1,2})\2(\d{4}|\d{2})(?!\d)(?![-/.]\d)/
+const ISO = /^(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)(?![-/.]\d)/
 
 /**
  * Text up to and including the anchor that names another kind of date: a due
@@ -62,7 +62,8 @@ function readDate(rest: string): { day: Day; length: number } | null {
 
 /** `HH:MM[:SS] [am|pm]` shortly after the date, or null when absent or invalid. */
 function readClock(rest: string): { h: number; mi: number; s: number } | null {
-  const hit = /^\D{0,20}?(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([ap])\.?m\b\.?)?/i.exec(rest)
+  const hit =
+    /^[^0-9.;\n]{0,20}?(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*([ap])\.?m\b\.?)?(?![\d:])/i.exec(rest)
   if (!hit) return null
   let h = Number(hit[1])
   const mi = Number(hit[2])
@@ -104,7 +105,9 @@ export function smsTransactionAt(body: string, receivedAt: number): number | nul
     if (!written) continue
     const { y, m, d } = written.day
     const age = today - dayNumber(y, m - 1, d)
-    if (age < 1 || age > SMS_DATE_MAX_AGE_DAYS) continue
+    // The transaction is today: a later date in the text is about something else.
+    if (age === 0) return null
+    if (age < 0 || age > SMS_DATE_MAX_AGE_DAYS) continue
     const clock = readClock(body.slice(start + written.length, start + written.length + 40))
     const at = clock
       ? new Date(y, m - 1, d, clock.h, clock.mi, clock.s, 0)
