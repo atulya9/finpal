@@ -20,6 +20,7 @@ describe('parseAppSettings', () => {
       tourPromptDismissed: false,
       gettingStartedPending: null,
       debugLog: false,
+      biometricLock: false,
     })
   })
 

@@ -8,7 +8,7 @@ A **tracker-first**, fully **on-device** expense tracker for Android and iOS, bu
 - **Tabs: Add · Activity · Settings** (horizontally scrollable bottom tabs in `App.tsx`; screens under `src/screens/`):
   - **Add** — one free-form entry field (`500 travel` / `shopping 12.50`), category chips, date-time, Expense | Income.
   - **Activity** — searchable, filterable list by Type (Expense / Income / Transfer); the transactions list shows accounts, labels, and categories, and long-pressing a row lets you edit or delete it.
-  - **Settings** — app preferences plus **Customize**, where you manage categories, labels, accounts, and budgets.
+  - **Settings** — app preferences plus **Customize**, where you manage categories, labels, accounts, and budgets, and can turn on an optional biometric lock when the app opens.
 - Transactions have a **purpose** (`kind`: spend, income, transfer) plus debit/credit amounts. Transfers need from/to accounts and never count toward spend, income, or budgets.
 
 ## Bank message capture (on device)
