@@ -1,9 +1,32 @@
 version: 2
 
 updates:
-  # Website (repo root)
+  # npm workspaces share one root package-lock.json; Dependabot finds it from
+  # each workspace directory. Each app keeps its own entry so the mobile ignore
+  # rules (Expo / React Native pins) never apply to the website or vice versa.
+
+  # Repo-wide tooling in the root package.json. `allow` keeps this entry from
+  # touching workspace dependencies, which the entries below own.
   - package-ecosystem: npm
     directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore(deps)
+    allow:
+      - dependency-name: oxlint
+      - dependency-name: prettier
+      - dependency-name: vitest
+    groups:
+      tooling:
+        update-types: [minor, patch]
+
+  # Website
+  - package-ecosystem: npm
+    directory: /apps/web
     schedule:
       interval: weekly
       day: monday
@@ -24,7 +47,7 @@ updates:
   # from here; React and native modules are pinned exactly by the SDK, so even a
   # patch past the pin is ignored (update those with `npx expo install --fix`).
   - package-ecosystem: npm
-    directory: /mobile
+    directory: /apps/mobile
     schedule:
       interval: weekly
       day: monday

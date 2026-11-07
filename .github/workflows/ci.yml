@@ -4,40 +4,26 @@ on:
   push:
     branches: [main]
     paths:
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
+      - 'apps/web/**'
+      - 'packages/shared/**'
       - 'package.json'
       - 'package-lock.json'
       - 'wrangler.toml'
-      - 'vite.config.ts'
-      - 'tsconfig.json'
-      - 'tsconfig.app.json'
-      - 'tsconfig.node.json'
-      - 'components.json'
       - '.oxlintrc.json'
       - '.prettierrc.json'
       - '.prettierignore'
-      - 'scripts/**'
       - '.github/workflows/ci.yml'
   pull_request:
     branches: [main]
     paths:
-      - 'src/**'
-      - 'public/**'
-      - 'index.html'
+      - 'apps/web/**'
+      - 'packages/shared/**'
       - 'package.json'
       - 'package-lock.json'
       - 'wrangler.toml'
-      - 'vite.config.ts'
-      - 'tsconfig.json'
-      - 'tsconfig.app.json'
-      - 'tsconfig.node.json'
-      - 'components.json'
       - '.oxlintrc.json'
       - '.prettierrc.json'
       - '.prettierignore'
-      - 'scripts/**'
       - '.github/workflows/ci.yml'
 
 concurrency:
@@ -62,11 +48,15 @@ jobs:
         run: npm ci
 
       - name: Lint
-        run: npx oxlint --ignore-pattern 'mobile/**'
+        run: npx oxlint apps/web packages/shared
 
       - name: Check formatting
-        run: npx prettier --check . '!mobile/**'
+        run: npx prettier --check . '!apps/mobile/**'
 
+      - name: Typecheck shared package
+        run: npm run typecheck -w packages/shared
+
+      # Runs packages/shared and apps/web tests.
       - name: Test
         run: npm run test
 

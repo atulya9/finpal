@@ -7,7 +7,7 @@
 - [ ] If that upload is collected, confirm which types to declare — Financial Info, Emails or Text Messages, and Contact Info (name/email from Google Sign-In) are the ones in doubt — and whether each is linked to the user's identity. Do not guess these from this file.
 - [ ] Check the Google Sign-In SDK's own data collection against Google's published disclosures (Google Play services / Google Sign-In for iOS privacy manifest & Play SDK Index) before submitting. The label has to include what that SDK collects, not only what Finpal's own code sends.
 - [ ] Confirm the merged Android manifest's INTERNET permission is expected now. This is an Android release check, not an App Store question; do not ship a build that strips INTERNET while Drive backup is in the app.
-- [ ] OAuth brand verification / Testing-mode limits before public release. See `mobile/GOOGLE_DRIVE.md`.
+- [ ] OAuth brand verification / Testing-mode limits before public release. See `apps/mobile/GOOGLE_DRIVE.md`.
 
 Draft answers for App Store Connect **App Privacy**. The maintainer pastes these
 by hand into the console; nothing here is generated or fetched.
@@ -15,15 +15,15 @@ by hand into the console; nothing here is generated or fetched.
 **Privacy policy URL (required field in App Store Connect regardless of the
 label):** https://finpal.site/privacy
 
-Checked against `mobile/` on 2026-10-20. Ledger, SMS storage, and the Sign-In
+Checked against `apps/mobile/` on 2026-10-20. Ledger, SMS storage, and the Sign-In
 dependency below were read in this tree. Drive backup behavior is the feature
-the disclosures have to match; re-read `mobile/src/backup/googleAuth.ts` before
+the disclosures have to match; re-read `apps/mobile/src/backup/googleAuth.ts` before
 pasting, in case the request list changed.
 
 - `@react-native-google-signin/google-signin` is a dependency
-  (`mobile/package.json`). `mobile/app.json` registers its config plugin with
-  `iosUrlScheme`. Client IDs: `mobile/GOOGLE_DRIVE.md`, in code at
-  `mobile/src/backup/googleAuth.ts`.
+  (`apps/mobile/package.json`). `apps/mobile/app.json` registers its config plugin with
+  `iosUrlScheme`. Client IDs: `apps/mobile/GOOGLE_DRIVE.md`, in code at
+  `apps/mobile/src/backup/googleAuth.ts`.
 - `@sentry/react-native` is a dependency. It does not initialize, and it
   sends nothing, unless the user turns Customize → Privacy on and the
   build was bundled with `EXPO_PUBLIC_SENTRY_DSN`. There is no DSN in the
@@ -46,14 +46,14 @@ pasting, in case the request list changed.
 - Ledger is on-device SQLite (`finpal.db`); settings are in AsyncStorage.
   Sign-in tokens are held by the Google Sign-In SDK, not stored by Finpal.
 - Full SMS text is stored in `sms_events.body`, `sms_messages.body`, and
-  `transactions.sms_body` (`mobile/src/db/schema.ts`), not just parsed fields.
+  `transactions.sms_body` (`apps/mobile/src/db/schema.ts`), not just parsed fields.
   Deleting a transaction does not delete its `sms_events` text. There is no Trash
   feature.
 - On iOS the app never touches the Messages inbox: bank texts arrive through an
   Apple **Shortcuts** App Intent in a user-configured automation
-  (`mobile/modules/finpal-sms/ios-app/LogBankMessageIntent.swift`) or through
+  (`apps/mobile/modules/finpal-sms/ios-app/LogBankMessageIntent.swift`) or through
   manual paste. The native pending queue also stores message text locally
-  (`mobile/modules/finpal-sms/ios/ShortcutSmsQueue.swift`).
+  (`apps/mobile/modules/finpal-sms/ios/ShortcutSmsQueue.swift`).
 - Settings → "Backup & restore" can back up the whole ledger (transactions,
   accounts, categories, labels, budgets, retained bank-message text, SMS rules)
   plus app preferences into one `.finpal` file, in the location the user picks
@@ -112,7 +112,7 @@ pasting, in case the request list changed.
 - **OS backup caveat:** the user's own OS backup may copy the database and bank
   texts to their Apple or Google account. iCloud backup may include them.
   Android Auto Backup now ships with explicit rules
-  (`mobile/app.json` via `mobile/plugins/withSecureStoreBackupRules.js`) that
+  (`apps/mobile/app.json` via `apps/mobile/plugins/withSecureStoreBackupRules.js`) that
   keep the default "back up everything" and exclude only SecureStore, so the
   database and bank texts are still in scope. Finpal has no access to those OS
   backups. This is separate from the Drive backup feature. Confirm the release
@@ -235,7 +235,7 @@ disclosed.
 ### Cross-checks before submitting
 
 - **Third-party SDKs:** `@sentry/react-native` is listed in
-  `mobile/package.json`. It sends error reports only after the user turns
+  `apps/mobile/package.json`. It sends error reports only after the user turns
   the debug log on, and only in a build bundled with
   `EXPO_PUBLIC_SENTRY_DSN`. There is no DSN in the repo. No advertising SDK
   is listed. Google Sign-In **is** listed. Read its privacy manifest and
@@ -268,7 +268,7 @@ release. Do not reuse a pasted label without reading what the release sends.
 3. **Backup decision.** Keep OS backup and disclose that the database,
    including full bank texts, may be copied to the user's Apple/Google account,
    or exclude it? Android now ships explicit backup rules
-   (`mobile/app.json` via `mobile/plugins/withSecureStoreBackupRules.js`) that
+   (`apps/mobile/app.json` via `apps/mobile/plugins/withSecureStoreBackupRules.js`) that
    keep the default "back up everything" and exclude only SecureStore,
    including device transfer, so the caveat above still holds; confirm iCloud
    handling. These docs do not disable backup. Policy and in-app copy must
@@ -292,4 +292,4 @@ release. Do not reuse a pasted label without reading what the release sends.
    APIs. Do not assume a source-code read covers the generated archive.
 8. **OAuth and INTERNET.** Brand verification, Testing-mode limits, and the
    merged Android INTERNET permission — checklist items at the top. Details in
-   `mobile/GOOGLE_DRIVE.md`.
+   `apps/mobile/GOOGLE_DRIVE.md`.

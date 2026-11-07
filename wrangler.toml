@@ -1,12 +1,13 @@
 # Cloudflare Workers static assets (SPA)
-# Build with `npm run build` first so ./dist exists, then deploy.
+# Build with `npm run build` (repo root; builds the apps/web workspace) first so
+# ./apps/web/dist exists, then deploy from the repo root.
 name = "finpal"
 compatibility_date = "2025-07-01"
 
 [assets]
-directory = "./dist"
+directory = "./apps/web/dist"
 # Serve index.html for client-side routes (e.g. /tools/fire on refresh)
 not_found_handling = "single-page-application"
-# Prerender writes dist/tools/foo/index.html. Default auto-trailing-slash would
+# Prerender writes apps/web/dist/tools/foo/index.html. Default auto-trailing-slash would
 # 307 /tools/foo → /tools/foo/, which disagrees with sitemap + canonicals.
 html_handling = "drop-trailing-slash"

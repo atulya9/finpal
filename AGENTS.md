@@ -7,76 +7,89 @@ Guidance for coding agents (and humans) working in this repository.
 **Finpal** is a private, **on-device** finance toolkit for Indian taxpayers and planners.
 
 - **Website** (`finpal.site`): planning calculators only. No SMS/ledger UI on the web.
-- **Mobile** (`mobile/`): Expo React Native app — tracker-first expense tracker with an on-device SQLite ledger and bank-message capture (see `mobile/AGENTS.md`).
+- **Mobile** (`apps/mobile/`): Expo React Native app — tracker-first expense tracker with an on-device SQLite ledger and bank-message capture (see `apps/mobile/AGENTS.md`).
 - Calculations and the ledger stay on the user’s device. No backend for user financial data.
 - Optional website persistence is **localStorage on this device** — never invent a server API for tax/loan/FIRE inputs.
 - Estimates only — not tax, legal, or lending advice. UI copy should stay modest (planning sketches, not bank quotes).
 - Tax rules and examples are aimed at **FY 2026–27** (assessment year 2027–28) unless the task says otherwise.
-- Production website: **https://finpal.site** (Cloudflare Pages / Workers static SPA via `wrangler.toml`).
+- Production website: **https://finpal.site** (Cloudflare Worker with static assets, Workers Builds; config in root `wrangler.toml`).
 
 ## Stack
 
-| Layer           | Choice                                                                                         |
-| --------------- | ---------------------------------------------------------------------------------------------- |
-| Website         | Vite 8, React 19, TypeScript                                                                   |
-| Mobile          | Expo (React Native) under `mobile/` — tracker-first, on-device ledger (see `mobile/AGENTS.md`) |
-| Website routing | React Router (`BrowserRouter` in `src/App.tsx`)                                                |
-| Website UI      | Tailwind CSS v4, shadcn-style primitives under `src/components/ui/`                            |
-| Forms           | React Hook Form + Zod (`@hookform/resolvers`)                                                  |
-| State           | Zustand for UI prefs; tool inputs usually RHF + localStorage                                   |
-| Charts          | Recharts (FIRE, step-up SIP, loan EMI, …)                                                      |
-| Lint / test     | `oxlint`, `vitest` (website)                                                                   |
-| Path alias      | `@/*` → `src/*` (website)                                                                      |
+| Layer           | Choice                                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------- |
+| Website         | Vite 8, React 19, TypeScript                                                                             |
+| Mobile          | Expo (React Native) under `apps/mobile/` — tracker-first, on-device ledger (see `apps/mobile/AGENTS.md`) |
+| Website routing | React Router (`BrowserRouter` in `apps/web/src/App.tsx`)                                                 |
+| Website UI      | Tailwind CSS v4, shadcn-style primitives under `apps/web/src/components/ui/`                             |
+| Forms           | React Hook Form + Zod (`@hookform/resolvers`)                                                            |
+| State           | Zustand for UI prefs; tool inputs usually RHF + localStorage                                             |
+| Charts          | Recharts (FIRE, step-up SIP, loan EMI, …)                                                                |
+| Lint / test     | `oxlint`, `vitest` (website)                                                                             |
+| Path alias      | `@/*` → `apps/web/src/*` (website)                                                                       |
+| Shared          | `@finpal/shared` (`packages/shared`): pure TS used by both apps — no DOM, no React Native                |
+| Workspaces      | npm workspaces, one root `package-lock.json`                                                             |
 
-Do **not** wrap the website in Capacitor/WebView. Mobile UI is a separate app; share pure TS engines later.
+Do **not** wrap the website in Capacitor/WebView. Mobile UI is a separate app; pure TS both apps need (tax concepts, tax-year utilities, later the handoff format) goes in `packages/shared`.
 
 ### Commands
 
-Website (repo root):
+All from the repo root (npm workspaces: `apps/web`, `apps/mobile`, `packages/shared`):
 
 ```bash
-npm install
-npm run dev       # local website
-npm run build     # tsc -b && vite build (required before deploy)
-npm run test      # vitest run
-npm run lint      # oxlint
-npm run preview   # serve dist
+npm install               # every workspace; one root package-lock.json
+npm run dev               # local website (apps/web)
+npm run build             # tsc -b && vite build in apps/web (required before deploy) → apps/web/dist
+npm run test              # vitest: packages/shared + apps/web
+npm run lint              # oxlint, whole repo
+npm run preview           # serve apps/web/dist
+npm run test:mobile       # vitest: apps/mobile
+npm run typecheck:mobile  # tsc --noEmit: apps/mobile
 ```
 
 Mobile (native simulators, not Expo Go):
 
 ```bash
-cd mobile && npm install
+cd apps/mobile
 npm run ios       # expo run:ios
 npm run android   # expo run:android (JAVA_HOME = JDK 21)
 ```
 
-Prefer `npm run test -- --run <path>` while iterating on a module.
+Root scripts don't forward extra arguments. While iterating, call the workspace: `npm run test -w apps/web -- <path>`, `npm run test -w packages/shared`, `npm run test -w apps/mobile -- <path>`.
+
+Add a dependency to the workspace that uses it: `npm install <pkg> -w apps/web` (or `-w apps/mobile`, using `npx expo install` from `apps/mobile` for Expo-managed packages).
 
 ## Repository layout
 
 ```
-src/                     # Website + pure calculation engines
-  <domain>/              # Pure engines (no React) — share with mobile later
-    compute.ts
-    compute.test.ts
-    types.ts
-    index.ts
-  components/
-    <tool>/              # Form + schema (+ charts)
-    tools/               # Shared ResultHero, HandoffCallout, …
-    ui/                  # Design-system primitives
-    layout/
-  pages/tools/           # Route pages that wire form ↔ compute ↔ storage
-  lib/                   # format, storage, tool-transfer, chart-format
-  tools/catalog.ts       # Tool index metadata
-  App.tsx                # Website routes
-mobile/                  # Expo React Native app (on-device tracker)
+package.json             # npm workspaces root: scripts + repo-wide tooling (oxlint, prettier, vitest)
+wrangler.toml            # Cloudflare static assets from apps/web/dist
+packages/shared/         # @finpal/shared: pure TS for both apps (no DOM, no React Native)
+  src/                   # tax concepts, tax-year utilities (+ tests)
+apps/web/                # Website: index.html, public/, vite.config.ts, tsconfig*.json
+  src/
+    <domain>/            # Pure calculation engines (no React); move to packages/shared only if mobile needs one
+      compute.ts
+      compute.test.ts
+      types.ts
+      index.ts
+    components/
+      <tool>/            # Form + schema (+ charts)
+      tools/             # Shared ResultHero, HandoffCallout, …
+      ui/                # Design-system primitives
+      layout/
+    pages/tools/         # Route pages that wire form ↔ compute ↔ storage
+    lib/                 # format, storage, tool-transfer, chart-format
+    tools/catalog.ts     # Tool index metadata
+    App.tsx              # Website routes
+apps/mobile/             # Expo React Native app (on-device tracker)
 ```
 
-**Rule of thumb:** business math lives in `src/<domain>/`, not in page components. Pages compose UI, call `compute*`, and persist form values.
+**Rule of thumb:** business math lives in `apps/web/src/<domain>/` (or `packages/shared` when both apps need it), not in page components. Pages compose UI, call `compute*`, and persist form values.
 
 ### Adding a new tool (checklist)
+
+Paths below are relative to `apps/web/`.
 
 1. **Engine** — `src/<domain>/{types,compute,index}.ts` + unit tests in `compute.test.ts`.
 2. **Form + page** — `src/components/<tool>/{schema,Form}.tsx` + `src/pages/tools/<Tool>Page.tsx` (use shared chrome: `ToolPageHeader`, `ResultHero`, `createFormStorage`).
@@ -149,7 +162,7 @@ gh pr create   # fill title/body from actual diff
 
 ### Before commit / PR
 
-- Run tests for touched modules (`npm run test -- --run …`).
+- Run tests for touched modules (`npm run test -w <workspace> -- <path>`).
 - Run `npm run build` if types or routes changed (CI-equivalent local check).
 - Do not commit secrets, `.env` with keys, or large unrelated `dist/` churn unless deploy workflow requires it (usually Cloudflare builds from source).
 
