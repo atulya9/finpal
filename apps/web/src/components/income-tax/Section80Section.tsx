@@ -60,7 +60,8 @@ export function Section80Section() {
         <span>
           <span className="block text-sm font-medium">Government employee</span>
           <span className="mt-0.5 block text-xs text-muted-foreground">
-            Central or State government: 14% of basic+DA under §80CCD(2) (now s.124(1)) in both regimes.
+            Central or State government: 14% of basic+DA under §80CCD(2) (now s.124(1)) in both
+            regimes.
           </span>
         </span>
       </label>
