@@ -43,7 +43,7 @@ export const DB_NAME = 'finpal.db'
  * tax concept for one tax year at a saved filter (ON DELETE SET NULL: deleting the filter
  * leaves the mapping "not mapped") plus a manual amount. tax_profile is a one-row table
  * (id = 1, seeded by the migration) holding age bands, metro and regime intent, and
- * rollover_year: the newest tax year mappings were rolled into (src/tax/rollover.ts).
+ * rollover_year: the newest tax year mappings were rolled into (src/db/taxMappings.ts).
  *
  * Timestamps: ledger tables (categories, labels, accounts, transactions, budgets,
  * saved_filters, sms_rules, merchant_preference_revisions.created_at,

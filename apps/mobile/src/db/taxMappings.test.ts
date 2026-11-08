@@ -10,6 +10,7 @@ import {
   loadTaxMappings,
   loadTaxOverview,
   loadTaxProfile,
+  MAX_MANUAL_AMOUNT_PAISE,
   rolloverTaxMappings,
   saveTaxMapping,
   saveTaxProfile,
@@ -196,6 +197,13 @@ describe('tax mappings', () => {
       saveTaxMapping({
         conceptId: 'deduction.investments',
         taxYear: '2026-27',
+        manualAmountPaise: MAX_MANUAL_AMOUNT_PAISE + 1,
+      }),
+    ).rejects.toThrow('₹1,000 crore or less')
+    await expect(
+      saveTaxMapping({
+        conceptId: 'deduction.investments',
+        taxYear: '2026-27',
         savedFilterId: 'missing',
       }),
     ).rejects.toThrow('Saved filter not found')
@@ -369,6 +377,38 @@ describe('year rollover', () => {
     expect(
       (await loadTaxMappings('2027-28')).find((m) => m.conceptId === 'deduction.investments'),
     ).toMatchObject({ manualAmountPaise: 99, savedFilterId: null })
+  })
+
+  it('accepts exactly ₹1,000 crore as a manual amount', async () => {
+    expect(MAX_MANUAL_AMOUNT_PAISE).toBe(10_000_000_000 * 100)
+    const saved = await saveTaxMapping({
+      conceptId: 'deduction.investments',
+      taxYear: '2026-27',
+      manualAmountPaise: MAX_MANUAL_AMOUNT_PAISE,
+    })
+    expect(saved.manualAmountPaise).toBe(MAX_MANUAL_AMOUNT_PAISE)
+  })
+
+  it('keeps a cleared year cleared: older years never come back', async () => {
+    await mapLastYear() // 2026-27
+    expect((await rolloverTaxMappings(new Date(2027, 3, 1)))?.copied.length).toBe(3)
+    for (const m of await loadTaxMappings('2027-28')) {
+      await deleteTaxMapping(m.conceptId, '2027-28')
+    }
+    const result = await rolloverTaxMappings(new Date(2028, 3, 1))
+    expect(result).toEqual({ taxYear: '2028-29', fromYear: '2027-28', copied: [], needsReview: [] })
+    expect(await loadTaxMappings('2028-29')).toEqual([])
+    expect(rows('SELECT rollover_year FROM tax_profile')).toEqual([{ rollover_year: '2028-29' }])
+  })
+
+  it('is safe to call on every foreground: repeat runs change nothing', async () => {
+    await mapLastYear()
+    await rolloverTaxMappings(new Date(2027, 3, 1))
+    const before = rows('SELECT * FROM tax_mappings ORDER BY tax_year, concept_id')
+    for (let day = 1; day <= 5; day++) {
+      expect(await rolloverTaxMappings(new Date(2027, 3, 1 + day))).toBeNull()
+    }
+    expect(rows('SELECT * FROM tax_mappings ORDER BY tax_year, concept_id')).toEqual(before)
   })
 
   it('catches up across a skipped year', async () => {

@@ -372,6 +372,47 @@ describe('regime warning', () => {
     expect(overview({ mappings: mapped, profile: { regimeIntent: 'old' } }).warnings).toEqual([])
     expect(overview({ profile: { regimeIntent: 'new' } }).warnings).toEqual([])
   })
+  it('skips concepts the old regime would not give either for this profile', () => {
+    // FD interest under 60: no senior-citizen deduction in either regime.
+    const fd = [mapping('income.fd-interest', { savedFilterId: 'f:fd' })]
+    const young = overview({ mappings: fd, profile: { regimeIntent: 'new' } })
+    expect(young.warnings).toEqual([])
+    expect(concept(young, 'income.fd-interest').notDeductible).toBe(true)
+    // At 60 or older it is a real old-regime deduction, so the regime warning is back.
+    const senior = overview({ mappings: fd, profile: { regimeIntent: 'new', ageBand: '60to80' } })
+    expect(senior.warnings).toEqual([
+      { kind: 'regime', regimeIntent: 'new', conceptIds: ['income.fd-interest'] },
+    ])
+    expect(concept(senior, 'income.fd-interest').notDeductible).toBe(false)
+  })
+})
+
+describe('not deductible for the profile', () => {
+  const parents = [mapping('deduction.health-parents', { savedFilterId: 'f:parents' })]
+
+  it("flags parents' health insurance when the profile has no parents, instead of a regime warning", () => {
+    for (const regimeIntent of ['old', 'new', 'undecided'] as const) {
+      const result = overview({
+        mappings: parents,
+        profile: { regimeIntent, parentsAgeBand: 'none' },
+      })
+      expect(result.warnings).toEqual([
+        { kind: 'not-deductible', conceptIds: ['deduction.health-parents'] },
+      ])
+      expect(concept(result, 'deduction.health-parents').notDeductible).toBe(true)
+    }
+  })
+
+  it('clears once parents are set, and stays off for unmapped concepts and plain income', () => {
+    const set = overview({ mappings: parents, profile: { parentsAgeBand: 'over60' } })
+    expect(set.warnings).toEqual([])
+    expect(concept(set, 'deduction.health-parents').notDeductible).toBe(false)
+    expect(overview({ profile: { parentsAgeBand: 'none' } }).warnings).toEqual([])
+    // Income with no deduction attached is flagged on the concept but not warned about.
+    const fd = overview({ mappings: [mapping('income.fd-interest', { savedFilterId: 'f:fd' })] })
+    expect(fd.warnings).toEqual([])
+    expect(concept(fd, 'income.salary').notDeductible).toBe(false)
+  })
 })
 
 describe('cap usage', () => {

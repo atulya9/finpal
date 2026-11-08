@@ -47,6 +47,7 @@ import { ThemeProvider, useTheme } from './src/ThemeContext'
 import { SchemaError } from './src/db/client'
 import { rolloverTaxMappings } from './src/db/taxMappings'
 import { startAutoBackupCatchUp } from './src/backup/autoBackupDevice'
+import { startTaxRolloverOnForeground } from './src/tax/rolloverOnForeground'
 import { darkColors, lightColors } from './src/theme'
 import { ContentColumn, sceneLayout } from './src/ui/ContentColumn'
 import type { TabParamList } from './src/navigation'
@@ -80,6 +81,13 @@ export default function App() {
   const [lockUnavailable, setLockUnavailable] = useState(false)
 
   useEffect(() => startAutoBackupCatchUp(), [])
+
+  // Boot runs the rollover once; this catches an app left open across 1 April (#242).
+  const booted = boot !== null
+  useEffect(() => {
+    if (!booted) return
+    return startTaxRolloverOnForeground((error) => recordDebugError(error, 'js'))
+  }, [booted])
 
   // Catches SMS turned on outside Customize, e.g. in system settings.
   // Its dialog waits for the lock, which it would otherwise sit on top of.

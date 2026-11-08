@@ -133,6 +133,12 @@ export async function loadTaxMappings(taxYear?: TaxYear): Promise<TaxMapping[]> 
   return rows.map(mappingFromRow).filter((m): m is TaxMapping => m !== null)
 }
 
+/**
+ * ₹1,000 crore. Far above any real deduction, and low enough that summing many
+ * mappings with ledger rows stays well inside Number.MAX_SAFE_INTEGER.
+ */
+export const MAX_MANUAL_AMOUNT_PAISE = 1_000 * 10_000_000 * 100
+
 export type TaxMappingInput = {
   conceptId: string
   taxYear: TaxYear
@@ -152,6 +158,9 @@ export async function saveTaxMapping(input: TaxMappingInput): Promise<TaxMapping
   const manual = input.manualAmountPaise
   if (manual !== undefined && (!Number.isSafeInteger(manual) || manual < 0)) {
     throw new Error('Manual amount must be zero or more paise')
+  }
+  if (manual !== undefined && manual > MAX_MANUAL_AMOUNT_PAISE) {
+    throw new Error('Manual amount must be ₹1,000 crore or less')
   }
   const db = await getDb()
   let saved: TaxMapping | null = null
@@ -222,8 +231,8 @@ export type RolloverResult = {
 }
 
 /**
- * Once per tax year, on the first open on or after 1 April: copy the newest earlier
- * year's mappings into the current year. Existing rows for the new year are kept as
+ * Once per tax year, on the first open on or after 1 April: copy the previous rollover
+ * year's mappings (on the very first run, the newest earlier year's) into the current year. Existing rows for the new year are kept as
  * they are. The saved filter and note carry over; the manual amount starts at zero,
  * because it is money for a specific year. Returns null when it already ran this year.
  */
@@ -242,15 +251,21 @@ async function rolloverInTransaction(
       'SELECT rollover_year FROM tax_profile WHERE id = 1',
     )
     const done = state?.rollover_year
-    if (done && isTaxYear(done) && compareTaxYears(done, current) >= 0) return
+    const lastRolled = done && isTaxYear(done) ? done : null
+    if (lastRolled && compareTaxYears(lastRolled, current) >= 0) return
 
-    const years = await txn.getAllAsync<{ tax_year: string }>(
-      'SELECT DISTINCT tax_year FROM tax_mappings',
-    )
-    let fromYear: TaxYear | null = null
-    for (const { tax_year: year } of years) {
-      if (!isTaxYear(year) || compareTaxYears(year, current) >= 0) continue
-      if (fromYear === null || compareTaxYears(year, fromYear) > 0) fromYear = year
+    // After a first rollover, copy from exactly the year it last ran for, even when that
+    // year is now empty: a year the person cleared stays cleared, and older years never
+    // come back. Only the very first run searches for the newest earlier year.
+    let fromYear: TaxYear | null = lastRolled
+    if (!lastRolled) {
+      const years = await txn.getAllAsync<{ tax_year: string }>(
+        'SELECT DISTINCT tax_year FROM tax_mappings',
+      )
+      for (const { tax_year: year } of years) {
+        if (!isTaxYear(year) || compareTaxYears(year, current) >= 0) continue
+        if (fromYear === null || compareTaxYears(year, fromYear) > 0) fromYear = year
+      }
     }
 
     const copied: string[] = []

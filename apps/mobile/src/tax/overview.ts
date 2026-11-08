@@ -82,6 +82,12 @@ export type ConceptTotal = {
   /** Matched rows that are transfers. Not counted: an investment booked as a transfer lands here. */
   transfersExcluded: RowSet
   cap: CapUsage | null
+  /**
+   * The concept has a cap, but its old-regime limit for this profile is `none`, so no
+   * regime gives anything (e.g. parents' health insurance with no parents set, or the
+   * senior-citizen interest deduction for someone under 60). Income still counts as income.
+   */
+  notDeductible: boolean
 }
 
 export type TaxWarning =
@@ -93,6 +99,8 @@ export type TaxWarning =
   | { kind: 'double-count'; transactionId: string; conceptIds: string[] }
   /** Mappings for concepts the year's list does not have. Kept, never dropped. */
   | { kind: 'needs-review'; conceptIds: string[] }
+  /** Mapped deductions or exemptions that give nothing for the saved profile under any regime. */
+  | { kind: 'not-deductible'; conceptIds: ConceptId[] }
 
 export type TaxOverview = {
   taxYear: TaxYear
@@ -205,6 +213,7 @@ export function computeTaxOverview(input: OverviewInput): TaxOverview {
       wrongFlow: matched.wrongFlow,
       transfersExcluded: matched.transfersExcluded,
       cap: null,
+      notDeductible: concept?.cap ? capFor(concept, profile, 'old')?.kind === 'none' : false,
     }
   })
 
@@ -255,12 +264,18 @@ function buildWarnings(concepts: ConceptTotal[], profile: TaxProfile): TaxWarnin
   const intent = profile.regimeIntent
   if (intent !== 'old') {
     // Deductions and exemptions the new regime does not give, on concepts the person has set up.
+    // Skips concepts the old regime would not give either: that is the profile, not the regime.
     const conceptIds = concepts
-      .filter((t) => t.status !== 'not-mapped' && t.concept?.cap)
+      .filter((t) => t.status !== 'not-mapped' && t.concept?.cap && !t.notDeductible)
       .filter((t) => !t.concept!.cap!.regimes.includes('new'))
       .map((t) => t.concept!.id)
     if (conceptIds.length > 0) warnings.push({ kind: 'regime', regimeIntent: intent, conceptIds })
   }
+  // Income concepts are left out: the money still counts as income, there is just no deduction on it.
+  const notDeductible = concepts
+    .filter((t) => t.status !== 'not-mapped' && t.notDeductible && t.concept?.group !== 'income')
+    .map((t) => t.concept!.id)
+  if (notDeductible.length > 0) warnings.push({ kind: 'not-deductible', conceptIds: notDeductible })
   for (const total of concepts) {
     if (total.concept && total.wrongFlow.transactionIds.length > 0) {
       warnings.push({
