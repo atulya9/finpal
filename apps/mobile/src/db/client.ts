@@ -11,6 +11,7 @@ import {
   MIGRATION_26_SQL,
   MIGRATION_27_SQL,
   MIGRATION_28_SQL,
+  MIGRATION_29_SQL,
   SCHEMA_SQL,
   SCHEMA_VERSION,
   SEED_CASH_ACCOUNT,
@@ -256,6 +257,11 @@ async function migrationV28(db: SQLiteDatabase): Promise<void> {
   await backfillManualEdits(db)
 }
 
+/** v29: tax concept mappings and the one-row tax profile. */
+async function migrationV29(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(MIGRATION_29_SQL)
+}
+
 /**
  * Ordered schema changes after the v20 baseline. MIGRATIONS[i] upgrades
  * user_version BASELINE_SCHEMA_VERSION + i to BASELINE_SCHEMA_VERSION + i + 1.
@@ -270,6 +276,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migrationV26,
   migrationV27,
   migrationV28,
+  migrationV29,
 ]
 
 export type SchemaErrorCode = 'pre-release' | 'too-new' | 'migration-failed'

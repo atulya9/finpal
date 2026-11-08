@@ -123,7 +123,16 @@ function seed(db: DatabaseSync) {
     ) VALUES ('cafe-namaste', 'debit', 1792411200000, 'Café नमस्ते', 'cat:food', 'spend', 0, '2026-10-19');
     INSERT INTO merchant_preference_revision_labels (revision_id, label_id) VALUES (1, 'label:family');
     INSERT INTO sms_enrichments (message_id, merchant_key, result_json, applied_note, base_kind, updated_at)
-      VALUES ('sms:1', 'cafe-namaste', '{"merchant":"Café नमस्ते"}', 'Lunch 🥗', 'spend', '2026-10-19');
+      VALUES ('sms:1', 'cafe-namaste', '{"merchant":"Café नमस्ते"}', 'Lunch 🥗', 'spend', '2026-10-19');    INSERT INTO saved_filters (id, name, filter_json, position, created_at, updated_at) VALUES
+      ('filter:80c', '80C ✓', '{"version":1,"labelIds":["label:family"]}', 0, '2026-10-01', '2026-10-19');
+    INSERT INTO tax_mappings
+      (concept_id, tax_year, saved_filter_id, manual_amount_paise, manual_note, updated_at)
+    VALUES
+      ('deduction.investments', '2026-27', 'filter:80c', 2160000, 'EPF वेतन से 🏦', '2026-10-19'),
+      ('deduction.retired', '2026-27', NULL, 999999999999, NULL, '2026-10-19'),
+      ('exemption.hra-rent', '2027-28', NULL, 0, NULL, '2026-10-19');
+    UPDATE tax_profile SET age_band = 'over80', parents_age_band = 'under60', metro = 0,
+      regime_intent = 'new', rollover_year = '2026-27', updated_at = '2026-10-19';
   `)
 }
 
@@ -157,6 +166,8 @@ it.each([
           'budgets',
           'sms_messages',
           'sqlite_sequence',
+          'tax_mappings',
+          'tax_profile',
         ]),
       )
       expect(original.tables.find(({ name }) => name === 'transactions')!.rows[1]).toMatchObject({
@@ -190,6 +201,20 @@ it.each([
       writeFileSync(restoredPath, opened.contents.dbBytes)
       restored = new DatabaseSync(restoredPath)
       expect(snapshot(restored)).toEqual(original)
+      expect(
+        restored
+          .prepare(
+            'SELECT concept_id, saved_filter_id, manual_amount_paise FROM tax_mappings ORDER BY rowid',
+          )
+          .all(),
+      ).toHaveLength(3)
+      expect(
+        restored.prepare('SELECT age_band, metro, regime_intent FROM tax_profile').get(),
+      ).toEqual({
+        age_band: 'over80',
+        metro: 0,
+        regime_intent: 'new',
+      })
       expect(restored.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
       expect(restored.prepare('PRAGMA foreign_key_check').all()).toEqual([])
     } finally {
