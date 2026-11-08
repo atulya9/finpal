@@ -23,6 +23,7 @@ const seeds: Partial<Record<number, (db: SQLiteDatabase) => Promise<void>>> = {
   26: seedV26,
   27: seedV27,
   28: seedV28,
+  29: seedV29,
 }
 
 type Row = Record<string, unknown>
@@ -236,6 +237,19 @@ async function seedV28(db: SQLiteDatabase): Promise<void> {
   await seedV27(db)
 }
 
+async function seedV29(db: SQLiteDatabase): Promise<void> {
+  await seedV28(db)
+  await db.execAsync(`
+    INSERT INTO tax_mappings
+      (concept_id, tax_year, saved_filter_id, manual_amount_paise, manual_note, updated_at)
+    VALUES
+      ('deduction.investments', '2026-27', 'filter:food', 2160000, 'EPF वेतन से', '2026-10-19'),
+      ('deduction.donations', '2026-27', NULL, 500000, NULL, '2026-10-19');
+    UPDATE tax_profile SET age_band = '60to80', parents_age_band = 'over60', metro = 1,
+      regime_intent = 'old', rollover_year = '2026-27', updated_at = '2026-10-19';
+  `)
+}
+
 for (let version = BASELINE_SCHEMA_VERSION; version <= SCHEMA_VERSION; version += 1) {
   it(`keeps a seeded v${version} ledger intact when upgrading to v${SCHEMA_VERSION}`, async () => {
     const seed = seeds[version]
@@ -267,6 +281,7 @@ for (let version = BASELINE_SCHEMA_VERSION; version <= SCHEMA_VERSION; version +
         'sms_rules',
         'merchant_category_mappings',
         ...(version >= 21 ? ['saved_filters'] : []),
+        ...(version >= 29 ? ['tax_mappings', 'tax_profile'] : []),
       ]),
     )
 
@@ -305,7 +320,41 @@ it('upgrades a fresh database through every migration', async () => {
       "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'budgets_display_order'",
     ),
   ).toEqual([])
+  expect(
+    await db.getAllAsync(
+      'SELECT id, age_band, parents_age_band, metro, regime_intent, rollover_year FROM tax_profile',
+    ),
+  ).toEqual([
+    {
+      id: 1,
+      age_band: 'under60',
+      parents_age_band: 'none',
+      metro: null,
+      regime_intent: 'undecided',
+      rollover_year: null,
+    },
+  ])
+  expect(await db.getAllAsync('SELECT * FROM tax_mappings')).toEqual([])
   expect(await db.getAllAsync('PRAGMA foreign_key_check')).toEqual([])
+})
+
+it('adds tax tables to a v28 ledger and keeps the saved-filter link working', async () => {
+  const db = openDatabase()
+  await migrate(db, {}, [])
+  await migrate(db, {}, MIGRATIONS.slice(0, 28 - BASELINE_SCHEMA_VERSION))
+  await seedV28(db)
+  await migrate(db, {}, MIGRATIONS.slice(0, 29 - BASELINE_SCHEMA_VERSION))
+  expect(await userVersion(db)).toBe(29)
+  await db.execAsync('PRAGMA foreign_keys = ON')
+  await db.runAsync(
+    `INSERT INTO tax_mappings (concept_id, tax_year, saved_filter_id, updated_at)
+     VALUES ('deduction.investments', '2026-27', 'filter:food', '2026-11-08')`,
+  )
+  await db.runAsync("DELETE FROM saved_filters WHERE id = 'filter:food'")
+  expect(await db.getAllAsync('SELECT concept_id, saved_filter_id FROM tax_mappings')).toEqual([
+    { concept_id: 'deduction.investments', saved_filter_id: null },
+  ])
+  expect(await db.getAllAsync('SELECT COUNT(*) AS n FROM tax_profile')).toEqual([{ n: 1 }])
 })
 
 it('backfills v20 budget scopes into filter_json', async () => {
