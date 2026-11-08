@@ -74,6 +74,14 @@ describe('billMatchesSeries', () => {
     ).toBe(false)
   })
 
+  it('matches a statement with fewer digits only at the same bank', () => {
+    const sbi = series({ name: 'SBI Card', merchantKey: 'unnamed:SBI:0460:credit' })
+    const short = bill({ last4: '60', institution: 'sbi' })
+    expect(billMatchesSeries(sbi, short)).toBe(true)
+    expect(billMatchesSeries(sbi, { ...short, institution: 'hdfc' })).toBe(false)
+    expect(billMatchesSeries(sbi, { ...short, last4: '61' })).toBe(false)
+  })
+
   it('matches a pre-debit notice by who it pays', () => {
     const netflix = series({ name: 'Netflix', merchantKey: 'merchant:netflix' })
     const notice = bill({ kind: 'upcoming', merchant: 'NETFLIX', last4: '9212', minDuePaise: null })
@@ -130,5 +138,26 @@ describe('seriesCycles with a bill', () => {
       [bill()],
     )
     expect(nov).toMatchObject({ status: 'due', expectedPaise: 1234500 })
+  })
+})
+
+describe('several pre-debit notices for one due day', () => {
+  it('add up, one per mandate', () => {
+    const sip = series({ name: 'Indian Clearing Corpor', merchantKey: null, kind: 'transfer' })
+    const notice = bill({
+      kind: 'upcoming',
+      last4: null,
+      institution: 'hdfc',
+      merchant: 'Indian Clearing Corporation Ltd',
+      amountPaise: 1750000,
+      minDuePaise: null,
+      dueOn: '2026-11-20',
+      receivedOn: '2026-11-19',
+    })
+    const [nov] = seriesCycles(sip, [], [], [], '2026-11-01', '2026-11-30', '2026-11-19', [
+      notice,
+      { ...notice, ref: 'sms:2' },
+    ])
+    expect(nov?.expectedPaise).toBe(3500000)
   })
 })

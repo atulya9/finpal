@@ -24,15 +24,20 @@ export type BillNotice = {
   receivedOn: string
 }
 
-const CUR = String.raw`(?:rs\.?|inr|₹)\s*[:.]?\s*([\d,]+(?:\.\d{1,2})?)`
-const TOTAL_DUE = new RegExp(
-  String.raw`\b(?:total|tot\.?)\s+(?:amount\s+|amt\.?\s+|amt\s+)?(?:due|payable)\b[^\d₹]{0,12}?${CUR}`,
-  'i',
-)
-const MIN_DUE = new RegExp(
-  String.raw`\bmin(?:imum|\.)?\s*(?:amount\s+|amt\.?\s+)?(?:due|payable)\b[^\d₹]{0,12}?${CUR}`,
-  'i',
-)
+const CUR = String.raw`(?<![a-z])(?:rs\.?|inr|₹)\s*[:.]?\s*(\d[\d,]*(?:\.\d{1,2})?)`
+/** A labelled amount: the currency is optional (HSBC writes "Total due: 11014"), Axis adds "Dr." */
+const AMT = String.raw`\s*(?:is|of)?\s*[:-]?\s*(?:(?<![a-z])(?:rs\.?|inr|₹)\s*[:.]?\s*)?(?:dr\.?\s*)?(\d[\d,]*(?:\.\d{1,2})?)(?![\d,]*\s*(?:points|units|%))`
+const TOTAL_DUE: readonly RegExp[] = [
+  new RegExp(String.raw`\btotal\s+(?:amount\s+|amt\.?\s+)?(?:due|payable)\b${AMT}`, 'i'),
+  // ICICI "Total of Rs 42,557.20 or minimum of …", Axis "Total amt: INR Dr. 7398.37".
+  new RegExp(String.raw`\btotal\s+(?:of|amt\.?\s*:)${AMT}`, 'i'),
+  // Axis "statement of INR 46955 with due date …".
+  new RegExp(String.raw`\bstatement\s+of\s+${CUR}`, 'i'),
+]
+const MIN_DUE: readonly RegExp[] = [
+  new RegExp(String.raw`\bmin(?:imum|\.)?\s*(?:amount\s+|amt\.?\s+)?(?:due|payable)\b${AMT}`, 'i'),
+  new RegExp(String.raw`\bminimum\s+of${AMT}`, 'i'),
+]
 const DUE_DATE_ANCHOR =
   /\b(?:(?:payment\s+)?due\s+(?:date|by|on)|pay(?:able)?\s+(?:by|before|on\s+or\s+before)|due\s+on\s+or\s+before)\b\s*(?:is|:|-|of)?\s*/gi
 const DEBIT_NOTICE =
@@ -46,12 +51,13 @@ const DAY_MONTH = new RegExp(
   String.raw`^(\d{1,2})(?:st|nd|rd|th)?[-\s.]*(${MONTH_WORD})[a-z]*\b(?![-\s./]*\d)`,
   'i',
 )
+/** Card or account digits: "XX8006", "ending 8124", ICICI's "XX790", SBI Card's "XX60". */
 const LAST4 =
-  /\b(?:card|a\/c|ac|acct|account)\b\s*(?:no\.?|number)?\s*(?:ending\s*(?:with|in)?\s*)?:?\s*[xX*•.]*\s*(\d{4})\b/i
+  /\b(?:card|a\/c|ac|acct|account)\b\s*(?:no\.?|number)?\s*(?:ending\s*(?:with|in)?\s*)?:?\s*(?:[xX*•.]+\s*(\d{2,4})|(\d{3,4}))\b/i
 const TOWARDS =
   /\b(?:towards|to|for)\s+([A-Za-z][A-Za-z0-9 .&'*-]{1,40}?)(?=\s+(?:for|via|on|with|from|by|under|will|is|has|using|towards|umn|umrn|ref|mandate|subscription|autopay)\b|\s*[.,;:(]|\s+(?:rs|inr|₹)|$)/i
 const GENERIC_MERCHANT =
-  /^(?:your|you|the|a|an|upi|mandate|autopay|account|a\/c|ac|be|debit|payment|bill|card|emi)\b/i
+  /^(?:rs|inr|your|you|the|a|an|upi|mandate|autopay|account|a\/c|ac|be|debit|payment|bill|card|emi)\b/i
 
 function pad(n: number): string {
   return String(n).padStart(2, '0')
@@ -105,8 +111,13 @@ function plausibleDue(received: string, due: string): boolean {
   return gap >= -1 && gap <= 62
 }
 
-function amountOf(match: RegExpExecArray | null): number | null {
-  return match?.[1] ? rupeeTextToPaise(match[1]) : null
+function amountOf(text: string, patterns: readonly RegExp[]): number | null {
+  for (const pattern of patterns) {
+    const raw = pattern.exec(text)?.[1]
+    const paise = raw ? rupeeTextToPaise(raw) : null
+    if (paise != null) return paise
+  }
+  return null
 }
 
 function merchantOf(text: string): string | null {
@@ -131,13 +142,14 @@ export function parseBillNotice(input: {
   if (!text || NOT_A_BILL.test(text)) return null
   const received = localDay(input.receivedAt)
   const institution = classifySender(input.sender).iconKey ?? null
-  const last4 = LAST4.exec(text)?.[1] ?? null
+  const digits = LAST4.exec(text)
+  const last4 = digits?.[1] ?? digits?.[2] ?? null
 
-  const total = amountOf(TOTAL_DUE.exec(text))
+  const total = amountOf(text, TOTAL_DUE)
   if (total != null) {
     const dueOn = anchoredDate(text, DUE_DATE_ANCHOR, received)
     if (!dueOn || !plausibleDue(received, dueOn)) return null
-    const min = amountOf(MIN_DUE.exec(text))
+    const min = amountOf(text, MIN_DUE)
     return {
       kind: 'card_bill',
       last4,
@@ -151,7 +163,7 @@ export function parseBillNotice(input: {
   }
 
   if (!DEBIT_NOTICE.test(text)) return null
-  const amount = amountOf(new RegExp(CUR, 'i').exec(text))
+  const amount = amountOf(text, [new RegExp(CUR, 'i')])
   if (amount == null) return null
   const dueOn = anchoredDate(text, DATE_ANCHOR, received)
   if (!dueOn || !plausibleDue(received, dueOn)) return null

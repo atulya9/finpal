@@ -63,7 +63,110 @@ describe('parseBillNotice: card statements', () => {
   })
 })
 
+describe('parseBillNotice: statement wording seen in real texts', () => {
+  it('reads HSBC with no rupee sign', () => {
+    expect(
+      parse(
+        'HSBC Credit Card ending 1234 : Total due: 9010, minimum due: 100.50; pay by 16-Nov-26. Payment modes- https://example.in/x. Ignore if paid.',
+        'VA-HSBCIM-S',
+      ),
+    ).toMatchObject({
+      last4: '1234',
+      institution: 'hsbc',
+      amountPaise: 901000,
+      minDuePaise: 10050,
+      dueOn: '2026-11-16',
+    })
+  })
+
+  it('reads ICICI "Total of … or minimum of … is due by"', () => {
+    expect(
+      parse(
+        'ICICI Bank Credit Card XX1111 Statement is sent to ab****@example.com. Total of Rs 42,000.50 or minimum of Rs 2,100.00 is due by 19-NOV-26.',
+        'JX-ICICIT-S',
+      ),
+    ).toMatchObject({
+      last4: '1111',
+      amountPaise: 4200050,
+      minDuePaise: 210000,
+      dueOn: '2026-11-19',
+    })
+  })
+
+  it('reads SBI Card, whose texts give two digits and a dated statement', () => {
+    expect(
+      parse(
+        'E-statement of SBI Credit Card ending XX42 dated 01/11/2026 has been mailed. If not received, SMS ENRS to 5676791. Total Amt Due Rs 1500; Min Amt Due Rs 75; Payable by 21/11/2026. Click https://example.in to pay your bill',
+        'BP-MYSBIC-S',
+      ),
+    ).toMatchObject({
+      last4: '42',
+      institution: 'sbi',
+      amountPaise: 150000,
+      minDuePaise: 7500,
+      dueOn: '2026-11-21',
+    })
+  })
+
+  it('reads Axis "Total amt: INR Dr." and skips a credit balance', () => {
+    expect(
+      parse(
+        'Statement for your Axis Bank Credit Card no. XX2222 has been generated.\nDue on: 21-11-26\nTotal amt: INR  Dr. 7398.37\nMin amt due: INR  Dr. 148.00\nTo pay, visit example.in',
+        'AX-AXISBK-S',
+      ),
+    ).toMatchObject({ last4: '2222', amountPaise: 739837, minDuePaise: 14800, dueOn: '2026-11-21' })
+    expect(
+      parse(
+        'Your statement for Axis Bank Credit Card no. XX2222 is generated.\nDue on: 21-11-26\nTotal amt: INR  Cr. 47.48\nMin amt due: INR   0.00',
+        'AX-AXISBK-S',
+      ),
+    ).toBeNull()
+  })
+
+  it('skips a refund that revises the total', () => {
+    expect(
+      parse(
+        'SHOP refund of Rs 984.00 credited to ICICI Bank Credit Card XX1111 on 02-NOV-26. Revised total due Rs 1,000.25, minimum due Rs 50.00',
+      ),
+    ).toBeNull()
+  })
+})
+
 describe('parseBillNotice: pre-debit notices', () => {
+  it('reads the HDFC e-mandate, ICICI autopay and Paytm wording', () => {
+    expect(
+      parse(
+        'E-Mandate!\nRs.17500.00 will be deducted on 20/11/26, 00:00:00\nFor Indian Clearing Corporation Ltd mandate\nUMN abc@yespay\nMaintain Balance -HDFC Bank',
+        'JM-HDFCBK-S',
+      ),
+    ).toMatchObject({
+      merchant: 'Indian Clearing Corporation Ltd',
+      amountPaise: 1750000,
+      dueOn: '2026-11-20',
+    })
+    expect(
+      parse(
+        'ICICI Bank SAVINGS Account XX123 will be debited for Rs 1694.07 on 16-Nov-26 towards Autopay for OpenAI LLC, UPI Mandate, Unique Mandate Number abc@okicici',
+        'AX-ICICIT-T',
+      ),
+    ).toMatchObject({
+      last4: '123',
+      merchant: 'OpenAI LLC',
+      amountPaise: 169407,
+      dueOn: '2026-11-16',
+    })
+    expect(
+      parse(
+        'Your upcoming automatic payment set for Policybazaar Insurance Brokers, Rs.1781 will be debited from your account on 04-11-2026. https://example.in :PPBL',
+        'AXPAYTMB',
+      ),
+    ).toMatchObject({
+      merchant: 'Policybazaar Insurance Brokers',
+      amountPaise: 178100,
+      dueOn: '2026-11-04',
+    })
+  })
+
   it('reads a UPI autopay notice', () => {
     expect(
       parse(

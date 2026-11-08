@@ -49,11 +49,25 @@ export function billMatchesSeries(series: RecurringSeries, bill: BillText): bool
   if (series.direction !== 'debit') return false
   const name = normalized(series.name)
   const key = (series.merchantKey ?? '').toLocaleLowerCase()
-  const namesLast4 = (last4: string) =>
-    key.split(':').includes(last4) || new RegExp(`(?<!\\d)${last4}(?!\\d)`).test(name)
+  // A text may give fewer digits than the bill ("XX60" for card 0460): then the bank must match too.
+  const namesLast4 = (last4: string) => {
+    const groups = [...`${key} ${name}`.matchAll(/\d{2,}/g)].map((m) => m[0])
+    if (last4.length >= 4) return groups.includes(last4)
+    return (
+      !!bill.institution &&
+      `${key} ${name}`.includes(bill.institution) &&
+      groups.some((group) => group.length >= 3 && group.endsWith(last4))
+    )
+  }
   if (bill.kind === 'card_bill') {
     if (bill.last4 && namesLast4(bill.last4)) return true
-    return !!bill.institution && name.includes(bill.institution) && /\bcard\b/.test(name)
+    // A card bill with no digits in its name or key: the bank and "card" are enough.
+    return (
+      !/\d{2,}/.test(`${key} ${name}`) &&
+      !!bill.institution &&
+      name.includes(bill.institution) &&
+      /\bcard\b/.test(name)
+    )
   }
   if (bill.merchant) {
     const merchant = normalized(bill.merchant)
@@ -143,7 +157,16 @@ export function seriesCycles(
     if (best < 0 || bestGap > half) continue
     const due = dues[best]!
     const current = billFor.get(due)
-    if (!current || current.receivedOn <= bill.receivedOn) billFor.set(due, bill)
+    if (!current || current.receivedOn < bill.receivedOn) billFor.set(due, bill)
+    else if (
+      current.kind === 'upcoming' &&
+      bill.kind === 'upcoming' &&
+      current.receivedOn === bill.receivedOn &&
+      current.ref !== bill.ref
+    ) {
+      // Each mandate sends its own notice: several SIPs on one day add up.
+      billFor.set(due, { ...current, amountPaise: current.amountPaise + bill.amountPaise })
+    }
   }
 
   // Before the series existed and before its first payment, an unpaid cycle is not overdue:
