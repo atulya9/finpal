@@ -934,12 +934,15 @@ export function ActivityScreen({
       const key = direction < 0 ? previousKey : nextKey
       if (key == null) return null
       const entry = readMonthEntry(monthCache, key)
-      const title = monthCursorTitle(shiftMonthCursor(monthCursor, direction))
+      const month = shiftMonthCursor(monthCursor, direction)
+      const title = monthCursorTitle(month)
       const live = budgetViewedMonthForKey(key) == null
       return (
         <MonthPagePreview
           rangeKey={key}
           title={title}
+          month={month}
+          refreshKey={refreshKey}
           rows={entry?.rows ?? null}
           filters={filters}
           query={deferredQuery}
@@ -968,6 +971,7 @@ export function ActivityScreen({
       nextKey,
       previousKey,
       memoryView,
+      refreshKey,
       selecting,
       showHint,
       showTourLink,

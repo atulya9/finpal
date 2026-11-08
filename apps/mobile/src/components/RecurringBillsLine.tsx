@@ -1,15 +1,50 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
-import { loadRecurringMonth, today } from '../db/recurring'
+import { useFocusEffect } from '@react-navigation/native'
+import { loadRecurringMonth, recurringRevision, today } from '../db/recurring'
 import { formatPaiseAsInr } from '../format'
-import { recurringMonth, recurringMonthLine } from '../recurring'
+import { recurringMonth, recurringMonthLine, shiftMonth } from '../recurring'
 import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 
 type Line = NonNullable<ReturnType<typeof recurringMonthLine>> & { duePaise: number }
 
-/** One tappable line on Activity: "Bills: 5 of 7 paid · ₹6,840 due ›". Nothing when no bills. */
+/** Lines by month, for one ledger refresh and recurring revision. Lets a swiped-to month paint at once. */
+const cache = { key: '', lines: new Map<string, Line | null>() }
+
+function cacheFor(refreshKey: number): Map<string, Line | null> {
+  const key = `${refreshKey}:${recurringRevision()}:${today()}`
+  if (cache.key !== key) {
+    cache.key = key
+    cache.lines = new Map()
+  }
+  return cache.lines
+}
+
+async function loadLine(month: string, refreshKey: number): Promise<Line | null> {
+  const lines = cacheFor(refreshKey)
+  if (lines.has(month)) return lines.get(month) ?? null
+  const data = await loadRecurringMonth(month)
+  let line: Line | null = null
+  if (data.series.length > 0) {
+    const summary = recurringMonth(data, month, today())
+    const next = recurringMonthLine(summary)
+    line = next ? { ...next, duePaise: summary.duePaise } : null
+  }
+  cacheFor(refreshKey).set(month, line)
+  return line
+}
+
+/** The cached line for a month, or undefined when it has not been loaded. */
+function peekLine(month: string, refreshKey: number): Line | null | undefined {
+  return cacheFor(refreshKey).get(month)
+}
+
+/**
+ * One tappable line on Activity: "Bills: 5 of 7 paid · ₹6,840 due ›". Nothing when no bills.
+ * Without `onPress` it is the still copy drawn on a neighbour month while swiping.
+ */
 export function RecurringBillsLine({
   month,
   refreshKey,
@@ -17,38 +52,41 @@ export function RecurringBillsLine({
 }: {
   month: string
   refreshKey: number
-  onPress: () => void
+  onPress?: () => void
 }) {
   const { colors, styles } = useThemedStyles(makeStyles)
-  const [line, setLine] = useState<Line | null>(null)
+  const [loaded, setLoaded] = useState<{ month: string; line: Line | null } | null>(null)
+  const [focusTick, setFocusTick] = useState(0)
+  useFocusEffect(useCallback(() => setFocusTick((tick) => tick + 1), []))
 
+  const interactive = onPress != null
   useEffect(() => {
+    if (!interactive) return
     let live = true
-    void loadRecurringMonth(month)
-      .then((data) => {
-        if (!live) return
-        if (data.series.length === 0) {
-          setLine(null)
-          return
-        }
-        const summary = recurringMonth(data, month, today())
-        const next = recurringMonthLine(summary)
-        setLine(next ? { ...next, duePaise: summary.duePaise } : null)
+    void loadLine(month, refreshKey)
+      .then((line) => {
+        if (live) setLoaded({ month, line })
+        // Neighbours, so a swipe paints them straight away.
+        void loadLine(shiftMonth(month, -1), refreshKey).catch(() => undefined)
+        void loadLine(shiftMonth(month, 1), refreshKey).catch(() => undefined)
       })
       .catch((error: unknown) => {
         console.warn('recurring line', error)
-        if (live) setLine(null)
+        if (live) setLoaded({ month, line: null })
       })
     return () => {
       live = false
     }
-  }, [month, refreshKey])
+  }, [month, refreshKey, focusTick, interactive])
 
+  const cached = peekLine(month, refreshKey)
+  const line = cached !== undefined ? cached : loaded?.month === month ? loaded.line : null
   if (!line) return null
   const right = line.right ? `${formatPaiseAsInr(line.duePaise)} due` : null
   return (
     <Pressable
       onPress={onPress}
+      disabled={!onPress}
       style={({ pressed }) => [
         styles.line,
         line.attention && styles.attention,
