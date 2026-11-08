@@ -2,13 +2,13 @@
 
 Private, **on-device** finance toolkit for Indian taxpayers. Calculations run in the browser; inputs can be saved locally on this device only.
 
-## Tools (FY 2026–27)
+## Tools (tax year 2026–27)
 
 | Tool                                  | Description                                                                                     |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | [Income tax](/tools/income-tax)       | Old vs new regime, Chapter VI-A deductions, ITR form suggestion                                 |
 | [Take-home salary](/tools/take-home)  | CTC → monthly in-hand (PF, ESI, professional tax, new-regime TDS)                               |
-| [HRA exemption](/tools/hra)           | §10(13A) / Rule 2A for metro and non-metro cities                                               |
+| [HRA exemption](/tools/hra)           | §10(13A) (now Sch. III (11)) / Rule 279 for metro and non-metro cities                          |
 | [Capital gains](/tools/capital-gains) | Asset-class holding periods, §111A/§112A, loss set-off, grandfathering guidance                 |
 | [FIRE calculator](/tools/fire)        | Multi-line investments & expenses (optional end dates), multiple withdrawal rates, growth chart |
 | [Step-up SIP](/tools/step-up-sip)     | Monthly SIP with annual step-up, maturity projection, year-by-year table                        |
@@ -163,7 +163,7 @@ No server-side storage of user tax data. Optional local persistence uses **local
 
 ## Disclaimer
 
-Estimates only — not tax advice. Rules are simplified sketches for FY 2026–27 (assessment year 2027–28). Always verify with a qualified professional or the Income Tax Department.
+Estimates only — not tax advice. Rules are simplified sketches for tax year 2026–27 under the Income-tax Act, 2025. Always verify with a qualified professional or the Income Tax Department.
 
 ## Contributing
 

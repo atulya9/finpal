@@ -55,7 +55,7 @@ function bucketFor(
 }
 
 /**
- * Capital gains tax sketch for FY 2026–27.
+ * Capital gains tax sketch for tax year 2026–27.
  * Aggregates multiple disposals, applies §§70/74 loss set-off, then §112A exemption.
  */
 export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreakdown {
@@ -165,10 +165,10 @@ export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreak
     'Holding periods: listed equity / equity MF — more than 12 months for LTCG; unlisted shares, property, gold/bonds/other — more than 24 months. Exactly 12/24 months is still short-term.',
   )
   notes.push(
-    'Equity (STT) rates: STCG 20% (§111A); LTCG 12.5% above ₹1.25 lakh (§112A). Non-equity: simplified STCG 20% / LTCG 12.5% (no 112A exemption).',
+    'Equity (STT) rates: STCG 20% (§111A, now s.196); LTCG 12.5% above ₹1.25 lakh (§112A, now s.198). Non-equity: simplified STCG 20% / LTCG 12.5% (no §112A exemption).',
   )
   notes.push(
-    'Loss set-off (§§70/74): short-term losses against any capital gain; long-term losses only against LTCG. Order: STCL→STCG, then LTCG; LTCL→LTCG. Non-equity LTCG absorbs losses before §112A equity LTCG.',
+    'Loss set-off (§§70/74, now s.108 / s.111): short-term losses against any capital gain; long-term losses only against LTCG. Order: STCL→STCG, then LTCG; LTCL→LTCG. Non-equity LTCG absorbs losses before §112A equity LTCG.',
   )
   notes.push(
     'Non-equity STCG (property, unlisted shares, debt MFs) is taxed at slab rates in law. This tool has no other income, so it shows a flat 20% sketch; send gains to the income tax calculator to tax it at your slab rate.',
@@ -177,10 +177,10 @@ export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreak
     'Debt/non-equity MF units acquired on/after 1 Apr 2023 are always short-term (Finance Act 2023). Uncheck the flag for older units to use the 24-month test.',
   )
   notes.push(
-    '§112A grandfathering: if listed equity / equity MF was bought before 1 Feb 2018 and is long-term, enter Cost as tax COA under §55(2)(ac) — max(actual cost, min(31 Jan 2018 FMV/NAV, sale)), usually from your broker CG report. This tool does not fetch market prices.',
+    '§112A grandfathering: if listed equity / equity MF was bought before 1 Feb 2018 and is long-term, enter Cost as tax COA under §55(2)(ac) (now s.90(7)) — max(actual cost, min(31 Jan 2018 FMV/NAV, sale)), usually from your broker CG report. This tool does not fetch market prices.',
   )
   notes.push(
-    'Indexation (legacy) and surcharge are not modelled. Unabsorbed losses may be carried forward up to 8 years under §74 (not scheduled here).',
+    'Indexation (legacy) and surcharge are not modelled. Unabsorbed losses may be carried forward up to 8 years under §74 (now s.111); this tool does not schedule them.',
   )
   if (otherEquityLtcg > 0) {
     notes.push(

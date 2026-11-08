@@ -11,7 +11,7 @@ Guidance for coding agents (and humans) working in this repository.
 - Calculations and the ledger stay on the user’s device. No backend for user financial data.
 - Optional website persistence is **localStorage on this device** — never invent a server API for tax/loan/FIRE inputs.
 - Estimates only — not tax, legal, or lending advice. UI copy should stay modest (planning sketches, not bank quotes).
-- Tax rules and examples are aimed at **FY 2026–27** (assessment year 2027–28) unless the task says otherwise.
+- Tax rules and examples are aimed at **tax year 2026–27** (1 Apr 2026 – 31 Mar 2027), the first year under the Income-tax Act, 2025, unless the task says otherwise. The 2025 Act replaced "previous year" / "assessment year" with "tax year".
 - Production website: **https://finpal.site** (Cloudflare Worker with static assets, Workers Builds; config in root `wrangler.toml`).
 
 ## Stack
@@ -141,8 +141,10 @@ Mirror an existing tool of similar complexity (e.g. `loan-emi`, `step-up-sip`, `
 ### Privacy and copy
 
 - Never add analytics that send form values off-device without an explicit product decision.
-- Disclaimers: estimates, FY scope, not professional advice.
+- Disclaimers: estimates, tax-year scope, not professional advice. Every result shows an "Estimate, not … advice" line linking to `/methodology`: `ResultHero` renders it from its required `toolId` prop (add the tool to `RESULT_DISCLAIMER` in `apps/web/src/lib/methodology.ts`); a result without `ResultHero` uses `ResultDisclaimer`. Assumptions and out-of-scope items for all tools live on `/methodology` (same file).
 - Prefer plain Indian-finance language (EMI, LTCG, §80C, metro HRA) over vague global jargon.
+- Body copy says "tax year 2026–27", not FY / AY. SEO titles and meta descriptions (`seoTitle`, `seoDescription`, `SITE_DESCRIPTION`, `index.html`) keep "FY 2026–27" and familiar section numbers because that is what people search.
+- Cite sections as the old number with the new one: `§80C (now s.123)`, `(§74, now s.111)`; a repeat in the same string can be plain `§80C`. The map lives in `ACT_1961_TO_2025` (`packages/shared/src/taxSections.ts`), checked against the official Act text; `apps/web/src/lib/tax-sections.test.ts` fails on a pair that disagrees with it. Never guess a new number: add it to the map from the official text first.
 
 ## Git and PR workflow
 
@@ -180,7 +182,7 @@ If the user has asked agents to **stop before staging** so they can review first
 - Don’t move calculation logic into React components or storage helpers.
 - Don’t add a backend, auth, or cloud sync for calculator inputs without an explicit request.
 - Don’t force-push `main` or rewrite published history.
-- Don’t invent tax law “improvements” that contradict existing engines without tests and clear FY assumptions.
+- Don’t invent tax law “improvements” that contradict existing engines without tests and clear tax-year assumptions.
 - Don’t leave handoffs or storage keys half-wired (catalog without route, route without clear-in-settings, etc.).
 
 ## Quick reference — current tools
@@ -189,7 +191,7 @@ If the user has asked agents to **stop before staging** so they can review first
 | ---------------------- | ------------------------------------------------------------ | ------------------------------- |
 | `/tools/income-tax`    | `tax-engine`, `itr-recommender` · UI `components/income-tax` | Old/new regime, Chapter VI-A    |
 | `/tools/take-home`     | `take-home`                                                  | CTC → in-hand                   |
-| `/tools/hra`           | `hra`                                                        | §10(13A)                        |
+| `/tools/hra`           | `hra`                                                        | §10(13A) (now Sch. III (11))    |
 | `/tools/capital-gains` | `capital-gains`                                              | Asset-class CG                  |
 | `/tools/fire`          | `fire`                                                       | Multi-line investments/expenses |
 | `/tools/step-up-sip`   | `step-up-sip`                                                | SIP + step-up; handoff → FIRE   |

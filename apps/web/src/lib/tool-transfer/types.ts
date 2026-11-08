@@ -22,7 +22,7 @@ export const HANDOFF_PATHS: ReadonlyArray<{ source: ToolId; target: ToolId; what
   {
     source: 'hra',
     target: 'income-tax',
-    what: 'HRA / rent / Rule 2A salary → exemptions; basic+DA → 80CCD(2) base',
+    what: 'HRA / rent / Rule 279 salary → exemptions; basic+DA → §80CCD(2) base',
   },
   {
     source: 'capital-gains',
@@ -32,7 +32,7 @@ export const HANDOFF_PATHS: ReadonlyArray<{ source: ToolId; target: ToolId; what
   {
     source: 'take-home',
     target: 'income-tax',
-    what: 'CTC, age, PT, employer NPS → salary & 80CCD(2)',
+    what: 'CTC, age, PT, employer NPS → salary & §80CCD(2)',
   },
   {
     source: 'step-up-sip',

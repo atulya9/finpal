@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import { METHODOLOGY_PATH } from '@/lib/methodology'
 import { getToolContent } from '@/tools/content'
 import type { ToolId } from '@/tools/registry'
 
@@ -68,7 +70,15 @@ export function ToolExplainer({ toolId }: { toolId: ToolId }) {
         </div>
       </div>
 
-      <p className="max-w-3xl text-xs text-muted-foreground">{content.disclaimer}</p>
+      <p className="max-w-3xl text-xs text-muted-foreground">
+        {content.disclaimer}{' '}
+        <Link
+          to={METHODOLOGY_PATH}
+          className="font-medium text-foreground/80 underline underline-offset-4 hover:text-foreground"
+        >
+          Assumptions and limits
+        </Link>
+      </p>
     </section>
   )
 }

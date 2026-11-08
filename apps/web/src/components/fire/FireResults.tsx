@@ -23,6 +23,7 @@ export function FireResultSummary({
 
       {hasPlan ? (
         <ResultHero
+          toolId="fire"
           badge="Estimate"
           badgeIcon={Flame}
           label={result.earliestYearsToFire != null ? 'Earliest target reached' : 'FIRE targets'}

@@ -102,7 +102,7 @@ export function HomePage() {
             </p>
           </div>
           <span className="rounded-full border border-border px-3 py-1 text-[11px] font-medium whitespace-nowrap text-muted-foreground">
-            FY 2026–27 · estimates
+            Tax year 2026–27 · estimates
           </span>
         </div>
 

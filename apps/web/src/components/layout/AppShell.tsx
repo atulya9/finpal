@@ -80,6 +80,13 @@ export function AppShell() {
         <NavLink to="/privacy" className="underline-offset-4 hover:text-foreground hover:underline">
           Privacy
         </NavLink>
+        {' · '}
+        <NavLink
+          to="/methodology"
+          className="underline-offset-4 hover:text-foreground hover:underline"
+        >
+          How Finpal estimates
+        </NavLink>
       </footer>
     </div>
   )

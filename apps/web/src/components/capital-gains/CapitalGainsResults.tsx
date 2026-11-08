@@ -9,8 +9,8 @@ import { cn } from '@/lib/utils'
 import type { CapitalGainsFormValues } from './schema'
 
 const BUCKET_LABELS = {
-  equityStcg: 'Equity STCG (111A)',
-  equityLtcg: 'Equity LTCG (112A)',
+  equityStcg: 'Equity STCG (§111A, now s.196)',
+  equityLtcg: 'Equity LTCG (§112A, now s.198)',
   otherStcg: 'Non-equity STCG',
   otherLtcg: 'Non-equity LTCG',
 } as const
@@ -29,6 +29,7 @@ export function CapitalGainsResultSummary({
 
       {hasActivity ? (
         <ResultHero
+          toolId="capital-gains"
           badge="Estimate"
           badgeIcon={TrendingUp}
           label="Estimated CG tax (incl. cess)"
@@ -39,7 +40,7 @@ export function CapitalGainsResultSummary({
             </>
           }
           stats={[
-            { label: '112A taxable', value: formatInr(result.equityLtcgTaxable) },
+            { label: '§112A taxable', value: formatInr(result.equityLtcgTaxable) },
             { label: 'Exemption used', value: formatInr(result.equityLtcgExemptionUsed) },
           ]}
         >
@@ -74,11 +75,13 @@ export function CapitalGainsResultDetails({
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Taxable gains (after set-off)</CardTitle>
-            <CardDescription>Gross gains reduced by STCL / LTCL under §§70/74</CardDescription>
+            <CardDescription>
+              Gross gains reduced by STCL / LTCL under §§70/74 (now s.108 / s.111)
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-1.5 text-sm">
             <Row
-              label="Equity STCG (§111A)"
+              label="Equity STCG (§111A, now s.196)"
               value={formatInr(result.equityStcg)}
               hint={
                 result.grossEquityStcg !== result.equityStcg
@@ -87,7 +90,7 @@ export function CapitalGainsResultDetails({
               }
             />
             <Row
-              label="Equity LTCG (§112A pool)"
+              label="Equity LTCG (§112A pool, now s.198)"
               value={formatInr(result.equityLtcg)}
               hint={
                 result.grossEquityLtcg + values.otherEquityLtcgThisYear !== result.equityLtcg

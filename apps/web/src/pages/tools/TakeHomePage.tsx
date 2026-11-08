@@ -44,8 +44,8 @@ export function TakeHomePage() {
           description={
             <>
               Estimate monthly in-hand pay from annual CTC after PF, ESI, professional tax, and
-              income tax (FY 2026–27). Only the new tax regime is supported for TDS right now — use
-              the{' '}
+              income tax (tax year 2026–27). Only the new tax regime is supported for TDS right now
+              — use the{' '}
               <Link
                 to="/tools/income-tax"
                 className="font-medium text-primary underline-offset-4 hover:underline"
@@ -65,6 +65,7 @@ export function TakeHomePage() {
 
               {hasCtc ? (
                 <ResultHero
+                  toolId="take-home"
                   badge="Estimate"
                   badgeIcon={Wallet}
                   label="Monthly take-home"

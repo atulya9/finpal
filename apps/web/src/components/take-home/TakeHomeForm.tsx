@@ -218,8 +218,8 @@ export function TakeHomeInputsCard() {
           className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-200/90"
         >
           Only the <span className="font-semibold">new tax regime</span> is supported for TDS right
-          now. HRA exemption and most Section 80 deductions are not applied. Use the income tax
-          calculator for old regime planning.
+          now. HRA exemption and most §80 (Chapter VIII) deductions are not applied. Use the income
+          tax calculator for old regime planning.
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -266,7 +266,7 @@ export function TakeHomeInputsCard() {
             amountId="employerNpsAnnual"
             amountValue={employerNpsAnnual}
             onAmountChange={(a) => setAmountAndPercent('employerNpsAnnual', a)}
-            percentHint="% of basic · 80CCD(2)"
+            percentHint="% of basic · §80CCD(2)"
           />
           <div className="space-y-2">
             <Label htmlFor="incomeAnnual">Other income, non-salary (annual)</Label>

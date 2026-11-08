@@ -40,7 +40,7 @@ export const TOOL_META: Record<ToolId, ToolMeta> = {
     name: 'Income tax calculator',
     shortName: 'Income tax',
     description:
-      'Estimate tax under the old and new regimes, compare liability, and get an ITR form suggestion for FY 2026-27.',
+      'Estimate tax under the old and new regimes, compare liability, and get an ITR form suggestion for tax year 2026–27.',
     category: 'income',
     highlights: ['Old vs new regime', 'ITR form guide', 'On-device only'],
     seoTitle: 'Income tax calculator (India) · Finpal',
@@ -66,9 +66,9 @@ export const TOOL_META: Record<ToolId, ToolMeta> = {
     name: 'HRA exemption',
     shortName: 'HRA',
     description:
-      'Calculate house rent allowance exemption under Section 10(13A) for metro and non-metro cities.',
+      'Calculate house rent allowance exemption under §10(13A) (now Sch. III (11)) for metro and non-metro cities.',
     category: 'salary',
-    highlights: ['§10(13A) / Rule 2A', 'Metro · non-metro', 'Old regime'],
+    highlights: ['§10(13A) · Rule 279', 'Metro · non-metro', 'Old regime'],
     seoTitle: 'HRA exemption calculator (§10(13A)) · Finpal',
     seoDescription:
       'Calculate HRA exemption under Section 10(13A) / Rule 2A for metro and non-metro cities. On-device estimate for Indian salaried taxpayers.',
@@ -81,7 +81,7 @@ export const TOOL_META: Record<ToolId, ToolMeta> = {
     description:
       'Estimate ST/LT capital gains by asset class — equity, MFs, property, gold, and debt funds.',
     category: 'investments',
-    highlights: ['§111A · §112A', 'Loss set-off', 'FY 2026–27'],
+    highlights: ['§111A · §112A', 'Loss set-off', 'Tax year 2026–27'],
     seoTitle: 'Capital gains calculator (India) · Finpal',
     seoDescription:
       'Estimate STCG/LTCG by asset class — equity, mutual funds, property, gold, and debt. §111A/§112A sketches and loss set-off. On-device for FY 2026–27.',
@@ -131,9 +131,9 @@ export const TOOL_META: Record<ToolId, ToolMeta> = {
     name: 'Advance tax',
     shortName: 'Advance tax',
     description:
-      'Plan quarterly advance tax instalments so you avoid interest under Sections 234B and 234C.',
+      'Plan quarterly advance tax instalments so you avoid interest under §234B (now s.424) and §234C (now s.425).',
     category: 'compliance',
-    highlights: ['15% · 45% · 75% · 100%', '§234B · §234C sketch', 'FY 2026–27'],
+    highlights: ['15% · 45% · 75% · 100%', '§234B · §234C sketch', 'Tax year 2026–27'],
     seoTitle: 'Advance tax calculator (234B / 234C) · Finpal',
     seoDescription:
       'Plan quarterly advance tax instalments (15% · 45% · 75% · 100%) with a sketch of §234B and §234C interest. FY 2026–27, on-device only.',

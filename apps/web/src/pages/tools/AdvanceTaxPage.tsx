@@ -62,9 +62,9 @@ export function AdvanceTaxPage() {
           title="Advance tax"
           description={
             <>
-              Plan quarterly advance tax for FY {result.financialYear} (AY {result.assessmentYear}).
-              See instalments and a line-by-line interest estimate under Sections 234B and 234C. Get
-              a tax figure from the{' '}
+              Plan quarterly advance tax for tax year {result.financialYear}. See instalments and a
+              line-by-line interest estimate under §234B (now s.424) and §234C (now s.425). Get a
+              tax figure from the{' '}
               <Link
                 to="/tools/income-tax"
                 className="font-medium text-primary underline-offset-4 hover:underline"

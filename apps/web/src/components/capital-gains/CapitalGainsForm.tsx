@@ -65,7 +65,7 @@ export function CapitalGainsInputsCard() {
         <div>
           <CardTitle className="text-base">Disposals</CardTitle>
           <CardDescription className="mt-1">
-            FY 2026–27 · pick the asset class so holding period matches the law
+            Tax year 2026–27 · pick the asset class so holding period matches the law
           </CardDescription>
         </div>
         <Button
@@ -157,21 +157,21 @@ export function CapitalGainsInputsCard() {
             <Label htmlFor="otherEquityLtcgThisYear">Other equity LTCG this year (optional)</Label>
             <MoneyField control={control} name="otherEquityLtcgThisYear" />
             <p className="text-xs text-muted-foreground">
-              §112A pool + set-off with equity / equity-MF LTCG above.
+              §112A (now s.198) pool + set-off with equity / equity-MF LTCG above.
             </p>
           </div>
           <div className="grid gap-2">
             <Label htmlFor="broughtForwardStcl">Brought-forward STCL (optional)</Label>
             <MoneyField control={control} name="broughtForwardStcl" />
             <p className="text-xs text-muted-foreground">
-              Prior-year short-term loss (§74) — against any capital gain.
+              Prior-year short-term loss (§74, now s.111) — against any capital gain.
             </p>
           </div>
           <div className="grid gap-2">
             <Label htmlFor="broughtForwardLtcl">Brought-forward LTCL (optional)</Label>
             <MoneyField control={control} name="broughtForwardLtcl" />
             <p className="text-xs text-muted-foreground">
-              Prior-year long-term loss (§74) — against LTCG only.
+              Prior-year long-term loss (§74, now s.111) — against LTCG only.
             </p>
           </div>
         </div>

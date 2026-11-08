@@ -142,9 +142,13 @@ describe('2026-27 concept list', () => {
     expect(groups.get('deposit-interest-senior')).toBe(0.5 * LAKH)
   })
 
-  it('records the year-level verification gaps', () => {
-    expect(TAX_YEAR_2026_27_UNVERIFIED.length).toBeGreaterThan(0)
-    expect(concept('exemption.hra-rent').unverified.length).toBeGreaterThan(0)
+  it('has no open verification gaps after the Finance Act / Rules 2026 recheck', () => {
+    expect(TAX_YEAR_2026_27_UNVERIFIED).toEqual([])
+    const hra = concept('exemption.hra-rent')
+    expect(hra.unverified).toEqual([])
+    expect(hra.sources.some((s) => s.doc === 'rules-2026' && s.ref.startsWith('Rule 279'))).toBe(
+      true,
+    )
   })
 })
 
