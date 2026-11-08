@@ -43,7 +43,9 @@ export const DB_NAME = 'finpal.db'
  * tax concept for one tax year at a saved filter (ON DELETE SET NULL: deleting the filter
  * leaves the mapping "not mapped") plus a manual amount. tax_profile is a one-row table
  * (id = 1, seeded by the migration) holding age bands, metro and regime intent, and
- * rollover_year: the newest tax year mappings were rolled into (src/db/taxMappings.ts).
+ * rollover_year: the newest tax year mappings were rolled into; setup_year: the newest
+ * tax year that has had mappings, the floor for the next rollover's source
+ * (src/db/taxMappings.ts). manual_amount_paise is capped at ₹1,000 crore.
  *
  * Timestamps: ledger tables (categories, labels, accounts, transactions, budgets,
  * saved_filters, sms_rules, merchant_preference_revisions.created_at,
@@ -331,7 +333,8 @@ CREATE TABLE tax_mappings (
   concept_id          TEXT NOT NULL,
   tax_year            TEXT NOT NULL,
   saved_filter_id     TEXT REFERENCES saved_filters(id) ON DELETE SET NULL,
-  manual_amount_paise INTEGER NOT NULL DEFAULT 0 CHECK (manual_amount_paise >= 0),
+  manual_amount_paise INTEGER NOT NULL DEFAULT 0
+                      CHECK (manual_amount_paise BETWEEN 0 AND 1000000000000),
   manual_note         TEXT,
   updated_at          TEXT NOT NULL,
   PRIMARY KEY (concept_id, tax_year)
@@ -347,6 +350,7 @@ CREATE TABLE tax_profile (
   regime_intent    TEXT NOT NULL DEFAULT 'undecided'
                    CHECK (regime_intent IN ('new', 'old', 'undecided')),
   rollover_year    TEXT,
+  setup_year       TEXT,
   updated_at       TEXT NOT NULL
 );
 INSERT INTO tax_profile (id, updated_at) VALUES (1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));

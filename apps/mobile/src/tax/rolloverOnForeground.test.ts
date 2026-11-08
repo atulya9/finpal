@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   listeners: [] as ((state: string) => void)[],
   remove: vi.fn(),
   restoring: false,
+  tracked: 0,
 }))
 
 vi.mock('react-native', () => ({
@@ -17,6 +18,10 @@ vi.mock('react-native', () => ({
 vi.mock('../db/client', () => ({
   isMigrating: () => false,
   isRestoring: () => mocks.restoring,
+  trackDbWork: <T>(fn: () => Promise<T>) => {
+    mocks.tracked += 1
+    return fn()
+  },
 }))
 vi.mock('../db/taxMappings', () => ({ rolloverTaxMappings: vi.fn() }))
 
@@ -30,6 +35,7 @@ beforeEach(() => {
   mocks.listeners = []
   mocks.remove.mockClear()
   mocks.restoring = false
+  mocks.tracked = 0
 })
 
 describe('startTaxRolloverOnForeground', () => {
@@ -41,6 +47,7 @@ describe('startTaxRolloverOnForeground', () => {
     expect(run).not.toHaveBeenCalled()
     emit('active')
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1))
+    expect(mocks.tracked).toBe(1) // inside trackDbWork, so a restore waits for it
     await new Promise((resolve) => setTimeout(resolve, 0)) // let the first run settle
     emit('active')
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2))

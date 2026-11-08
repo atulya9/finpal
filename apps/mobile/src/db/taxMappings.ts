@@ -205,9 +205,31 @@ export async function saveTaxMapping(input: TaxMappingInput): Promise<TaxMapping
       next.manualNote,
       next.updatedAt,
     )
+    // Up to the year last rolled into (the current one, after boot): a mapping saved for a
+    // later year must not hide the current one from its own rollover.
+    await raiseSetupYear(txn, input.taxYear, { upToRolloverYear: true })
     saved = next
   })
   return saved!
+}
+
+/**
+ * Record that `year` has had mappings: later rollovers never copy from a year before it.
+ * Tax-year strings ('2026-27') sort correctly as text.
+ */
+async function raiseSetupYear(
+  txn: SQLiteDatabase,
+  year: TaxYear,
+  { upToRolloverYear = false } = {},
+): Promise<void> {
+  await txn.runAsync(
+    `UPDATE tax_profile SET setup_year = ?1
+     WHERE id = 1
+       AND (setup_year IS NULL OR setup_year < ?1)
+       AND (?2 = 0 OR (rollover_year IS NOT NULL AND ?1 <= rollover_year))`,
+    year,
+    upToRolloverYear ? 1 : 0,
+  )
 }
 
 /** Remove a mapping entirely (works for rows kept for review, too). */
@@ -231,8 +253,9 @@ export type RolloverResult = {
 }
 
 /**
- * Once per tax year, on the first open on or after 1 April: copy the previous rollover
- * year's mappings (on the very first run, the newest earlier year's) into the current year. Existing rows for the new year are kept as
+ * Once per tax year, on the first open on or after 1 April: copy the newest earlier
+ * year's mappings into the current year, never reaching past `setup_year` (the newest
+ * year that has had mappings), so a cleared year stays cleared. Existing rows for the new year are kept as
  * they are. The saved filter and note carry over; the manual amount starts at zero,
  * because it is money for a specific year. Returns null when it already ran this year.
  */
@@ -247,25 +270,25 @@ async function rolloverInTransaction(
 ): Promise<RolloverResult | null> {
   let result: RolloverResult | null = null
   await db.withExclusiveTransactionAsync(async (txn) => {
-    const state = await txn.getFirstAsync<{ rollover_year: string | null }>(
-      'SELECT rollover_year FROM tax_profile WHERE id = 1',
-    )
+    const state = await txn.getFirstAsync<{
+      rollover_year: string | null
+      setup_year: string | null
+    }>('SELECT rollover_year, setup_year FROM tax_profile WHERE id = 1')
     const done = state?.rollover_year
-    const lastRolled = done && isTaxYear(done) ? done : null
-    if (lastRolled && compareTaxYears(lastRolled, current) >= 0) return
+    if (done && isTaxYear(done) && compareTaxYears(done, current) >= 0) return
 
-    // After a first rollover, copy from exactly the year it last ran for, even when that
-    // year is now empty: a year the person cleared stays cleared, and older years never
-    // come back. Only the very first run searches for the newest earlier year.
-    let fromYear: TaxYear | null = lastRolled
-    if (!lastRolled) {
-      const years = await txn.getAllAsync<{ tax_year: string }>(
-        'SELECT DISTINCT tax_year FROM tax_mappings',
-      )
-      for (const { tax_year: year } of years) {
-        if (!isTaxYear(year) || compareTaxYears(year, current) >= 0) continue
-        if (fromYear === null || compareTaxYears(year, fromYear) > 0) fromYear = year
-      }
+    // Source: the newest earlier year with mappings, but never older than `setup_year`.
+    // A year that was set up and later cleared stays cleared (older years don't come
+    // back); a year rolled into with nothing to copy, and never mapped, sets no floor.
+    const floor = state?.setup_year && isTaxYear(state.setup_year) ? state.setup_year : null
+    const years = await txn.getAllAsync<{ tax_year: string }>(
+      'SELECT DISTINCT tax_year FROM tax_mappings',
+    )
+    let fromYear: TaxYear | null = null
+    for (const { tax_year: year } of years) {
+      if (!isTaxYear(year) || compareTaxYears(year, current) >= 0) continue
+      if (floor && compareTaxYears(year, floor) < 0) continue
+      if (fromYear === null || compareTaxYears(year, fromYear) > 0) fromYear = year
     }
 
     const copied: string[] = []
@@ -294,12 +317,17 @@ async function rolloverInTransaction(
         copied.push(row.concept_id)
       }
     }
+    const hasRows = await txn.getFirstAsync(
+      'SELECT 1 FROM tax_mappings WHERE tax_year = ?',
+      current,
+    )
     await txn.runAsync(
       `INSERT INTO tax_profile (id, rollover_year, updated_at) VALUES (1, ?, ?)
        ON CONFLICT (id) DO UPDATE SET rollover_year = excluded.rollover_year`,
       current,
       nowIso(),
     )
+    if (hasRows) await raiseSetupYear(txn, current)
     const known = new Set<string>(conceptListFor(current).concepts.map((c) => c.id))
     result = {
       taxYear: current,

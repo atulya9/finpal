@@ -83,8 +83,8 @@ export type ConceptTotal = {
   transfersExcluded: RowSet
   cap: CapUsage | null
   /**
-   * The concept has a cap, but its old-regime limit for this profile is `none`, so no
-   * regime gives anything (e.g. parents' health insurance with no parents set, or the
+   * The concept has a cap, but its limit for this profile is `none` in every regime the
+   * cap lists, so no regime gives anything (e.g. parents' health insurance with no parents set, or the
    * senior-citizen interest deduction for someone under 60). Income still counts as income.
    */
   notDeductible: boolean
@@ -213,7 +213,9 @@ export function computeTaxOverview(input: OverviewInput): TaxOverview {
       wrongFlow: matched.wrongFlow,
       transfersExcluded: matched.transfersExcluded,
       cap: null,
-      notDeductible: concept?.cap ? capFor(concept, profile, 'old')?.kind === 'none' : false,
+      notDeductible: concept?.cap
+        ? concept.cap.regimes.every((r) => capFor(concept, profile, r)?.kind === 'none')
+        : false,
     }
   })
 

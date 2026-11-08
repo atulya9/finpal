@@ -213,6 +213,12 @@ describe('tax mappings', () => {
         "INSERT INTO tax_mappings (concept_id, tax_year, manual_amount_paise, updated_at) VALUES ('x', '2026-27', -5, 'now')",
       ),
     ).toThrow()
+    // The cap is in the schema too, so a restored database can't carry a larger amount.
+    expect(() =>
+      sqlite.exec(
+        "INSERT INTO tax_mappings (concept_id, tax_year, manual_amount_paise, updated_at) VALUES ('x', '2026-27', 1000000000001, 'now')",
+      ),
+    ).toThrow()
   })
 
   it('becomes not mapped when its saved filter is deleted', async () => {
@@ -396,9 +402,39 @@ describe('year rollover', () => {
       await deleteTaxMapping(m.conceptId, '2027-28')
     }
     const result = await rolloverTaxMappings(new Date(2028, 3, 1))
-    expect(result).toEqual({ taxYear: '2028-29', fromYear: '2027-28', copied: [], needsReview: [] })
+    expect(result).toEqual({ taxYear: '2028-29', fromYear: null, copied: [], needsReview: [] })
     expect(await loadTaxMappings('2028-29')).toEqual([])
     expect(rows('SELECT rollover_year FROM tax_profile')).toEqual([{ rollover_year: '2028-29' }])
+  })
+
+  it('keeps last year for someone who upgraded after April and only mapped last year', async () => {
+    // First boot on v29 in May 2027: nothing to copy, 2027-28 is never mapped.
+    expect(await rolloverTaxMappings(new Date(2027, 4, 10))).toMatchObject({
+      taxYear: '2027-28',
+      fromYear: null,
+      copied: [],
+    })
+    // Filing season: they set up FY 2026-27 only.
+    await mapLastYear()
+    const result = await rolloverTaxMappings(new Date(2028, 3, 1))
+    expect(result).toMatchObject({ taxYear: '2028-29', fromYear: '2026-27' })
+    expect((await loadTaxMappings('2028-29')).map((m) => m.conceptId)).toEqual([
+      'deduction.investments',
+      'deduction.retired',
+      'exemption.hra-rent',
+    ])
+  })
+
+  it('keeps a year cleared after mapping it by hand, too', async () => {
+    await rolloverTaxMappings(new Date(2027, 4, 10)) // 2027-28, nothing copied
+    await mapLastYear() // 2026-27
+    await saveTaxMapping({ conceptId: 'income.salary', taxYear: '2027-28' })
+    await deleteTaxMapping('income.salary', '2027-28')
+    expect(await rolloverTaxMappings(new Date(2028, 3, 1))).toMatchObject({
+      fromYear: null,
+      copied: [],
+    })
+    expect(await loadTaxMappings('2028-29')).toEqual([])
   })
 
   it('is safe to call on every foreground: repeat runs change nothing', async () => {

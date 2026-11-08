@@ -1,5 +1,5 @@
 import { AppState } from 'react-native'
-import { isMigrating, isRestoring } from '../db/client'
+import { isMigrating, isRestoring, trackDbWork } from '../db/client'
 import { rolloverTaxMappings } from '../db/taxMappings'
 
 /**
@@ -16,7 +16,9 @@ export function startTaxRolloverOnForeground(
   const subscription = AppState.addEventListener('change', (state) => {
     if (state !== 'active' || running || isRestoring() || isMigrating()) return
     running = true
-    run()
+    // Tracked so a restore's waitForDbIdle waits for it (returning from the restore file
+    // picker or Google sign-in fires 'active').
+    trackDbWork(run)
       .catch(onError)
       .finally(() => {
         running = false

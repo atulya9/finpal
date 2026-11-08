@@ -129,7 +129,7 @@ function seed(db: DatabaseSync) {
       (concept_id, tax_year, saved_filter_id, manual_amount_paise, manual_note, updated_at)
     VALUES
       ('deduction.investments', '2026-27', 'filter:80c', 2160000, 'EPF वेतन से 🏦', '2026-10-19'),
-      ('deduction.retired', '2026-27', NULL, 9876543210123, NULL, '2026-10-19'),
+      ('deduction.retired', '2026-27', NULL, 999999999999, NULL, '2026-10-19'),
       ('exemption.hra-rent', '2027-28', NULL, 0, NULL, '2026-10-19');
     UPDATE tax_profile SET age_band = 'over80', parents_age_band = 'under60', metro = 0,
       regime_intent = 'new', rollover_year = '2026-27', updated_at = '2026-10-19';
