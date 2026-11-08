@@ -14,9 +14,12 @@ import {
 import { formatPaiseAsInr } from '../format'
 import {
   cadenceLabel,
+  changeLabel,
   isTracked,
   monthOf,
   recurringMonth,
+  seriesChange,
+  seriesHistory,
   shiftMonth,
   shortDay,
   type Cycle,
@@ -51,6 +54,8 @@ export function RecurringScreen({
   const [summary, setSummary] = useState<RecurringMonth | null>(null)
   const [hasSeries, setHasSeries] = useState(true)
   const [suggestions, setSuggestions] = useState<RecurringSeries[]>([])
+  /** Series id → a few words on what changed, for bills whose screen shows a change card. */
+  const [changes, setChanges] = useState<Map<string, string>>(new Map())
 
   // Reload when coming back from the editor or a transaction.
   const [focusTick, setFocusTick] = useState(0)
@@ -63,7 +68,15 @@ export function RecurringScreen({
       if (!live) return
       setHasSeries(data.series.some(isTracked))
       setSuggestions(data.series.filter((series) => series.status === 'suggested'))
-      setSummary(recurringMonth(data, month, todayDay()))
+      const day = todayDay()
+      setSummary(recurringMonth(data, month, day))
+      const found = new Map<string, string>()
+      for (const series of data.series) {
+        if (series.status !== 'active') continue
+        const change = seriesChange(series, seriesHistory(data, series, day).cycles, day)
+        if (change) found.set(series.id, changeLabel(change))
+      }
+      setChanges(found)
     })
     return () => {
       live = false
@@ -207,6 +220,7 @@ export function RecurringScreen({
                 <CycleRow
                   key={`${row.series.id}:${row.cycle.dueOn}`}
                   row={row}
+                  note={changes.get(row.series.id)}
                   divider={i < summary.due.length - 1}
                   onPress={() => onOpenSeries(row.series.id)}
                 />
@@ -222,6 +236,7 @@ export function RecurringScreen({
                 <CycleRow
                   key={`${row.series.id}:${row.cycle.dueOn}`}
                   row={row}
+                  note={changes.get(row.series.id)}
                   divider={i < summary.paid.length - 1}
                   onPress={() => onOpenSeries(row.series.id)}
                 />
@@ -267,12 +282,15 @@ export function CycleRow({
   divider,
   onPress,
   title,
+  note,
 }: {
   row: RecurringRow
   divider: boolean
   onPress: () => void
   /** Defaults to the series name. */
   title?: string
+  /** Something to check on the bill's screen, e.g. "Amount changed". */
+  note?: string
 }) {
   const { colors, styles } = useThemedStyles(makeStyles)
   const { cycle } = row
@@ -290,7 +308,7 @@ export function CycleRow({
       onPress={onPress}
       style={({ pressed }) => [styles.row, divider && styles.divider, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={[title ?? row.series.name, statusCopy(cycle), amount]
+      accessibilityLabel={[title ?? row.series.name, statusCopy(cycle), note, amount]
         .filter(Boolean)
         .join(', ')}
     >
@@ -304,6 +322,7 @@ export function CycleRow({
           numberOfLines={1}
         >
           {statusCopy(cycle)}
+          {note ? <Text style={styles.rowNote}>{` · ${note}`}</Text> : null}
         </Text>
       </View>
       {amount ? <Text style={styles.rowAmount}>{amount}</Text> : null}
@@ -313,6 +332,7 @@ export function CycleRow({
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
+    rowNote: { color: colors.primary, fontWeight: '600' },
     safe: { flex: 1, backgroundColor: colors.background },
     header: {
       paddingHorizontal: space.lg,

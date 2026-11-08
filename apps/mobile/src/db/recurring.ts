@@ -1,5 +1,6 @@
 import {
   addDays,
+  cyclesPaidAtOldAmount,
   dayOf,
   detectRecurring,
   historyStart,
@@ -9,10 +10,12 @@ import {
   toCycleTxn,
   type AmountMode,
   type Cadence,
+  type Cycle,
   type CycleMark,
   type Day,
   type RecurringData,
   type RecurringSeries,
+  type SeriesChange,
   type SeriesLink,
   type SeriesSource,
   type SeriesStatus,
@@ -61,6 +64,7 @@ type SeriesRow = {
   status: string
   source: string
   remind_days_json: string
+  kept_changes_json: string | null
   created_at: string
   updated_at: string
 }
@@ -74,6 +78,15 @@ function parseRemindDays(json: string): number[] {
     const value: unknown = JSON.parse(json)
     if (!Array.isArray(value)) return []
     return value.filter((n): n is number => Number.isInteger(n) && n >= 0 && n <= 60)
+  } catch {
+    return []
+  }
+}
+
+function parseKept(json: string | null): string[] {
+  try {
+    const value: unknown = JSON.parse(json ?? '[]')
+    return Array.isArray(value) ? value.filter((k): k is string => typeof k === 'string') : []
   } catch {
     return []
   }
@@ -102,6 +115,7 @@ export function seriesFromRow(row: SeriesRow): RecurringSeries | null {
     ),
     source: oneOf<SeriesSource>(row.source, ['manual', 'detected', 'bill_text'], 'manual'),
     remindDays: parseRemindDays(row.remind_days_json),
+    keptChanges: parseKept(row.kept_changes_json),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -185,6 +199,7 @@ async function withHistoryStart(input: SeriesInput, seriesId?: string): Promise<
     id: seriesId ?? 'new',
     status: 'active',
     source: 'manual',
+    keptChanges: [],
     createdAt: nowIso(),
     updatedAt: nowIso(),
   }
@@ -465,4 +480,61 @@ export async function acceptSuggestion(id: string): Promise<RecurringSeries | nu
   )
   changed()
   return loadSeriesById(id)
+}
+
+/** "Keep as is" on a change card: the same change never asks again. */
+export async function keepSeriesChange(id: string, key: string): Promise<void> {
+  const series = await loadSeriesById(id)
+  if (!series || series.keptChanges.includes(key)) return
+  const db = await getDb()
+  await db.runAsync(
+    'UPDATE recurring_series SET kept_changes_json = ?, updated_at = ? WHERE id = ?',
+    JSON.stringify([...series.keptChanges, key].slice(-20)),
+    nowIso(),
+    id,
+  )
+  changed()
+}
+
+function inputOf(series: RecurringSeries): SeriesInput {
+  const { name, merchantKey, direction, kind, accountId, categoryId, cadence, every } = series
+  const { startsOn, endsOn, amountMode, amountPaise, remindDays } = series
+  return {
+    name,
+    merchantKey,
+    direction,
+    kind,
+    accountId,
+    categoryId,
+    cadence,
+    every,
+    startsOn,
+    endsOn,
+    amountMode,
+    amountPaise,
+    remindDays,
+  }
+}
+
+/**
+ * "Update" on a change card. A new amount keeps earlier full payments showing as paid; a
+ * new date moves the day of the month; a stopped bill ends.
+ */
+export async function applySeriesChange(
+  series: RecurringSeries,
+  change: SeriesChange,
+  cycles: readonly Cycle[],
+): Promise<void> {
+  if (change.kind === 'missed') {
+    await setSeriesStatus(series.id, 'ended')
+    return
+  }
+  if (change.kind === 'amount') {
+    for (const dueOn of cyclesPaidAtOldAmount(cycles, change)) {
+      await setCycleMark(series.id, dueOn, 'paid')
+    }
+    await updateSeries(series.id, { ...inputOf(series), amountPaise: change.toPaise })
+    return
+  }
+  await updateSeries(series.id, { ...inputOf(series), startsOn: change.latestPaidOn })
 }

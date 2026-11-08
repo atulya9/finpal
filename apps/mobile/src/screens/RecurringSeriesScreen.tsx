@@ -3,7 +3,9 @@ import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import {
+  applySeriesChange,
   deleteSeries,
+  keepSeriesChange,
   loadRecurringData,
   setCycleMark,
   setSeriesStatus,
@@ -14,8 +16,10 @@ import { formatPaiseAsInr } from '../format'
 import {
   addDays,
   cadenceLabel,
+  changeCopy,
   MONTHS,
   periodDays,
+  seriesChange,
   seriesHistory,
   splitDay,
   type Cycle,
@@ -25,7 +29,7 @@ import {
 import { font, space, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 import type { ManualTransaction } from '../types'
-import { BackButton, Card, ListRow, Section } from '../ui'
+import { BackButton, Button, Card, ListRow, Section } from '../ui'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 import { CycleRow } from './RecurringScreen'
 
@@ -107,6 +111,10 @@ export function RecurringSeriesScreen({
 
   const reload = () => setVersion((v) => v + 1)
 
+  const today = todayDay()
+  const change = series && history ? seriesChange(series, history.cycles, today) : null
+  const changeText = change ? changeCopy(change, formatPaiseAsInr) : null
+
   function openCycle(cycle: Cycle) {
     if (!series) return
     const buttons: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = []
@@ -180,6 +188,29 @@ export function RecurringSeriesScreen({
 
       {series && history ? (
         <ScrollView contentContainerStyle={styles.scroll}>
+          {change && changeText ? (
+            <Card>
+              <View style={styles.change}>
+                <Text style={styles.changeTitle}>{changeText.title}</Text>
+                <Text style={styles.sub}>{changeText.body}</Text>
+                <View style={styles.changeActions}>
+                  <Button
+                    variant="text"
+                    size="sm"
+                    label="Keep as is"
+                    onPress={() => void keepSeriesChange(series.id, change.key).then(reload)}
+                  />
+                  <Button
+                    size="sm"
+                    label={changeText.update}
+                    onPress={() =>
+                      void applySeriesChange(series, change, history.cycles).then(reload)
+                    }
+                  />
+                </View>
+              </View>
+            </Card>
+          ) : null}
           <Section title="History">
             <Card padded={false}>
               {history.cycles.length === 0 ? (
@@ -257,6 +288,14 @@ function makeStyles(colors: ThemeColors) {
     },
     heading: { fontSize: font.title, fontWeight: '700', color: colors.text },
     sub: { fontSize: font.small, color: colors.textMuted },
+    change: { gap: space.xs },
+    changeTitle: { fontSize: font.body, fontWeight: '600', color: colors.text },
+    changeActions: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      gap: space.sm,
+      marginTop: space.sm,
+    },
     scroll: { padding: space.lg, gap: space.lg, paddingBottom: space.xl },
     yearly: {
       marginTop: space.sm,

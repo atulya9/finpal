@@ -36,6 +36,8 @@ export type RecurringSeries = {
   source: SeriesSource
   /** Days before the due day to remind. Empty: no reminders. */
   remindDays: number[]
+  /** Change cards the user answered "Keep as is", e.g. `amount:64900`. */
+  keptChanges: string[]
   createdAt: string
   updatedAt: string
 }

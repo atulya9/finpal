@@ -381,6 +381,8 @@ CREATE TABLE recurring_series (
                 CHECK (status IN ('suggested', 'active', 'paused', 'ended', 'dismissed')),
   source        TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'detected', 'bill_text')),
   remind_days_json TEXT NOT NULL DEFAULT '[]',
+  -- Changes the user chose to keep as is, e.g. ["amount:64900"], so the card stays away.
+  kept_changes_json TEXT NOT NULL DEFAULT '[]',
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL
 );
