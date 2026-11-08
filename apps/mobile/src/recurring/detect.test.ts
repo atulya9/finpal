@@ -94,9 +94,10 @@ describe('detectRecurring', () => {
         today,
       ),
     ).toEqual([])
+    // Two months apart is neither monthly nor quarterly.
     expect(
       detectRecurring(
-        monthly(['2026-01-08', '2026-04-08', '2026-07-08', '2026-10-08'], 64900),
+        monthly(['2026-04-08', '2026-06-08', '2026-08-08', '2026-10-08'], 64900),
         [],
         today,
       ),
@@ -164,5 +165,78 @@ describe('investments', () => {
     expect(investmentRole(['Zerodha Coin SIP'])).toBe('investment')
     expect(investmentRole(['Netflix', 'merchant:netflix'])).toBe('bill')
     expect(investmentRole(['Coinbase'])).toBe('bill')
+  })
+})
+
+describe('other schedules', () => {
+  it('finds a quarterly bill', () => {
+    const [found] = detectRecurring(
+      monthly(['2026-01-08', '2026-04-08', '2026-07-09', '2026-10-08'], 150000),
+      [],
+      today,
+    )
+    expect(found).toMatchObject({
+      cadence: 'month',
+      every: 3,
+      startsOn: '2026-10-08',
+      amountPaise: 150000,
+    })
+  })
+
+  it('finds a yearly bill paid two years running', () => {
+    const [found] = detectRecurring(
+      monthly(['2024-09-14', '2025-09-15'], 99900, {
+        label: 'Domain renewal',
+        merchantKey: 'raw:DOMAIN',
+      }),
+      [],
+      '2026-08-20',
+    )
+    expect(found).toMatchObject({
+      cadence: 'year',
+      every: 1,
+      startsOn: '2025-09-15',
+      amountPaise: 99900,
+    })
+  })
+
+  it('finds a weekly payment on the same weekday', () => {
+    // Saturdays, with one a day late.
+    const days = [
+      '2026-09-05',
+      '2026-09-12',
+      '2026-09-20',
+      '2026-09-26',
+      '2026-10-03',
+      '2026-10-10',
+      '2026-10-17',
+    ]
+    const [found] = detectRecurring(
+      monthly(days, 50000, { label: 'Maid', merchantKey: 'raw:MAID' }),
+      [],
+      today,
+    )
+    expect(found).toMatchObject({ cadence: 'week', every: 1, amountPaise: 50000 })
+  })
+
+  it('finds SIPs: several on one day each month, plus a top-up', () => {
+    const sip = {
+      label: 'Indian Clearing Corpor',
+      merchantKey: 'raw:Indian Clearing Corpor',
+      kind: 'transfer' as const,
+    }
+    const rows = ['2026-07-20', '2026-08-20', '2026-09-21', '2026-10-20'].flatMap((day) => [
+      row(day, 1750000, sip),
+      row(day, 1750000, sip),
+      row(day, 1000000, sip),
+    ])
+    rows.push(row('2026-08-03', 5000000, sip))
+    const [found] = detectRecurring(rows, [], today)
+    expect(found).toMatchObject({
+      role: 'investment',
+      cadence: 'month',
+      every: 1,
+      amountPaise: 4500000,
+    })
   })
 })

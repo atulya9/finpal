@@ -1,6 +1,6 @@
 import type { TxPurpose } from '../types'
-import { addDays, daysBetween, daysInMonth, makeDay, splitDay } from './schedule'
-import type { CycleTxn, Day, RecurringSeries, SeriesRole } from './types'
+import { addDays, dayNumber, daysBetween, daysInMonth, makeDay, splitDay } from './schedule'
+import type { Cadence, CycleTxn, Day, RecurringSeries, SeriesRole } from './types'
 
 /** A ledger row as the detector sees it: the matcher's fields plus what a suggestion shows. */
 export type DetectTxn = CycleTxn & {
@@ -19,13 +19,13 @@ export type SeriesSuggestion = {
   categoryId: string | null
   /** SIPs and other investments are suggested as investments, not bills. */
   role: SeriesRole
-  cadence: 'month'
-  every: 1
-  /** Latest due day on the detected day of month: the series anchor. */
+  cadence: Cadence
+  every: number
+  /** Latest due day on the detected schedule: the series anchor. */
   startsOn: Day
   /** Fixed only when the last payments were the same amount. */
   amountPaise: number | null
-  /** Months with a payment on the detected day. */
+  /** Periods with a payment on the schedule. */
   hits: number
   lastPaidOn: Day
 }
@@ -36,11 +36,12 @@ const SLACK_DAYS = 3
 const MIN_HITS = 3
 /** Share of months between the first and last hit that must have one. */
 const MIN_COVERAGE = 0.75
-/** A suggestion must still be live: paid within two months (one missed month allowed). */
+/** A monthly suggestion must still be live: paid within two months (one missed month allowed). */
 const MAX_SILENCE = 62
 /** Same amount means within this share of each other (rounding, small fees). */
 const SAME_AMOUNT = 0.02
-const LOOKBACK_DAYS = 400
+/** Two years and a bit, so a yearly bill paid twice can be found. */
+const LOOKBACK_DAYS = 800
 
 /**
  * Who an investment is paid to: the clearing corporation behind Zerodha Coin and other MF
@@ -156,11 +157,111 @@ function sameAmount(amounts: readonly number[]): boolean {
   return max > 0 && (max - min) / max <= SAME_AMOUNT
 }
 
+type Pattern = {
+  cadence: Cadence
+  every: number
+  /** Latest due day on the pattern: the series anchor. */
+  anchor: Day
+  hits: number
+  hitRows: DetectTxn[]
+  /** Period of a row, for adding up split payments. */
+  period: (day: Day) => number
+}
+
+/** Longest a pattern may go unpaid and still be suggested: one missed period and a bit. */
+function maxSilence(cadence: Cadence, every: number): number {
+  if (cadence === 'week') return 7 * every * 2 + 3
+  if (cadence === 'year') return 365 + 45
+  return every === 1 ? MAX_SILENCE : 31 * every + 31
+}
+
 /**
- * Monthly bills hiding in the ledger: the same merchant paid on about the same day of the
- * month, at least three months running (one gap allowed per four), and paid recently.
- * Groups with many other payments (food delivery, groceries) are left out, as are groups
- * already tracked, paused, ended or dismissed.
+ * Same day of the month, every month or every three months. An investment may be paid
+ * several times on its day (one SIP per fund) and topped up on other days.
+ */
+function monthlyPattern(rows: readonly DetectTxn[], investment: boolean): Pattern | null {
+  const fit = fitMonthly(rows)
+  if (!fit || fit.months.size < MIN_HITS) return null
+  if (!investment) {
+    // A bill is paid once a month (twice when split), with few payments on other days:
+    // a shop paid now and then, or several transfers a month, is not a bill.
+    if (fit.noise * 2 > fit.months.size) return null
+    if (fit.hitRows.length > fit.months.size * 2) return null
+  } else if (fit.noise > fit.hitRows.length) return null
+  const indexes = [...fit.months].sort((a, b) => a - b)
+  const span = indexes[indexes.length - 1]! - indexes[0]! + 1
+  const last = fit.hitRows.reduce((a, b) => (a.day > b.day ? a : b))
+  const { year, month } = splitDay(last.day)
+  const anchor = makeDay(year, month, Math.min(fit.usual, daysInMonth(year, month)))
+  const base = { cadence: 'month' as const, anchor, hits: fit.months.size, hitRows: fit.hitRows }
+  if (fit.months.size / span >= MIN_COVERAGE) return { ...base, every: 1, period: monthIndex }
+  // Every three months: each gap is three months (one missed quarter allowed).
+  const gaps = indexes.slice(1).map((index, i) => index - indexes[i]!)
+  if (gaps.every((gap) => gap === 3 || gap === 6) && gaps.filter((gap) => gap === 6).length <= 1) {
+    return { ...base, every: 3, period: (day) => Math.floor(monthIndex(day) / 3) }
+  }
+  return null
+}
+
+/** Same date each year, at least two years running. */
+function yearlyPattern(rows: readonly DetectTxn[]): Pattern | null {
+  const sorted = [...rows].sort((a, b) => a.day.localeCompare(b.day))
+  let best: DetectTxn[] = []
+  for (const row of sorted) {
+    const run = [row]
+    for (const other of sorted) {
+      const gap = daysBetween(run[run.length - 1]!.day, other.day)
+      if (gap >= 365 - SLACK_DAYS * 2 && gap <= 366 + SLACK_DAYS * 2) run.push(other)
+    }
+    if (run.length > best.length) best = run
+  }
+  if (best.length < 2 || rows.length - best.length > best.length) return null
+  const last = best[best.length - 1]!
+  return {
+    cadence: 'year',
+    every: 1,
+    anchor: last.day,
+    hits: best.length,
+    hitRows: best,
+    period: (day) => splitDay(day).year,
+  }
+}
+
+/** Same weekday most weeks, at least four weeks. */
+function weeklyPattern(rows: readonly DetectTxn[]): Pattern | null {
+  const weekOf = (day: Day) => Math.floor((dayNumber(day) + 3) / 7)
+  let best: Pattern | null = null
+  for (let weekday = 0; weekday < 7; weekday += 1) {
+    const hitRows = rows.filter((row) => {
+      const off = (((dayNumber(row.day) - weekday) % 7) + 7) % 7
+      return off <= 1 || off === 6
+    })
+    const weeks = [...new Set(hitRows.map((row) => weekOf(row.day)))].sort((a, b) => a - b)
+    if (weeks.length < 4) continue
+    const span = weeks[weeks.length - 1]! - weeks[0]! + 1
+    if (weeks.length / span < MIN_COVERAGE) continue
+    if ((rows.length - hitRows.length) * 2 > weeks.length) continue
+    if (hitRows.length > weeks.length * 2) continue
+    if (best && weeks.length <= best.hits) continue
+    const last = hitRows.reduce((a, b) => (a.day > b.day ? a : b))
+    best = {
+      cadence: 'week',
+      every: 1,
+      anchor: last.day,
+      hits: weeks.length,
+      hitRows,
+      period: weekOf,
+    }
+  }
+  return best
+}
+
+/**
+ * Bills and investments hiding in the ledger: the same payee paid on a steady schedule
+ * (monthly on about the same day, every three months, yearly, or weekly), often enough to
+ * be sure and recently enough to still be live. Groups with many other payments (food
+ * delivery, groceries) are left out, as are groups already tracked, paused, ended or
+ * dismissed.
  */
 export function detectRecurring(
   txns: readonly DetectTxn[],
@@ -183,47 +284,39 @@ export function detectRecurring(
   const out: SeriesSuggestion[] = []
   for (const [key, rows] of groups) {
     if (knownKeys.has(key) || knownNames.has(key.replace(/^name:/, ''))) continue
-    const fit = fitMonthly(rows)
-    if (!fit || fit.months.size < MIN_HITS) continue
-    const indexes = [...fit.months].sort((a, b) => a - b)
-    const span = indexes[indexes.length - 1]! - indexes[0]! + 1
-    if (fit.months.size / span < MIN_COVERAGE) continue
-    // A bill is paid once a month (twice when split), with few payments on other days:
-    // a shop paid now and then, or several transfers a month, is not a bill.
-    if (fit.noise * 2 > fit.months.size) continue
-    if (fit.hitRows.length > fit.months.size * 2) continue
-    const sorted = [...fit.hitRows].sort((a, b) => a.day.localeCompare(b.day))
-    const last = sorted[sorted.length - 1]!
-    if (daysBetween(last.day, today) > MAX_SILENCE) continue
-
-    // One amount per month (split payments add up), newest last.
-    const perMonth = new Map<number, number>()
-    for (const row of sorted) {
-      const index = monthIndex(row.day)
-      perMonth.set(index, (perMonth.get(index) ?? 0) + row.amountPaise)
-    }
-    const recent = [...perMonth.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(([, paise]) => paise)
-      .slice(-3)
-    const fixed = recent.length >= MIN_HITS && sameAmount(recent)
-
-    const { year, month } = splitDay(last.day)
-    const anchor = makeDay(year, month, Math.min(fit.usual, daysInMonth(year, month)))
     const name = suggestionName(key, rows)
     if (knownNames.has(normalized(name))) continue
+    const role = investmentRole([name, key, ...rows.slice(-3).map((row) => row.label)])
+    const pattern =
+      monthlyPattern(rows, role === 'investment') ?? yearlyPattern(rows) ?? weeklyPattern(rows)
+    if (!pattern) continue
+    const sorted = [...pattern.hitRows].sort((a, b) => a.day.localeCompare(b.day))
+    const last = sorted[sorted.length - 1]!
+    if (daysBetween(last.day, today) > maxSilence(pattern.cadence, pattern.every)) continue
+
+    // One amount per period (split payments add up), newest last.
+    const perPeriod = new Map<number, number>()
+    for (const row of sorted) {
+      const index = pattern.period(row.day)
+      perPeriod.set(index, (perPeriod.get(index) ?? 0) + row.amountPaise)
+    }
+    const amounts = [...perPeriod.entries()].sort((a, b) => a[0] - b[0]).map(([, paise]) => paise)
+    const recent = amounts.slice(-3)
+    const enough = pattern.cadence === 'year' ? 2 : MIN_HITS
+    const fixed = recent.length >= enough && sameAmount(recent)
+
     out.push({
       key,
       name,
       merchantKey: key.startsWith('name:') ? null : key,
       kind: last.kind === 'transfer' ? 'transfer' : 'spend',
       categoryId: last.categoryId,
-      role: investmentRole([name, key, ...rows.slice(-3).map((row) => row.label)]),
-      cadence: 'month',
-      every: 1,
-      startsOn: anchor,
+      role,
+      cadence: pattern.cadence,
+      every: pattern.every,
+      startsOn: pattern.anchor,
       amountPaise: fixed ? recent[recent.length - 1]! : null,
-      hits: fit.months.size,
+      hits: pattern.hits,
       lastPaidOn: last.day,
     })
   }

@@ -424,7 +424,7 @@ export function today(now = new Date()): Day {
 }
 
 /** Days of ledger the detector reads. */
-const DETECT_DAYS = 400
+const DETECT_DAYS = 800
 
 /**
  * Look for bills in the ledger and keep the suggestions as `suggested` series. New ones are
