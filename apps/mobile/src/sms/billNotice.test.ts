@@ -222,3 +222,17 @@ describe('parseSms on bill texts', () => {
     ).toEqual({ outcome: 'ignore', reason: 'upcoming' })
   })
 })
+
+describe('parseSms on investment texts', () => {
+  it('names the payer of an HDFC fund transfer credit', () => {
+    const parsed = parseSms({
+      sender: 'VD-HDFCBK-S',
+      body: 'Update! INR 3,10,569.65 deposited in HDFC Bank A/c XX1234 on 30-JAN-26 for FT- 2433325491-XXXXXXXXXX9159 - INDIAN CLEARING CORPORATION LIMITED -.Avl bal INR 3,11,099.90.',
+    })
+    expect(parsed).toMatchObject({
+      outcome: 'movement',
+      direction: 'credit',
+      merchant: 'INDIAN CLEARING CORPORATION LIMITED',
+    })
+  })
+})

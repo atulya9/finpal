@@ -1,7 +1,7 @@
 import type { TxPurpose } from '../types'
 
 /** Public merchant facts only. Personal payees and learned aliases stay in SQLite. */
-export const MERCHANT_CATALOG_VERSION = 9
+export const MERCHANT_CATALOG_VERSION = 10
 export const MERCHANT_CATALOG_REVIEWED_AT = '2026-10-22'
 
 export const ENRICHMENT_CATEGORIES = {
@@ -22,7 +22,11 @@ export type MerchantCategoryKey = keyof typeof ENRICHMENT_CATEGORIES
  * Default: whole words in the payee, or a card descriptor cut off inside the alias.
  * `words`: whole words only, never a cut-off reading. `exact`: the whole payee.
  */
-export type MerchantAlias = { value: string; mode?: 'words' | 'exact' | 'prefix' }
+/**
+ * `contains`: the alias anywhere in the payee with spaces removed, for names banks run
+ * together (`CAMSHDFCMUTUALFUND`). Only for long, unambiguous phrases.
+ */
+export type MerchantAlias = { value: string; mode?: 'words' | 'exact' | 'prefix' | 'contains' }
 export type MerchantRecord = {
   id: string
   name: string
@@ -34,6 +38,11 @@ export type MerchantRecord = {
   caution?: string
   /** Suggested transaction type, e.g. investing moves your own money rather than spending it. */
   kind?: TxPurpose
+  /**
+   * Type for money coming in. Unset: a credit stays income (a registrar's credit can be a
+   * dividend). A clearing corporation only pays back redemptions and sale proceeds.
+   */
+  creditKind?: TxPurpose
 }
 
 function merchant(
@@ -42,7 +51,7 @@ function merchant(
   category: MerchantCategoryKey | null,
   aliases: readonly (string | MerchantAlias)[],
   sources: readonly string[],
-  extra: Partial<Pick<MerchantRecord, 'role' | 'caution' | 'kind'>> = {},
+  extra: Partial<Pick<MerchantRecord, 'role' | 'caution' | 'kind' | 'creditKind'>> = {},
 ): MerchantRecord {
   return {
     id: `merchant:${id}`,
@@ -61,8 +70,10 @@ function investing(
   name: string,
   aliases: readonly (string | MerchantAlias)[],
   sources: readonly string[],
+  extra: Partial<Pick<MerchantRecord, 'creditKind'>> = {},
 ): MerchantRecord {
   return merchant(id, name, 'investments', aliases, sources, {
+    ...extra,
     kind: 'transfer',
     caution: 'Investing moves your own money; change the type if this was a fee or a purchase.',
   })
@@ -630,6 +641,7 @@ export const MERCHANT_CATALOG: readonly MerchantRecord[] = [
     [
       'https://www.bseindia.com/markets/MarketInfo/DownloadAttach.aspx?attachedId=5ce7c620-5aa6-4ccc-9edc-97daae6552d3&id=20250429-49',
     ],
+    { creditKind: 'transfer' },
   ),
   // Payment services and wallets name the rail, not the purchase.
   merchant('paytm', 'Paytm', null, ['paytm', 'one97 communications'], ['https://paytm.com/'], {
@@ -732,12 +744,20 @@ export const MERCHANT_CATALOG: readonly MerchantRecord[] = [
     'NSE Clearing',
     ['nse clearing', { value: 'nsccl', mode: 'exact' }],
     ['https://www.nseindia.com/'],
+    { creditKind: 'transfer' },
   ),
   investing(
     'cams',
     'CAMS',
     ['computer age management services', { value: 'cams', mode: 'exact' }],
     ['https://www.camsonline.com/'],
+  ),
+  // Fund houses: "HDFC MUTUAL FUND", or run together by netbanking as "CAMSHDFCMUTUALFUND".
+  investing(
+    'mutual-fund',
+    'Mutual fund',
+    ['mutual fund', { value: 'mutual fund', mode: 'contains' }],
+    ['https://www.amfiindia.com/'],
   ),
   investing(
     'kfintech',

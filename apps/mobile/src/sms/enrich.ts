@@ -226,9 +226,14 @@ export function enrichSms(
       result.displayMerchant = merchant.name
       result.ruleId = `shipped.${merchant.id.replace('merchant:', '')}`
       fields.displayMerchant = evidence('catalogue', merchant.id, identity.reason)
-      // Only money going out is suggested a type: credits from a broker or registrar can be
-      // dividends or refunds, which stay income.
-      const suggested = merchant.kind && facts.direction === 'debit' ? merchant.kind : undefined
+      // Money going out takes the merchant's type. Money coming in stays income unless the
+      // merchant only ever pays back the user's own money (a clearing corporation).
+      const suggested =
+        facts.direction === 'debit'
+          ? merchant.kind
+          : facts.direction === 'credit'
+            ? merchant.creditKind
+            : undefined
       if (suggested) {
         result.kind = result.suggestedKind = suggested
         fields.kind = evidence(

@@ -197,3 +197,25 @@ describe('merchantKeyForFacts', () => {
     expect(merchantKeyForFacts({ ...unnamed, direction: null })).toBeNull()
   })
 })
+
+describe('investments', () => {
+  it('reads a fund house run together by netbanking', () => {
+    expect(resolveMerchant('CAMSHDFCMUTUALFUND via HDFC Bank NetBanking').key).toBe(
+      'merchant:mutual-fund',
+    )
+    expect(resolveMerchant('SBI MUTUAL FUND').key).toBe('merchant:mutual-fund')
+  })
+
+  it('books a clearing corporation credit as a transfer, a registrar credit as income', () => {
+    const credit = { ...facts, direction: 'credit' as const, kind: 'income' as const }
+    expect(enrichSms({ ...credit, merchant: 'INDIAN CLEARING CORPORATION LIMITED' }, []).kind).toBe(
+      'transfer',
+    )
+    expect(
+      enrichSms({ ...credit, merchant: 'COMPUTER AGE MANAGEMENT SERVICES' }, []).kind,
+    ).not.toBe('transfer')
+    expect(enrichSms({ ...facts, merchant: 'INDIAN CLEARING CORPORATION LIMITED' }, []).kind).toBe(
+      'transfer',
+    )
+  })
+})
