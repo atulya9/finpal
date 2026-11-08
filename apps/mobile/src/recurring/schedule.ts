@@ -155,3 +155,13 @@ export function shiftMonth(month: string, delta: number): string {
 export function monthOf(day: Day): string {
   return day.slice(0, 7)
 }
+
+/** The first due day on or after `today`, or the start when it is later. */
+export function nextDue(
+  series: Pick<RecurringSeries, 'cadence' | 'every' | 'startsOn' | 'endsOn'>,
+  today: Day,
+): Day {
+  if (series.startsOn >= today) return series.startsOn
+  const span = Math.ceil(periodDays(series) * 2) + 1
+  return dueDays({ ...series, endsOn: null }, today, addDays(today, span))[0] ?? series.startsOn
+}

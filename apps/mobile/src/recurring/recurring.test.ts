@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   cadenceLabel,
   dueDays,
+  historyStart,
+  nextDue,
   nthDue,
   recurringMonth,
   recurringMonthLine,
@@ -275,5 +277,67 @@ describe('seriesHistory', () => {
       ['2026-07-08', 'partial', 49900],
     ])
     expect(history.yearlyPaise).toBe(778800)
+  })
+})
+
+describe('historyStart and nextDue', () => {
+  const today = '2026-11-08'
+  const google = series({
+    name: 'Google',
+    merchantKey: 'google',
+    amountMode: 'variable',
+    amountPaise: null,
+    startsOn: '2026-12-07',
+    createdAt: '2026-11-08T10:00:00Z',
+  })
+  const paid = (days: string[]) => days.map((day) => txn(day, 1101400, { merchantKey: 'google' }))
+
+  it('walks back over earlier payments, allowing one missed cycle', () => {
+    const rows = paid(['2026-03-06', '2026-05-07', '2026-07-08', '2026-08-07', '2026-10-07'])
+    expect(historyStart(google, rows, [], today)).toBe('2026-03-07')
+  })
+
+  it('stops at two missed cycles between payments', () => {
+    const rows = paid(['2026-04-07', '2026-07-07', '2026-08-07', '2026-10-07'])
+    expect(historyStart(google, rows, [], today)).toBe('2026-07-07')
+  })
+
+  it('ignores a merchant last paid long ago', () => {
+    const rows = paid(['2026-04-07', '2026-05-07'])
+    expect(historyStart(google, rows, [], today)).toBe('2026-12-07')
+  })
+
+  it('keeps the anchor when nothing matches', () => {
+    expect(historyStart(google, [], [], today)).toBe('2026-12-07')
+  })
+
+  it('keeps a month-end anchor by starting on a long month', () => {
+    const card = { ...google, startsOn: '2026-12-31' }
+    const rows = paid(['2026-09-30', '2026-10-31', '2026-11-30'])
+    expect(historyStart(card, rows, [], '2026-12-05')).toBe('2026-08-31')
+  })
+
+  it('does not show unpaid cycles before the first payment as overdue', () => {
+    const start = { ...google, startsOn: '2026-08-31' }
+    const cycles = seriesCycles(
+      start,
+      paid(['2026-09-30', '2026-10-31']),
+      [],
+      [],
+      '2026-08-01',
+      '2026-11-30',
+      today,
+    )
+    expect(cycles.map((c) => [c.dueOn, c.status])).toEqual([
+      ['2026-09-30', 'paid'],
+      ['2026-10-31', 'paid'],
+      ['2026-11-30', 'due'],
+    ])
+  })
+
+  it('finds the next due day', () => {
+    expect(nextDue({ ...google, startsOn: '2026-03-07' }, today)).toBe('2026-12-07')
+    expect(nextDue({ ...google, startsOn: '2026-03-08' }, today)).toBe('2026-11-08')
+    expect(nextDue(google, today)).toBe('2026-12-07')
   })
 })

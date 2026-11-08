@@ -17,7 +17,7 @@ import DateTimePicker, {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { createSeries, loadSeriesById, updateSeries, type SeriesInput } from '../db/recurring'
 import { formatPaiseForInput, parseRupeesToPaise } from '../format'
-import { cadenceLabel, dayOf, splitDay, type Cadence } from '../recurring'
+import { cadenceLabel, dayOf, nextDue, splitDay, type Cadence } from '../recurring'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { BackButton, Button, Chip, DateField, SegmentedControl } from '../ui'
@@ -76,8 +76,21 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
   const [repeat, setRepeat] = useState<Repeat>(
     repeatOf(prefill.cadence ?? 'month', prefill.every ?? 1),
   )
+  // The form shows the next due day; saving walks back over earlier matching payments.
   const [startsOn, setStartsOn] = useState<Date>(() =>
-    prefill.startsOn ? toDate(prefill.startsOn) : new Date(),
+    prefill.startsOn
+      ? toDate(
+          nextDue(
+            {
+              cadence: prefill.cadence ?? 'month',
+              every: prefill.every ?? 1,
+              startsOn: prefill.startsOn,
+              endsOn: null,
+            },
+            dayOf(new Date()),
+          ),
+        )
+      : new Date(),
   )
   const [remind, setRemind] = useState<Set<number>>(new Set(prefill.remindDays ?? [1]))
   const [iosPicker, setIosPicker] = useState(false)
@@ -91,7 +104,7 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
       setName(series.name)
       setAmountText(series.amountPaise ? formatPaiseForInput(series.amountPaise) : '')
       setRepeat(repeatOf(series.cadence, series.every))
-      setStartsOn(toDate(series.startsOn))
+      setStartsOn(toDate(nextDue(series, dayOf(new Date()))))
       setRemind(new Set(series.remindDays))
       setLoaded(true)
     })

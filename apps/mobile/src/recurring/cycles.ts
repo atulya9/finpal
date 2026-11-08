@@ -1,4 +1,12 @@
-import { addDays, dayNumber, dueDays, periodDays } from './schedule'
+import {
+  addDays,
+  cyclesPerYear,
+  dayNumber,
+  dueDays,
+  nthDue,
+  periodDays,
+  splitDay,
+} from './schedule'
 import type {
   Cycle,
   CycleMark,
@@ -88,6 +96,16 @@ export function seriesCycles(
     else byDue.set(due, [row])
   }
 
+  // Before the series existed and before its first payment, an unpaid cycle is not overdue:
+  // it just was not tracked yet. This keeps a backdated start from showing a gap.
+  const created = series.createdAt.slice(0, 10)
+  const firstRow = rows.reduce<Day | null>(
+    (min, row) => (min && min < row.day ? min : row.day),
+    null,
+  )
+  const firstPaid = firstRow ? addDays(firstRow, -half) : null
+  const trackedFrom = firstPaid && firstPaid < created ? firstPaid : created
+
   const markFor = new Map<Day, CycleMark['status']>()
   for (const mark of marks) if (mark.seriesId === series.id) markFor.set(mark.dueOn, mark.status)
 
@@ -102,6 +120,7 @@ export function seriesCycles(
     )
     const expectedPaise = series.amountMode === 'fixed' ? series.amountPaise : null
     const mark = markFor.get(due)
+    if (!mark && paidRows.length === 0 && due < trackedFrom) continue
     let status: CycleStatus
     if (mark) status = mark
     else if (paidPaise > 0) {
@@ -131,4 +150,48 @@ export function cycleOwedPaise(cycle: Cycle): number {
   if (cycle.status === 'paid' || cycle.status === 'skipped') return 0
   if (cycle.expectedPaise == null) return 0
   return Math.max(0, cycle.expectedPaise - cycle.paidPaise)
+}
+
+/** How far back a new series looks for earlier payments. */
+const HISTORY_YEARS = 3
+
+/**
+ * The first due day for a series anchored on `series.startsOn`: walks back cycle by cycle
+ * while payments keep matching (one missed cycle allowed between payments), so a bill added today still
+ * shows the months it was already paid. Keeps the anchor's day of month where it can.
+ */
+export function historyStart(
+  series: RecurringSeries,
+  txns: readonly CycleTxn[],
+  links: readonly SeriesLink[],
+  today: Day,
+): Day {
+  const anchor = series.startsOn
+  const perYear = Math.round(cyclesPerYear(series))
+  const back = Math.max(1, perYear * HISTORY_YEARS)
+  const probe: RecurringSeries = { ...series, startsOn: nthDue(series, -back), endsOn: null }
+  const last = anchor < today ? today : anchor
+  const cycles = seriesCycles(probe, txns, [], links, probe.startsOn, last, last)
+    .filter((cycle) => cycle.dueOn <= last)
+    .reverse()
+  let earliest: Day | null = null
+  let misses = 0
+  for (const cycle of cycles) {
+    if (cycle.paidPaise > 0) {
+      earliest = cycle.dueOn
+      misses = 0
+    } else if (cycle.dueOn < anchor) {
+      misses += 1
+      // Up to three recent cycles may be unpaid (texts not read yet); then one gap at a time.
+      if (misses > (earliest == null ? 3 : 1)) break
+    }
+  }
+  if (earliest == null || earliest >= anchor) return anchor
+  const { date } = splitDay(anchor)
+  // A due day clamped to a short month would move the anchor; step back to one that keeps it.
+  for (let n = -1; n >= -back - 12; n -= 1) {
+    const due = nthDue(series, n)
+    if (due <= earliest && splitDay(due).date === date) return due
+  }
+  return anchor
 }

@@ -1,6 +1,7 @@
 import {
   addDays,
   dayOf,
+  historyStart,
   isDay,
   monthDays,
   toCycleTxn,
@@ -133,11 +134,45 @@ function checkInput(input: SeriesInput): void {
   }
 }
 
+/**
+ * Moves the first due day back over earlier payments that already match, so history shows
+ * them. `startsOn` from the form is any due day; it fixes the day of month or week.
+ */
+async function withHistoryStart(input: SeriesInput, seriesId?: string): Promise<SeriesInput> {
+  const db = await getDb()
+  const now = today()
+  const links = seriesId
+    ? (
+        await db.getAllAsync<{ ref: string; linked: number }>(
+          'SELECT ref, linked FROM recurring_links WHERE series_id = ?',
+          seriesId,
+        )
+      ).map((row): SeriesLink => ({ seriesId, ref: row.ref, linked: row.linked === 1 }))
+    : []
+  const last = input.startsOn > now ? input.startsOn : now
+  const rows = await loadRecurringCandidates(
+    { from: splitToDate(addDays(last, -366 * 3 - 31)), to: splitToDate(addDays(last, 1)) },
+    input.merchantKey ? [input.merchantKey] : [],
+    [input.name.trim()],
+    links.filter((link) => link.linked).map((link) => link.ref),
+  )
+  const series: RecurringSeries = {
+    ...input,
+    id: seriesId ?? 'new',
+    status: 'active',
+    source: 'manual',
+    createdAt: nowIso(),
+    updatedAt: nowIso(),
+  }
+  return { ...input, startsOn: historyStart(series, rows.map(toCycleTxn), links, now) }
+}
+
 export async function createSeries(
   input: SeriesInput,
   source: SeriesSource = 'manual',
 ): Promise<RecurringSeries> {
   checkInput(input)
+  input = await withHistoryStart(input)
   const db = await getDb()
   const id = newId()
   const now = nowIso()
@@ -170,6 +205,7 @@ export async function createSeries(
 
 export async function updateSeries(id: string, input: SeriesInput): Promise<RecurringSeries> {
   checkInput(input)
+  input = await withHistoryStart(input, id)
   const db = await getDb()
   await db.runAsync(
     `UPDATE recurring_series SET
