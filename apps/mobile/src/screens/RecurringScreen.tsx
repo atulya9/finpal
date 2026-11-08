@@ -4,9 +4,17 @@ import { Ionicons } from '@expo/vector-icons'
 import { useFocusEffect } from '@react-navigation/native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { monthCursorTitle } from '../activityFilters'
-import { loadRecurringMonth, today as todayDay } from '../db/recurring'
+import {
+  acceptSuggestion,
+  loadRecurringMonth,
+  refreshSuggestions,
+  setSeriesStatus,
+  today as todayDay,
+} from '../db/recurring'
 import { formatPaiseAsInr } from '../format'
 import {
+  cadenceLabel,
+  isTracked,
   monthOf,
   recurringMonth,
   shiftMonth,
@@ -14,6 +22,7 @@ import {
   type Cycle,
   type RecurringMonth,
   type RecurringRow,
+  type RecurringSeries,
 } from '../recurring'
 import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
@@ -41,6 +50,7 @@ export function RecurringScreen({
   const [month, setMonth] = useState(initialMonth ?? monthOf(todayDay()))
   const [summary, setSummary] = useState<RecurringMonth | null>(null)
   const [hasSeries, setHasSeries] = useState(true)
+  const [suggestions, setSuggestions] = useState<RecurringSeries[]>([])
 
   // Reload when coming back from the editor or a transaction.
   const [focusTick, setFocusTick] = useState(0)
@@ -51,13 +61,35 @@ export function RecurringScreen({
     let live = true
     void loadRecurringMonth(month).then((data) => {
       if (!live) return
-      setHasSeries(data.series.length > 0)
+      setHasSeries(data.series.some(isTracked))
+      setSuggestions(data.series.filter((series) => series.status === 'suggested'))
       setSummary(recurringMonth(data, month, todayDay()))
     })
     return () => {
       live = false
     }
   }, [month, refreshKey, focusTick])
+
+  // Look for new bills once per visit; the list above reloads when anything changes.
+  useEffect(() => {
+    let live = true
+    void refreshSuggestions()
+      .then((found) => {
+        if (live) setSuggestions(found)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [])
+
+  const track = useCallback((series: RecurringSeries) => {
+    void acceptSuggestion(series.id).then(() => setFocusTick((tick) => tick + 1))
+  }, [])
+  const dismiss = useCallback((series: RecurringSeries) => {
+    setSuggestions((list) => list.filter((item) => item.id !== series.id))
+    void setSeriesStatus(series.id, 'dismissed')
+  }, [])
 
   useAndroidBackPress(
     useCallback(() => {
@@ -97,7 +129,51 @@ export function RecurringScreen({
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
-        {summary && !hasSeries ? (
+        {suggestions.length > 0 ? (
+          <Section title="Looks recurring">
+            <Card padded={false}>
+              {suggestions.map((series, i) => (
+                <View
+                  key={series.id}
+                  style={[styles.suggestion, i < suggestions.length - 1 && styles.divider]}
+                >
+                  <View style={styles.rowCopy}>
+                    <Text style={styles.rowTitle} numberOfLines={1}>
+                      {series.name}
+                    </Text>
+                    <Text style={styles.rowSub} numberOfLines={1}>
+                      {[
+                        cadenceLabel(series),
+                        series.amountMode === 'fixed' && series.amountPaise != null
+                          ? formatPaiseAsInr(series.amountPaise)
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  </View>
+                  <View style={styles.suggestionActions}>
+                    <Button
+                      variant="text"
+                      size="sm"
+                      label="Not a bill"
+                      onPress={() => dismiss(series)}
+                      accessibilityLabel={`${series.name} is not a bill`}
+                    />
+                    <Button
+                      size="sm"
+                      label="Track"
+                      onPress={() => track(series)}
+                      accessibilityLabel={`Track ${series.name}`}
+                    />
+                  </View>
+                </View>
+              ))}
+            </Card>
+          </Section>
+        ) : null}
+
+        {summary && !hasSeries && suggestions.length === 0 ? (
           <Card>
             <Text style={styles.emptyTitle}>Track bills that repeat</Text>
             <Text style={styles.emptyBody}>
@@ -280,6 +356,12 @@ function makeStyles(colors: ThemeColors) {
       alignItems: 'center',
       gap: space.md,
     },
+    suggestion: {
+      paddingHorizontal: space.lg,
+      paddingVertical: space.md,
+      gap: space.sm,
+    },
+    suggestionActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.sm },
     divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
     pressed: { opacity: opacity.pressed },
     rowCopy: { flex: 1, gap: space.xxs },

@@ -8,7 +8,11 @@ import { recurringMonth, recurringMonthLine, shiftMonth } from '../recurring'
 import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
 
-type Line = NonNullable<ReturnType<typeof recurringMonthLine>> & { duePaise: number }
+type Line = NonNullable<ReturnType<typeof recurringMonthLine>> & {
+  duePaise: number
+  /** Only suggestions so far: "Recurring: 3 found". */
+  found?: boolean
+}
 
 /** Lines by month, for one ledger refresh and recurring revision. Lets a swiped-to month paint at once. */
 const cache = { key: '', lines: new Map<string, Line | null>() }
@@ -30,7 +34,18 @@ async function loadLine(month: string, refreshKey: number): Promise<Line | null>
   if (data.series.length > 0) {
     const summary = recurringMonth(data, month, today())
     const next = recurringMonthLine(summary)
-    line = next ? { ...next, duePaise: summary.duePaise } : null
+    const suggested = data.series.filter((series) => series.status === 'suggested').length
+    line = next
+      ? { ...next, duePaise: summary.duePaise }
+      : suggested > 0
+        ? {
+            left: `Recurring: ${suggested} found`,
+            right: null,
+            attention: false,
+            duePaise: 0,
+            found: true,
+          }
+        : null
   }
   cacheFor(refreshKey).set(month, line)
   return line
@@ -98,7 +113,9 @@ export function RecurringBillsLine({
     >
       <View style={styles.left}>
         <Ionicons
-          name={line.attention ? 'alert-circle-outline' : 'repeat'}
+          name={
+            line.attention ? 'alert-circle-outline' : line.found ? 'sparkles-outline' : 'repeat'
+          }
           size={18}
           color={line.attention ? colors.danger : colors.primary}
         />

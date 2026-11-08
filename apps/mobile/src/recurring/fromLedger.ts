@@ -1,4 +1,6 @@
 import type { ManualTransaction } from '../types'
+import { purposeOf } from '../txnKind'
+import type { DetectTxn } from './detect'
 import { dayOf } from './schedule'
 import type { CycleTxn } from './types'
 
@@ -15,5 +17,15 @@ export function toCycleTxn(txn: ManualTransaction): CycleTxn {
     accountId: txn.accountId,
     counterpartyAccountId: txn.counterpartyAccountId,
     counts: !txn.ignored && txn.confirmed !== false,
+  }
+}
+
+/** The detector's view: the matcher's fields plus the title and kind a suggestion shows. */
+export function toDetectTxn(txn: ManualTransaction): DetectTxn {
+  return {
+    ...toCycleTxn(txn),
+    label: txn.note.trim() || txn.enrichment?.merchantName || txn.merchant || '',
+    kind: purposeOf(txn),
+    categoryId: txn.categoryId,
   }
 }

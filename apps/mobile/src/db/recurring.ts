@@ -1,7 +1,9 @@
 import {
   addDays,
   dayOf,
+  detectRecurring,
   historyStart,
+  toDetectTxn,
   isDay,
   monthDays,
   toCycleTxn,
@@ -17,7 +19,7 @@ import {
 } from '../recurring'
 import type { TxDirection, TxPurpose } from '../types'
 import { getDb } from './client'
-import { loadRecurringCandidates } from './transactions'
+import { loadRecurringCandidates, loadTransactions } from './transactions'
 import { newId, nowIso } from './util'
 
 let revision = 0
@@ -368,4 +370,99 @@ function splitToDate(day: Day): Date {
 
 export function today(now = new Date()): Day {
   return dayOf(now)
+}
+
+/** Days of ledger the detector reads. */
+const DETECT_DAYS = 400
+
+/**
+ * Look for bills in the ledger and keep the suggestions as `suggested` series. New ones are
+ * added; suggestions no longer detected are dropped. Tracked, paused, ended and dismissed
+ * series are never suggested again.
+ */
+export async function refreshSuggestions(now = new Date()): Promise<RecurringSeries[]> {
+  const day = today(now)
+  const existing = await loadSeries()
+  const rows = await loadTransactions({
+    from: splitToDate(addDays(day, -DETECT_DAYS)),
+    to: splitToDate(addDays(day, 1)),
+  })
+  const others = existing.filter((series) => series.status !== 'suggested')
+  const found = detectRecurring(rows.map(toDetectTxn), others, day)
+  const db = await getDb()
+  const keyOf = (series: Pick<RecurringSeries, 'merchantKey' | 'name'>) =>
+    series.merchantKey ?? `name:${series.name.trim().toLocaleLowerCase()}`
+  const wanted = new Set(found.map(keyOf))
+  const kept = new Map(
+    existing
+      .filter((series) => series.status === 'suggested')
+      .map((series) => [keyOf(series), series]),
+  )
+  let touched = false
+  for (const [key, series] of kept) {
+    if (!wanted.has(key)) {
+      await db.runAsync(
+        "DELETE FROM recurring_series WHERE id = ? AND status = 'suggested'",
+        series.id,
+      )
+      touched = true
+    }
+  }
+  const now_ = nowIso()
+  for (const item of found) {
+    const current = kept.get(keyOf(item))
+    if (current) {
+      // Keep the suggestion current: amounts and the last month move on.
+      await db.runAsync(
+        `UPDATE recurring_series SET starts_on = ?, amount_mode = ?, amount_paise = ?, updated_at = ?
+         WHERE id = ? AND status = 'suggested'`,
+        item.startsOn,
+        item.amountPaise != null ? 'fixed' : 'variable',
+        item.amountPaise,
+        now_,
+        current.id,
+      )
+      continue
+    }
+    await db.runAsync(
+      `INSERT INTO recurring_series
+        (id, name, merchant_key, direction, kind, account_id, category_id, cadence, every,
+         starts_on, ends_on, amount_mode, amount_paise, status, source, remind_days_json,
+         created_at, updated_at)
+       VALUES (?, ?, ?, 'debit', ?, NULL, ?, ?, ?, ?, NULL, ?, ?, 'suggested', 'detected', ?, ?, ?)`,
+      newId(),
+      item.name,
+      item.merchantKey,
+      item.kind,
+      item.categoryId,
+      item.cadence,
+      item.every,
+      item.startsOn,
+      item.amountPaise != null ? 'fixed' : 'variable',
+      item.amountPaise,
+      JSON.stringify([1]),
+      now_,
+      now_,
+    )
+    touched = true
+  }
+  if (touched) changed()
+  return (await loadSeries()).filter((series) => series.status === 'suggested')
+}
+
+/** Track a suggestion: it becomes active and its history reaches back over earlier payments. */
+export async function acceptSuggestion(id: string): Promise<RecurringSeries | null> {
+  const series = await loadSeriesById(id)
+  if (!series || series.status !== 'suggested') return series
+  const { startsOn } = await withHistoryStart(series, id)
+  const db = await getDb()
+  await db.runAsync(
+    "UPDATE recurring_series SET status = 'active', starts_on = ?, created_at = ?, updated_at = ? WHERE id = ?",
+    startsOn,
+    nowIso(),
+    nowIso(),
+    id,
+  )
+  changed()
+  return loadSeriesById(id)
 }
