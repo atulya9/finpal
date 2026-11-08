@@ -378,3 +378,35 @@ describe('recurringMonth with investments', () => {
     expect(month.investedPaise).toBe(1000000)
   })
 })
+
+describe('an SMS reload', () => {
+  it('keeps hand links, keep-outs and marks: they are keyed by message, not row id', () => {
+    const rent = series({
+      id: 'rec:rent',
+      name: 'Rent',
+      merchantKey: null,
+      startsOn: '2026-01-05',
+      amountPaise: 2500000,
+    })
+    const before = [
+      txn('2026-09-05', 2500000, { ref: 'sms:a', note: 'UPI to landlord' }),
+      txn('2026-10-04', 2500000, { ref: 'sms:b', note: 'Rent' }),
+    ]
+    const links = [
+      { seriesId: rent.id, ref: 'sms:a', linked: true },
+      { seriesId: rent.id, ref: 'sms:b', linked: false },
+    ]
+    const marks = [{ seriesId: rent.id, dueOn: '2026-10-05', status: 'paid' as const }]
+    // The reload rebuilds every SMS row with a new id; the message ids stay.
+    const after = before.map((row, i) => ({ ...row, id: `tx:new-${i}` }))
+    const run = (txns: CycleTxn[]) =>
+      seriesCycles(rent, txns, marks, links, '2026-09-01', '2026-10-31', '2026-11-01').map(
+        (cycle) => [cycle.dueOn, cycle.status, cycle.paidPaise, cycle.marked],
+      )
+    expect(run(after)).toEqual(run(before))
+    expect(run(after)).toEqual([
+      ['2026-09-05', 'paid', 2500000, false],
+      ['2026-10-05', 'paid', 0, true],
+    ])
+  })
+})

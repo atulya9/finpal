@@ -30,7 +30,7 @@ import {
 } from '../recurring'
 import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
-import { BackButton, Button, Card, Section } from '../ui'
+import { BackButton, Button, Card, ListRow, Section } from '../ui'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 type Props = {
@@ -57,6 +57,8 @@ export function RecurringScreen({
   const [suggestions, setSuggestions] = useState<RecurringSeries[]>([])
   /** Series id → a few words on what changed, for bills whose screen shows a change card. */
   const [changes, setChanges] = useState<Map<string, string>>(new Map())
+  /** Every tracked series, so a paused or stopped one can be found in any month. */
+  const [allSeries, setAllSeries] = useState<RecurringSeries[]>([])
 
   // Reload when coming back from the editor or a transaction.
   const [focusTick, setFocusTick] = useState(0)
@@ -68,6 +70,7 @@ export function RecurringScreen({
     void loadRecurringMonth(month).then((data) => {
       if (!live) return
       setHasSeries(data.series.some(isTracked))
+      setAllSeries(sortForList(data.series.filter(isTracked)))
       setSuggestions(data.series.filter((series) => series.status === 'suggested'))
       const day = todayDay()
       setSummary(recurringMonth(data, month, day))
@@ -266,6 +269,29 @@ export function RecurringScreen({
             ) : null}
           </Section>
         ) : null}
+
+        {allSeries.length > 0 ? (
+          <Section title="All recurring">
+            <Card padded={false}>
+              {allSeries.map((series, i) => (
+                <ListRow
+                  key={series.id}
+                  title={series.name}
+                  subtitle={seriesSummary(series)}
+                  value={
+                    series.status === 'paused'
+                      ? 'Paused'
+                      : series.status === 'ended'
+                        ? 'Stopped'
+                        : undefined
+                  }
+                  divider={i < allSeries.length - 1}
+                  onPress={() => onOpenSeries(series.id)}
+                />
+              ))}
+            </Card>
+          </Section>
+        ) : null}
       </ScrollView>
 
       <View style={styles.footer}>
@@ -273,6 +299,35 @@ export function RecurringScreen({
       </View>
     </SafeAreaView>
   )
+}
+
+const STATUS_ORDER: Record<RecurringSeries['status'], number> = {
+  active: 0,
+  paused: 1,
+  ended: 2,
+  suggested: 3,
+  dismissed: 4,
+}
+
+/** Active first, then paused, then stopped; by name within each. */
+function sortForList(list: readonly RecurringSeries[]): RecurringSeries[] {
+  return [...list].sort(
+    (a, b) =>
+      STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
+  )
+}
+
+function seriesSummary(series: RecurringSeries): string {
+  return [
+    series.role === 'investment' ? 'Investment' : null,
+    cadenceLabel(series),
+    series.amountMode === 'fixed' && series.amountPaise != null
+      ? formatPaiseAsInr(series.amountPaise)
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 function statusCopy(cycle: Cycle): string {
