@@ -11,8 +11,10 @@ import {
   setSeriesStatus,
   today as todayDay,
 } from '../db/recurring'
+import { loadAccountRecords } from '../db/accounts'
+import { changeContext } from '../db/recurring'
 import { loadTransactionById } from '../db/transactions'
-import { formatPaiseAsInr } from '../format'
+import { formatAccountShort, formatPaiseAsInr } from '../format'
 import {
   addDays,
   cadenceLabel,
@@ -22,6 +24,7 @@ import {
   seriesChange,
   seriesHistory,
   splitDay,
+  type ChangeContext,
   type Cycle,
   type RecurringSeries,
   type SeriesHistory,
@@ -76,6 +79,8 @@ export function RecurringSeriesScreen({
   const [history, setHistory] = useState<SeriesHistory | null>(null)
   const [missing, setMissing] = useState(false)
   const [version, setVersion] = useState(0)
+  const [context, setContext] = useState<ChangeContext>({})
+  const [accountNames, setAccountNames] = useState<Map<string, string>>(new Map())
 
   // Reload when coming back from the editor or a transaction.
   const [focusTick, setFocusTick] = useState(0)
@@ -98,6 +103,9 @@ export function RecurringSeriesScreen({
             if (live) setHistory(seriesHistory(wide, found, day))
           })
         } else setHistory(seriesHistory(data, found, day))
+        void changeContext(data, found, day).then((next) => {
+          if (live) setContext(next)
+        })
       }
     })
     return () => {
@@ -115,8 +123,21 @@ export function RecurringSeriesScreen({
   const reload = () => setVersion((v) => v + 1)
 
   const today = todayDay()
-  const change = series && history ? seriesChange(series, history.cycles, today) : null
-  const changeText = change ? changeCopy(change, formatPaiseAsInr) : null
+  const change = series && history ? seriesChange(series, history.cycles, today, context) : null
+  const changeText = change
+    ? changeCopy(change, formatPaiseAsInr, (id) => accountNames.get(id) ?? 'another account')
+    : null
+
+  useEffect(() => {
+    if (change?.kind !== 'account') return
+    let live = true
+    void loadAccountRecords().then((records) => {
+      if (live) setAccountNames(new Map(records.map((a) => [a.id, formatAccountShort(a)])))
+    })
+    return () => {
+      live = false
+    }
+  }, [change?.kind])
 
   function openCycle(cycle: Cycle) {
     if (!series) return

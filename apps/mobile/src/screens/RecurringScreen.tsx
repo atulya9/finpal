@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { monthCursorTitle } from '../activityFilters'
 import {
   acceptSuggestion,
+  changeContext,
   loadRecurringMonth,
   refreshSuggestions,
   setSeriesStatus,
@@ -74,13 +75,16 @@ export function RecurringScreen({
       setSuggestions(data.series.filter((series) => series.status === 'suggested'))
       const day = todayDay()
       setSummary(recurringMonth(data, month, day))
-      const found = new Map<string, string>()
-      for (const series of data.series) {
-        if (series.status !== 'active') continue
-        const change = seriesChange(series, seriesHistory(data, series, day).cycles, day)
-        if (change) found.set(series.id, changeLabel(change))
-      }
-      setChanges(found)
+      void (async () => {
+        const found = new Map<string, string>()
+        for (const series of data.series) {
+          if (series.status !== 'active') continue
+          const context = await changeContext(data, series, day)
+          const change = seriesChange(series, seriesHistory(data, series, day).cycles, day, context)
+          if (change) found.set(series.id, changeLabel(change))
+        }
+        if (live) setChanges(found)
+      })()
     })
     return () => {
       live = false
@@ -194,8 +198,7 @@ export function RecurringScreen({
           <Card>
             <Text style={styles.emptyTitle}>Track bills that repeat</Text>
             <Text style={styles.emptyBody}>
-              Add rent, subscriptions, EMIs or a card bill. Finpal matches your payments to each due
-              date and shows what is still due.
+              Rent, subscriptions, EMIs, card bills. Finpal matches payments and shows what is due.
             </Text>
           </Card>
         ) : null}

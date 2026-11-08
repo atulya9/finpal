@@ -4,6 +4,7 @@ import {
   cyclesPaidAtOldAmount,
   seriesChange,
   type Cycle,
+  type CycleTxn,
   type RecurringSeries,
 } from '.'
 
@@ -197,11 +198,99 @@ describe('changeCopy', () => {
       ),
     ).toEqual({
       title: 'Now paid around the 12th',
-      body: 'Due on the 8th, but the last two payments came later.',
+      body: 'Due on the 8th; the last two came later.',
       update: 'Move to the 12th',
     })
     expect(changeCopy({ kind: 'missed', key: 'k', count: 2, since: '2026-09-08' }, inr).title).toBe(
       'No payment seen the last 2 times',
+    )
+  })
+})
+
+function rowFor(
+  id: string,
+  day: string,
+  accountId: string | null,
+  patch: Partial<CycleTxn> = {},
+): CycleTxn {
+  return {
+    id,
+    ref: `tx:${id}`,
+    day,
+    amountPaise: 49900,
+    direction: 'debit',
+    note: '',
+    merchantKey: 'netflix',
+    accountId,
+    counterpartyAccountId: null,
+    counts: true,
+    ...patch,
+  }
+}
+
+describe('account, schedule and payee changes', () => {
+  it('sees the last two payments come from a new account', () => {
+    const cycles = ['2026-08-08', '2026-09-08', '2026-10-08', '2026-11-08'].map((day, i) => ({
+      ...paid(day, 49900),
+      txnIds: [`t${i}`],
+    }))
+    const rows = [
+      rowFor('t0', '2026-08-08', 'acct:hdfc'),
+      rowFor('t1', '2026-09-08', 'acct:hdfc'),
+      rowFor('t2', '2026-10-08', 'acct:icici'),
+      rowFor('t3', '2026-11-08', 'acct:icici'),
+    ]
+    expect(seriesChange(series(), cycles, TODAY, { rows })).toEqual({
+      kind: 'account',
+      key: 'account:acct:icici',
+      fromAccountId: 'acct:hdfc',
+      toAccountId: 'acct:icici',
+      since: '2026-10-08',
+    })
+    // A series tied to one account already says where it is paid from.
+    expect(seriesChange(series({ accountId: 'acct:hdfc' }), cycles, TODAY, { rows })).toBeNull()
+  })
+
+  it('sees a monthly bill paid yearly, ahead of the missed card', () => {
+    const rows = [
+      rowFor('a', '2024-07-08', null),
+      rowFor('b', '2025-07-09', null),
+      rowFor('c', '2026-07-08', null),
+    ]
+    const cycles = [overdue('2026-09-08'), overdue('2026-10-08')]
+    expect(seriesChange(series(), cycles, TODAY, { rows })).toEqual({
+      kind: 'cadence',
+      key: 'cadence:year:1',
+      cadence: 'year',
+      every: 1,
+      latestPaidOn: '2026-07-08',
+    })
+  })
+
+  it('asks about a new payee paid around both missed due days', () => {
+    const cycles = [paid('2026-08-08', 49900), overdue('2026-09-08'), overdue('2026-10-08')]
+    const other = { merchantKey: 'raw:NETFLIX.COM SG', label: 'NETFLIX.COM SG' }
+    const nearby = [
+      { ...rowFor('n1', '2026-09-09', null, other), label: other.label },
+      { ...rowFor('n2', '2026-10-08', null, other), label: other.label },
+      {
+        ...rowFor('n3', '2026-10-07', null, { merchantKey: 'swiggy', amountPaise: 30000 }),
+        label: 'Swiggy',
+      },
+    ]
+    expect(seriesChange(series(), cycles, '2026-10-30', { nearby })).toEqual({
+      kind: 'merchant',
+      key: 'merchant:raw:NETFLIX.COM SG',
+      merchantKey: 'raw:NETFLIX.COM SG',
+      name: 'NETFLIX.COM SG',
+    })
+    expect(
+      changeCopy(seriesChange(series(), cycles, '2026-10-30', { nearby })!, (p) => `₹${p / 100}`)
+        .title,
+    ).toBe('Same bill as "NETFLIX.COM SG"?')
+    // Only around one of the two: not enough.
+    expect(seriesChange(series(), cycles, '2026-10-30', { nearby: nearby.slice(1) })?.kind).toBe(
+      'missed',
     )
   })
 })

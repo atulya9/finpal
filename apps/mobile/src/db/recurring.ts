@@ -2,9 +2,11 @@ import {
   addDays,
   cyclesPaidAtOldAmount,
   dayOf,
+  daysBetween,
   detectRecurring,
   historyStart,
   isTracked,
+  seriesHistory,
   seriesRows,
   toDetectTxn,
   isDay,
@@ -15,6 +17,8 @@ import {
   type Cadence,
   type Cycle,
   type CycleMark,
+  type ChangeContext,
+  type CycleTxn,
   type Day,
   type RecurringData,
   type RecurringSeries,
@@ -556,7 +560,8 @@ function inputOf(series: RecurringSeries): SeriesInput {
 
 /**
  * "Update" on a change card. A new amount keeps earlier full payments showing as paid; a
- * new date moves the day of the month; a stopped bill ends.
+ * new date or schedule moves the series; a new account or payee is recorded; a stopped
+ * bill ends.
  */
 export async function applySeriesChange(
   series: RecurringSeries,
@@ -574,7 +579,45 @@ export async function applySeriesChange(
     await updateSeries(series.id, { ...inputOf(series), amountPaise: change.toPaise })
     return
   }
+  if (change.kind === 'account') {
+    await updateSeries(series.id, { ...inputOf(series), accountId: change.toAccountId })
+    return
+  }
+  if (change.kind === 'merchant') {
+    await updateSeries(series.id, { ...inputOf(series), merchantKey: change.merchantKey })
+    return
+  }
+  if (change.kind === 'cadence') {
+    await updateSeries(series.id, {
+      ...inputOf(series),
+      cadence: change.cadence,
+      every: change.every,
+      startsOn: change.latestPaidOn,
+    })
+    return
+  }
   await updateSeries(series.id, { ...inputOf(series), startsOn: change.latestPaidOn })
+}
+
+/**
+ * Debits that pay no tracked series, within five days of each of `days`, for the payee
+ * change card. Each has a payee key and the title Activity shows.
+ */
+export async function loadNearbyDebits(
+  days: readonly Day[],
+): Promise<(CycleTxn & { label: string })[]> {
+  if (days.length === 0) return []
+  const sorted = [...days].sort()
+  const rows = await loadTransactions({
+    from: splitToDate(addDays(sorted[0]!, -5)),
+    to: splitToDate(addDays(sorted[sorted.length - 1]!, 6)),
+  })
+  return rows
+    .map((row) => ({ ...toCycleTxn(row), label: toDetectTxn(row).label }))
+    .filter(
+      (row) =>
+        row.direction === 'debit' && days.some((day) => Math.abs(daysBetween(day, row.day)) <= 5),
+    )
 }
 
 /** How far back "Open in Activity" and the repeat icon look for a bill's payments. */
@@ -597,4 +640,24 @@ export async function loadSeriesPayments(
     out.set(series.id, { ids: rows.map((row) => row.id), first })
   }
   return out
+}
+
+/**
+ * What the change cards read beyond cycles: every row that pays the series, and, after two
+ * missed cycles, other debits around those due days.
+ */
+export async function changeContext(
+  data: RecurringData,
+  series: RecurringSeries,
+  today: Day,
+): Promise<ChangeContext> {
+  const rows = seriesRows(series, data.txns, data.links)
+  const past = seriesHistory(data, series, today)
+    .cycles.filter((cycle) => cycle.dueOn < today)
+    .slice(0, 2)
+  const nearby =
+    past.length === 2 && past.every((cycle) => cycle.status === 'overdue')
+      ? await loadNearbyDebits(past.map((cycle) => cycle.dueOn))
+      : []
+  return { rows, nearby }
 }
