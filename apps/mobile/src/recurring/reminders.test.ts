@@ -120,3 +120,39 @@ describe('bill reminders', () => {
     expect(id).toBeLessThan(6_000_000)
   })
 })
+
+describe('bill reminders from a statement', () => {
+  it('remind on the statement due day with the amount and minimum', () => {
+    const card = series({
+      id: 'card',
+      name: 'ICICI card',
+      merchantKey: 'unnamed:ICICI:0790:debit',
+      amountMode: 'variable',
+      amountPaise: null,
+      startsOn: '2026-01-15',
+      remindDays: [1],
+    })
+    const d: RecurringData = {
+      ...data([card]),
+      bills: [
+        {
+          ref: 'sms:1',
+          kind: 'card_bill',
+          last4: '0790',
+          institution: 'icici',
+          merchant: null,
+          amountPaise: 1234500,
+          minDuePaise: 62000,
+          dueOn: '2026-11-18',
+          receivedOn: '2026-11-01',
+        },
+      ],
+    }
+    expect(remindersOn(d, '2026-11-14', '2026-11-14')).toEqual([])
+    const [due] = remindersOn(d, '2026-11-17', '2026-11-17')
+    expect(reminderCopy(due!, false, format)).toEqual({
+      title: 'ICICI card due tomorrow',
+      body: '₹12345 · min ₹620 · Wed 18 Nov',
+    })
+  })
+})

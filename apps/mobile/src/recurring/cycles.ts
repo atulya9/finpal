@@ -8,7 +8,9 @@ import {
   splitDay,
 } from './schedule'
 import type {
+  BillText,
   Cycle,
+  CycleBill,
   CycleMark,
   CycleStatus,
   CycleTxn,
@@ -37,6 +39,33 @@ export function rowMatchesSeries(series: RecurringSeries, txn: CycleTxn): boolea
   if (series.merchantKey && txn.merchantKey === series.merchantKey) return true
   const name = normalized(series.name)
   return name !== '' && normalized(txn.note) === name
+}
+
+/**
+ * Whether a statement or pre-debit text is about this bill. A statement names the card;
+ * a pre-debit notice names who it pays, else the account it debits.
+ */
+export function billMatchesSeries(series: RecurringSeries, bill: BillText): boolean {
+  if (series.direction !== 'debit') return false
+  const name = normalized(series.name)
+  const key = (series.merchantKey ?? '').toLocaleLowerCase()
+  const namesLast4 = (last4: string) =>
+    key.split(':').includes(last4) || new RegExp(`(?<!\\d)${last4}(?!\\d)`).test(name)
+  if (bill.kind === 'card_bill') {
+    if (bill.last4 && namesLast4(bill.last4)) return true
+    return !!bill.institution && name.includes(bill.institution) && /\bcard\b/.test(name)
+  }
+  if (bill.merchant) {
+    const merchant = normalized(bill.merchant)
+    if (merchant.length < 3) return false
+    const compact = merchant.replace(/[^a-z0-9]/g, '')
+    return (
+      name.includes(merchant) ||
+      (name.length >= 3 && merchant.includes(name)) ||
+      (compact.length >= 3 && key.replace(/[^a-z0-9:]/g, '').includes(compact))
+    )
+  }
+  return !!bill.last4 && namesLast4(bill.last4)
 }
 
 /** Rows that pay this series: matched by fields or linked by hand, minus rows kept out. */
@@ -68,6 +97,7 @@ export function seriesCycles(
   from: Day,
   to: Day,
   today: Day,
+  bills: readonly BillText[] = [],
 ): Cycle[] {
   const half = Math.max(1, Math.floor(periodDays(series) / 2))
   // Due days just outside the window keep nearby payments from landing on the wrong cycle.
@@ -96,6 +126,26 @@ export function seriesCycles(
     else byDue.set(due, [row])
   }
 
+  // A statement or notice sets what its cycle costs; the latest text wins.
+  const billFor = new Map<Day, BillText>()
+  for (const bill of bills) {
+    if (!billMatchesSeries(series, bill)) continue
+    const at = dayNumber(bill.dueOn)
+    let best = -1
+    let bestGap = Infinity
+    for (let i = 0; i < dues.length; i += 1) {
+      const gap = Math.abs(dueNumbers[i]! - at)
+      if (gap < bestGap) {
+        best = i
+        bestGap = gap
+      }
+    }
+    if (best < 0 || bestGap > half) continue
+    const due = dues[best]!
+    const current = billFor.get(due)
+    if (!current || current.receivedOn <= bill.receivedOn) billFor.set(due, bill)
+  }
+
   // Before the series existed and before its first payment, an unpaid cycle is not overdue:
   // it just was not tracked yet. This keeps a backdated start from showing a gap.
   const created = series.createdAt.slice(0, 10)
@@ -118,14 +168,29 @@ export function seriesCycles(
       (latest, row) => (latest && latest > row.day ? latest : row.day),
       null,
     )
-    const expectedPaise = series.amountMode === 'fixed' ? series.amountPaise : null
+    const billText = billFor.get(due)
+    const bill: CycleBill | null = billText
+      ? {
+          totalPaise: billText.amountPaise,
+          minDuePaise: billText.minDuePaise,
+          dueOn: billText.dueOn,
+          ref: billText.ref,
+        }
+      : null
+    const expectedPaise = bill
+      ? bill.totalPaise
+      : series.amountMode === 'fixed'
+        ? series.amountPaise
+        : null
     const mark = markFor.get(due)
-    if (!mark && paidRows.length === 0 && due < trackedFrom) continue
+    if (!mark && paidRows.length === 0 && !bill && due < trackedFrom) continue
     let status: CycleStatus
     if (mark) status = mark
     else if (paidPaise > 0) {
       status =
-        series.amountMode === 'fixed' && expectedPaise && paidPaise < expectedPaise * PAID_SHARE
+        (series.amountMode === 'fixed' || bill) &&
+        expectedPaise &&
+        paidPaise < expectedPaise * PAID_SHARE
           ? 'partial'
           : 'paid'
     } else status = due < today ? 'overdue' : 'due'
@@ -139,6 +204,7 @@ export function seriesCycles(
         paidOn,
         txnIds: paidRows.map((row) => row.id),
         marked: mark != null,
+        bill,
       })
     }
   }

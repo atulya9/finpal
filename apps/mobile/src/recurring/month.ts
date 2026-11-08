@@ -41,7 +41,16 @@ export function recurringMonth(data: RecurringData, month: string, today: Day): 
   const rows: RecurringRow[] = []
   for (const series of data.series) {
     if (!isTracked(series)) continue
-    for (const cycle of seriesCycles(series, data.txns, data.marks, data.links, from, to, today)) {
+    for (const cycle of seriesCycles(
+      series,
+      data.txns,
+      data.marks,
+      data.links,
+      from,
+      to,
+      today,
+      data.bills,
+    )) {
       if (shows(series, cycle)) rows.push({ series, cycle })
     }
   }
@@ -107,7 +116,7 @@ export function seriesHistory(
   const span = Math.ceil(periodDays(series) * count)
   const from = series.startsOn > addDays(today, -span) ? series.startsOn : addDays(today, -span)
   const to = addDays(today, Math.ceil(periodDays(series)))
-  const all = seriesCycles(series, data.txns, data.marks, data.links, from, to, today)
+  const all = seriesCycles(series, data.txns, data.marks, data.links, from, to, today, data.bills)
   const past = all.filter((cycle) => cycle.dueOn <= today)
   const next = all.find((cycle) => cycle.dueOn > today)
   const cycles = [...(next && series.status === 'active' ? [next] : []), ...past.reverse()]

@@ -85,6 +85,25 @@ export type Cycle = {
   txnIds: string[]
   /** Paid or skipped by hand. */
   marked: boolean
+  /** From a statement or pre-debit text: what this cycle actually costs. */
+  bill?: CycleBill | null
+}
+
+export type CycleBill = { totalPaise: number; minDuePaise: number | null; dueOn: Day; ref: string }
+
+/** A card statement or autopay pre-debit text, as the engine reads it. */
+export type BillText = {
+  /** `sms:<message id>`. */
+  ref: string
+  kind: 'card_bill' | 'upcoming'
+  /** Card (statements) or paying account (pre-debit) last four digits. */
+  last4: string | null
+  institution: string | null
+  merchant: string | null
+  amountPaise: number
+  minDuePaise: number | null
+  dueOn: Day
+  receivedOn: Day
 }
 
 export type RecurringData = {
@@ -92,4 +111,6 @@ export type RecurringData = {
   marks: CycleMark[]
   links: SeriesLink[]
   txns: CycleTxn[]
+  /** Statements and pre-debit texts near the window. */
+  bills?: BillText[]
 }

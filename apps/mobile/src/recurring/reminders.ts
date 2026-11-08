@@ -1,5 +1,5 @@
 import { cycleOwedPaise, seriesCycles } from './cycles'
-import { addDays, daysBetween, shortDay, splitDay } from './schedule'
+import { addDays, daysBetween, periodDays, shortDay, splitDay } from './schedule'
 import type { Cycle, Day, RecurringData, RecurringSeries } from './types'
 
 /** "Remind me tomorrow" from a notification: show this cycle again on `until`. */
@@ -15,6 +15,11 @@ export type BillReminder = {
 /** Longest lead the editor offers, plus the day-after overdue alert. */
 const MAX_LEAD = 7
 const OVERDUE_AFTER = 1
+
+/** The due day a bill text gave, else the schedule's. */
+export function billDue(cycle: Cycle): Day {
+  return cycle.bill?.dueOn ?? cycle.dueOn
+}
 
 function open(cycle: Cycle): boolean {
   return cycle.status === 'due' || cycle.status === 'partial' || cycle.status === 'overdue'
@@ -36,7 +41,8 @@ function reminderEvents(
     if (series.status !== 'active' || series.direction !== 'debit') continue
     if (series.remindDays.length === 0) continue
     // A snoozed cycle can be older than the overdue alert window.
-    let start = addDays(from, -OVERDUE_AFTER)
+    // A bill text can move a due day up to half a cycle later than the schedule.
+    let start = addDays(from, -OVERDUE_AFTER - Math.ceil(periodDays(series) / 2))
     for (const snooze of snoozes) {
       if (snooze.seriesId === series.id && snooze.dueOn < start) start = snooze.dueOn
     }
@@ -48,18 +54,21 @@ function reminderEvents(
       start,
       addDays(to, MAX_LEAD),
       today,
+      data.bills,
     )
     for (const cycle of cycles) {
       if (!open(cycle)) continue
+      // A statement or pre-debit text gives the real due day.
+      const due = billDue(cycle)
       const days = new Set<Day>()
-      for (const lead of series.remindDays) days.add(addDays(cycle.dueOn, -lead))
-      days.add(addDays(cycle.dueOn, OVERDUE_AFTER))
+      for (const lead of series.remindDays) days.add(addDays(due, -lead))
+      days.add(addDays(due, OVERDUE_AFTER))
       for (const snooze of snoozes) {
         if (snooze.seriesId === series.id && snooze.dueOn === cycle.dueOn) days.add(snooze.until)
       }
       for (const day of days) {
         if (day < from || day > to) continue
-        events.push({ day, reminder: { series, cycle, daysLeft: daysBetween(day, cycle.dueOn) } })
+        events.push({ day, reminder: { series, cycle, daysLeft: daysBetween(day, due) } })
       }
     }
   }
@@ -116,18 +125,22 @@ export function reminderCopy(
   const owed = cycleOwedPaise(cycle)
   const amount = !hideAmounts && owed > 0 ? formatAmount(owed) : null
   const left = cycle.status === 'partial' && amount ? `${amount} left` : amount
-  const date = `${weekdayOf(cycle.dueOn)} ${shortDay(cycle.dueOn)}`
+  const min =
+    !hideAmounts && cycle.bill?.minDuePaise && cycle.paidPaise < cycle.bill.minDuePaise
+      ? `min ${formatAmount(cycle.bill.minDuePaise - cycle.paidPaise)}`
+      : null
+  const date = `${weekdayOf(billDue(cycle))} ${shortDay(billDue(cycle))}`
   if (daysLeft < 0) {
     const ago = daysLeft === -1 ? 'yesterday' : `on ${date}`
     return {
       title: `${series.name} is overdue`,
-      body: [left, `Due ${ago}, no payment seen yet`].filter(Boolean).join(' · '),
+      body: [left, min, `Due ${ago}, no payment seen yet`].filter(Boolean).join(' · '),
     }
   }
   const when = daysLeft === 0 ? 'today' : daysLeft === 1 ? 'tomorrow' : `in ${daysLeft} days`
   return {
     title: `${series.name} due ${when}`,
-    body: [left, daysLeft === 0 ? null : date].filter(Boolean).join(' · ') || 'Due today',
+    body: [left, min, daysLeft === 0 ? null : date].filter(Boolean).join(' · ') || 'Due today',
   }
 }
 

@@ -187,7 +187,7 @@ const REVERSAL_PATTERNS: readonly RegExp[] = [/\brevers(?:ed|al)\b/i]
 const YOUR_ACCOUNT = String.raw`your\s+(?:[a-z]+\s+){0,3}?(?:a\/c|ac|acct|account)\b`
 
 const FUTURE_DEBIT_PATTERNS: readonly RegExp[] = [
-  /\b(?:will|would|shall)\s+be\s+(?:debited|deducted|auto[- ]?debited|charged)\b/i,
+  /\b(?:will|would|shall)\s+be\s+(?:debited|deducted|auto[- ]?debited|charged|presented)\b/i,
   /\b(?:will|would|shall)\s+(?:be\s+)?(?:auto[- ]?debit|debit|deduct)\b/i,
   // A salary that "will be paid into your a/c", or a bill that "will be paid from" it, has not moved.
   new RegExp(

@@ -11,6 +11,7 @@ import {
   monthDays,
   toCycleTxn,
   type AmountMode,
+  type BillText,
   type Cadence,
   type Cycle,
   type CycleMark,
@@ -23,6 +24,7 @@ import {
   type SeriesStatus,
 } from '../recurring'
 import type { TxDirection, TxPurpose } from '../types'
+import { parseBillNotice } from '../sms/billNotice'
 import { getDb } from './client'
 import { loadRecurringCandidates, loadTransactions } from './transactions'
 import { newId, nowIso } from './util'
@@ -363,7 +365,7 @@ export async function loadRecurringData(from: Day, to: Day): Promise<RecurringDa
       'SELECT series_id, ref, linked FROM recurring_links',
     )
   ).map((row): SeriesLink => ({ seriesId: row.series_id, ref: row.ref, linked: row.linked === 1 }))
-  if (series.length === 0) return { series, marks, links, txns: [] }
+  if (series.length === 0) return { series, marks, links, txns: [], bills: [] }
   const start = splitToDate(addDays(from, -400))
   const end = splitToDate(addDays(to, 200))
   const rows = await loadRecurringCandidates(
@@ -372,7 +374,34 @@ export async function loadRecurringData(from: Day, to: Day): Promise<RecurringDa
     [...new Set(series.map((item) => item.name))],
     links.filter((link) => link.linked).map((link) => link.ref),
   )
-  return { series, marks, links, txns: rows.map(toCycleTxn) }
+  return { series, marks, links, txns: rows.map(toCycleTxn), bills: await loadBillTexts(from, to) }
+}
+
+/** Statements and pre-debit texts due in or near [from, to]; they arrive up to two months ahead. */
+async function loadBillTexts(from: Day, to: Day): Promise<BillText[]> {
+  const db = await getDb()
+  const rows = await db.getAllAsync<{
+    message_id: string
+    sender: string
+    body: string
+    received_at: number
+  }>(
+    `SELECT message_id, sender, body, received_at FROM sms_events
+     WHERE outcome = 'ignore' AND deleted_at IS NULL AND received_at BETWEEN ? AND ?
+       AND (parsed_json LIKE '%"reason":"card_bill"%' OR parsed_json LIKE '%"reason":"upcoming"%')`,
+    splitToDate(addDays(from, -70)).getTime(),
+    splitToDate(addDays(to, 2)).getTime(),
+  )
+  const out: BillText[] = []
+  for (const row of rows) {
+    const notice = parseBillNotice({
+      sender: row.sender,
+      body: row.body,
+      receivedAt: row.received_at,
+    })
+    if (notice) out.push({ ...notice, ref: `sms:${row.message_id}` })
+  }
+  return out
 }
 
 export async function loadRecurringMonth(month: string): Promise<RecurringData> {

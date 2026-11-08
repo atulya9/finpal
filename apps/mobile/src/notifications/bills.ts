@@ -110,6 +110,7 @@ export async function clearSettledBillReminders(now = new Date()): Promise<void>
       addDays(today, -10),
       addDays(today, 10),
       today,
+      data.bills,
     )
     for (const cycle of cycles) {
       if (series.status !== 'active' || cycle.status === 'paid' || cycle.status === 'skipped') {

@@ -13,6 +13,7 @@ import {
 } from '../db/recurring'
 import { formatPaiseAsInr } from '../format'
 import {
+  billDue,
   cadenceLabel,
   changeLabel,
   isTracked,
@@ -254,7 +255,17 @@ export function RecurringScreen({
 }
 
 function statusCopy(cycle: Cycle): string {
-  const due = shortDay(cycle.dueOn)
+  const due = shortDay(billDue(cycle))
+  const min =
+    cycle.bill?.minDuePaise &&
+    cycle.paidPaise < cycle.bill.minDuePaise &&
+    cycle.status !== 'skipped'
+      ? ` · min ${formatPaiseAsInr(cycle.bill.minDuePaise - cycle.paidPaise)}`
+      : ''
+  return statusText(cycle, due) + (cycle.status === 'paid' ? '' : min)
+}
+
+function statusText(cycle: Cycle, due: string): string {
   switch (cycle.status) {
     case 'overdue':
       return `Overdue · ${due}`
