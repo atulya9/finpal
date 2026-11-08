@@ -53,7 +53,7 @@ export const DB_NAME = 'finpal.db'
  * (sms_events.received_at), merchant_preference_revisions.applies_from, and
  * sms_rules.applies_from and sms_rules.applies_until store epoch milliseconds.
  */
-export const SCHEMA_VERSION = 29
+export const SCHEMA_VERSION = 30
 /** Oldest user_version this build can open or restore. Older ones are pre-release dev databases. */
 export const BASELINE_SCHEMA_VERSION = 20
 
@@ -356,6 +356,51 @@ CREATE TABLE tax_profile (
 INSERT INTO tax_profile (id, updated_at) VALUES (1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
 `
 
+/**
+ * v30 DDL, applied by MIGRATIONS[9] after v29. Not part of SCHEMA_SQL.
+ * Recurring series. Which transactions paid a cycle is derived on read; only the
+ * user's overrides are stored. SMS rows are referenced as `sms:<message_id>` so the
+ * overrides survive an SMS reload, which rebuilds transaction ids.
+ */
+export const MIGRATION_30_SQL = `
+CREATE TABLE recurring_series (
+  id            TEXT PRIMARY KEY NOT NULL,
+  name          TEXT NOT NULL,
+  merchant_key  TEXT,
+  direction     TEXT NOT NULL CHECK (direction IN ('debit', 'credit')),
+  kind          TEXT NOT NULL CHECK (kind IN ('spend', 'income', 'transfer')),
+  account_id    TEXT REFERENCES accounts(id) ON DELETE SET NULL,
+  category_id   TEXT REFERENCES categories(id) ON DELETE SET NULL,
+  cadence       TEXT NOT NULL CHECK (cadence IN ('week', 'month', 'year')),
+  every         INTEGER NOT NULL DEFAULT 1 CHECK (every BETWEEN 1 AND 52),
+  starts_on     TEXT NOT NULL,
+  ends_on       TEXT,
+  amount_mode   TEXT NOT NULL CHECK (amount_mode IN ('fixed', 'variable')),
+  amount_paise  INTEGER CHECK (amount_paise IS NULL OR amount_paise >= 0),
+  status        TEXT NOT NULL DEFAULT 'active'
+                CHECK (status IN ('suggested', 'active', 'paused', 'ended', 'dismissed')),
+  source        TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'detected', 'bill_text')),
+  remind_days_json TEXT NOT NULL DEFAULT '[]',
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+);
+CREATE INDEX recurring_series_status ON recurring_series (status);
+CREATE TABLE recurring_marks (
+  series_id    TEXT NOT NULL REFERENCES recurring_series(id) ON DELETE CASCADE,
+  due_on       TEXT NOT NULL,
+  status       TEXT NOT NULL CHECK (status IN ('paid', 'skipped')),
+  created_at   TEXT NOT NULL,
+  PRIMARY KEY (series_id, due_on)
+);
+CREATE TABLE recurring_links (
+  series_id    TEXT NOT NULL REFERENCES recurring_series(id) ON DELETE CASCADE,
+  ref          TEXT NOT NULL,
+  linked       INTEGER NOT NULL CHECK (linked IN (0, 1)),
+  created_at   TEXT NOT NULL,
+  PRIMARY KEY (series_id, ref)
+);
+`
+
 /** Frozen v20 baseline plus every later migration's DDL. Tests that need the schema this build opens exec this. */
 export const CURRENT_SCHEMA_SQL = `${SCHEMA_SQL}
 ${MIGRATION_21_SQL}
@@ -366,4 +411,5 @@ ${MIGRATION_25_SQL}
 ${MIGRATION_26_SQL}
 ${MIGRATION_27_SQL}
 ${MIGRATION_28_SQL}
-${MIGRATION_29_SQL}`
+${MIGRATION_29_SQL}
+${MIGRATION_30_SQL}`

@@ -11,6 +11,9 @@ import { CategoryEditorScreen } from './screens/CategoryEditorScreen'
 import { LabelsScreen } from './screens/LabelsScreen'
 import { NotificationsScreen } from './screens/NotificationsScreen'
 import { PrivacyScreen } from './screens/PrivacyScreen'
+import { RecurringEditorScreen } from './screens/RecurringEditorScreen'
+import { RecurringScreen } from './screens/RecurringScreen'
+import { RecurringSeriesScreen } from './screens/RecurringSeriesScreen'
 import { ShortcutsScreen } from './screens/ShortcutsScreen'
 import { SmsRulesScreen } from './screens/SmsRulesScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
@@ -60,6 +63,41 @@ export function SettingsStack({ onStartupViewChange }: { onStartupViewChange?: (
             mode={route.params}
             onBack={() => navigation.goBack()}
             onSaved={() => navigation.goBack()}
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="Recurring">
+        {({ navigation, route }) => (
+          <RecurringScreen
+            month={route.params?.month}
+            backLabel="Customize"
+            onBack={() => navigation.goBack()}
+            onOpenSeries={(seriesId) => navigation.push('RecurringSeries', { seriesId })}
+            onCreate={() => navigation.push('RecurringEditor', { kind: 'create' })}
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="RecurringSeries">
+        {({ navigation, route }) => (
+          <RecurringSeriesScreen
+            seriesId={route.params.seriesId}
+            onBack={() => navigation.goBack()}
+            onEdit={() =>
+              navigation.push('RecurringEditor', { kind: 'edit', seriesId: route.params.seriesId })
+            }
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="RecurringEditor">
+        {({ navigation, route }) => (
+          <RecurringEditorScreen
+            mode={route.params}
+            onBack={() => navigation.goBack()}
+            onSaved={(seriesId) =>
+              route.params.kind === 'edit'
+                ? navigation.goBack()
+                : navigation.replace('RecurringSeries', { seriesId })
+            }
           />
         )}
       </Stack.Screen>

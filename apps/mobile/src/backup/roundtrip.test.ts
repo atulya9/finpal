@@ -133,6 +133,12 @@ function seed(db: DatabaseSync) {
       ('exemption.hra-rent', '2027-28', NULL, 0, NULL, '2026-10-19');
     UPDATE tax_profile SET age_band = 'over80', parents_age_band = 'under60', metro = 0,
       regime_intent = 'new', rollover_year = '2026-27', updated_at = '2026-10-19';
+    INSERT INTO recurring_series
+      (id, name, direction, kind, cadence, starts_on, amount_mode, amount_paise, created_at, updated_at)
+    VALUES ('rec:netflix', 'Netflix 🎬', 'debit', 'spend', 'month', '2026-07-08', 'fixed', 64900,
+      '2026-10-19', '2026-10-19');
+    INSERT INTO recurring_marks (series_id, due_on, status, created_at)
+      VALUES ('rec:netflix', '2026-10-08', 'skipped', '2026-10-19');
   `)
 }
 
@@ -168,6 +174,8 @@ it.each([
           'sqlite_sequence',
           'tax_mappings',
           'tax_profile',
+          'recurring_series',
+          'recurring_marks',
         ]),
       )
       expect(original.tables.find(({ name }) => name === 'transactions')!.rows[1]).toMatchObject({

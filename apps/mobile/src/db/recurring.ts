@@ -1,0 +1,305 @@
+import {
+  addDays,
+  dayOf,
+  isDay,
+  monthDays,
+  toCycleTxn,
+  type AmountMode,
+  type Cadence,
+  type CycleMark,
+  type Day,
+  type RecurringData,
+  type RecurringSeries,
+  type SeriesLink,
+  type SeriesSource,
+  type SeriesStatus,
+} from '../recurring'
+import type { TxDirection, TxPurpose } from '../types'
+import { getDb } from './client'
+import { loadRecurringCandidates } from './transactions'
+import { newId, nowIso } from './util'
+
+type SeriesRow = {
+  id: string
+  name: string
+  merchant_key: string | null
+  direction: string
+  kind: string
+  account_id: string | null
+  category_id: string | null
+  cadence: string
+  every: number
+  starts_on: string
+  ends_on: string | null
+  amount_mode: string
+  amount_paise: number | null
+  status: string
+  source: string
+  remind_days_json: string
+  created_at: string
+  updated_at: string
+}
+
+function oneOf<T extends string>(value: string, allowed: readonly T[], fallback: T): T {
+  return (allowed as readonly string[]).includes(value) ? (value as T) : fallback
+}
+
+function parseRemindDays(json: string): number[] {
+  try {
+    const value: unknown = JSON.parse(json)
+    if (!Array.isArray(value)) return []
+    return value.filter((n): n is number => Number.isInteger(n) && n >= 0 && n <= 60)
+  } catch {
+    return []
+  }
+}
+
+export function seriesFromRow(row: SeriesRow): RecurringSeries | null {
+  if (!isDay(row.starts_on)) return null
+  return {
+    id: row.id,
+    name: row.name,
+    merchantKey: row.merchant_key,
+    direction: oneOf<TxDirection>(row.direction, ['debit', 'credit'], 'debit'),
+    kind: oneOf<TxPurpose>(row.kind, ['spend', 'income', 'transfer'], 'spend'),
+    accountId: row.account_id,
+    categoryId: row.category_id,
+    cadence: oneOf<Cadence>(row.cadence, ['week', 'month', 'year'], 'month'),
+    every: Math.max(1, row.every),
+    startsOn: row.starts_on,
+    endsOn: row.ends_on && isDay(row.ends_on) ? row.ends_on : null,
+    amountMode: oneOf<AmountMode>(row.amount_mode, ['fixed', 'variable'], 'variable'),
+    amountPaise: row.amount_paise,
+    status: oneOf<SeriesStatus>(
+      row.status,
+      ['suggested', 'active', 'paused', 'ended', 'dismissed'],
+      'active',
+    ),
+    source: oneOf<SeriesSource>(row.source, ['manual', 'detected', 'bill_text'], 'manual'),
+    remindDays: parseRemindDays(row.remind_days_json),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+export async function loadSeries(): Promise<RecurringSeries[]> {
+  const db = await getDb()
+  const rows = await db.getAllAsync<SeriesRow>(
+    'SELECT * FROM recurring_series ORDER BY name COLLATE NOCASE, id',
+  )
+  return rows.map(seriesFromRow).filter((series): series is RecurringSeries => series != null)
+}
+
+export async function loadSeriesById(id: string): Promise<RecurringSeries | null> {
+  const db = await getDb()
+  const row = await db.getFirstAsync<SeriesRow>('SELECT * FROM recurring_series WHERE id = ?', id)
+  return row ? seriesFromRow(row) : null
+}
+
+export type SeriesInput = Pick<
+  RecurringSeries,
+  | 'name'
+  | 'merchantKey'
+  | 'direction'
+  | 'kind'
+  | 'accountId'
+  | 'categoryId'
+  | 'cadence'
+  | 'every'
+  | 'startsOn'
+  | 'endsOn'
+  | 'amountMode'
+  | 'amountPaise'
+  | 'remindDays'
+>
+
+function checkInput(input: SeriesInput): void {
+  if (!input.name.trim()) throw new Error('Enter a name')
+  if (!isDay(input.startsOn)) throw new Error('Invalid first due date')
+  if (input.endsOn != null && (!isDay(input.endsOn) || input.endsOn < input.startsOn)) {
+    throw new Error('Invalid end date')
+  }
+  if (!Number.isInteger(input.every) || input.every < 1 || input.every > 52) {
+    throw new Error('Invalid repeat')
+  }
+  if (input.amountMode === 'fixed') {
+    if (
+      input.amountPaise == null ||
+      !Number.isInteger(input.amountPaise) ||
+      input.amountPaise <= 0
+    ) {
+      throw new Error('Enter an amount')
+    }
+  }
+}
+
+export async function createSeries(
+  input: SeriesInput,
+  source: SeriesSource = 'manual',
+): Promise<RecurringSeries> {
+  checkInput(input)
+  const db = await getDb()
+  const id = newId()
+  const now = nowIso()
+  await db.runAsync(
+    `INSERT INTO recurring_series
+      (id, name, merchant_key, direction, kind, account_id, category_id, cadence, every,
+       starts_on, ends_on, amount_mode, amount_paise, status, source, remind_days_json,
+       created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
+    id,
+    input.name.trim(),
+    input.merchantKey,
+    input.direction,
+    input.kind,
+    input.accountId,
+    input.categoryId,
+    input.cadence,
+    input.every,
+    input.startsOn,
+    input.endsOn,
+    input.amountMode,
+    input.amountMode === 'fixed' ? input.amountPaise : null,
+    source,
+    JSON.stringify(input.remindDays),
+    now,
+    now,
+  )
+  return (await loadSeriesById(id))!
+}
+
+export async function updateSeries(id: string, input: SeriesInput): Promise<RecurringSeries> {
+  checkInput(input)
+  const db = await getDb()
+  await db.runAsync(
+    `UPDATE recurring_series SET
+       name = ?, merchant_key = ?, direction = ?, kind = ?, account_id = ?, category_id = ?,
+       cadence = ?, every = ?, starts_on = ?, ends_on = ?, amount_mode = ?, amount_paise = ?,
+       remind_days_json = ?, updated_at = ?
+     WHERE id = ?`,
+    input.name.trim(),
+    input.merchantKey,
+    input.direction,
+    input.kind,
+    input.accountId,
+    input.categoryId,
+    input.cadence,
+    input.every,
+    input.startsOn,
+    input.endsOn,
+    input.amountMode,
+    input.amountMode === 'fixed' ? input.amountPaise : null,
+    JSON.stringify(input.remindDays),
+    nowIso(),
+    id,
+  )
+  return (await loadSeriesById(id))!
+}
+
+export async function setSeriesStatus(id: string, status: SeriesStatus): Promise<void> {
+  const db = await getDb()
+  await db.runAsync(
+    'UPDATE recurring_series SET status = ?, updated_at = ? WHERE id = ?',
+    status,
+    nowIso(),
+    id,
+  )
+}
+
+export async function deleteSeries(id: string): Promise<void> {
+  const db = await getDb()
+  await db.runAsync('DELETE FROM recurring_series WHERE id = ?', id)
+}
+
+/** Mark a cycle paid or skipped by hand; null clears the mark. */
+export async function setCycleMark(
+  seriesId: string,
+  dueOn: Day,
+  status: CycleMark['status'] | null,
+): Promise<void> {
+  const db = await getDb()
+  if (status == null) {
+    await db.runAsync(
+      'DELETE FROM recurring_marks WHERE series_id = ? AND due_on = ?',
+      seriesId,
+      dueOn,
+    )
+    return
+  }
+  await db.runAsync(
+    `INSERT INTO recurring_marks (series_id, due_on, status, created_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (series_id, due_on) DO UPDATE SET status = excluded.status`,
+    seriesId,
+    dueOn,
+    status,
+    nowIso(),
+  )
+}
+
+/** Add a row to a series (true), keep it out (false), or go back to automatic matching (null). */
+export async function setSeriesLink(
+  seriesId: string,
+  ref: string,
+  linked: boolean | null,
+): Promise<void> {
+  const db = await getDb()
+  if (linked == null) {
+    await db.runAsync('DELETE FROM recurring_links WHERE series_id = ? AND ref = ?', seriesId, ref)
+    return
+  }
+  await db.runAsync(
+    `INSERT INTO recurring_links (series_id, ref, linked, created_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (series_id, ref) DO UPDATE SET linked = excluded.linked`,
+    seriesId,
+    ref,
+    linked ? 1 : 0,
+    nowIso(),
+  )
+}
+
+/**
+ * Series, overrides and the ledger rows needed to place cycles in [from, to]:
+ * a year and a bit before (variable estimates, yearly cycles) and half a year after.
+ */
+export async function loadRecurringData(from: Day, to: Day): Promise<RecurringData> {
+  const db = await getDb()
+  const series = await loadSeries()
+  const marks = (
+    await db.getAllAsync<{ series_id: string; due_on: string; status: string }>(
+      'SELECT series_id, due_on, status FROM recurring_marks',
+    )
+  ).map((row): CycleMark => ({
+    seriesId: row.series_id,
+    dueOn: row.due_on,
+    status: row.status === 'skipped' ? 'skipped' : 'paid',
+  }))
+  const links = (
+    await db.getAllAsync<{ series_id: string; ref: string; linked: number }>(
+      'SELECT series_id, ref, linked FROM recurring_links',
+    )
+  ).map((row): SeriesLink => ({ seriesId: row.series_id, ref: row.ref, linked: row.linked === 1 }))
+  if (series.length === 0) return { series, marks, links, txns: [] }
+  const start = splitToDate(addDays(from, -400))
+  const end = splitToDate(addDays(to, 200))
+  const rows = await loadRecurringCandidates(
+    { from: start, to: end },
+    [...new Set(series.map((item) => item.merchantKey).filter((key): key is string => !!key))],
+    [...new Set(series.map((item) => item.name))],
+    links.filter((link) => link.linked).map((link) => link.ref),
+  )
+  return { series, marks, links, txns: rows.map(toCycleTxn) }
+}
+
+export async function loadRecurringMonth(month: string): Promise<RecurringData> {
+  const { from, to } = monthDays(month)
+  return loadRecurringData(from, to)
+}
+
+function splitToDate(day: Day): Date {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number]
+  return new Date(y, m - 1, d)
+}
+
+export function today(now = new Date()): Day {
+  return dayOf(now)
+}

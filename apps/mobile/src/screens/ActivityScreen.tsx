@@ -33,6 +33,7 @@ import { TourAnchor } from '../components/TourAnchor'
 import { useTour } from '../TourContext'
 import { useToast } from '../ToastContext'
 import { ActivityBudgets } from '../components/ActivityBudgets'
+import { RecurringBillsLine } from '../components/RecurringBillsLine'
 import { ActivityFilterSheet } from '../components/ActivityFilterSheet'
 import { ACTIVITY_SEARCH_INSET, ActivitySearchBar } from '../components/ActivitySearchBar'
 import { TransactionRow } from '../components/TransactionRow'
@@ -1172,6 +1173,15 @@ export function ActivityScreen({
                   }}
                 />
                 {monthMode ? (
+                  <View style={styles.billsLine}>
+                    <RecurringBillsLine
+                      month={monthCursor}
+                      refreshKey={refreshKey}
+                      onPress={() => navigation.push('Recurring', { month: monthCursor })}
+                    />
+                  </View>
+                ) : null}
+                {monthMode ? (
                   <Pressable
                     onPress={() => navigation.push('HistoryMonth', { month: monthCursor })}
                     style={[styles.detailLink, showBudgetChrome && styles.detailLinkAfterBudget]}
@@ -1399,6 +1409,9 @@ function makeStyles(colors: ThemeColors) {
     reviewTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
     reviewBody: { marginTop: space.xxs, fontSize: font.caption, color: colors.textMuted },
     reviewMore: { color: colors.textMuted, fontSize: font.label, fontWeight: '600' },
+    billsLine: {
+      paddingHorizontal: space.lg,
+    },
     detailLink: {
       paddingHorizontal: space.lg,
       paddingTop: space.md,

@@ -36,6 +36,8 @@ type TxListRow = {
   merchant: string | null
   instrument: string | null
   received_at: string
+  origin: string
+  origin_ref: string | null
   category_id: string | null
   category: string | null
   category_emoji: string | null
@@ -117,6 +119,7 @@ async function queryTransactions(
   const db = await getDb()
   const rows = await db.getAllAsync<TxListRow>(
     `SELECT t.id, t.amount_paise, t.direction, t.kind, t.note, t.merchant, t.instrument, t.received_at,
+            t.origin, t.origin_ref,
             t.category_id,
             c.name AS category, c.emoji AS category_emoji,
             t.account_id,
@@ -198,6 +201,7 @@ async function queryTransactions(
       ignored: r.ignored_at != null,
       confirmed: r.confirmed_at != null,
       smsTexts: textsByTxn.get(r.id) ?? [],
+      originRef: r.origin === 'sms' && r.origin_ref ? `sms:${r.origin_ref}` : `tx:${r.id}`,
       createdAt: r.received_at,
     }
   })
@@ -211,6 +215,47 @@ export async function loadTransactions(range?: TransactionRange): Promise<Manual
     params.push(range.from.toISOString(), range.to.toISOString())
   }
   return queryTransactions(where, params)
+}
+
+/**
+ * Rows in a range that could belong to a recurring series: SMS rows with one of the
+ * merchant keys, rows whose note is one of the names (trimmed, ASCII case-insensitive),
+ * or rows referenced by a link (`sms:<message id>` / `tx:<id>`). The matcher decides.
+ */
+export async function loadRecurringCandidates(
+  range: TransactionRange,
+  merchantKeys: readonly string[],
+  names: readonly string[],
+  refs: readonly string[],
+): Promise<ManualTransaction[]> {
+  const ors: string[] = []
+  const params: (string | number)[] = [range.from.toISOString(), range.to.toISOString()]
+  const list = (n: number) => Array.from({ length: n }, () => '?').join(',')
+  if (merchantKeys.length) {
+    ors.push(`t.id IN (SELECT m.transaction_id FROM sms_messages m
+      JOIN sms_enrichments s ON s.message_id = m.message_id
+      WHERE s.merchant_key IN (${list(merchantKeys.length)}))`)
+    params.push(...merchantKeys)
+  }
+  if (names.length) {
+    ors.push(`lower(trim(t.note)) IN (${list(names.length)})`)
+    params.push(...names.map((name) => name.trim().toLowerCase()))
+  }
+  const smsRefs = refs.filter((ref) => ref.startsWith('sms:')).map((ref) => ref.slice(4))
+  const txRefs = refs.filter((ref) => ref.startsWith('tx:')).map((ref) => ref.slice(3))
+  if (smsRefs.length) {
+    ors.push(`(t.origin = 'sms' AND t.origin_ref IN (${list(smsRefs.length)}))`)
+    params.push(...smsRefs)
+  }
+  if (txRefs.length) {
+    ors.push(`t.id IN (${list(txRefs.length)})`)
+    params.push(...txRefs)
+  }
+  if (ors.length === 0) return []
+  return queryTransactions(
+    `t.received_at >= ? AND t.received_at < ? AND (${ors.join(' OR ')})`,
+    params,
+  )
 }
 
 /** Rows matching a ledger filter. The query alias is `t`, same as loadTransactions. */

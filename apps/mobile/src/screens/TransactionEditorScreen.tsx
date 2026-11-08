@@ -60,6 +60,8 @@ import {
 } from '../transactionEditor'
 import { control, font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { BackButton, Button, Chip, DateField, IconButton, SegmentedControl } from '../ui'
+import { dayOf } from '../recurring'
+import type { RecurringEditorMode } from './RecurringEditorScreen'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { useToast } from '../ToastContext'
 import type { ManualTransaction, TxPurpose } from '../types'
@@ -482,6 +484,29 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
       setStatus(await loadMerchantPreferenceStatus(transaction.id))
       onChanged()
     })
+  }
+
+  /** Opens the recurring editor filled in from this row, first due on its date. */
+  function makeRecurring() {
+    setSheet(null)
+    const kind = base.kind === 'transfer' ? 'transfer' : 'spend'
+    const mode: RecurringEditorMode = {
+      kind: 'create',
+      prefill: {
+        name: base.note.trim() || base.enrichment?.merchantName || base.merchant || '',
+        merchantKey: base.enrichment?.merchantKey ?? null,
+        direction: 'debit',
+        kind,
+        categoryId: base.categoryId,
+        amountMode: 'fixed',
+        amountPaise: base.amountPaise,
+        startsOn: dayOf(new Date(base.createdAt)),
+      },
+    }
+    ;(navigation as unknown as { navigate: (name: string, params: unknown) => void }).navigate(
+      'RecurringEditor',
+      mode,
+    )
   }
 
   function confirmDelete() {
@@ -1092,6 +1117,16 @@ export function TransactionEditorScreen({ transaction, onBack, onChanged }: Prop
           </>
         ) : sheet === 'actions' ? (
           <>
+            {base.direction === 'debit' ? (
+              <Pressable
+                onPress={makeRecurring}
+                style={styles.menuItem}
+                accessibilityRole="button"
+                accessibilityLabel="Make recurring"
+              >
+                <Text style={styles.label}>Make recurring</Text>
+              </Pressable>
+            ) : null}
             <Pressable
               onPress={undoChanges}
               disabled={editCount === 0 && !autosave.saved}

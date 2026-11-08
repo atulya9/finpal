@@ -430,6 +430,13 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
               divider
             />
             <ListRow
+              title="Recurring"
+              subtitle="Rent, subscriptions, EMIs and bills that repeat"
+              onPress={() => navigation.navigate('Recurring')}
+              accessibilityLabel="Recurring"
+              divider
+            />
+            <ListRow
               title="Labels"
               value={String(counts.labels)}
               onPress={() => navigation.navigate('Labels')}

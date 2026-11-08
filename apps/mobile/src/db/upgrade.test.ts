@@ -24,6 +24,7 @@ const seeds: Partial<Record<number, (db: SQLiteDatabase) => Promise<void>>> = {
   27: seedV27,
   28: seedV28,
   29: seedV29,
+  30: seedV30,
 }
 
 type Row = Record<string, unknown>
@@ -250,6 +251,22 @@ async function seedV29(db: SQLiteDatabase): Promise<void> {
   `)
 }
 
+async function seedV30(db: SQLiteDatabase): Promise<void> {
+  await seedV29(db)
+  await db.execAsync(`
+    INSERT INTO recurring_series
+      (id, name, merchant_key, direction, kind, account_id, category_id, cadence, every,
+       starts_on, amount_mode, amount_paise, remind_days_json, created_at, updated_at)
+    VALUES
+      ('rec:rent', 'किराया', NULL, 'debit', 'spend', 'acct:cash', 'cat:bills', 'month', 1,
+       '2026-01-05', 'fixed', 2500000, '[2,0]', '2026-10-19', '2026-10-19');
+    INSERT INTO recurring_marks (series_id, due_on, status, created_at)
+      VALUES ('rec:rent', '2026-10-05', 'paid', '2026-10-19');
+    INSERT INTO recurring_links (series_id, ref, linked, created_at)
+      VALUES ('rec:rent', 'sms:reversal', 0, '2026-10-19');
+  `)
+}
+
 for (let version = BASELINE_SCHEMA_VERSION; version <= SCHEMA_VERSION; version += 1) {
   it(`keeps a seeded v${version} ledger intact when upgrading to v${SCHEMA_VERSION}`, async () => {
     const seed = seeds[version]
@@ -282,6 +299,7 @@ for (let version = BASELINE_SCHEMA_VERSION; version <= SCHEMA_VERSION; version +
         'merchant_category_mappings',
         ...(version >= 21 ? ['saved_filters'] : []),
         ...(version >= 29 ? ['tax_mappings', 'tax_profile'] : []),
+        ...(version >= 30 ? ['recurring_series', 'recurring_marks', 'recurring_links'] : []),
       ]),
     )
 
