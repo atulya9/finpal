@@ -133,7 +133,7 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
     if (!prefs || prefs.bills.enabled || remind.size === 0) return done()
     Alert.alert(
       'Turn on bill reminders?',
-      `Finpal sends them at ${formatClock(prefs.bills.hour, prefs.bills.minute)} on the days you picked. You can change this in Notifications.`,
+      `At ${formatClock(prefs.bills.hour, prefs.bills.minute)} on the days you picked.`,
       [
         { text: 'Not now', style: 'cancel', onPress: done },
         {
@@ -254,9 +254,7 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
           >
             <View style={styles.field}>
               <Text style={styles.label}>Name</Text>
-              <Text style={styles.hint}>
-                Payments with this name, or from the same merchant, count towards it.
-              </Text>
+              <Text style={styles.hint}>Payments with this name or merchant count.</Text>
               <TextInput
                 value={name}
                 onChangeText={setName}
@@ -270,9 +268,7 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
 
             <View style={styles.field}>
               <Text style={styles.label}>Amount (optional)</Text>
-              <Text style={styles.hint}>
-                Leave blank if it changes each time, like a card bill or electricity.
-              </Text>
+              <Text style={styles.hint}>Leave blank if it changes, like a card bill.</Text>
               <TextInput
                 value={amountText}
                 onChangeText={setAmountText}
@@ -289,7 +285,7 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
               <SegmentedControl options={ROLES} value={role} onChange={setRole} size="sm" />
               <Text style={styles.hint}>
                 {role === 'investment'
-                  ? 'SIPs, RDs, NPS. Tracked and reminded like a bill, but kept out of bill totals.'
+                  ? 'SIPs, RDs, NPS. Kept out of bill totals.'
                   : 'Rent, subscriptions, EMIs, card bills.'}
               </Text>
             </View>
@@ -366,7 +362,7 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
                     : notifyPrefs && !notifyPrefs.bills.enabled
                       ? 'Bill reminders are off in Notifications.'
                       : notifyPrefs
-                        ? `At ${formatClock(notifyPrefs.bills.hour, notifyPrefs.bills.minute)} on those days, and the day after if it is missed.`
+                        ? `At ${formatClock(notifyPrefs.bills.hour, notifyPrefs.bills.minute)}, plus the day after a miss.`
                         : ''}
               </Text>
             </View>

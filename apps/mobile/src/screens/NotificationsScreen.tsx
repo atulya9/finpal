@@ -128,7 +128,7 @@ export function NotificationsScreen({ onBack }: Props) {
         <Text style={styles.heading}>Notifications</Text>
         <Text style={styles.subheading}>
           {android
-            ? 'Alerts for bank texts Finpal reads on this phone. An entry you type does not send one.'
+            ? 'Alerts for bank texts Finpal reads on this phone.'
             : 'Reading Messages is not available on iPhone, so these alerts stay off.'}
         </Text>
       </View>
@@ -155,10 +155,7 @@ export function NotificationsScreen({ onBack }: Props) {
             style={styles.noteButton}
             accessibilityRole="button"
           >
-            <Text style={styles.note}>
-              Android may deliver a summary or bill reminder up to an hour after the time you
-              picked. Allow the exact time.
-            </Text>
+            <Text style={styles.note}>Alerts may come up to an hour late. Allow exact times.</Text>
           </Pressable>
         ) : null}
 
@@ -169,9 +166,7 @@ export function NotificationsScreen({ onBack }: Props) {
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Each transaction</Text>
                   <Text style={styles.cardBody}>
-                    When a bank text is saved as a new transaction. A second text for the same
-                    transfer does not send another. Mark as ignored drops that one from spend and
-                    income. Confirm is offered when Finpal is not sure.
+                    When a bank text adds a transaction. Ignore or confirm it from the alert.
                   </Text>
                 </View>
                 <Switch
@@ -190,9 +185,8 @@ export function NotificationsScreen({ onBack }: Props) {
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Bill reminders</Text>
                   <Text style={styles.cardBody}>
-                    For recurring bills, on the days you chose for each one, and the day after a
-                    bill is missed. A bill already paid is skipped. Mark paid and Remind me tomorrow
-                    work from the alert.
+                    Before each bill is due, and the day after one is missed. Paid bills are
+                    skipped.
                   </Text>
                 </View>
                 <Switch
@@ -224,8 +218,8 @@ export function NotificationsScreen({ onBack }: Props) {
                       <Text style={styles.cardTitle}>Show amounts</Text>
                       <Text style={styles.cardBody}>
                         {prefs.bills.hideAmounts == null
-                          ? `Follows App lock: ${lockOn ? 'hidden while it is on' : 'shown while it is off'}.`
-                          : 'Anyone who sees your lock screen can read them.'}
+                          ? `Follows App lock (${lockOn ? 'on: hidden' : 'off: shown'}).`
+                          : 'Visible on your lock screen.'}
                       </Text>
                     </View>
                     <Switch
@@ -246,7 +240,7 @@ export function NotificationsScreen({ onBack }: Props) {
               <View style={styles.top}>
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Daily</Text>
-                  <Text style={styles.cardBody}>From the previous daily alert to this one.</Text>
+                  <Text style={styles.cardBody}>Totals since the last daily alert.</Text>
                 </View>
                 <Switch
                   value={prefs.daily.enabled}
@@ -278,7 +272,7 @@ export function NotificationsScreen({ onBack }: Props) {
               <View style={styles.top}>
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Weekly</Text>
-                  <Text style={styles.cardBody}>From the previous weekly alert to this one.</Text>
+                  <Text style={styles.cardBody}>Totals since the last weekly alert.</Text>
                 </View>
                 <Switch
                   value={prefs.weekly.enabled}
@@ -336,9 +330,7 @@ export function NotificationsScreen({ onBack }: Props) {
               <View style={styles.top}>
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Monthly</Text>
-                  <Text style={styles.cardBody}>
-                    From the previous monthly alert to this one. Opens that stretch of Activity.
-                  </Text>
+                  <Text style={styles.cardBody}>Totals since the last monthly alert.</Text>
                 </View>
                 <Switch
                   value={prefs.monthly.enabled}
