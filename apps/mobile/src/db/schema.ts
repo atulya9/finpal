@@ -383,6 +383,8 @@ CREATE TABLE recurring_series (
   remind_days_json TEXT NOT NULL DEFAULT '[]',
   -- Changes the user chose to keep as is, e.g. ["amount:64900"], so the card stays away.
   kept_changes_json TEXT NOT NULL DEFAULT '[]',
+  -- A bill counts in bill totals; an investment (SIP, RD, NPS) is tracked the same way but kept apart.
+  role          TEXT NOT NULL DEFAULT 'bill' CHECK (role IN ('bill', 'investment')),
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL
 );

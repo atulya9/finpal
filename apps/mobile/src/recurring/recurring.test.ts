@@ -33,6 +33,7 @@ function series(patch: Partial<RecurringSeries> = {}): RecurringSeries {
     source: 'manual',
     remindDays: [2],
     keptChanges: [],
+    role: 'bill',
     createdAt: '2026-01-01',
     updatedAt: '2026-01-01',
     ...patch,
@@ -340,5 +341,40 @@ describe('historyStart and nextDue', () => {
     expect(nextDue({ ...google, startsOn: '2026-03-07' }, today)).toBe('2026-12-07')
     expect(nextDue({ ...google, startsOn: '2026-03-08' }, today)).toBe('2026-11-08')
     expect(nextDue(google, today)).toBe('2026-12-07')
+  })
+})
+
+describe('recurringMonth with investments', () => {
+  it('lists a SIP apart and keeps it out of bill totals', () => {
+    const rent = series({
+      id: 'rec:rent',
+      name: 'Rent',
+      merchantKey: null,
+      startsOn: '2026-01-05',
+      amountPaise: 2500000,
+    })
+    const sip = series({
+      id: 'rec:sip',
+      name: 'Index fund SIP',
+      merchantKey: 'iccl',
+      startsOn: '2026-01-20',
+      amountPaise: 1000000,
+      kind: 'transfer',
+      role: 'investment',
+    })
+    const data: RecurringData = {
+      series: [rent, sip],
+      marks: [],
+      links: [],
+      txns: [txn('2026-11-20', 1000000, { merchantKey: 'iccl', note: '' })],
+    }
+    const month = recurringMonth(data, '2026-11', '2026-11-21')
+    expect(month.totalCount).toBe(1)
+    expect(month.duePaise).toBe(2500000)
+    expect(month.paidPaise).toBe(0)
+    expect(month.investments.map((row) => [row.series.id, row.cycle.status])).toEqual([
+      ['rec:sip', 'paid'],
+    ])
+    expect(month.investedPaise).toBe(1000000)
   })
 })

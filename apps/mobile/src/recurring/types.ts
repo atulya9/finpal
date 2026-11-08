@@ -8,6 +8,9 @@ export type AmountMode = 'fixed' | 'variable'
 
 export type SeriesStatus = 'suggested' | 'active' | 'paused' | 'ended' | 'dismissed'
 
+/** A bill counts in bill totals. An investment (SIP, RD, NPS) is tracked the same way, apart. */
+export type SeriesRole = 'bill' | 'investment'
+
 export type SeriesSource = 'manual' | 'detected' | 'bill_text'
 
 /** A local calendar day, `YYYY-MM-DD`. */
@@ -34,6 +37,7 @@ export type RecurringSeries = {
   amountPaise: number | null
   status: SeriesStatus
   source: SeriesSource
+  role: SeriesRole
   /** Days before the due day to remind. Empty: no reminders. */
   remindDays: number[]
   /** Change cards the user answered "Keep as is", e.g. `amount:64900`. */

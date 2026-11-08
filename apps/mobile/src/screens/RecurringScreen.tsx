@@ -112,7 +112,7 @@ export function RecurringScreen({
     }, [onBack]),
   )
 
-  const empty = summary && summary.totalCount === 0
+  const empty = summary && summary.totalCount === 0 && summary.investments.length === 0
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -245,6 +245,27 @@ export function RecurringScreen({
             </Card>
           </Section>
         ) : null}
+
+        {summary && summary.investments.length > 0 ? (
+          <Section title="Investments">
+            <Card padded={false}>
+              {summary.investments.map((row, i) => (
+                <CycleRow
+                  key={`${row.series.id}:${row.cycle.dueOn}`}
+                  row={row}
+                  note={changes.get(row.series.id)}
+                  divider={i < summary.investments.length - 1}
+                  onPress={() => onOpenSeries(row.series.id)}
+                />
+              ))}
+            </Card>
+            {summary.investedPaise > 0 ? (
+              <Text style={styles.investedNote}>
+                {formatPaiseAsInr(summary.investedPaise)} invested this month. Not counted in bills.
+              </Text>
+            ) : null}
+          </Section>
+        ) : null}
       </ScrollView>
 
       <View style={styles.footer}>
@@ -344,6 +365,12 @@ export function CycleRow({
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     rowNote: { color: colors.primary, fontWeight: '600' },
+    investedNote: {
+      marginTop: space.sm,
+      marginHorizontal: space.xs,
+      fontSize: font.small,
+      color: colors.textMuted,
+    },
     safe: { flex: 1, backgroundColor: colors.background },
     header: {
       paddingHorizontal: space.lg,

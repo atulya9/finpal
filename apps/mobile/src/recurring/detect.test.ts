@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detectRecurring, type DetectTxn, type RecurringSeries } from '.'
+import { investmentRole, detectRecurring, type DetectTxn, type RecurringSeries } from '.'
 
 let seq = 0
 function row(day: string, amountPaise: number, patch: Partial<DetectTxn> = {}): DetectTxn {
@@ -136,5 +136,33 @@ describe('detectRecurring', () => {
     expect(detectRecurring(rent, [], today)[0]).toMatchObject({ name: 'Rent', merchantKey: null })
     const generic = rent.map((r) => ({ ...r, label: 'Spend', note: '' }))
     expect(detectRecurring(generic, [], today)).toEqual([])
+  })
+})
+
+describe('investments', () => {
+  it('suggests a SIP as an investment, a bill as a bill', () => {
+    const [sip] = detectRecurring(
+      monthly(['2026-07-20', '2026-08-20', '2026-09-20', '2026-10-20'], 1750000, {
+        merchantKey: 'raw:Indian Clearing Corpor',
+        label: 'Indian Clearing Corpor',
+        kind: 'transfer',
+      }),
+      [],
+      today,
+    )
+    expect(sip?.role).toBe('investment')
+    const [bill] = detectRecurring(
+      monthly(['2026-07-08', '2026-08-08', '2026-09-08', '2026-10-08'], 64900),
+      [],
+      today,
+    )
+    expect(bill?.role).toBe('bill')
+  })
+
+  it('reads investment words in a payee or note', () => {
+    expect(investmentRole(['HDFC Mutual Fund'])).toBe('investment')
+    expect(investmentRole(['Zerodha Coin SIP'])).toBe('investment')
+    expect(investmentRole(['Netflix', 'merchant:netflix'])).toBe('bill')
+    expect(investmentRole(['Coinbase'])).toBe('bill')
   })
 })

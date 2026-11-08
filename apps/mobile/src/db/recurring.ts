@@ -69,6 +69,7 @@ type SeriesRow = {
   source: string
   remind_days_json: string
   kept_changes_json: string | null
+  role: string | null
   created_at: string
   updated_at: string
 }
@@ -120,6 +121,7 @@ export function seriesFromRow(row: SeriesRow): RecurringSeries | null {
     source: oneOf<SeriesSource>(row.source, ['manual', 'detected', 'bill_text'], 'manual'),
     remindDays: parseRemindDays(row.remind_days_json),
     keptChanges: parseKept(row.kept_changes_json),
+    role: row.role === 'investment' ? 'investment' : 'bill',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -154,6 +156,7 @@ export type SeriesInput = Pick<
   | 'amountMode'
   | 'amountPaise'
   | 'remindDays'
+  | 'role'
 >
 
 function checkInput(input: SeriesInput): void {
@@ -222,9 +225,9 @@ export async function createSeries(
   await db.runAsync(
     `INSERT INTO recurring_series
       (id, name, merchant_key, direction, kind, account_id, category_id, cadence, every,
-       starts_on, ends_on, amount_mode, amount_paise, status, source, remind_days_json,
+       starts_on, ends_on, amount_mode, amount_paise, status, source, remind_days_json, role,
        created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)`,
     id,
     input.name.trim(),
     input.merchantKey,
@@ -240,6 +243,7 @@ export async function createSeries(
     input.amountMode === 'fixed' ? input.amountPaise : null,
     source,
     JSON.stringify(input.remindDays),
+    input.role,
     now,
     now,
   )
@@ -255,7 +259,7 @@ export async function updateSeries(id: string, input: SeriesInput): Promise<Recu
     `UPDATE recurring_series SET
        name = ?, merchant_key = ?, direction = ?, kind = ?, account_id = ?, category_id = ?,
        cadence = ?, every = ?, starts_on = ?, ends_on = ?, amount_mode = ?, amount_paise = ?,
-       remind_days_json = ?, updated_at = ?
+       remind_days_json = ?, role = ?, updated_at = ?
      WHERE id = ?`,
     input.name.trim(),
     input.merchantKey,
@@ -270,6 +274,7 @@ export async function updateSeries(id: string, input: SeriesInput): Promise<Recu
     input.amountMode,
     input.amountMode === 'fixed' ? input.amountPaise : null,
     JSON.stringify(input.remindDays),
+    input.role,
     nowIso(),
     id,
   )
@@ -473,9 +478,9 @@ export async function refreshSuggestions(now = new Date()): Promise<RecurringSer
     await db.runAsync(
       `INSERT INTO recurring_series
         (id, name, merchant_key, direction, kind, account_id, category_id, cadence, every,
-         starts_on, ends_on, amount_mode, amount_paise, status, source, remind_days_json,
+         starts_on, ends_on, amount_mode, amount_paise, status, source, remind_days_json, role,
          created_at, updated_at)
-       VALUES (?, ?, ?, 'debit', ?, NULL, ?, ?, ?, ?, NULL, ?, ?, 'suggested', 'detected', ?, ?, ?)`,
+       VALUES (?, ?, ?, 'debit', ?, NULL, ?, ?, ?, ?, NULL, ?, ?, 'suggested', 'detected', ?, ?, ?, ?)`,
       newId(),
       item.name,
       item.merchantKey,
@@ -487,6 +492,7 @@ export async function refreshSuggestions(now = new Date()): Promise<RecurringSer
       item.amountPaise != null ? 'fixed' : 'variable',
       item.amountPaise,
       JSON.stringify([1]),
+      item.role,
       now_,
       now_,
     )
@@ -529,7 +535,7 @@ export async function keepSeriesChange(id: string, key: string): Promise<void> {
 
 function inputOf(series: RecurringSeries): SeriesInput {
   const { name, merchantKey, direction, kind, accountId, categoryId, cadence, every } = series
-  const { startsOn, endsOn, amountMode, amountPaise, remindDays } = series
+  const { startsOn, endsOn, amountMode, amountPaise, remindDays, role } = series
   return {
     name,
     merchantKey,
@@ -544,6 +550,7 @@ function inputOf(series: RecurringSeries): SeriesInput {
     amountMode,
     amountPaise,
     remindDays,
+    role,
   }
 }
 

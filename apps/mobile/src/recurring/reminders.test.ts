@@ -28,6 +28,7 @@ function series(patch: Partial<RecurringSeries> = {}): RecurringSeries {
     source: 'manual',
     remindDays: [1],
     keptChanges: [],
+    role: 'bill',
     createdAt: '2026-01-01',
     updatedAt: '2026-01-01',
     ...patch,

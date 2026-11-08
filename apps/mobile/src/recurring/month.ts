@@ -15,6 +15,10 @@ export type RecurringMonth = {
   duePaise: number
   paidCount: number
   totalCount: number
+  /** SIPs and other investments: due first, then paid. Never in the bill totals above. */
+  investments: RecurringRow[]
+  /** Put into investments this month. */
+  investedPaise: number
 }
 
 /** Series that show up in lists: not suggestions or dismissed ones. */
@@ -55,7 +59,15 @@ export function recurringMonth(data: RecurringData, month: string, today: Day): 
     }
   }
   // Recurring income is not offered; skip any income series left from earlier builds.
-  const bills = rows.filter((row) => row.series.direction === 'debit')
+  const outgoing = rows.filter((row) => row.series.direction === 'debit')
+  const bills = outgoing.filter((row) => row.series.role !== 'investment')
+  const investments = outgoing
+    .filter((row) => row.series.role === 'investment')
+    .sort(
+      (a, b) =>
+        DUE_ORDER[a.cycle.status] - DUE_ORDER[b.cycle.status] ||
+        a.cycle.dueOn.localeCompare(b.cycle.dueOn),
+    )
   const due = bills
     .filter((row) => DUE_ORDER[row.cycle.status] < DUE_ORDER.paid)
     .sort(
@@ -77,6 +89,8 @@ export function recurringMonth(data: RecurringData, month: string, today: Day): 
     paidCount: bills.filter((row) => row.cycle.status === 'paid' || row.cycle.status === 'skipped')
       .length,
     totalCount: bills.length,
+    investments,
+    investedPaise: investments.reduce((sum, row) => sum + row.cycle.paidPaise, 0),
   }
 }
 

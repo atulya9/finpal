@@ -169,6 +169,7 @@ export function RecurringSeriesScreen({
 
   const subtitle = series
     ? [
+        series.role === 'investment' ? 'Investment' : null,
         cadenceLabel(series),
         series.amountMode === 'fixed' && series.amountPaise != null
           ? formatPaiseAsInr(series.amountPaise)

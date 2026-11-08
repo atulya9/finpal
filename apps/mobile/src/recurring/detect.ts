@@ -1,6 +1,6 @@
 import type { TxPurpose } from '../types'
 import { addDays, daysBetween, daysInMonth, makeDay, splitDay } from './schedule'
-import type { CycleTxn, Day, RecurringSeries } from './types'
+import type { CycleTxn, Day, RecurringSeries, SeriesRole } from './types'
 
 /** A ledger row as the detector sees it: the matcher's fields plus what a suggestion shows. */
 export type DetectTxn = CycleTxn & {
@@ -17,6 +17,8 @@ export type SeriesSuggestion = {
   merchantKey: string | null
   kind: TxPurpose
   categoryId: string | null
+  /** SIPs and other investments are suggested as investments, not bills. */
+  role: SeriesRole
   cadence: 'month'
   every: 1
   /** Latest due day on the detected day of month: the series anchor. */
@@ -39,6 +41,18 @@ const MAX_SILENCE = 62
 /** Same amount means within this share of each other (rounding, small fees). */
 const SAME_AMOUNT = 0.02
 const LOOKBACK_DAYS = 400
+
+/**
+ * Who an investment is paid to: the clearing corporation behind Zerodha Coin and other MF
+ * platforms, fund houses and brokers, NPS, PPF, RD. A word in the payee or note is enough.
+ */
+const INVESTMENT_WORDS =
+  /\b(?:sip|mutual\s*funds?|mf|amc|indian\s+clearing|iccl|nse\s+clearing|bse\s+(?:star|ltd|limited)|zerodha|groww|kuvera|coin|upstox|paytm\s+money|smallcase|cams|kfin\w*|nps|ppf|recurring\s+deposit|rd\s+instal\w*|sukanya)\b/i
+
+/** Investment when the payee or note says so. */
+export function investmentRole(texts: readonly string[]): SeriesRole {
+  return texts.some((text) => INVESTMENT_WORDS.test(text)) ? 'investment' : 'bill'
+}
 
 const GENERIC_LABELS = new Set(['', 'spend', 'transfer', 'income', 'payment', 'debit', 'upi'])
 
@@ -204,6 +218,7 @@ export function detectRecurring(
       merchantKey: key.startsWith('name:') ? null : key,
       kind: last.kind === 'transfer' ? 'transfer' : 'spend',
       categoryId: last.categoryId,
+      role: investmentRole([name, key, ...rows.slice(-3).map((row) => row.label)]),
       cadence: 'month',
       every: 1,
       startsOn: anchor,

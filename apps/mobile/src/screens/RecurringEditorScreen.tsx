@@ -17,7 +17,15 @@ import DateTimePicker, {
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { createSeries, loadSeriesById, updateSeries, type SeriesInput } from '../db/recurring'
 import { formatPaiseForInput, parseRupeesToPaise } from '../format'
-import { cadenceLabel, dayOf, nextDue, splitDay, type Cadence } from '../recurring'
+import {
+  cadenceLabel,
+  dayOf,
+  investmentRole,
+  nextDue,
+  splitDay,
+  type Cadence,
+  type SeriesRole,
+} from '../recurring'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { BackButton, Button, Chip, DateField, SegmentedControl } from '../ui'
@@ -37,6 +45,11 @@ const REPEATS: { value: Repeat; label: string }[] = [
   { value: 'month', label: 'Monthly' },
   { value: 'quarter', label: 'Quarterly' },
   { value: 'year', label: 'Yearly' },
+]
+
+const ROLES: { value: SeriesRole; label: string }[] = [
+  { value: 'bill', label: 'Bill' },
+  { value: 'investment', label: 'Investment' },
 ]
 
 const REMIND_OPTIONS: { days: number; label: string }[] = [
@@ -97,6 +110,9 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
       : new Date(),
   )
   const [remind, setRemind] = useState<Set<number>>(new Set(prefill.remindDays ?? [1]))
+  const [role, setRole] = useState<SeriesRole>(
+    prefill.role ?? investmentRole([prefill.name ?? '', prefill.merchantKey ?? '']),
+  )
   const [iosPicker, setIosPicker] = useState(false)
   const remindersSupported = Platform.OS === 'android' && notificationsSupported()
   const [notifyPrefs, setNotifyPrefs] = useState<NotificationPrefs | null>(null)
@@ -151,6 +167,7 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
       setRepeat(repeatOf(series.cadence, series.every))
       setStartsOn(toDate(nextDue(series, dayOf(new Date()))))
       setRemind(new Set(series.remindDays))
+      setRole(series.role)
       setLoaded(true)
     })
     return () => {
@@ -205,6 +222,7 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
       amountMode: fixed ? 'fixed' : 'variable',
       amountPaise,
       remindDays: [...remind].sort((a, b) => b - a),
+      role,
     }
     try {
       const saved =
@@ -264,6 +282,16 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
                 style={styles.input}
                 accessibilityLabel="Amount in rupees, optional"
               />
+            </View>
+
+            <View style={styles.field}>
+              <Text style={styles.label}>Type</Text>
+              <SegmentedControl options={ROLES} value={role} onChange={setRole} size="sm" />
+              <Text style={styles.hint}>
+                {role === 'investment'
+                  ? 'SIPs, RDs, NPS. Tracked and reminded like a bill, but kept out of bill totals.'
+                  : 'Rent, subscriptions, EMIs, card bills.'}
+              </Text>
             </View>
 
             <View style={styles.field}>
