@@ -67,7 +67,7 @@ describe('tours', () => {
     ).toEqual([
       ['Getting started', ['Getting started']],
       ['Track spending', ['Log cash fast', 'Keep totals right']],
-      ['Organize your money', ['Accounts', 'Categories', 'Labels', 'Budgets']],
+      ['Organize your money', ['Accounts', 'Categories', 'Labels', 'Budgets', 'Recurring']],
       ['Your data', ['Backup']],
     ])
     expect(listedIds(false)).toEqual(listedIds(true))

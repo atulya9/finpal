@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
   Keyboard,
@@ -28,8 +28,10 @@ import {
 } from '../recurring'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useTheme, useThemedStyles } from '../ThemeContext'
+import { TourAnchor } from '../components/TourAnchor'
 import { BackButton, Button, Chip, DateField, SegmentedControl } from '../ui'
 import { useAndroidBackPress } from '../useAndroidBackPress'
+import { useTour } from '../TourContext'
 import { notificationsSupported } from '../notifications/native'
 import { ensureNotifyPermission } from '../notifications/permission'
 import { formatClock, type NotificationPrefs } from '../notifications/prefs'
@@ -114,6 +116,22 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
     prefill.role ?? investmentRole([prefill.name ?? '', prefill.merchantKey ?? '']),
   )
   const [iosPicker, setIosPicker] = useState(false)
+  const { step: tourStep } = useTour()
+  const scrollRef = useRef<ScrollView>(null)
+
+  // Remind me is the last field: bring it above the footer for its tour step.
+  useEffect(() => {
+    if (tourStep?.anchor !== 'recurring-remind') return
+    Keyboard.dismiss()
+    const timers = [50, 300].map((ms) =>
+      setTimeout(() => {
+        Keyboard.dismiss()
+        scrollRef.current?.scrollToEnd({ animated: true })
+      }, ms),
+    )
+    return () => timers.forEach(clearTimeout)
+  }, [tourStep])
+
   const remindersSupported = Platform.OS === 'android' && notificationsSupported()
   const [notifyPrefs, setNotifyPrefs] = useState<NotificationPrefs | null>(null)
   useEffect(() => {
@@ -248,6 +266,7 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
       >
         {loaded ? (
           <ScrollView
+            ref={scrollRef}
             style={styles.flex}
             contentContainerStyle={styles.scroll}
             keyboardShouldPersistTaps="handled"
@@ -261,7 +280,7 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
                 placeholder="Rent"
                 placeholderTextColor={colors.textMuted}
                 style={styles.input}
-                autoFocus={!editing && !prefill.name}
+                autoFocus={!editing && !prefill.name && !tourStep}
                 accessibilityLabel="Name"
               />
             </View>
@@ -331,7 +350,7 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
               ) : null}
             </View>
 
-            <View style={styles.field}>
+            <TourAnchor id="recurring-remind" style={styles.field}>
               <Text style={styles.label}>Remind me</Text>
               <View style={styles.chips}>
                 {REMIND_OPTIONS.map((option) => {
@@ -365,13 +384,15 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
                         ? `At ${formatClock(notifyPrefs.bills.hour, notifyPrefs.bills.minute)}, plus the day after a miss.`
                         : ''}
               </Text>
-            </View>
+            </TourAnchor>
           </ScrollView>
         ) : (
           <View style={styles.flex} />
         )}
         <View style={styles.footer}>
-          <Button label={editing ? 'Save' : 'Add recurring'} onPress={() => void save()} />
+          <TourAnchor id="recurring-save">
+            <Button label={editing ? 'Save' : 'Add recurring'} onPress={() => void save()} />
+          </TourAnchor>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

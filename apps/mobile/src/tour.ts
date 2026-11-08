@@ -24,6 +24,8 @@ export type TourPlace =
         | 'Tours'
         | 'AccountEditor'
         | 'BudgetEditor'
+        | 'Recurring'
+        | 'RecurringEditor'
     }
 
 export type TourStep = {
@@ -366,6 +368,31 @@ const TOUR_DEFS = {
         place: { tab: 'Settings', screen: 'Budgets' },
         anchor: 'budgets-list',
         body: 'Hold the handle and drag a budget up. Pinned budgets show on Activity.',
+      },
+    ],
+  },
+  recurring: {
+    title: 'Recurring',
+    summary: 'Track rent, subscriptions, EMIs and SIPs, with a reminder before each is due.',
+    section: 'organize',
+    order: 5,
+    version: 1,
+    hint: 'Settings:Recurring',
+    steps: [
+      {
+        place: { tab: 'Settings', screen: 'Recurring' },
+        anchor: 'recurring-new',
+        body: 'Tap New recurring. Bills Finpal spots in your bank texts also show here; Confirm tracks one.',
+      },
+      {
+        place: { tab: 'Settings', screen: 'RecurringEditor' },
+        anchor: 'recurring-remind',
+        body: 'Pick when to be reminded. Once Finpal sees the payment, it skips the reminder.',
+      },
+      {
+        place: { tab: 'Settings', screen: 'RecurringEditor' },
+        anchor: 'recurring-save',
+        body: 'Tap Add recurring. Payments that match fill it in on their own.',
       },
     ],
   },

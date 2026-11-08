@@ -31,6 +31,8 @@ import {
 } from '../recurring'
 import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useThemedStyles } from '../ThemeContext'
+import { TourAnchor } from '../components/TourAnchor'
+import { TourHint } from '../components/TourHint'
 import { BackButton, Button, Card, ListRow, Section } from '../ui'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
@@ -150,6 +152,7 @@ export function RecurringScreen({
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll}>
+        <TourHint place="Settings:Recurring" />
         {suggestions.length > 0 ? (
           <Section title="Looks recurring">
             <Card padded={false}>
@@ -298,7 +301,9 @@ export function RecurringScreen({
       </ScrollView>
 
       <View style={styles.footer}>
-        <Button label="New recurring" icon="add" iconSize={22} onPress={onCreate} />
+        <TourAnchor id="recurring-new">
+          <Button label="New recurring" icon="add" iconSize={22} onPress={onCreate} />
+        </TourAnchor>
       </View>
     </SafeAreaView>
   )
