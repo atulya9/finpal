@@ -4,6 +4,8 @@ import {
   dayOf,
   detectRecurring,
   historyStart,
+  isTracked,
+  seriesRows,
   toDetectTxn,
   isDay,
   monthDays,
@@ -537,4 +539,26 @@ export async function applySeriesChange(
     return
   }
   await updateSeries(series.id, { ...inputOf(series), startsOn: change.latestPaidOn })
+}
+
+/** How far back "Open in Activity" and the repeat icon look for a bill's payments. */
+const PAYMENT_DAYS = 366 * 3
+
+/** The ledger rows that pay each tracked bill over the last three years, oldest day too. */
+export async function loadSeriesPayments(
+  now = new Date(),
+): Promise<Map<string, { ids: string[]; first: Day | null }>> {
+  const day = today(now)
+  const data = await loadRecurringData(addDays(day, -PAYMENT_DAYS + 400), day)
+  const out = new Map<string, { ids: string[]; first: Day | null }>()
+  for (const series of data.series) {
+    if (!isTracked(series)) continue
+    const rows = seriesRows(series, data.txns, data.links)
+    const first = rows.reduce<Day | null>(
+      (min, row) => (min && min < row.day ? min : row.day),
+      null,
+    )
+    out.set(series.id, { ids: rows.map((row) => row.id), first })
+  }
+  return out
 }

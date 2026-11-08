@@ -27,7 +27,12 @@ export type ActivityFilters = {
   monthCursor: string | null
   /** Selected budgets; a row matches if it matches ANY selected budget's filter. */
   budgetIds: string[]
+  /** A recurring bill's payments, from its "Open in Activity". Screen state, never saved. */
+  series?: SeriesFilter | null
 }
+
+/** The rows that pay one recurring bill, as matched when it was opened. */
+export type SeriesFilter = { id: string; name: string; txnIds: string[] }
 
 /** One history-month row that resolved to a catalog id. */
 export type HistoryFacet = {
@@ -270,6 +275,7 @@ export function activeFilterCount(filters: ActivityFilters): number {
   if ((facet.categoryIds?.length ?? 0) > 0) n += 1
   if ((facet.labelIds?.length ?? 0) > 0) n += 1
   if (filters.budgetIds.length > 0) n += 1
+  if (filters.series) n += 1
   if ((facet.accountIds?.length ?? 0) > 0) n += 1
   if ((facet.kinds?.length ?? 0) > 0) n += 1
   if ((facet.ignored?.length ?? 0) === 1) n += 1
@@ -287,6 +293,7 @@ export function transactionMatchesFilters(
   budgets: BudgetRecord[],
 ): boolean {
   if (!matchesFilter(item, withoutDate(filters.filter))) return false
+  if (filters.series && !filters.series.txnIds.includes(item.id)) return false
   if (filters.budgetIds.length > 0) {
     const selected = budgets.filter((b) => filters.budgetIds.includes(b.id))
     const hit = selected.some((budget) => transactionMatchesBudget(item, budget))

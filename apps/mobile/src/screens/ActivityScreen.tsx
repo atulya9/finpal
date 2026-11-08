@@ -35,6 +35,7 @@ import { useToast } from '../ToastContext'
 import { ActivityBudgets } from '../components/ActivityBudgets'
 import { RecurringBillsLine } from '../components/RecurringBillsLine'
 import { loadSeriesById } from '../db/recurring'
+import { refreshRecurringRows, seriesPayments } from '../recurringRows'
 import { ActivityFilterSheet } from '../components/ActivityFilterSheet'
 import { ACTIVITY_SEARCH_INSET, ActivitySearchBar } from '../components/ActivitySearchBar'
 import { TransactionRow } from '../components/TransactionRow'
@@ -134,6 +135,8 @@ type Props = {
   returnTo?: ActivityReturnTrip
   /** Show only texts to review, after `month` lands. Taken once. */
   review?: boolean
+  /** A recurring bill from its "Open in Activity": show its payments. Taken once. */
+  series?: { id: string; name: string }
 }
 
 /** Activity's own view before "Open in Activity" replaced it. */
@@ -153,7 +156,12 @@ type ReturnTripState = ActivityReturnTrip & {
 const RESTORE_AFTER_MS = 400
 
 function filtersKey(filters: ActivityFilters): string {
-  return JSON.stringify([filters.monthCursor, filters.filter, filters.budgetIds])
+  return JSON.stringify([
+    filters.monthCursor,
+    filters.filter,
+    filters.budgetIds,
+    filters.series?.id ?? null,
+  ])
 }
 
 function historyFacetToken(facet: HistoryFacet): string {
@@ -167,6 +175,7 @@ export function ActivityScreen({
   facet,
   returnTo,
   review,
+  series,
 }: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<ActivityStackParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
@@ -300,6 +309,32 @@ export function ActivityScreen({
     pendingTrip.current = null
     navigation.setParams({ facet: undefined })
   }, [accounts, catalogsReady, categories, facet, labels, navigation])
+
+  useEffect(() => {
+    if (!series) return
+    // Cleared at once; the load below still lands, so a second tap reopens it.
+    navigation.setParams({ series: undefined })
+    void seriesPayments(series.id).then((payments) => {
+      const now = new Date()
+      const from = payments.first ? `${payments.first}T00:00:00` : now.toISOString()
+      const next = filtersCoveringWindow(new Date(from).toISOString(), now.toISOString(), now)
+      if (!next) return
+      setFilters({ ...next, series: { id: series.id, name: series.name, txnIds: payments.ids } })
+      setQuery('')
+      setReviewOnly(false)
+      setSelecting(false)
+      setSelected(new Set())
+      setFilterOpen(false)
+      setTopSignal((n) => n + 1)
+      setReturnTrip(pendingTrip.current)
+      pendingTrip.current = null
+    })
+  }, [navigation, series])
+
+  // Ledger reloads can add payments: keep the repeat icons current.
+  useEffect(() => {
+    void refreshRecurringRows()
+  }, [refreshKey])
 
   // Pin the trip to the filters it opened with; changing the month or any
   // filter means the user moved on, so the way back goes away.

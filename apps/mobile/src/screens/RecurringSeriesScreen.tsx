@@ -41,6 +41,8 @@ type Props = {
   onBack: () => void
   onEdit: () => void
   onOpenTransaction?: (transaction: ManualTransaction) => void
+  /** Activity filtered to this bill's payments. Only where Activity is in the same stack. */
+  onOpenInActivity?: (series: RecurringSeries) => void
 }
 
 function remindCopy(days: number[]): string {
@@ -67,6 +69,7 @@ export function RecurringSeriesScreen({
   onBack,
   onEdit,
   onOpenTransaction,
+  onOpenInActivity,
 }: Props) {
   const { styles } = useThemedStyles(makeStyles)
   const [series, setSeries] = useState<RecurringSeries | null>(null)
@@ -242,6 +245,14 @@ export function RecurringSeriesScreen({
               onPress={onEdit}
               divider
             />
+            {onOpenInActivity ? (
+              <ListRow
+                title="Open in Activity"
+                subtitle="Every payment matched to this bill"
+                onPress={() => onOpenInActivity(series)}
+                divider
+              />
+            ) : null}
             <ListRow title="Edit" onPress={onEdit} divider />
             {series.status === 'active' ? (
               <ListRow

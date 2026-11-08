@@ -76,6 +76,7 @@ export function ActivityStack({
             month={route.params?.month}
             facet={route.params?.facet}
             returnTo={route.params?.returnTo}
+            series={route.params?.series}
             review={route.params?.review}
           />
         )}
@@ -173,6 +174,24 @@ export function ActivityStack({
             onOpenTransaction={(transaction) =>
               navigation.navigate('TransactionEditor', { transaction })
             }
+            onOpenInActivity={(series) => {
+              const state = navigation.getState()
+              // The bill and the Recurring list under it come back with the way back.
+              const routes: ActivityReturnTrip['routes'] = []
+              for (const r of state.routes.slice(1, state.index + 1)) {
+                if (r.name === 'Recurring' || r.name === 'RecurringSeries') {
+                  routes.push({
+                    name: r.name,
+                    params: r.params,
+                  } as ActivityReturnTrip['routes'][number])
+                }
+              }
+              navigation.popToTop()
+              navigation.navigate('ActivityHome', {
+                series: { id: series.id, name: series.name },
+                returnTo: { label: series.name, routes },
+              })
+            }}
           />
         )}
       </Stack.Screen>

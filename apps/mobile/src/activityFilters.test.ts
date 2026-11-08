@@ -280,6 +280,18 @@ describe('transactionMatchesFilters', () => {
   const fuel = tx({ category: 'Fuel', categoryId: 'cat-fuel' })
   const salary = tx({ direction: 'credit', note: 'salary', category: '' })
 
+  it("keeps only a bill's payments, counted as one filter", () => {
+    const emi = tx({ id: 'emi-1', note: 'EMI' })
+    const filters = {
+      ...defaultFilters(now),
+      series: { id: 's', name: 'Loan EMI', txnIds: ['emi-1'] },
+    }
+    expect(transactionMatchesFilters(emi, filters, [])).toBe(true)
+    expect(transactionMatchesFilters(fuel, filters, [])).toBe(false)
+    expect(activeFilterCount(filters)).toBe(1)
+    expect(clearedFilters(filters).series).toBeUndefined()
+  })
+
   it('keeps every row when nothing is selected', () => {
     const filters = defaultFilters(now)
     expect(transactionMatchesFilters(dining, filters, [])).toBe(true)

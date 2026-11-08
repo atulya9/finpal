@@ -23,6 +23,8 @@ export type ActivityReturnTrip = {
     | { name: 'History'; params?: ActivityStackParamList['History'] }
     | { name: 'HistoryMonth'; params: ActivityStackParamList['HistoryMonth'] }
     | { name: 'MonthDetail'; params: ActivityStackParamList['MonthDetail'] }
+    | { name: 'Recurring'; params?: RecurringRoutes['Recurring'] }
+    | { name: 'RecurringSeries'; params: RecurringRoutes['RecurringSeries'] }
   >
 }
 
@@ -32,6 +34,8 @@ export type ActivityStackParamList = {
         month?: string
         facet?: HistoryFacet
         returnTo?: ActivityReturnTrip
+        /** A recurring bill's id: show its payments. Taken once. */
+        series?: { id: string; name: string }
         /** Only texts to review. */
         review?: boolean
       }
