@@ -1,8 +1,9 @@
 /**
- * Cities treated as “metro” for HRA exemption (50% of salary under Rule 2A /
- * successor Rule 279 under Income-tax Rules, 2026).
+ * Cities treated as “metro” for HRA exemption (50% of salary under Rule 279 of the
+ * Income-tax Rules, 2026, which replaced Rule 2A of the 1962 Rules).
  *
- * From FY 2026–27: original four plus Bengaluru, Hyderabad, Pune, Ahmedabad.
+ * From tax year 2026–27: original four plus Bengaluru, Hyderabad, Pune, Ahmedabad
+ * (Rule 279(1)(c) Table, checked 2026-11-08).
  * All other cities use the non-metro 40% rate.
  */
 export const HRA_METRO_CITIES = [

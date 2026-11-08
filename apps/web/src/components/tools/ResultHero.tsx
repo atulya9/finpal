@@ -1,6 +1,8 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { HeroSurface } from '@/components/tools/HeroSurface'
+import { ResultDisclaimer } from '@/components/tools/ResultDisclaimer'
+import type { ToolId } from '@/tools/registry'
 import { cn } from '@/lib/utils'
 
 export interface ResultHeroStat {
@@ -9,6 +11,8 @@ export interface ResultHeroStat {
 }
 
 interface ResultHeroProps {
+  /** Picks the "Estimate, not … advice" line shown under the result (#253). */
+  toolId: ToolId
   /** Optional pill above the headline (e.g. "Estimate"). */
   badge?: string
   badgeIcon?: LucideIcon
@@ -35,6 +39,7 @@ interface ResultHeroProps {
  * Soft result hero — metric amount + optional stats on HeroSurface.
  */
 export function ResultHero({
+  toolId,
   badge,
   badgeIcon: BadgeIcon,
   label,
@@ -107,6 +112,8 @@ export function ResultHero({
       ) : null}
 
       {children}
+
+      <ResultDisclaimer toolId={toolId} />
     </HeroSurface>
   )
 }

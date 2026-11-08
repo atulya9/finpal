@@ -32,7 +32,7 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
     id: 'income-tax',
     aboutTitle: 'About this income tax calculator',
     paragraphs: [
-      'This tool sketches Indian income tax for individuals under the old and new regimes for financial year 2026–27 (assessment year 2027–28). Enter salary and other income, common exemptions, and Chapter VI-A deductions to compare estimated liability side by side.',
+      'This tool sketches Indian income tax for individuals under the old and new regimes for tax year 2026–27, the first year under the Income-tax Act, 2025. Enter salary and other income, common exemptions, and Chapter VI-A (now Chapter VIII) deductions to compare estimated liability side by side.',
       'The new regime path follows the simplified slab structure with limited deductions. The old regime path applies a fuller deduction sketch so you can see when opting in might still matter. Results also include a provisional ITR form suggestion based on the income types you mark.',
       'Everything runs in your browser. Inputs can be saved on this device only — Finpal does not upload your numbers to a server.',
     ],
@@ -50,9 +50,9 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
     ],
     faqs: [
       {
-        question: 'Which financial year does this calculator use?',
+        question: 'Which tax year does this calculator use?',
         answer:
-          'Rules and examples target FY 2026–27 (AY 2027–28). Always confirm against official notifications for the year you file.',
+          'Rules and examples target tax year 2026–27 (1 Apr 2026 – 31 Mar 2027), which older guides call FY 2026–27 / AY 2027–28. Section references show the familiar 1961 number with the Income-tax Act, 2025 number, for example §80C (now s.123). Always confirm against official notifications for the year you file.',
       },
       {
         question: 'Is this a substitute for a tax professional?',
@@ -83,7 +83,7 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
     id: 'take-home',
     aboutTitle: 'About this take-home salary calculator',
     paragraphs: [
-      'Estimate monthly in-hand pay from annual CTC for a typical Indian salaried structure. The sketch subtracts employee provident fund, ESI where applicable, professional tax, and an income-tax TDS estimate under the new tax regime for FY 2026–27.',
+      'Estimate monthly in-hand pay from annual CTC for a typical Indian salaried structure. The sketch subtracts employee provident fund, ESI where applicable, professional tax, and an income-tax TDS estimate under the new tax regime for tax year 2026–27.',
       'CTC often includes employer contributions that never hit your bank account. This calculator separates cash earnings from non-cash CTC so the “take-home” figure is closer to what you might actually receive each month.',
       'Use it to compare offers or structure scenarios. For full old-regime tax planning, open the income tax calculator — you can hand off key fields on this device.',
     ],
@@ -129,8 +129,8 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
     id: 'hra',
     aboutTitle: 'About this HRA exemption calculator',
     paragraphs: [
-      'House rent allowance exemption under Section 10(13A) and Rule 2A is the least of three amounts: actual HRA received, rent paid minus 10% of salary, and a city-based percentage of salary (50% in notified metros, 40% elsewhere).',
-      `For FY 2026–27 this tool treats these cities as metro for the 50% leg: ${HRA_METRO_CITIES_LABEL}. Other cities use 40%. Salary for the formula is typically basic plus dearness allowance if it forms part of retirement benefits — enter the figures your payroll uses.`,
+      'House rent allowance exemption under §10(13A) (now Sch. III (11)) and Rule 2A (now Rule 279 of the Income-tax Rules, 2026) is the least of three amounts: actual HRA received, rent paid minus 10% of salary, and a city-based percentage of salary (50% in notified metros, 40% elsewhere).',
+      `For tax year 2026–27 this tool treats these cities as metro for the 50% leg: ${HRA_METRO_CITIES_LABEL}. Other cities use 40%. Rule 279 says salary “includes dearness allowance, if provided for under the terms of employment, but excludes all other allowances and perquisites” — enter the figures your payroll uses.`,
       'HRA relief is relevant when you claim the old regime (or other paths where HRA still applies). Pair this with the income tax calculator to see full liability. Numbers never leave this device.',
     ],
     covers: [
@@ -148,17 +148,17 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
     faqs: [
       {
         question: 'Which cities count as metro for HRA?',
-        answer: `For this sketch (FY 2026–27), metro (50% of salary) means: ${HRA_METRO_CITIES_LABEL}. Everywhere else uses 40%. Confirm against current rules if the list changes.`,
+        answer: `For tax year 2026–27, Rule 279 of the Income-tax Rules, 2026 gives 50% of salary in: ${HRA_METRO_CITIES_LABEL}. Everywhere else uses 40%. Confirm against current rules if the list changes.`,
       },
       {
-        question: 'What is “salary” for Rule 2A?',
+        question: 'What is “salary” for the HRA rule (Rule 279, formerly Rule 2A)?',
         answer:
           'Usually basic pay plus dearness allowance if the terms of employment so provide, for the period you received HRA. Enter the annual amount your employer uses for the HRA calculation.',
       },
       {
         question: 'Does this apply under the new tax regime?',
         answer:
-          'HRA exemption under §10(13A) is an old-regime style relief. Under the new regime, salary HRA exemption is generally not available — use this when you are modelling the old regime or checking the exemption amount itself.',
+          'HRA exemption under §10(13A) (now Sch. III (11)) is an old-regime style relief. Under the new regime, salary HRA exemption is generally not available — use this when you are modelling the old regime or checking the exemption amount itself.',
       },
       {
         question: 'Do I need my landlord’s PAN?',
@@ -166,15 +166,15 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
           'Tax rules may require landlord PAN when rent paid in a year exceeds a statutory threshold. This calculator does not file forms; check current requirements when you claim.',
       },
     ],
-    disclaimer: `Estimates only — not tax advice. For FY 2026–27, metro cities for HRA (50% of salary) are ${HRA_METRO_CITIES_LABEL}. Your inputs stay on this device.`,
+    disclaimer: `Estimates only — not tax advice. For tax year 2026–27, metro cities for HRA (50% of salary) are ${HRA_METRO_CITIES_LABEL}. Your inputs stay on this device.`,
   },
 
   'capital-gains': {
     id: 'capital-gains',
     aboutTitle: 'About this capital gains calculator',
     paragraphs: [
-      'Estimate short-term and long-term capital gains for common Indian asset classes — listed equity and equity-oriented funds, other funds, property, gold, and debt-oriented holdings — using holding-period and rate sketches aimed at FY 2026–27.',
-      'You can enter multiple sale lines, transfer expenses, and simple brought-forward loss inputs. Equity-oriented results separate §111A STCG and §112A LTCG style buckets so you can see how net gains stack before you fold them into overall tax.',
+      'Estimate short-term and long-term capital gains for common Indian asset classes — listed equity and equity-oriented funds, other funds, property, gold, and debt-oriented holdings — using holding-period and rate sketches aimed at tax year 2026–27.',
+      'You can enter multiple sale lines, transfer expenses, and simple brought-forward loss inputs. Equity-oriented results separate §111A (now s.196) STCG and §112A (now s.198) LTCG style buckets so you can see how net gains stack before you fold them into overall tax.',
       'Grandfathering, full indexation schedules, surcharge stacking, and set-off across every schedule are simplified or omitted. Use the income tax handoff for a rough place to park gains in the broader estimate.',
     ],
     covers: [
@@ -193,7 +193,7 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
       {
         question: 'Is this only for stocks?',
         answer:
-          'No. You can model several asset classes with different holding periods and rate sketches. Equity-oriented lines use the 111A/112A-style buckets; others use non-equity ST/LT treatment in the engine.',
+          'No. You can model several asset classes with different holding periods and rate sketches. Equity-oriented lines use the §111A / §112A-style buckets; others use non-equity ST/LT treatment in the engine.',
       },
       {
         question: 'Does it include surcharge and cess?',
@@ -356,14 +356,14 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
     id: 'advance-tax',
     aboutTitle: 'About this advance tax calculator',
     paragraphs: [
-      'If estimated tax for the year is ₹10,000 or more after TDS/TCS, individuals generally pay income tax in instalments (advance tax) rather than only at filing. This tool spreads an estimated annual tax across the usual 15% · 45% · 75% · 100% checkpoints and sketches interest under Sections 234B and 234C when instalments look short.',
-      'Feed total tax from the income tax calculator via the on-device Next step handoff, or type an estimate yourself. Due dates follow the FY 2026–27 sketch embedded in the engine.',
+      'If estimated tax for the year is ₹10,000 or more after TDS/TCS, individuals generally pay income tax in instalments (advance tax) rather than only at filing. This tool spreads an estimated annual tax across the usual 15% · 45% · 75% · 100% checkpoints and sketches interest under §234B (now s.424) and §234C (now s.425) when instalments look short.',
+      'Feed total tax from the income tax calculator via the on-device Next step handoff, or type an estimate yourself. Due dates follow the tax year 2026–27 sketch embedded in the engine.',
       'Pay actual advance tax on the Income Tax portal (ITNS challan). This page does not file or pay on your behalf.',
     ],
     covers: [
       'Quarterly instalment amounts from estimated total tax',
       'Simple §234B / §234C interest sketch when shortfalls appear',
-      'FY / AY labels for the active ruleset',
+      'Tax year label for the active ruleset',
       'Handoff from the income tax calculator',
     ],
     doesNotCover: [
@@ -376,15 +376,15 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
       {
         question: 'When do I need to pay advance tax?',
         answer:
-          'When estimated tax after TDS/TCS is ₹10,000 or more (Section 208). Farmers and some cases have exceptions — confirm official criteria.',
+          'When estimated tax after TDS/TCS is ₹10,000 or more (§208, now s.404). Farmers and some cases have exceptions — confirm official criteria.',
       },
       {
         question: 'What are the usual instalment percentages?',
         answer:
-          'A common individual sketch is 15%, 45%, 75%, and 100% of estimated tax by successive due dates in the financial year. This tool follows that pattern for FY 2026–27.',
+          'A common individual sketch is 15%, 45%, 75%, and 100% of estimated tax by successive due dates in the financial year. This tool follows that pattern for tax year 2026–27.',
       },
       {
-        question: 'How accurate is the 234B / 234C interest?',
+        question: 'How accurate is the §234B / §234C interest?',
         answer:
           'It is a simplified monthly 1% style sketch for planning. Exact day counts, deferrals, and special cases can differ on the portal.',
       },

@@ -6,6 +6,7 @@
 // Relative imports: also loaded from vite.config (no `@/*` alias).
 import { getToolContent } from '../tools/content'
 import { TOOL_META, TOOL_ORDER, type ToolId, type ToolMeta } from '../tools/registry'
+import { METHODOLOGY_PATH } from './methodology'
 import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN, absoluteUrl } from './site'
 
 export type ToolsJsonTool = {
@@ -30,7 +31,8 @@ export type ToolsJsonCatalog = {
   tools: ToolsJsonTool[]
 }
 
-const FY_NOTE = 'FY 2026–27 (assessment year 2027–28) unless a tool page says otherwise.'
+const TAX_YEAR_NOTE =
+  'Tax year 2026–27 (1 Apr 2026 – 31 Mar 2027, the first year under the Income-tax Act, 2025; formerly called FY 2026–27 / AY 2027–28) unless a tool page says otherwise.'
 const PRIVACY_NOTE =
   'All calculations run in the browser. Finpal does not upload user financial inputs to a server; optional saves use localStorage on this device only.'
 const DISCLAIMER_NOTE =
@@ -61,10 +63,11 @@ ${tools}
 - Structured catalog: ${absoluteUrl('/tools.json')}
 - HTML sitemap: ${absoluteUrl('/sitemap.xml')}
 - Human tool index: ${absoluteUrl('/tools')}
+- Assumptions and out-of-scope list: ${absoluteUrl(METHODOLOGY_PATH)}
 
 ## Scope and limits
 
-- ${FY_NOTE}
+- ${TAX_YEAR_NOTE}
 - ${DISCLAIMER_NOTE}
 - ${PRIVACY_NOTE}
 - No account required. No cloud sync of calculator inputs.
@@ -105,12 +108,13 @@ ${PRIVACY_NOTE}
 
 ${DISCLAIMER_NOTE}
 
-${FY_NOTE}
+${TAX_YEAR_NOTE}
 
 ${sections}
 ## Related files
 
 - Short summary: ${absoluteUrl('/llms.txt')}
+- Assumptions and out-of-scope list: ${absoluteUrl(METHODOLOGY_PATH)}
 - JSON catalog: ${absoluteUrl('/tools.json')}
 `
 }

@@ -12,6 +12,9 @@ const SettingsPage = lazy(() =>
 const PrivacyPage = lazy(() =>
   import('@/pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })),
 )
+const MethodologyPage = lazy(() =>
+  import('@/pages/MethodologyPage').then((m) => ({ default: m.MethodologyPage })),
+)
 
 export default function App() {
   return (
@@ -27,6 +30,7 @@ export default function App() {
           })}
           <Route path="settings" element={<SettingsPage />} />
           <Route path="privacy" element={<PrivacyPage />} />
+          <Route path="methodology" element={<MethodologyPage />} />
           {/* Legacy path */}
           <Route path="calculator" element={<Navigate to="/tools/income-tax" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />

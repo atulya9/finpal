@@ -52,6 +52,7 @@ export function LoanEmiResultSummary({
 
       {hasPlan ? (
         <ResultHero
+          toolId="loan-emi"
           badge="Estimate"
           badgeIcon={Banknote}
           label={showRevisedEmi ? 'Revised monthly EMI' : 'Monthly EMI'}

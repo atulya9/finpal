@@ -14,21 +14,29 @@ import type { TaxConcept } from './types'
  *   found is s.22(2) (home-loan interest cap now includes prior-period interest).
  * - `act-1961`: the 1961 sections are shown because people still say "80C"; each was
  *   matched to the 2025 section by content (same items, same limits).
+ * - `act-2025-amended`: Income-tax Act, 2025 as amended by the Finance Act, 2026
+ *   (consolidated text, incometaxindia.gov.in). Rechecked 2026-11-08: every section
+ *   number, rupee cap and the s.202(2)(a) exclusions above are unchanged in it. The
+ *   old→new section map in `../taxSections.ts` was checked against the same text.
+ * - `rules-2026`: Income-tax Rules, 2026 (G.S.R. 198(E), 20 Mar 2026). Rule 279 sets
+ *   the HRA exemption for Schedule III Sl. No. 11.
  *
  * New regime: s.202(2)(a) computes total income without Chapter VIII deductions other
  * than s.124(1)–(2) (employer NPS) and s.125(2) / s.146, without the exemption in
  * Schedule III Sl. No. 11 (HRA), and without s.22(1)(b) interest for houses whose annual
  * value is nil under s.21(6) (self-occupied). So every deduction here is old regime only.
  *
- * Not verified: see `TAX_YEAR_2026_27_UNVERIFIED` and each concept's `unverified`.
+ * Not verified: see `TAX_YEAR_2026_27_UNVERIFIED` and each concept's `unverified` (both
+ * empty since the 2026-11-08 recheck).
  */
 
 const RUPEE = 100
 
-export const TAX_YEAR_2026_27_UNVERIFIED: readonly string[] = [
-  'The Finance Act, 2026 as enacted was not read (the official PDFs refused automated access). Amendments were taken from the Budget 2026-27 speech and its Annexure; anything changed only in the Act text or during passage is not reflected.',
-  'The consolidated "Income-tax Act, 2025 as amended by Finance Act, 2026" on incometaxindia.gov.in was not read for the same reason.',
-]
+/**
+ * Year-level gaps. Empty since 2026-11-08, when the consolidated Act as amended by the
+ * Finance Act, 2026 and the Income-tax Rules, 2026 were read (#251).
+ */
+export const TAX_YEAR_2026_27_UNVERIFIED: readonly string[] = []
 
 export const TAX_CONCEPTS_2026_27: readonly TaxConcept[] = [
   {
@@ -202,7 +210,8 @@ export const TAX_CONCEPTS_2026_27: readonly TaxConcept[] = [
   {
     // Act 2025 s.11 + Schedule III, Table Sl. No. 11: special allowance for rent of a
     // residence you don't own, "to such extent as may be prescribed having regard to the
-    // area or place". New regime: s.202(2)(a)(i) excludes Sl. No. 11.
+    // area or place". Rule 279 of the Income-tax Rules, 2026 prescribes it (50% of salary in
+    // eight cities, 40% elsewhere). New regime: s.202(2)(a)(i) excludes Sl. No. 11.
     id: 'exemption.hra-rent',
     taxYear: '2026-27',
     group: 'exemption',
@@ -220,11 +229,13 @@ export const TAX_CONCEPTS_2026_27: readonly TaxConcept[] = [
     sources: [
       { doc: 'act-2025', ref: 's.11; Schedule III Table Sl. No. 11' },
       { doc: 'act-2025', ref: 's.202(2)(a)(i)' },
-      { doc: 'act-1961', ref: 's.10(13A); Rule 2A' },
+      {
+        doc: 'rules-2026',
+        ref: 'Rule 279: least of HRA received, rent minus 10% of salary, and 50% of salary in Mumbai, Kolkata, Delhi, Chennai, Hyderabad, Pune, Ahmedabad and Bengaluru (40% elsewhere)',
+      },
+      { doc: 'act-1961', ref: 's.10(13A); Rule 2A of the Income-tax Rules, 1962' },
     ],
-    unverified: [
-      'The exempt amount is "as may be prescribed" (Schedule III Sl. No. 11(b)). The Income-tax Rules, 2026 (notified 20 Mar 2026) were not read, so the 50% metro / 40% other-city rule and the list of metro cities are not confirmed for 2026-27.',
-    ],
+    unverified: [],
   },
   {
     // Act 2025 s.22(1)(b): interest on capital borrowed to buy, build, repair or renew the

@@ -66,7 +66,7 @@ export function HraExemptionFields<T extends FieldValues>({
           control={control}
           name={names.basicAndDa}
           label="Basic salary + DA (annual)"
-          hint="Rule 2A salary (include commission here only if it is % of turnover)"
+          hint="Rule 279 salary (include commission here only if it is % of turnover)"
           error={err(names.basicAndDa)}
         />
         <label className="flex cursor-pointer items-start gap-3 rounded-lg border bg-muted/20 p-3 sm:self-end">

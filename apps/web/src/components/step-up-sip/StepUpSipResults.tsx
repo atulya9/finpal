@@ -33,6 +33,7 @@ export function StepUpSipResultSummary({
 
       {hasPlan ? (
         <ResultHero
+          toolId="step-up-sip"
           badge="Estimate"
           badgeIcon={TrendingUp}
           label="Estimated maturity (nominal)"

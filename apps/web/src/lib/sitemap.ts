@@ -1,14 +1,21 @@
 // Relative imports: this module is also loaded from vite.config / the SEO plugin
 // (Node config loader does not apply the `@/*` Vite alias).
 import { TOOL_META, TOOL_ORDER } from '../tools/registry'
+import { METHODOLOGY_PATH } from './methodology'
 import { SITE_ORIGIN, absoluteUrl } from './site'
 
 /**
- * Public indexable paths for sitemap.xml (home, tools index, privacy, each tool).
+ * Public indexable paths for sitemap.xml (home, tools index, privacy, methodology, each tool).
  * Settings and legacy redirects are intentionally omitted.
  */
 export function publicSitemapPaths(): string[] {
-  return ['/', '/tools', '/privacy', ...TOOL_ORDER.map((id) => TOOL_META[id].path)]
+  return [
+    '/',
+    '/tools',
+    '/privacy',
+    METHODOLOGY_PATH,
+    ...TOOL_ORDER.map((id) => TOOL_META[id].path),
+  ]
 }
 
 export type SitemapUrlEntry = {

@@ -97,13 +97,13 @@ export function RegimeResultCard({
           />
           {result.chapterViaApplied > 0 && (
             <Row
-              label="Section 80 / Chapter VI-A"
+              label="Chapter VI-A (now Chapter VIII)"
               value={`− ${formatInr(result.chapterViaApplied)}`}
             />
           )}
           {result.section80Ccd2Applied > 0 && (
             <Row
-              label="Employer NPS (80CCD(2))"
+              label="Employer NPS (§80CCD(2), now s.124(1))"
               value={`− ${formatInr(result.section80Ccd2Applied)}`}
             />
           )}
@@ -117,7 +117,7 @@ export function RegimeResultCard({
             <Row label="Tax on capital gains" value={formatInr(result.taxOnCapitalGains)} />
           )}
           {result.rebate87A > 0 && (
-            <Row label="Rebate u/s 87A" value={`− ${formatInr(result.rebate87A)}`} />
+            <Row label="Rebate §87A (now s.156)" value={`− ${formatInr(result.rebate87A)}`} />
           )}
           {result.surcharge > 0 && <Row label="Surcharge" value={formatInr(result.surcharge)} />}
           <Row label="Cess (4%)" value={formatInr(result.cess)} />

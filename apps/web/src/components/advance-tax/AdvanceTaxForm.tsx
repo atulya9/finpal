@@ -46,7 +46,7 @@ export function AdvanceTaxInputsCard() {
         <div>
           <CardTitle className="text-base">Tax estimate & payments</CardTitle>
           <CardDescription className="mt-1">
-            FY 2026–27 · enter estimated annual tax and what you have already paid
+            Tax year 2026–27 · enter estimated annual tax and what you have already paid
           </CardDescription>
         </div>
         <Button

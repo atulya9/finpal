@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 
 /** One line under a quarter’s §234C figure. The rate is always 1% a month. */
 function instalmentInterestNote(row: InstalmentRow): string {
-  if (row.easePercentApplied != null) return `${row.easePercentApplied}% ease — no 234C`
+  if (row.easePercentApplied != null) return `${row.easePercentApplied}% ease — no §234C`
   if (row.shortfallFor234C > 0) {
     return `${formatInr(row.shortfallFor234C)} short × 1% × ${row.interestMonths234C} months`
   }
@@ -31,6 +31,7 @@ export function AdvanceTaxResultSummary({
 
       {hasTax ? (
         <ResultHero
+          toolId="advance-tax"
           badge="Estimate"
           badgeIcon={Landmark}
           label={result.advanceTaxRequired ? 'Net tax for advance tax' : 'Advance tax not required'}
@@ -38,7 +39,7 @@ export function AdvanceTaxResultSummary({
           subtitle={
             result.advanceTaxRequired
               ? `Remaining ${formatInr(result.totalRemaining)} · paid ${formatInr(result.totalPaid)} · interest ~ ${formatInr(result.totalInterest)}`
-              : `Tax after TDS < ${formatInr(ADVANCE_TAX_THRESHOLD)} (Section 208)`
+              : `Tax after TDS < ${formatInr(ADVANCE_TAX_THRESHOLD)} (§208, now s.404)`
           }
           stats={[
             { label: 'Est. tax', value: formatInr(result.estimatedTotalTax) },
@@ -176,17 +177,17 @@ export function AdvanceTaxResultDetails({ result }: { result: AdvanceTaxBreakdow
         <CardHeader className="pb-2">
           <CardTitle className="text-base">Interest calculation</CardTitle>
           <CardDescription>
-            Simplified §234C (deferment) and §234B (default) at 1% per month
+            Simplified §234C (now s.425, deferment) and §234B (now s.424, default) at 1% per month
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="space-y-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Section 234C — instalment deferment
+              §234C (now s.425) — instalment deferment
             </p>
             <p className="text-xs text-muted-foreground">
               For each due date: if cumulative paid &lt; required, interest ≈ shortfall × 1% ×
-              months (3 for Jun / Sep / Dec, 1 for Mar). No 234C if you paid at least 12% by 15 Jun
+              months (3 for Jun / Sep / Dec, 1 for Mar). No §234C if you paid at least 12% by 15 Jun
               or 36% by 15 Sep (targets stay 15% / 45%).
             </p>
             <div className="hidden overflow-x-auto rounded-lg border lg:block lg:overflow-visible">
@@ -227,7 +228,7 @@ export function AdvanceTaxResultDetails({ result }: { result: AdvanceTaxBreakdow
                       </td>
                       <td className="px-3 py-2.5 text-xs text-muted-foreground">
                         {row.easePercentApplied != null
-                          ? `${row.easePercentApplied}% ease — no 234C`
+                          ? `${row.easePercentApplied}% ease — no §234C`
                           : row.shortfallFor234C > 0
                             ? `${formatInr(row.shortfallFor234C)} × 1% × ${row.interestMonths234C}`
                             : 'On track'}
@@ -250,17 +251,17 @@ export function AdvanceTaxResultDetails({ result }: { result: AdvanceTaxBreakdow
 
           <div className="space-y-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Section 234B — shortfall for the year
+              §234B (now s.424) — shortfall for the year
             </p>
             <p className="text-xs text-muted-foreground">
               If advance tax paid by 15 Mar is under 90% of net tax, interest ≈ unpaid tax × 1% ×{' '}
-              {b.months} months (simplified from 1 Apr of the assessment year).
+              {b.months} months (simplified from 1 Apr after the tax year).
             </p>
             <div className="grid gap-2 rounded-lg border bg-muted/20 p-3 text-sm sm:grid-cols-2">
               <DetailRow label="90% of net tax" value={formatInr(b.ninetyPercentThreshold)} />
               <DetailRow label="Paid by 15 Mar" value={formatInr(b.totalPaid)} />
               <DetailRow
-                label="Base for 234B"
+                label="Base for §234B"
                 value={b.waived ? 'Nil (waived)' : formatInr(b.unpaidAmount)}
               />
               <DetailRow

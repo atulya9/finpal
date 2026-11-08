@@ -132,7 +132,7 @@ export function computeTakeHome(input: TakeHomeInput): TakeHomeBreakdown {
 
   notes.push('Monthly TDS is annual estimated tax ÷ 12 (payroll may true-up during the year).')
   if (employerNpsMonthly > 0) {
-    notes.push('Employer NPS is treated as non-cash CTC and as Section 80CCD(2) for tax.')
+    notes.push('Employer NPS is treated as non-cash CTC and as §80CCD(2) (now s.124(1)) for tax.')
   }
   if (otherIncomeMonthly > 0) {
     notes.push(

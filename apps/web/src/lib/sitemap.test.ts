@@ -4,15 +4,16 @@ import { buildRobotsTxt, buildSitemapXml, publicSitemapPaths } from '@/lib/sitem
 import { SITE_ORIGIN } from '@/lib/site'
 
 describe('publicSitemapPaths', () => {
-  it('includes home, tools index, privacy, and every registered tool path', () => {
+  it('includes home, tools index, privacy, methodology, and every registered tool path', () => {
     const paths = publicSitemapPaths()
     expect(paths[0]).toBe('/')
     expect(paths[1]).toBe('/tools')
     expect(paths).toContain('/privacy')
+    expect(paths).toContain('/methodology')
     for (const id of TOOL_ORDER) {
       expect(paths).toContain(TOOL_META[id].path)
     }
-    expect(paths).toHaveLength(3 + TOOL_ORDER.length)
+    expect(paths).toHaveLength(4 + TOOL_ORDER.length)
   })
 
   it('does not include settings or legacy calculator path', () => {

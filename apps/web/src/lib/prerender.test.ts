@@ -80,7 +80,21 @@ describe('prerenderBodyHtml', () => {
     const body = prerenderBodyHtml('/tools/income-tax')
     expect(body).toContain(TOOL_META['income-tax'].name)
     expect(body).toContain('About this income tax calculator')
-    expect(body).toContain('Which financial year')
+    expect(body).toContain('Which tax year')
+  })
+
+  it('says tax year in body copy while meta descriptions keep FY for search (#251)', () => {
+    for (const id of TOOL_ORDER) {
+      // Only the explanation of the old name may still say FY / AY.
+      const body = prerenderBodyHtml(TOOL_META[id].path).replace(
+        'which older guides call FY 2026–27 / AY 2027–28',
+        '',
+      )
+      const stray = body.match(/\bFY 20\d\d|\bAY 20\d\d|assessment year/g)
+      expect(stray, id).toBeNull()
+    }
+    expect(TOOL_META['income-tax'].seoDescription).toContain('FY 2026–27')
+    expect(prerenderBodyHtml('/tools/income-tax')).toContain('tax year 2026–27')
   })
 
   it('lists tools on home and tools index', () => {

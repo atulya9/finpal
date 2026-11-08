@@ -69,7 +69,7 @@ export type ConceptCap = {
 
 /** Where a rule was checked. `ref` is a section, schedule entry or paragraph. */
 export type ConceptSource = {
-  doc: 'act-2025' | 'act-1961' | 'budget-2026'
+  doc: 'act-2025' | 'act-2025-amended' | 'act-1961' | 'budget-2026' | 'rules-2026'
   ref: string
 }
 
