@@ -221,12 +221,14 @@ export function computeSection80Ccd2(
   const amount = Math.min(raw, cap)
   if (raw > cap) {
     const pct = Math.round(rate * 100)
+    // 14% for government employers is s.124(1)(a); 10% for others is s.124(1)(b),
+    // raised to 14% under the new regime by s.124(2).
     const kindLabel =
       employerKind === 'government'
-        ? 'government employer'
+        ? 'government employer, s.124(1)(a)'
         : options.regime === 'new'
-          ? 'new regime'
-          : 'old regime (private employer)'
+          ? 'new regime, s.124(2)'
+          : 'old regime for a private employer, s.124(1)(b)'
     notes.push(
       `§80CCD(2) (now s.124(1)) capped at ${pct}% of basic + DA (₹${cap.toLocaleString('en-IN')}) under the ${kindLabel}.`,
     )

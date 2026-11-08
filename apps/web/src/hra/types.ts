@@ -5,7 +5,7 @@ export interface HraInput {
   /** Annual basic salary (₹). */
   basicAnnual: number
   /**
-   * Annual dearness allowance forming part of retirement benefits (₹).
+   * Annual dearness allowance, if the terms of employment provide for it (₹).
    * Included in “salary” for Rule 2A.
    */
   dearnessAllowanceAnnual: number

@@ -130,7 +130,7 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
     aboutTitle: 'About this HRA exemption calculator',
     paragraphs: [
       'House rent allowance exemption under §10(13A) (now Sch. III (11)) and Rule 2A (now Rule 279 of the Income-tax Rules, 2026) is the least of three amounts: actual HRA received, rent paid minus 10% of salary, and a city-based percentage of salary (50% in notified metros, 40% elsewhere).',
-      `For tax year 2026–27 this tool treats these cities as metro for the 50% leg: ${HRA_METRO_CITIES_LABEL}. Other cities use 40%. Salary for the formula is typically basic plus dearness allowance if it forms part of retirement benefits — enter the figures your payroll uses.`,
+      `For tax year 2026–27 this tool treats these cities as metro for the 50% leg: ${HRA_METRO_CITIES_LABEL}. Other cities use 40%. Rule 279 says salary “includes dearness allowance, if provided for under the terms of employment, but excludes all other allowances and perquisites” — enter the figures your payroll uses.`,
       'HRA relief is relevant when you claim the old regime (or other paths where HRA still applies). Pair this with the income tax calculator to see full liability. Numbers never leave this device.',
     ],
     covers: [

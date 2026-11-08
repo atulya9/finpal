@@ -50,8 +50,8 @@ export function HraPage() {
           title="HRA exemption"
           description={
             <>
-              Calculate house rent allowance exemption under §10(13A) (now Sch. III (11)) and Rule
-              2A (now Rule 279) (old tax regime). For full tax liability, use the{' '}
+              Calculate the old-regime house rent allowance exemption under §10(13A) (now Sch. III
+              (11)) and Rule 2A (now Rule 279). For full tax liability, use the{' '}
               <Link
                 to="/tools/income-tax"
                 className="font-medium text-primary underline-offset-4 hover:underline"

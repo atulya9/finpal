@@ -77,7 +77,7 @@ export function HraInputsCard() {
             control={control}
             name="dearnessAllowanceAnnual"
             label="Dearness allowance (annual)"
-            hint="Include only if DA forms part of retirement benefits."
+            hint="Include only if your terms of employment provide for DA."
           />
           <MoneyField
             control={control}

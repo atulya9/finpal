@@ -39,7 +39,7 @@ export function Section80Section() {
           control={control}
           name="npsBasicAndDa"
           label="Basic + DA for §80CCD(2)"
-          hint="Basic + retirement DA only — not HRA commission or other allowances"
+          hint="Basic + DA if your terms of employment provide for it — not HRA, commission or other allowances"
           error={errors.npsBasicAndDa?.message}
         />
         <MoneyField
@@ -60,7 +60,7 @@ export function Section80Section() {
         <span>
           <span className="block text-sm font-medium">Government employee</span>
           <span className="mt-0.5 block text-xs text-muted-foreground">
-            14% of basic+DA under §80CCD(2) (now s.124(1)) in both regimes (Central/State).
+            Central or State government: 14% of basic+DA under §80CCD(2) (now s.124(1)) in both regimes.
           </span>
         </span>
       </label>

@@ -17,7 +17,7 @@ function roundRupee(n: number): number {
  * 2. Rent paid − 10% of salary
  * 3. 50% of salary (metro) or 40% (non-metro)
  *
- * “Salary” = basic + DA (forming part of retirement benefits) + commission
+ * “Salary” = basic + DA (if the terms of employment provide for it) + commission
  * as a percentage of turnover.
  *
  * Metro cities (tax year 2026–27, Rule 279 of the Income-tax Rules, 2026): Delhi, Mumbai, Kolkata, Chennai, Bengaluru,
@@ -73,7 +73,7 @@ export function computeHraExemption(input: HraInput): HraBreakdown {
     'HRA exemption applies under the old tax regime. The new regime does not allow this exemption.',
   )
   notes.push(
-    'Salary for Rule 279 (formerly Rule 2A) = basic + DA (if part of retirement benefits) + commission as % of turnover.',
+    'Salary for Rule 279 (formerly Rule 2A) is basic pay and “includes dearness allowance, if provided for under the terms of employment, but excludes all other allowances and perquisites”. This tool also adds commission fixed as a % of turnover.',
   )
 
   return {

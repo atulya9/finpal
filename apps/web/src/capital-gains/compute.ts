@@ -180,7 +180,7 @@ export function computeCapitalGains(input: CapitalGainsInput): CapitalGainsBreak
     '§112A grandfathering: if listed equity / equity MF was bought before 1 Feb 2018 and is long-term, enter Cost as tax COA under §55(2)(ac) (now s.90(7)) — max(actual cost, min(31 Jan 2018 FMV/NAV, sale)), usually from your broker CG report. This tool does not fetch market prices.',
   )
   notes.push(
-    'Indexation (legacy) and surcharge are not modelled. Unabsorbed losses may be carried forward up to 8 years under §74 (now s.111) (not scheduled here).',
+    'Indexation (legacy) and surcharge are not modelled. Unabsorbed losses may be carried forward up to 8 years under §74 (now s.111); this tool does not schedule them.',
   )
   if (otherEquityLtcg > 0) {
     notes.push(

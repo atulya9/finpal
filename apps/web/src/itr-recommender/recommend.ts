@@ -91,7 +91,7 @@ function collectDisqualifications(
     d.push({
       code: 'other_capital_gains',
       message:
-        'Capital gains other than LTCG under §112A (now s.198) (e.g. STCG or other LTCG) rule out ITR-1 and ITR-4.',
+        'Short-term gains, or long-term gains outside §112A (now s.198), rule out ITR-1 and ITR-4.',
       blocks: ['ITR-1', 'ITR-4'],
     })
   }
