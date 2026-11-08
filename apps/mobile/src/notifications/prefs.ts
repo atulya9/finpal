@@ -1,4 +1,10 @@
+import { isDay } from '../recurring/schedule'
+import type { BillSnooze } from '../recurring/reminders'
+
 export type SummaryCadence = 'daily' | 'weekly' | 'monthly'
+
+/** A sent slot is tracked for each summary and for bill reminders. */
+export type AlarmSlot = SummaryCadence | 'bills'
 
 export type NotificationPrefs = {
   /** Alert when a live bank text creates a new transaction. */
@@ -8,11 +14,23 @@ export type NotificationPrefs = {
   weekly: { enabled: boolean; weekday: number; hour: number; minute: number }
   /** `day` is 1–28 so every month has it. */
   monthly: { enabled: boolean; day: number; hour: number; minute: number }
+  /** Recurring bill reminders, sent once a day at this time on days something is due. */
+  bills: {
+    enabled: boolean
+    hour: number
+    minute: number
+    /** Null follows App lock: amounts are hidden while the lock is on. */
+    hideAmounts: boolean | null
+  }
+  /** "Remind me tomorrow" from the shade. Written by the native action too. */
+  billSnoozes: BillSnooze[]
+  /** "Mark paid" from the shade, queued natively until JavaScript writes the mark. */
+  billPaid: { seriesId: string; dueOn: string }[]
   /**
-   * Timestamp of the summary slot already posted for that cadence.
+   * Timestamp of the slot already posted for that cadence (bills: that day's reminder time).
    * 0 means none. Used so a missed alarm is sent once, not on every open.
    */
-  sent: Record<SummaryCadence, number>
+  sent: Record<AlarmSlot, number>
 }
 
 export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
@@ -20,7 +38,10 @@ export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
   daily: { enabled: false, hour: 21, minute: 0 },
   weekly: { enabled: false, weekday: 0, hour: 20, minute: 0 },
   monthly: { enabled: false, day: 1, hour: 9, minute: 0 },
-  sent: { daily: 0, weekly: 0, monthly: 0 },
+  bills: { enabled: false, hour: 9, minute: 0, hideAmounts: null },
+  billSnoozes: [],
+  billPaid: [],
+  sent: { daily: 0, weekly: 0, monthly: 0, bills: 0 },
 }
 
 export const WEEKDAYS = [
@@ -39,6 +60,44 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
   return value
 }
 
+function parseSnoozes(value: unknown): BillSnooze[] {
+  if (!Array.isArray(value)) return []
+  const out: BillSnooze[] = []
+  for (const item of value.slice(-50)) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as Record<string, unknown>
+    if (
+      typeof row.seriesId === 'string' &&
+      row.seriesId &&
+      typeof row.dueOn === 'string' &&
+      isDay(row.dueOn) &&
+      typeof row.until === 'string' &&
+      isDay(row.until)
+    ) {
+      out.push({ seriesId: row.seriesId, dueOn: row.dueOn, until: row.until })
+    }
+  }
+  return out
+}
+
+function parseBillPaid(value: unknown): { seriesId: string; dueOn: string }[] {
+  if (!Array.isArray(value)) return []
+  const out: { seriesId: string; dueOn: string }[] = []
+  for (const item of value.slice(-50)) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as Record<string, unknown>
+    if (
+      typeof row.seriesId === 'string' &&
+      row.seriesId &&
+      typeof row.dueOn === 'string' &&
+      isDay(row.dueOn)
+    ) {
+      out.push({ seriesId: row.seriesId, dueOn: row.dueOn })
+    }
+  }
+  return out
+}
+
 function sentAt(value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return 0
   return value
@@ -46,12 +105,21 @@ function sentAt(value: unknown): number {
 
 export function parseNotificationPrefs(raw: unknown): NotificationPrefs {
   const base = DEFAULT_NOTIFICATION_PREFS
-  if (!raw || typeof raw !== 'object') return { ...base, sent: { ...base.sent } }
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...base,
+      bills: { ...base.bills },
+      billSnoozes: [],
+      billPaid: [],
+      sent: { ...base.sent },
+    }
+  }
   const row = raw as Partial<NotificationPrefs>
   const daily = row.daily
   const weekly = row.weekly
   const monthly = row.monthly
   const sent = row.sent
+  const bills = row.bills
   return {
     perTransaction: row.perTransaction === true,
     daily: {
@@ -71,10 +139,19 @@ export function parseNotificationPrefs(raw: unknown): NotificationPrefs {
       hour: clampInt(monthly?.hour, 0, 23, base.monthly.hour),
       minute: clampInt(monthly?.minute, 0, 59, base.monthly.minute),
     },
+    bills: {
+      enabled: bills?.enabled === true,
+      hour: clampInt(bills?.hour, 0, 23, base.bills.hour),
+      minute: clampInt(bills?.minute, 0, 59, base.bills.minute),
+      hideAmounts: typeof bills?.hideAmounts === 'boolean' ? bills.hideAmounts : null,
+    },
+    billSnoozes: parseSnoozes(row.billSnoozes),
+    billPaid: parseBillPaid(row.billPaid),
     sent: {
       daily: sentAt(sent?.daily),
       weekly: sentAt(sent?.weekly),
       monthly: sentAt(sent?.monthly),
+      bills: sentAt(sent?.bills),
     },
   }
 }
@@ -97,6 +174,7 @@ export function notificationPrefsLabel(prefs: NotificationPrefs): string {
   if (prefs.daily.enabled) parts.push('Daily')
   if (prefs.weekly.enabled) parts.push('Weekly')
   if (prefs.monthly.enabled) parts.push('Monthly')
+  if (prefs.bills.enabled) parts.push('Bills')
   if (parts.length === 1) return parts[0] ?? 'Off'
   return parts.length > 1 ? `${parts.length} on` : 'Off'
 }

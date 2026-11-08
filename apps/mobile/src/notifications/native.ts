@@ -4,9 +4,9 @@ import type { NotificationDestination } from './alert'
 import { parseNotificationOpen } from './alert'
 import type { ScheduledAlarm } from './schedule'
 
-type PresentRequest = {
+export type PresentRequest = {
   notificationId: number
-  channel: 'transaction' | 'summary'
+  channel: 'transaction' | 'summary' | 'bills'
   title: string
   body: string
   /**
@@ -21,7 +21,8 @@ type PresentRequest = {
   /** Substrings of `body` that take an accent. */
   spans: { text: string; colorLight: string; colorDark: string }[]
   group: string
-  openKind: 'transaction' | 'range'
+  /** `series`: `transactionId` is the series id and `from` its due day. */
+  openKind: 'transaction' | 'range' | 'series'
   transactionId: string
   from: string
   to: string

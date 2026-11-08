@@ -1,7 +1,9 @@
 package site.finpal.sms
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 
 /** Schedule and tap payloads. The ledger itself stays in SQLite. */
 internal object NotifyStore {
@@ -24,6 +26,49 @@ internal object NotifyStore {
       JSONObject(raw).optBoolean("perTransaction", false)
     } catch (_: Exception) {
       false
+    }
+  }
+
+  /**
+   * "Remind me tomorrow" from a bill reminder. Adds the snooze to the shared prefs JSON
+   * (JavaScript reads it on its next wake) and returns the bill reminder time as minutes.
+   */
+  fun snoozeBill(context: Context, seriesId: String, dueOn: String): Int {
+    synchronized(lock) {
+      val json = try {
+        JSONObject(readPrefs(context) ?: "{}")
+      } catch (_: Exception) {
+        JSONObject()
+      }
+      val until = LocalDate.now().plusDays(1).toString()
+      val before = json.optJSONArray("billSnoozes") ?: JSONArray()
+      val after = JSONArray()
+      for (index in 0 until before.length()) {
+        val row = before.optJSONObject(index) ?: continue
+        if (row.optString("seriesId") == seriesId && row.optString("dueOn") == dueOn) continue
+        after.put(row)
+      }
+      after.put(JSONObject().put("seriesId", seriesId).put("dueOn", dueOn).put("until", until))
+      json.put("billSnoozes", after)
+      prefs(context).edit().putString("prefs", json.toString()).commit()
+      val bills = json.optJSONObject("bills")
+      return (bills?.optInt("hour", 9) ?: 9) * 60 + (bills?.optInt("minute", 0) ?: 0)
+    }
+  }
+
+  /** "Mark paid" from a bill reminder, applied by JavaScript on its next open or wake. */
+  fun queueBillPaid(context: Context, seriesId: String, dueOn: String) {
+    if (seriesId.isEmpty() || dueOn.isEmpty()) return
+    synchronized(lock) {
+      val json = try {
+        JSONObject(readPrefs(context) ?: "{}")
+      } catch (_: Exception) {
+        JSONObject()
+      }
+      val list = json.optJSONArray("billPaid") ?: JSONArray()
+      list.put(JSONObject().put("seriesId", seriesId).put("dueOn", dueOn))
+      json.put("billPaid", list)
+      prefs(context).edit().putString("prefs", json.toString()).commit()
     }
   }
 

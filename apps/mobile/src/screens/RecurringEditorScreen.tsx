@@ -22,6 +22,10 @@ import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { BackButton, Button, Chip, DateField, SegmentedControl } from '../ui'
 import { useAndroidBackPress } from '../useAndroidBackPress'
+import { notificationsSupported } from '../notifications/native'
+import { ensureNotifyPermission } from '../notifications/permission'
+import { formatClock, type NotificationPrefs } from '../notifications/prefs'
+import { loadNotificationPrefs, saveNotificationPrefs } from '../notifications/store'
 
 export type RecurringEditorMode =
   { kind: 'create'; prefill?: Partial<SeriesInput> } | { kind: 'edit'; seriesId: string }
@@ -94,6 +98,47 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
   )
   const [remind, setRemind] = useState<Set<number>>(new Set(prefill.remindDays ?? [1]))
   const [iosPicker, setIosPicker] = useState(false)
+  const remindersSupported = Platform.OS === 'android' && notificationsSupported()
+  const [notifyPrefs, setNotifyPrefs] = useState<NotificationPrefs | null>(null)
+  useEffect(() => {
+    if (!remindersSupported) return
+    let live = true
+    void loadNotificationPrefs().then((prefs) => {
+      if (live) setNotifyPrefs(prefs)
+    })
+    return () => {
+      live = false
+    }
+  }, [remindersSupported])
+
+  /** Reminders picked while Bill reminders are off: offer to turn them on, once per save. */
+  function offerReminders(done: () => void) {
+    const prefs = notifyPrefs
+    if (!prefs || prefs.bills.enabled || remind.size === 0) return done()
+    Alert.alert(
+      'Turn on bill reminders?',
+      `Finpal sends them at ${formatClock(prefs.bills.hour, prefs.bills.minute)} on the days you picked. You can change this in Notifications.`,
+      [
+        { text: 'Not now', style: 'cancel', onPress: done },
+        {
+          text: 'Turn on',
+          onPress: () => {
+            void (async () => {
+              if (await ensureNotifyPermission()) {
+                await saveNotificationPrefs(prefs, {
+                  ...prefs,
+                  bills: { ...prefs.bills, enabled: true },
+                })
+              }
+            })()
+              .catch(() => {})
+              .finally(done)
+          },
+        },
+      ],
+      { cancelable: true, onDismiss: done },
+    )
+  }
 
   useEffect(() => {
     if (mode.kind !== 'edit') return
@@ -164,7 +209,7 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
     try {
       const saved =
         mode.kind === 'edit' ? await updateSeries(mode.seriesId, input) : await createSeries(input)
-      onSaved(saved.id)
+      offerReminders(() => onSaved(saved.id))
     } catch (error) {
       Alert.alert('Recurring', error instanceof Error ? error.message : 'Could not save.')
     }
@@ -286,7 +331,15 @@ export function RecurringEditorScreen({ mode, onBack, onSaved }: Props) {
                 })}
               </View>
               <Text style={styles.hint}>
-                {remind.size === 0 ? 'No reminders.' : 'Reminders arrive in a later update.'}
+                {!remindersSupported
+                  ? 'Reminders work on Android for now.'
+                  : remind.size === 0
+                    ? 'No reminders.'
+                    : notifyPrefs && !notifyPrefs.bills.enabled
+                      ? 'Bill reminders are off in Notifications.'
+                      : notifyPrefs
+                        ? `At ${formatClock(notifyPrefs.bills.hour, notifyPrefs.bills.minute)} on those days, and the day after if it is missed.`
+                        : ''}
               </Text>
             </View>
           </ScrollView>

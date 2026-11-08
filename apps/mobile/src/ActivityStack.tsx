@@ -161,6 +161,11 @@ export function ActivityStack({
           <RecurringSeriesScreen
             seriesId={route.params.seriesId}
             refreshKey={refreshKey + editorRefresh}
+            backLabel={
+              navigation.getState().routes.some((r: { name: string }) => r.name === 'Recurring')
+                ? 'Recurring'
+                : 'Activity'
+            }
             onBack={() => popBack(navigation)}
             onEdit={() =>
               navigation.push('RecurringEditor', { kind: 'edit', seriesId: route.params.seriesId })

@@ -1,6 +1,11 @@
 import { defaultFilters, startOfLocalDay, type ActivityFilters } from '../activityFilters'
 import { formatLocalDay } from '../filter'
-import { parseNotificationPrefs, type NotificationPrefs, type SummaryCadence } from './prefs'
+import {
+  parseNotificationPrefs,
+  type AlarmSlot,
+  type NotificationPrefs,
+  type SummaryCadence,
+} from './prefs'
 
 export type TimeWindow = { from: Date; to: Date }
 
@@ -68,7 +73,7 @@ export function summaryWindow(cadence: SummaryCadence, at: Date): TimeWindow {
   return { from: sameClock(at, -1), to: at }
 }
 
-export type ScheduledAlarm = { cadence: SummaryCadence; at: number }
+export type ScheduledAlarm = { cadence: AlarmSlot; at: number }
 
 export function scheduledAlarms(prefs: NotificationPrefs, now: Date): ScheduledAlarm[] {
   const alarms: ScheduledAlarm[] = []

@@ -13,6 +13,8 @@ import {
   clearNativeDrain,
   takeNativeOpen,
 } from './native'
+import { subscribeRecurringChange } from '../db/recurring'
+import { applyQueuedBillMarks, clearSettledBillReminders } from './bills'
 import { loadNotificationPrefs, syncNotificationAlarms } from './store'
 import { catchUpMissedSummaries, runNotificationWake } from './wake'
 
@@ -70,7 +72,12 @@ export function useNotifications(
       void runNotificationWake(cadence, windowAt)
     })
     const opened = subscribeNotificationOpen(openPending)
-    const ledger = subscribeNotificationLedger(onLedger)
+    // A shade action changed something: write any queued bill marks, then refresh screens.
+    const ledger = subscribeNotificationLedger(() => {
+      void applyQueuedBillMarks()
+        .catch(() => {})
+        .finally(onLedger)
+    })
     void setNotifyUiReady(true)
     const refresh = () => {
       void (async () => {
@@ -84,6 +91,18 @@ export function useNotifications(
     const app = AppState.addEventListener('change', (state) => {
       if (state === 'active') refresh()
     })
+    // A new, edited or marked bill can move the next reminder, or settle one in the shade.
+    let pendingRecurring: ReturnType<typeof setTimeout> | null = null
+    const recurring = subscribeRecurringChange(() => {
+      if (pendingRecurring) clearTimeout(pendingRecurring)
+      pendingRecurring = setTimeout(() => {
+        pendingRecurring = null
+        void (async () => {
+          await syncNotificationAlarms(await loadNotificationPrefs())
+          await clearSettledBillReminders()
+        })().catch(() => {})
+      }, 500)
+    })
     return () => {
       alive = false
       void setNotifyUiReady(false)
@@ -91,6 +110,8 @@ export function useNotifications(
       opened?.remove()
       ledger?.remove()
       app.remove()
+      recurring()
+      if (pendingRecurring) clearTimeout(pendingRecurring)
     }
   }, [navigationRef, onLedger])
 }

@@ -27,6 +27,21 @@ export function recurringRevision(): number {
   return revision
 }
 
+const changeListeners = new Set<() => void>()
+
+/** Called after every recurring write, e.g. to re-arm bill reminders. */
+export function subscribeRecurringChange(listener: () => void): () => void {
+  changeListeners.add(listener)
+  return () => {
+    changeListeners.delete(listener)
+  }
+}
+
+function changed(): void {
+  revision += 1
+  for (const listener of changeListeners) listener()
+}
+
 type SeriesRow = {
   id: string
   name: string
@@ -207,7 +222,7 @@ export async function createSeries(
     now,
     now,
   )
-  revision += 1
+  changed()
   return (await loadSeriesById(id))!
 }
 
@@ -237,7 +252,7 @@ export async function updateSeries(id: string, input: SeriesInput): Promise<Recu
     nowIso(),
     id,
   )
-  revision += 1
+  changed()
   return (await loadSeriesById(id))!
 }
 
@@ -249,13 +264,13 @@ export async function setSeriesStatus(id: string, status: SeriesStatus): Promise
     nowIso(),
     id,
   )
-  revision += 1
+  changed()
 }
 
 export async function deleteSeries(id: string): Promise<void> {
   const db = await getDb()
   await db.runAsync('DELETE FROM recurring_series WHERE id = ?', id)
-  revision += 1
+  changed()
 }
 
 /** Mark a cycle paid or skipped by hand; null clears the mark. */
@@ -271,7 +286,7 @@ export async function setCycleMark(
       seriesId,
       dueOn,
     )
-    revision += 1
+    changed()
     return
   }
   await db.runAsync(
@@ -282,7 +297,7 @@ export async function setCycleMark(
     status,
     nowIso(),
   )
-  revision += 1
+  changed()
 }
 
 /** Add a row to a series (true), keep it out (false), or go back to automatic matching (null). */
@@ -294,7 +309,7 @@ export async function setSeriesLink(
   const db = await getDb()
   if (linked == null) {
     await db.runAsync('DELETE FROM recurring_links WHERE series_id = ? AND ref = ?', seriesId, ref)
-    revision += 1
+    changed()
     return
   }
   await db.runAsync(
@@ -305,7 +320,7 @@ export async function setSeriesLink(
     linked ? 1 : 0,
     nowIso(),
   )
-  revision += 1
+  changed()
 }
 
 /**

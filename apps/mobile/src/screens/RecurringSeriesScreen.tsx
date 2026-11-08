@@ -32,6 +32,8 @@ import { CycleRow } from './RecurringScreen'
 type Props = {
   seriesId: string
   refreshKey?: number
+  /** Where Back goes: Recurring, or Activity when a reminder opened this. */
+  backLabel?: string
   onBack: () => void
   onEdit: () => void
   onOpenTransaction?: (transaction: ManualTransaction) => void
@@ -57,6 +59,7 @@ function cycleTitle(cycle: Cycle, series: RecurringSeries): string {
 export function RecurringSeriesScreen({
   seriesId,
   refreshKey = 0,
+  backLabel = 'Recurring',
   onBack,
   onEdit,
   onOpenTransaction,
@@ -167,7 +170,7 @@ export function RecurringSeriesScreen({
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <View style={styles.header}>
-        <BackButton label="Recurring" onPress={onBack} />
+        <BackButton label={backLabel} onPress={onBack} />
         <Text style={styles.heading}>{series?.name ?? (missing ? 'Not found' : ' ')}</Text>
         {series ? <Text style={styles.sub}>{subtitle}</Text> : null}
         {series && series.status !== 'active' ? (

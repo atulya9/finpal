@@ -4,7 +4,7 @@ import { darkColors, lightColors } from '../theme'
 import { purposeOf } from '../txnKind'
 import type { SummaryCadence } from './prefs'
 
-export type NotifyAction = 'ignore' | 'confirm' | 'ignore-all'
+export type NotifyAction = 'ignore' | 'confirm' | 'ignore-all' | 'bill-paid' | 'bill-snooze'
 
 /** Summaries open Activity. They do not change the ledger from the shade. */
 export function summaryActions(_cadence: SummaryCadence): NotifyAction[] {
@@ -15,6 +15,8 @@ export const ACTION_TITLES: Record<NotifyAction, string> = {
   ignore: 'Mark as ignored',
   confirm: 'Confirm',
   'ignore-all': 'Ignore all',
+  'bill-paid': 'Mark paid',
+  'bill-snooze': 'Remind me tomorrow',
 }
 
 /**
@@ -156,7 +158,9 @@ export function transactionAlert(
 }
 
 export type NotificationDestination =
-  { kind: 'transaction'; id: string } | { kind: 'range'; from: string; to: string }
+  | { kind: 'transaction'; id: string }
+  | { kind: 'range'; from: string; to: string }
+  | { kind: 'series'; id: string }
 
 export function parseNotificationOpen(raw: unknown): NotificationDestination | null {
   if (!raw || typeof raw !== 'object') return null
@@ -167,6 +171,9 @@ export function parseNotificationOpen(raw: unknown): NotificationDestination | n
     row.transactionId
   ) {
     return { kind: 'transaction', id: row.transactionId }
+  }
+  if (row.openKind === 'series' && typeof row.transactionId === 'string' && row.transactionId) {
+    return { kind: 'series', id: row.transactionId }
   }
   if (
     row.openKind === 'range' &&

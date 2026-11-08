@@ -516,3 +516,36 @@ describe('per-transaction alerts', () => {
     expect(parseNotificationOpen({ openKind: 'transaction' })).toBeNull()
   })
 })
+
+describe('bill reminder prefs', () => {
+  it('defaults to off at 9 am, following App lock for amounts', () => {
+    const prefs = parseNotificationPrefs(null)
+    expect(prefs.bills).toEqual({ enabled: false, hour: 9, minute: 0, hideAmounts: null })
+    expect(prefs.billSnoozes).toEqual([])
+    expect(prefs.billPaid).toEqual([])
+    expect(prefs.sent.bills).toBe(0)
+  })
+
+  it('keeps valid bill settings and snoozes, dropping bad ones', () => {
+    const prefs = parseNotificationPrefs({
+      bills: { enabled: true, hour: 20, minute: 30, hideAmounts: false },
+      billSnoozes: [
+        { seriesId: 'rec:1', dueOn: '2026-11-08', until: '2026-11-10' },
+        { seriesId: 'rec:2', dueOn: 'soon', until: '2026-11-10' },
+        { seriesId: '', dueOn: '2026-11-08', until: '2026-11-10' },
+      ],
+      billPaid: [
+        { seriesId: 'rec:1', dueOn: '2026-11-08' },
+        { seriesId: 'rec:1', dueOn: 'x' },
+      ],
+      sent: { bills: 1_700_000_000_000 },
+    })
+    expect(prefs.billPaid).toEqual([{ seriesId: 'rec:1', dueOn: '2026-11-08' }])
+    expect(prefs.bills).toEqual({ enabled: true, hour: 20, minute: 30, hideAmounts: false })
+    expect(prefs.billSnoozes).toEqual([
+      { seriesId: 'rec:1', dueOn: '2026-11-08', until: '2026-11-10' },
+    ])
+    expect(prefs.sent.bills).toBe(1_700_000_000_000)
+    expect(notificationPrefsLabel(prefs)).toBe('Bills')
+  })
+})

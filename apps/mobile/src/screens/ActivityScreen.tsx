@@ -34,6 +34,7 @@ import { useTour } from '../TourContext'
 import { useToast } from '../ToastContext'
 import { ActivityBudgets } from '../components/ActivityBudgets'
 import { RecurringBillsLine } from '../components/RecurringBillsLine'
+import { loadSeriesById } from '../db/recurring'
 import { ActivityFilterSheet } from '../components/ActivityFilterSheet'
 import { ACTIVITY_SEARCH_INSET, ActivitySearchBar } from '../components/ActivitySearchBar'
 import { TransactionRow } from '../components/TransactionRow'
@@ -364,6 +365,14 @@ export function ActivityScreen({
         setSelected(new Set())
         setFilterOpen(false)
         setFilters(next)
+        return
+      }
+      if (destination.kind === 'series') {
+        // Loaded first, like a transaction: opening it after Activity settles keeps it on
+        // top, and a bill deleted since the alert opens nothing.
+        void loadSeriesById(destination.id).then((series) => {
+          if (series) navigation.navigate('RecurringSeries', { seriesId: series.id })
+        })
         return
       }
       void loadTransactionById(destination.id).then((row) => {
