@@ -21,6 +21,7 @@ internal object NotifyPoster {
   private const val TRANSACTION = "finpal-transaction"
   private const val SUMMARY = "finpal-summary"
   private const val UPKEEP = "finpal-upkeep"
+  private const val BILLS = "finpal-bills"
 
   fun canNotify(context: Context): Boolean {
     if (Build.VERSION.SDK_INT < 33) return true
@@ -66,7 +67,11 @@ internal object NotifyPoster {
     val id = request.optInt("notificationId")
     if (id == 0) return
     ensureChannels(context)
-    val channel = if (request.optString("channel") == "summary") SUMMARY else TRANSACTION
+    val channel = when (request.optString("channel")) {
+      "summary" -> SUMMARY
+      "bills" -> BILLS
+      else -> TRANSACTION
+    }
     val night = (Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
       Configuration.UI_MODE_NIGHT_YES
     val plainTitle = request.optString("title")
@@ -237,6 +242,11 @@ internal object NotifyPoster {
     manager.createNotificationChannel(
       NotificationChannel(SUMMARY, "Summaries", NotificationManager.IMPORTANCE_DEFAULT).apply {
         description = "Daily, weekly, and monthly totals"
+      },
+    )
+    manager.createNotificationChannel(
+      NotificationChannel(BILLS, "Bill reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+        description = "Recurring bills that are due soon or overdue"
       },
     )
     manager.createNotificationChannel(

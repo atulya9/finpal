@@ -67,6 +67,8 @@ const BANK_FAMILIES: readonly BankFamily[] = [
       'SBIPSG',
       'SBICMP',
       'SBICRD',
+      // SBI Card statements.
+      'MYSBIC',
       'SBICGV',
       'SBIDGT',
       'SBIISD',

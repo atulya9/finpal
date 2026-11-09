@@ -1,3 +1,4 @@
+import { parseBillNotice } from './billNotice'
 import type { SQLiteDatabase } from 'expo-sqlite'
 import { loadAccountLinkRows } from '../db/accounts'
 import { matchableIdentities } from '../db/accountLink'
@@ -1147,6 +1148,11 @@ async function refreshIgnoredEvent(
 }
 
 /** Drop a replayed text that no longer books, including one left from an older parse. */
+function isBillNoticeText(message: IncomingSms, reason: string): boolean {
+  if (reason !== 'card_bill' && reason !== 'upcoming') return false
+  return parseBillNotice(message) != null
+}
+
 async function dropReplayedIgnore(db: SQLiteDatabase, messageId: string): Promise<void> {
   await db.runAsync('DELETE FROM sms_messages WHERE message_id = ?', messageId)
   await db.runAsync(
@@ -1191,9 +1197,11 @@ export async function applySmsInTransaction(
   })
   if (parsed.outcome === 'ignore') {
     if (!message.source) return false
-    // A failed debit is kept so a later reversal is not booked as income. No other
-    // dropped text (OTPs, balance notices, promos) is ever stored.
-    if (parsed.reason === 'failed') await saveSmsEvent(db, message, parsed)
+    // A failed debit is kept so a later reversal is not booked as income. A card statement
+    // or pre-debit notice is kept for what a recurring bill will cost. No other dropped
+    // text (OTPs, balance notices, promos) is ever stored.
+    if (parsed.reason === 'failed' || isBillNoticeText(message, parsed.reason))
+      await saveSmsEvent(db, message, parsed)
     // A reload refreshes a stored text the parser now drops, and forgets its old entry.
     else if (options.replay) await refreshIgnoredEvent(db, message.id, parsed)
     if (options.replay) await dropReplayedIgnore(db, message.id)

@@ -19,7 +19,7 @@ internal object BankAlert {
   private val headers = setOf(
     "HDFC", "HDFCBK", "HDFCBANK", "HDFCBN",
     "ICICI", "ICICIB", "ICICIBK", "ICICIBANK", "ICICIT", "ICICIS", "ICICIO", "ICICBK", "ICIBNK", "ICBANK",
-    "SBI", "SBIBK", "SBIBNK", "SBIINB", "SBIUPI", "SBIPSG", "SBICMP", "SBICRD", "SBICGV", "SBIDGT", "SBIISD", "SBYONO",
+    "SBI", "SBIBK", "SBIBNK", "SBIINB", "SBIUPI", "SBIPSG", "SBICMP", "SBICRD", "MYSBIC", "SBICGV", "SBIDGT", "SBIISD", "SBYONO",
     "ATMSBI", "CBSSBI",
     "AXIS", "AXISBK", "AXISB", "AXISMR", "AXSFIN",
     "KOTAK", "KOTAKB", "KOTAKBANK", "KTKREM",

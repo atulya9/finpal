@@ -1,6 +1,11 @@
 import { defaultFilters, startOfLocalDay, type ActivityFilters } from '../activityFilters'
 import { formatLocalDay } from '../filter'
-import { parseNotificationPrefs, type NotificationPrefs, type SummaryCadence } from './prefs'
+import {
+  parseNotificationPrefs,
+  type AlarmSlot,
+  type NotificationPrefs,
+  type SummaryCadence,
+} from './prefs'
 
 export type TimeWindow = { from: Date; to: Date }
 
@@ -68,7 +73,7 @@ export function summaryWindow(cadence: SummaryCadence, at: Date): TimeWindow {
   return { from: sameClock(at, -1), to: at }
 }
 
-export type ScheduledAlarm = { cadence: SummaryCadence; at: number }
+export type ScheduledAlarm = { cadence: AlarmSlot; at: number }
 
 export function scheduledAlarms(prefs: NotificationPrefs, now: Date): ScheduledAlarm[] {
   const alarms: ScheduledAlarm[] = []
@@ -177,6 +182,23 @@ export function armSchedules(
     if (!enabled) sent[cadence] = 0
     else if (scheduleChanged(before, after, cadence))
       sent[cadence] = previousSlot(after, cadence, now)
+  }
+  // Bill reminders turned on or moved to a time already past today start tomorrow,
+  // not with a late alert on the next open.
+  if (!after.bills.enabled) sent.bills = 0
+  else if (
+    !before.bills.enabled ||
+    before.bills.hour !== after.bills.hour ||
+    before.bills.minute !== after.bills.minute
+  ) {
+    const slot = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      after.bills.hour,
+      after.bills.minute,
+    ).getTime()
+    if (now.getTime() >= slot) sent.bills = slot
   }
   return { ...after, sent }
 }

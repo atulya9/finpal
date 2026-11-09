@@ -48,6 +48,7 @@ import { SchemaError } from './src/db/client'
 import { rolloverTaxMappings } from './src/db/taxMappings'
 import { startAutoBackupCatchUp } from './src/backup/autoBackupDevice'
 import { startTaxRolloverOnForeground } from './src/tax/rolloverOnForeground'
+import { startRecurringDetection } from './src/recurringDetectOnForeground'
 import { darkColors, lightColors } from './src/theme'
 import { ContentColumn, sceneLayout } from './src/ui/ContentColumn'
 import type { TabParamList } from './src/navigation'
@@ -87,6 +88,12 @@ export default function App() {
   useEffect(() => {
     if (!booted) return
     return startTaxRolloverOnForeground((error) => recordDebugError(error, 'js'))
+  }, [booted])
+
+  // Looks for recurring bills in the ledger, so Activity can offer them.
+  useEffect(() => {
+    if (!booted) return
+    return startRecurringDetection((error) => recordDebugError(error, 'js'))
   }, [booted])
 
   // Catches SMS turned on outside Customize, e.g. in system settings.

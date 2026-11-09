@@ -243,3 +243,43 @@ describe('mergeAccounts', () => {
     ])
   })
 })
+
+function insertSeries(id: string, accountId: string) {
+  sqlite
+    .prepare(
+      `INSERT INTO recurring_series (id, name, direction, kind, account_id, cadence, every,
+         starts_on, amount_mode, created_at, updated_at)
+       VALUES (?, ?, 'debit', 'spend', ?, 'month', 1, '2026-10-05', 'variable', '2026-10-01', '2026-10-01')`,
+    )
+    .run(id, id, accountId)
+}
+
+function seriesAccounts(): { id: string; account_id: string | null }[] {
+  return sqlite.prepare('SELECT id, account_id FROM recurring_series ORDER BY id').all() as {
+    id: string
+    account_id: string | null
+  }[]
+}
+
+describe('recurring bills tied to an account', () => {
+  it('go back to any account when theirs is deleted', async () => {
+    insertAccount('hdfc', '1111', 'hdfc')
+    insertAccount('old', '9999', 'hdfc')
+    await mergeAccounts(['old'], 'hdfc')
+    insertSeries('gym', 'hdfc')
+    insertSeries('rent', 'old')
+    await deleteAccounts(['hdfc'])
+    expect(seriesAccounts()).toEqual([
+      { id: 'gym', account_id: null },
+      { id: 'rent', account_id: null },
+    ])
+  })
+
+  it('follow a merge to the keeper', async () => {
+    insertAccount('hdfc', '1111', 'hdfc')
+    insertAccount('icici', '2222', 'icici')
+    insertSeries('gym', 'hdfc')
+    await mergeAccounts(['hdfc'], 'icici')
+    expect(seriesAccounts()).toEqual([{ id: 'gym', account_id: 'icici' }])
+  })
+})

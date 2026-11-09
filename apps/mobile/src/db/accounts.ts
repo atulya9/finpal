@@ -165,6 +165,16 @@ export async function deleteAccounts(ids: string[]): Promise<AccountRecord[]> {
         id,
         id,
       )
+      // A bill paid from this account goes back to matching any account.
+      await txn.runAsync(
+        `UPDATE recurring_series
+         SET account_id = NULL, updated_at = ?
+         WHERE account_id = ?
+            OR account_id IN (SELECT id FROM accounts WHERE merged_into_id = ?)`,
+        now,
+        id,
+        id,
+      )
       await txn.runAsync(
         `UPDATE transactions
          SET counterparty_account_id = NULL, updated_at = ?
@@ -236,6 +246,12 @@ export async function mergeAccounts(
       )
       await txn.runAsync(
         `UPDATE transactions SET account_id = ?, updated_at = ? WHERE account_id = ?`,
+        intoId,
+        now,
+        id,
+      )
+      await txn.runAsync(
+        `UPDATE recurring_series SET account_id = ?, updated_at = ? WHERE account_id = ?`,
         intoId,
         now,
         id,

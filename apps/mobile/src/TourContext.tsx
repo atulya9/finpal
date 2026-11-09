@@ -136,6 +136,13 @@ export function TourProvider({
       })
       return
     }
+    if (place.screen === 'RecurringEditor') {
+      navigationRef.navigate('Settings', {
+        screen: 'RecurringEditor',
+        params: { kind: 'create' },
+      })
+      return
+    }
     if (place.screen === 'BudgetEditor') {
       navigationRef.navigate('Settings', {
         screen: 'BudgetEditor',

@@ -16,7 +16,7 @@ export type SyncQueries = {
  * ON DELETE CASCADE or SET NULL. `syncQueries.test.ts` checks this against the schema.
  */
 export const FOREIGN_KEY_DEPENDENTS: Readonly<Record<string, readonly string[]>> = {
-  accounts: ['transactions'],
+  accounts: ['transactions', 'recurring_series'],
   budgets: ['budget_labels'],
   categories: [
     'transactions',
@@ -24,9 +24,11 @@ export const FOREIGN_KEY_DEPENDENTS: Readonly<Record<string, readonly string[]>>
     'merchant_category_mappings',
     'sms_enrichments',
     'merchant_preference_revisions',
+    'recurring_series',
   ],
   labels: ['transaction_labels', 'budget_labels', 'merchant_preference_revision_labels'],
   merchant_preference_revisions: ['merchant_preference_revision_labels'],
+  recurring_series: ['recurring_marks', 'recurring_links'],
   saved_filters: ['tax_mappings'],
   transactions: ['transaction_labels', 'sms_messages', 'sms_reversal_links'],
 }

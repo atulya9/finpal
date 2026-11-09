@@ -21,6 +21,7 @@ import {
 import { ensureNotifyPermission, hasNotifyPermission } from '../notifications/permission'
 import { WEEKDAYS, formatClock, weekdayLabel, type NotificationPrefs } from '../notifications/prefs'
 import { loadNotificationPrefs, saveNotificationPrefs } from '../notifications/store'
+import { loadSettings } from '../storage'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { BackButton, Button, Card } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
@@ -38,6 +39,7 @@ export function NotificationsScreen({ onBack }: Props) {
   const [allowed, setAllowed] = useState(true)
   const [exact, setExact] = useState(true)
   const [dayOpen, setDayOpen] = useState(false)
+  const [lockOn, setLockOn] = useState(false)
 
   const refreshAccess = useCallback(() => {
     if (!supported) return
@@ -47,6 +49,9 @@ export function NotificationsScreen({ onBack }: Props) {
 
   useEffect(() => {
     void loadNotificationPrefs().then(setPrefs)
+    void loadSettings()
+      .then((settings) => setLockOn(settings.biometricLock))
+      .catch(() => {})
     refreshAccess()
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') refreshAccess()
@@ -77,7 +82,11 @@ export function NotificationsScreen({ onBack }: Props) {
   const enable = useCallback(
     async (next: NotificationPrefs) => {
       const turningOn =
-        next.perTransaction || next.daily.enabled || next.weekly.enabled || next.monthly.enabled
+        next.perTransaction ||
+        next.daily.enabled ||
+        next.weekly.enabled ||
+        next.monthly.enabled ||
+        next.bills.enabled
       if (turningOn) {
         const granted = await ensureNotifyPermission()
         setAllowed(granted)
@@ -107,8 +116,10 @@ export function NotificationsScreen({ onBack }: Props) {
   )
 
   const summariesOn = Boolean(
-    prefs && (prefs.daily.enabled || prefs.weekly.enabled || prefs.monthly.enabled),
+    prefs &&
+    (prefs.daily.enabled || prefs.weekly.enabled || prefs.monthly.enabled || prefs.bills.enabled),
   )
+  const showAmounts = prefs ? !(prefs.bills.hideAmounts ?? lockOn) : true
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -117,7 +128,7 @@ export function NotificationsScreen({ onBack }: Props) {
         <Text style={styles.heading}>Notifications</Text>
         <Text style={styles.subheading}>
           {android
-            ? 'Alerts for bank texts Finpal reads on this phone. An entry you type does not send one.'
+            ? 'Alerts for bank texts Finpal reads on this phone.'
             : 'Reading Messages is not available on iPhone, so these alerts stay off.'}
         </Text>
       </View>
@@ -137,17 +148,14 @@ export function NotificationsScreen({ onBack }: Props) {
             </Text>
           </Pressable>
         ) : null}
-        {/* Only summary timing needs exact alarms. A bank text may wake Finpal by itself. */}
+        {/* Only summary and reminder timing needs exact alarms. A bank text may wake Finpal by itself. */}
         {supported && prefs && summariesOn && !exact ? (
           <Pressable
             onPress={() => void openExactAlarmSettings()}
             style={styles.noteButton}
             accessibilityRole="button"
           >
-            <Text style={styles.note}>
-              Android may deliver a summary a few minutes after the time you picked. Allow the exact
-              time.
-            </Text>
+            <Text style={styles.note}>Alerts may come up to an hour late. Allow exact times.</Text>
           </Pressable>
         ) : null}
 
@@ -158,9 +166,7 @@ export function NotificationsScreen({ onBack }: Props) {
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Each transaction</Text>
                   <Text style={styles.cardBody}>
-                    When a bank text is saved as a new transaction. A second text for the same
-                    transfer does not send another. Mark as ignored drops that one from spend and
-                    income. Confirm is offered when Finpal is not sure.
+                    When a bank text adds a transaction. Ignore or confirm it from the alert.
                   </Text>
                 </View>
                 <Switch
@@ -177,8 +183,64 @@ export function NotificationsScreen({ onBack }: Props) {
             <Card style={styles.card}>
               <View style={styles.top}>
                 <View style={styles.copy}>
+                  <Text style={styles.cardTitle}>Bill reminders</Text>
+                  <Text style={styles.cardBody}>
+                    Before each bill is due, and the day after one is missed. Paid bills are
+                    skipped.
+                  </Text>
+                </View>
+                <Switch
+                  value={prefs.bills.enabled}
+                  onValueChange={(value) =>
+                    void enable({ ...prefs, bills: { ...prefs.bills, enabled: value } })
+                  }
+                  disabled={!supported}
+                  trackColor={{ false: colors.segmentTrack, true: colors.primary }}
+                  thumbColor={prefs.bills.enabled ? colors.onPrimary : colors.knob}
+                  accessibilityLabel={`Bill reminders, ${prefs.bills.enabled ? 'on' : 'off'}`}
+                />
+              </View>
+              {prefs.bills.enabled ? (
+                <>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label={formatClock(prefs.bills.hour, prefs.bills.minute)}
+                    onPress={() =>
+                      pickTime(prefs.bills.hour, prefs.bills.minute, (hour, minute) => {
+                        void commit({ ...prefs, bills: { ...prefs.bills, hour, minute } })
+                      })
+                    }
+                    accessibilityLabel={`Bill reminder time ${formatClock(prefs.bills.hour, prefs.bills.minute)}`}
+                  />
+                  <View style={styles.top}>
+                    <View style={styles.copy}>
+                      <Text style={styles.cardTitle}>Show amounts</Text>
+                      <Text style={styles.cardBody}>
+                        {prefs.bills.hideAmounts == null
+                          ? `Follows App lock (${lockOn ? 'on: hidden' : 'off: shown'}).`
+                          : 'Visible on your lock screen.'}
+                      </Text>
+                    </View>
+                    <Switch
+                      value={showAmounts}
+                      onValueChange={(value) =>
+                        void commit({ ...prefs, bills: { ...prefs.bills, hideAmounts: !value } })
+                      }
+                      trackColor={{ false: colors.segmentTrack, true: colors.primary }}
+                      thumbColor={showAmounts ? colors.onPrimary : colors.knob}
+                      accessibilityLabel={`Show amounts in bill reminders, ${showAmounts ? 'on' : 'off'}`}
+                    />
+                  </View>
+                </>
+              ) : null}
+            </Card>
+
+            <Card style={styles.card}>
+              <View style={styles.top}>
+                <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Daily</Text>
-                  <Text style={styles.cardBody}>From the previous daily alert to this one.</Text>
+                  <Text style={styles.cardBody}>Totals since the last daily alert.</Text>
                 </View>
                 <Switch
                   value={prefs.daily.enabled}
@@ -210,7 +272,7 @@ export function NotificationsScreen({ onBack }: Props) {
               <View style={styles.top}>
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Weekly</Text>
-                  <Text style={styles.cardBody}>From the previous weekly alert to this one.</Text>
+                  <Text style={styles.cardBody}>Totals since the last weekly alert.</Text>
                 </View>
                 <Switch
                   value={prefs.weekly.enabled}
@@ -268,9 +330,7 @@ export function NotificationsScreen({ onBack }: Props) {
               <View style={styles.top}>
                 <View style={styles.copy}>
                   <Text style={styles.cardTitle}>Monthly</Text>
-                  <Text style={styles.cardBody}>
-                    From the previous monthly alert to this one. Opens that stretch of Activity.
-                  </Text>
+                  <Text style={styles.cardBody}>Totals since the last monthly alert.</Text>
                 </View>
                 <Switch
                   value={prefs.monthly.enabled}

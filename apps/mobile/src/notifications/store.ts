@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { parseNotificationPrefs, type NotificationPrefs, type SummaryCadence } from './prefs'
+import { nextBillAlarm } from './billAlarm'
+import { parseNotificationPrefs, type AlarmSlot, type NotificationPrefs } from './prefs'
 import { readNativePrefs, syncNativeSchedule, writeNativePrefs } from './native'
 import { armSchedules, missedSummarySlots, scheduledAlarms } from './schedule'
 
@@ -20,7 +21,7 @@ export async function loadNotificationPrefs(): Promise<NotificationPrefs> {
   }
 }
 
-async function persist(prefs: NotificationPrefs): Promise<void> {
+export async function persist(prefs: NotificationPrefs): Promise<void> {
   const json = JSON.stringify(prefs)
   await writeNativePrefs(json)
   await AsyncStorage.setItem(STORAGE_KEY, json)
@@ -30,7 +31,11 @@ export async function syncNotificationAlarms(
   prefs: NotificationPrefs,
   now = new Date(),
 ): Promise<void> {
-  await syncNativeSchedule(scheduledAlarms(prefs, now))
+  const alarms = scheduledAlarms(prefs, now)
+  // Bill reminders need the ledger. A failure leaves summaries armed; the next open retries.
+  const bill = await nextBillAlarm(prefs, now).catch(() => null)
+  if (bill) alarms.push(bill)
+  await syncNativeSchedule(alarms)
 }
 
 /** User save. Rearms a schedule that changed so it does not ping for a period already over. */
@@ -39,14 +44,23 @@ export async function saveNotificationPrefs(
   next: NotificationPrefs,
   now = new Date(),
 ): Promise<NotificationPrefs> {
-  const armed = armSchedules(previous, next, now)
+  // A screen holds the prefs it loaded. Alarms and shade actions may have written since:
+  // keep their sent times, snoozes and queued Mark paid taps, take only the settings.
+  const stored = await loadNotificationPrefs()
+  const merged = {
+    ...next,
+    sent: stored.sent,
+    billSnoozes: stored.billSnoozes,
+    billPaid: stored.billPaid,
+  }
+  const armed = armSchedules(previous, merged, now)
   await persist(armed)
   await syncNotificationAlarms(armed, now)
   return armed
 }
 
 export async function markSummarySent(
-  cadence: SummaryCadence,
+  cadence: AlarmSlot,
   slot: number,
 ): Promise<NotificationPrefs> {
   const prefs = await loadNotificationPrefs()
