@@ -12,7 +12,7 @@ import {
   today as todayDay,
 } from '../db/recurring'
 import { loadAccountRecords } from '../db/accounts'
-import { changeContext } from '../db/recurring'
+import { changeContext, loadChangeData } from '../db/recurring'
 import { loadTransactionById } from '../db/transactions'
 import { formatAccountShort, formatPaiseAsInr } from '../format'
 import {
@@ -103,9 +103,11 @@ export function RecurringSeriesScreen({
             if (live) setHistory(seriesHistory(wide, found, day))
           })
         } else setHistory(seriesHistory(data, found, day))
-        void changeContext(data, found, day).then((next) => {
-          if (live) setContext(next)
-        })
+        void loadChangeData(day)
+          .then((wide) => changeContext(wide, found, day))
+          .then((next) => {
+            if (live) setContext(next)
+          })
       }
     })
     return () => {
@@ -229,7 +231,9 @@ export function RecurringSeriesScreen({
                     size="sm"
                     label={changeText.update}
                     onPress={() =>
-                      void applySeriesChange(series, change, history.cycles).then(reload)
+                      void applySeriesChange(series, change, history.cycles, context.rows).then(
+                        reload,
+                      )
                     }
                   />
                 </View>

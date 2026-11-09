@@ -7,6 +7,7 @@ import {
   historyStart,
   isTracked,
   seriesHistory,
+  rowMatchesSeries,
   seriesRows,
   toDetectTxn,
   isDay,
@@ -567,6 +568,7 @@ export async function applySeriesChange(
   series: RecurringSeries,
   change: SeriesChange,
   cycles: readonly Cycle[],
+  rows: readonly CycleTxn[] = [],
 ): Promise<void> {
   if (change.kind === 'missed') {
     await setSeriesStatus(series.id, 'ended')
@@ -579,12 +581,16 @@ export async function applySeriesChange(
     await updateSeries(series.id, { ...inputOf(series), amountPaise: change.toPaise })
     return
   }
-  if (change.kind === 'account') {
-    await updateSeries(series.id, { ...inputOf(series), accountId: change.toAccountId })
-    return
-  }
-  if (change.kind === 'merchant') {
-    await updateSeries(series.id, { ...inputOf(series), merchantKey: change.merchantKey })
+  if (change.kind === 'account' || change.kind === 'merchant') {
+    const next =
+      change.kind === 'account'
+        ? { ...series, accountId: change.toAccountId }
+        : { ...series, merchantKey: change.merchantKey }
+    // Earlier payments from the old account or payee stay on the bill's history.
+    for (const row of rows) {
+      if (!rowMatchesSeries(next, row)) await setSeriesLink(series.id, row.ref, true)
+    }
+    await updateSeries(series.id, inputOf(next))
     return
   }
   if (change.kind === 'cadence') {
@@ -642,9 +648,17 @@ export async function loadSeriesPayments(
   return out
 }
 
+/** Ledger reach for change cards: a yearly bill needs three payments to show a new schedule. */
+const CHANGE_DAYS = 800
+
+/** The data `changeContext` and change cards read, back far enough for yearly bills. */
+export function loadChangeData(today: Day): Promise<RecurringData> {
+  return loadRecurringData(addDays(today, -CHANGE_DAYS), addDays(today, 40))
+}
+
 /**
  * What the change cards read beyond cycles: every row that pays the series, and, after two
- * missed cycles, other debits around those due days.
+ * missed cycles, other debits around those due days. Pass `loadChangeData`.
  */
 export async function changeContext(
   data: RecurringData,
@@ -652,12 +666,12 @@ export async function changeContext(
   today: Day,
 ): Promise<ChangeContext> {
   const rows = seriesRows(series, data.txns, data.links)
-  const past = seriesHistory(data, series, today)
+  // Newest first. Three, since the latest can still be too recent to count as missed.
+  const missed = seriesHistory(data, series, today)
     .cycles.filter((cycle) => cycle.dueOn < today)
-    .slice(0, 2)
+    .slice(0, 3)
+    .filter((cycle) => cycle.status === 'overdue')
   const nearby =
-    past.length === 2 && past.every((cycle) => cycle.status === 'overdue')
-      ? await loadNearbyDebits(past.map((cycle) => cycle.dueOn))
-      : []
+    missed.length >= 2 ? await loadNearbyDebits(missed.map((cycle) => cycle.dueOn)) : []
   return { rows, nearby }
 }

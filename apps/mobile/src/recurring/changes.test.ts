@@ -288,6 +288,9 @@ describe('account, schedule and payee changes', () => {
       changeCopy(seriesChange(series(), cycles, '2026-10-30', { nearby })!, (p) => `₹${p / 100}`)
         .title,
     ).toBe('Same bill as "NETFLIX.COM SG"?')
+    // A newer cycle still inside its grace days doesn't hide the two before it.
+    const recent = [...cycles, overdue('2026-11-08')]
+    expect(seriesChange(series(), recent, '2026-11-12', { nearby })?.kind).toBe('merchant')
     // Only around one of the two: not enough.
     expect(seriesChange(series(), cycles, '2026-10-30', { nearby: nearby.slice(1) })?.kind).toBe(
       'missed',

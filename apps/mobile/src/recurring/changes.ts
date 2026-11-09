@@ -179,8 +179,12 @@ function merchantChange(
   past: Cycle[],
   paid: Cycle[],
   nearby: readonly (CycleTxn & { label: string })[],
+  today: Day,
 ): SeriesChange | null {
-  const missed = past.slice(-2)
+  // Leave out a latest cycle that can still be paid late, as missedChange does.
+  const half = Math.max(1, Math.floor(periodDays(series) / 2))
+  const settled = past.filter((cycle) => addDays(cycle.dueOn, half) < today)
+  const missed = settled.slice(-2)
   if (missed.length < 2 || missed.some((cycle) => cycle.status !== 'overdue')) return null
   const usual =
     series.amountMode === 'fixed' && series.amountPaise
@@ -228,7 +232,7 @@ export function seriesChange(
   // A new schedule or payee explains missed cycles, so they come first.
   for (const change of [
     cadenceChange(series, context.rows ?? []),
-    merchantChange(series, past, paid, context.nearby ?? []),
+    merchantChange(series, past, paid, context.nearby ?? [], today),
     missedChange(series, past, today),
     amountChange(series, paid),
     accountChange(series, paid, context.rows ?? []),
@@ -283,7 +287,7 @@ export function changeCopy(
   if (change.kind === 'merchant') {
     return {
       title: `Same bill as "${change.name}"?`,
-      body: 'Paid about the same around the last two due dates.',
+      body: 'Paid about the same around two missed due dates.',
       update: 'Yes, same bill',
     }
   }

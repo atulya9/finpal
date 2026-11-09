@@ -7,6 +7,7 @@ import { monthCursorTitle } from '../activityFilters'
 import {
   acceptSuggestion,
   changeContext,
+  loadChangeData,
   loadRecurringMonth,
   refreshSuggestions,
   setSeriesStatus,
@@ -79,10 +80,11 @@ export function RecurringScreen({
       setSummary(recurringMonth(data, month, day))
       void (async () => {
         const found = new Map<string, string>()
-        for (const series of data.series) {
+        const wide = await loadChangeData(day)
+        for (const series of wide.series) {
           if (series.status !== 'active') continue
-          const context = await changeContext(data, series, day)
-          const change = seriesChange(series, seriesHistory(data, series, day).cycles, day, context)
+          const context = await changeContext(wide, series, day)
+          const change = seriesChange(series, seriesHistory(wide, series, day).cycles, day, context)
           if (change) found.set(series.id, changeLabel(change))
         }
         if (live) setChanges(found)
