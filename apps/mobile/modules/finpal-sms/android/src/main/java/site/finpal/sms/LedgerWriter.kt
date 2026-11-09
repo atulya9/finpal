@@ -64,10 +64,13 @@ internal object LedgerWriter {
     }
     try {
       db.enableWriteAheadLogging()
-      db.execSQL("PRAGMA busy_timeout = 3000")
+      // A PRAGMA that returns a row must go through rawQuery: execSQL throws on it, and that
+      // used to make every shade action fail silently.
+      db.rawQuery("PRAGMA busy_timeout = 3000", null).use { it.moveToFirst() }
       db.execSQL(sql, args)
-    } catch (_: Exception) {
+    } catch (error: Exception) {
       // The row stays as it was.
+      android.util.Log.w("FinpalNotify", "Shade action write failed", error)
     } finally {
       db.close()
     }

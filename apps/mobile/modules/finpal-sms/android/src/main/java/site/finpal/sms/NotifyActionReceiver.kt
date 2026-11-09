@@ -32,6 +32,26 @@ class NotifyActionReceiver : BroadcastReceiver() {
             intent.getStringExtra(NotifyContract.EXTRA_FROM) ?: "",
             intent.getStringExtra(NotifyContract.EXTRA_TO) ?: "",
           )
+          // Bill reminders: transactionId is the series id and from its due day.
+          // Queued for JavaScript, which writes it through the app's own database connection.
+          "bill-paid" -> NotifyStore.queueBillPaid(
+            app,
+            intent.getStringExtra(NotifyContract.EXTRA_TXN) ?: "",
+            intent.getStringExtra(NotifyContract.EXTRA_FROM) ?: "",
+          )
+          "bill-snooze" -> {
+            val minutes = NotifyStore.snoozeBill(
+              app,
+              intent.getStringExtra(NotifyContract.EXTRA_TXN) ?: "",
+              intent.getStringExtra(NotifyContract.EXTRA_FROM) ?: "",
+            )
+            val at = java.time.LocalDate.now().plusDays(1)
+              .atStartOfDay(java.time.ZoneId.systemDefault())
+              .plusMinutes(minutes.toLong())
+              .toInstant()
+              .toEpochMilli()
+            NotifyScheduler.armBillsBy(app, at)
+          }
         }
         NotifyPoster.cancel(app, notificationId)
         FinpalSmsModule.shared?.emitLedger()

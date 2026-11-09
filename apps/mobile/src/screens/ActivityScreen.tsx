@@ -33,6 +33,9 @@ import { TourAnchor } from '../components/TourAnchor'
 import { useTour } from '../TourContext'
 import { useToast } from '../ToastContext'
 import { ActivityBudgets } from '../components/ActivityBudgets'
+import { RecurringBillsLine } from '../components/RecurringBillsLine'
+import { loadSeriesById } from '../db/recurring'
+import { refreshRecurringRows, seriesPayments } from '../recurringRows'
 import { ActivityFilterSheet } from '../components/ActivityFilterSheet'
 import { ACTIVITY_SEARCH_INSET, ActivitySearchBar } from '../components/ActivitySearchBar'
 import { TransactionRow } from '../components/TransactionRow'
@@ -132,6 +135,8 @@ type Props = {
   returnTo?: ActivityReturnTrip
   /** Show only texts to review, after `month` lands. Taken once. */
   review?: boolean
+  /** A recurring bill from its "Open in Activity": show its payments. Taken once. */
+  series?: { id: string; name: string }
 }
 
 /** Activity's own view before "Open in Activity" replaced it. */
@@ -151,7 +156,12 @@ type ReturnTripState = ActivityReturnTrip & {
 const RESTORE_AFTER_MS = 400
 
 function filtersKey(filters: ActivityFilters): string {
-  return JSON.stringify([filters.monthCursor, filters.filter, filters.budgetIds])
+  return JSON.stringify([
+    filters.monthCursor,
+    filters.filter,
+    filters.budgetIds,
+    filters.series?.id ?? null,
+  ])
 }
 
 function historyFacetToken(facet: HistoryFacet): string {
@@ -165,6 +175,7 @@ export function ActivityScreen({
   facet,
   returnTo,
   review,
+  series,
 }: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<ActivityStackParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
@@ -299,6 +310,32 @@ export function ActivityScreen({
     navigation.setParams({ facet: undefined })
   }, [accounts, catalogsReady, categories, facet, labels, navigation])
 
+  useEffect(() => {
+    if (!series) return
+    // Cleared at once; the load below still lands, so a second tap reopens it.
+    navigation.setParams({ series: undefined })
+    void seriesPayments(series.id).then((payments) => {
+      const now = new Date()
+      const from = payments.first ? `${payments.first}T00:00:00` : now.toISOString()
+      const next = filtersCoveringWindow(new Date(from).toISOString(), now.toISOString(), now)
+      if (!next) return
+      setFilters({ ...next, series: { id: series.id, name: series.name, txnIds: payments.ids } })
+      setQuery('')
+      setReviewOnly(false)
+      setSelecting(false)
+      setSelected(new Set())
+      setFilterOpen(false)
+      setTopSignal((n) => n + 1)
+      setReturnTrip(pendingTrip.current)
+      pendingTrip.current = null
+    })
+  }, [navigation, series])
+
+  // Ledger reloads can add payments: keep the repeat icons current.
+  useEffect(() => {
+    void refreshRecurringRows()
+  }, [refreshKey])
+
   // Pin the trip to the filters it opened with; changing the month or any
   // filter means the user moved on, so the way back goes away.
   useEffect(() => {
@@ -363,6 +400,14 @@ export function ActivityScreen({
         setSelected(new Set())
         setFilterOpen(false)
         setFilters(next)
+        return
+      }
+      if (destination.kind === 'series') {
+        // Loaded first, like a transaction: opening it after Activity settles keeps it on
+        // top, and a bill deleted since the alert opens nothing.
+        void loadSeriesById(destination.id).then((series) => {
+          if (series) navigation.navigate('RecurringSeries', { seriesId: series.id })
+        })
         return
       }
       void loadTransactionById(destination.id).then((row) => {
@@ -577,6 +622,7 @@ export function ActivityScreen({
       const budget = budgetById.get(id)
       if (budget) names.push(formatBudgetTitle(budget))
     }
+    if (filters.series) names.push(filters.series.name)
     for (const kind of filters.filter.kinds ?? []) names.push(purposeLabel(kind))
     if (soleChoice(filters.filter.ignored) === 'ignored') names.push('Ignored')
     return names
@@ -933,12 +979,15 @@ export function ActivityScreen({
       const key = direction < 0 ? previousKey : nextKey
       if (key == null) return null
       const entry = readMonthEntry(monthCache, key)
-      const title = monthCursorTitle(shiftMonthCursor(monthCursor, direction))
+      const month = shiftMonthCursor(monthCursor, direction)
+      const title = monthCursorTitle(month)
       const live = budgetViewedMonthForKey(key) == null
       return (
         <MonthPagePreview
           rangeKey={key}
           title={title}
+          month={month}
+          refreshKey={refreshKey}
           rows={entry?.rows ?? null}
           filters={filters}
           query={deferredQuery}
@@ -967,6 +1016,7 @@ export function ActivityScreen({
       nextKey,
       previousKey,
       memoryView,
+      refreshKey,
       selecting,
       showHint,
       showTourLink,
@@ -1171,6 +1221,15 @@ export function ActivityScreen({
                     setBudgetsExpanded((open) => !open)
                   }}
                 />
+                {monthMode ? (
+                  <View style={styles.billsLine}>
+                    <RecurringBillsLine
+                      month={monthCursor}
+                      refreshKey={refreshKey}
+                      onPress={() => navigation.push('Recurring', { month: monthCursor })}
+                    />
+                  </View>
+                ) : null}
                 {monthMode ? (
                   <Pressable
                     onPress={() => navigation.push('HistoryMonth', { month: monthCursor })}
@@ -1399,6 +1458,9 @@ function makeStyles(colors: ThemeColors) {
     reviewTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
     reviewBody: { marginTop: space.xxs, fontSize: font.caption, color: colors.textMuted },
     reviewMore: { color: colors.textMuted, fontSize: font.label, fontWeight: '600' },
+    billsLine: {
+      paddingHorizontal: space.lg,
+    },
     detailLink: {
       paddingHorizontal: space.lg,
       paddingTop: space.md,

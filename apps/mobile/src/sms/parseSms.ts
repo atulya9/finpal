@@ -187,7 +187,7 @@ const REVERSAL_PATTERNS: readonly RegExp[] = [/\brevers(?:ed|al)\b/i]
 const YOUR_ACCOUNT = String.raw`your\s+(?:[a-z]+\s+){0,3}?(?:a\/c|ac|acct|account)\b`
 
 const FUTURE_DEBIT_PATTERNS: readonly RegExp[] = [
-  /\b(?:will|would|shall)\s+be\s+(?:debited|deducted|auto[- ]?debited|charged)\b/i,
+  /\b(?:will|would|shall)\s+be\s+(?:debited|deducted|auto[- ]?debited|charged|presented)\b/i,
   /\b(?:will|would|shall)\s+(?:be\s+)?(?:auto[- ]?debit|debit|deduct)\b/i,
   // A salary that "will be paid into your a/c", or a bill that "will be paid from" it, has not moved.
   new RegExp(
@@ -623,6 +623,8 @@ function merchantFromBankSlots(text: string): string | null {
     /(?:^|[\n.,])\s*([a-z][a-z0-9 &'.-]{1,60}?)\s+refund\s+of\s+(?:(?:rs\.?|inr)\b|₹)/i,
     /;\s*([^\n;]{2,80}?)\s+credited\b/i,
     /\bon\s+\d{1,2}[-/][A-Za-z0-9]{2,9}[-/]\d{2,4}\s+on\s+([^.\n;]{2,60}?)\s*(?:\.|\n|\bavl\b)/i,
+    // HDFC fund transfer credit: "for FT- 1234567890-XXXXXXXXXX4321 - ACME CORPORATION LIMITED -".
+    /\bfor\s+ft\s*-\s*\d{6,}\s*-\s*[x\d]{4,}\s*-\s*([a-z][a-z0-9 &'.]{1,80}?)\s*-/i,
     // HDFC: "For IMPS -ACME SOFTWARE PRIVATE - 512345678901".
     /\bfor\s+(?:imps|neft|rtgs)\s*-\s*([A-Za-z][A-Za-z0-9 &'.-]{1,80}?)\s+-\s+\d{6,}\b/i,
     // SBM slots: "…/POSISS/ACME PVT. LTD." and "…/ATMWDL/MG ROAD ATM".

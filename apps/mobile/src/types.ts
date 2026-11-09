@@ -65,6 +65,11 @@ export type ManualTransaction = {
   confirmed?: boolean
   /** Bank texts linked to this row, oldest first. Empty when it was added by hand. */
   smsTexts: { sender: string; body: string }[]
+  /**
+   * Stable reference that survives an SMS reload: `sms:<message id>` for SMS rows,
+   * `tx:<id>` for manual ones. Missing on hand-built fixtures.
+   */
+  originRef?: string
   /** ISO-8601 */
   createdAt: string
 }

@@ -1,4 +1,5 @@
 import { drainIfAllowed } from '../sms/inbox'
+import { applyQueuedBillMarks, clearSettledBillReminders, presentBillReminders } from './bills'
 import { clearNativeDrain } from './native'
 import type { NotificationPrefs, SummaryCadence } from './prefs'
 import { presentSummary } from './present'
@@ -54,6 +55,10 @@ async function wakeOnce(cadence: string, windowAt: number | undefined): Promise<
     const slot = slotFor(prefs, cadence, windowAt, new Date())
     if (enabled && prefs.sent[cadence] !== slot) await presentSummary(cadence, slot)
   }
+  // After the drain, so a bill paid by a text that just arrived is not reminded.
+  await applyQueuedBillMarks().catch(() => {})
+  await clearSettledBillReminders().catch(() => {})
+  if (cadence === 'bills') await presentBillReminders().catch(() => {})
   await syncNotificationAlarms(await loadNotificationPrefs())
 }
 
@@ -70,10 +75,13 @@ export function runNotificationWake(cadence: string, windowAt?: number): Promise
   return run
 }
 
-/** Send the latest summary whose alarm did not run, once. */
+/** Send the latest summary whose alarm did not run, and today's bill reminders, once. */
 export async function catchUpMissedSummaries(now = new Date()): Promise<void> {
   const missed = await missedSummaries(now)
   for (const slot of missed) {
-    await presentSummary(slot.cadence, slot.at)
+    if (slot.cadence !== 'bills') await presentSummary(slot.cadence, slot.at)
   }
+  await applyQueuedBillMarks().catch(() => {})
+  await clearSettledBillReminders(now).catch(() => {})
+  await presentBillReminders(now).catch(() => {})
 }

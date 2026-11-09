@@ -17,7 +17,7 @@ internal object NotifyScheduler {
 
   fun sync(context: Context, json: String) {
     val manager = context.getSystemService(AlarmManager::class.java) ?: return
-    for (cadence in listOf("daily", "weekly", "monthly")) cancel(context, manager, cadence)
+    for (cadence in listOf("daily", "weekly", "monthly", "bills")) cancel(context, manager, cadence)
     val stored = JSONArray()
     val alarms = try {
       JSONArray(json)
@@ -33,6 +33,29 @@ internal object NotifyScheduler {
       setAlarm(context, manager, cadence, at, at)
     }
     NotifyStore.setAlarms(context, stored.toString())
+  }
+
+  /** Moves the bill reminder alarm earlier to [at], e.g. after a snooze. A later one is kept. */
+  fun armBillsBy(context: Context, at: Long) {
+    val stored = try {
+      JSONArray(NotifyStore.alarms(context) ?: "[]")
+    } catch (_: Exception) {
+      JSONArray()
+    }
+    val next = JSONArray()
+    var bills = at
+    val now = System.currentTimeMillis()
+    for (index in 0 until stored.length()) {
+      val row = stored.optJSONObject(index) ?: continue
+      if (row.optString("cadence") == "bills") {
+        val current = row.optLong("at")
+        if (current > now && current < bills) bills = current
+        continue
+      }
+      next.put(row)
+    }
+    next.put(JSONObject().put("cadence", "bills").put("at", bills))
+    sync(context, next.toString())
   }
 
   /** Re-arm after reboot. A slot that was missed fires once, for that slot's window. */
@@ -99,6 +122,7 @@ internal object NotifyScheduler {
     "weekly" -> 71002
     "monthly" -> 71003
     "drain" -> 71004
+    "bills" -> 71005
     else -> 71009
   }
 }

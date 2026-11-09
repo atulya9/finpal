@@ -18,6 +18,7 @@ import { purposeOf } from '../txnKind'
 import { fitLabelChips, rowLabelChips, rowLabelsA11y } from '../rowLabels'
 import { labelChipBox, labelChipTextStyle } from '../labelChipStyle'
 import { useLabelChipWidths } from '../useLabelChipWidths'
+import { useIsRecurringRow } from '../recurringRows'
 
 /** Narrowest the title gets before labels fold into +N or truncate. */
 const TITLE_MIN_WIDTH = 72
@@ -80,6 +81,7 @@ export function TransactionRow({
   const styles = rowStyles(colors)
   const title = activityTitle(item)
   const mark = activityMark(item)
+  const recurring = useIsRecurringRow(item.id)
   const [lineWidth, setLineWidth] = useState(lastTitleLineWidth)
   const onTitleLineLayout = useCallback((e: LayoutChangeEvent) => {
     const width = Math.floor(e.nativeEvent.layout.width)
@@ -217,6 +219,7 @@ export function TransactionRow({
       accessibilityState={selecting ? { checked: selected } : undefined}
       accessibilityLabel={
         (item.ignored ? `${title}, ignored` : held ? `${title}, needs review` : title) +
+        (recurring ? ', recurring bill' : '') +
         rowLabelsA11y(item.labels)
       }
       accessibilityHint={selecting ? undefined : 'Opens the transaction. Hold to select.'}
@@ -292,6 +295,15 @@ export function TransactionRow({
           ) : null}
         </View>
         <View style={styles.rowMeta}>
+          {recurring ? (
+            <Ionicons
+              name="repeat"
+              size={14}
+              color={colors.textMuted}
+              style={styles.rowMetaRepeat}
+              accessibilityElementsHidden
+            />
+          ) : null}
           {held ? <Text style={[styles.rowMetaText, styles.rowMetaFixed]}>Review · </Text> : null}
           {showAccount ? (
             <>
@@ -492,6 +504,7 @@ function makeStyles(colors: ThemeColors) {
       fontSize: font.caption,
       color: colors.textMuted,
     },
+    rowMetaRepeat: { marginRight: space.xs },
     rowMetaFixed: {
       flexShrink: 0,
     },

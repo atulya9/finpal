@@ -11,6 +11,9 @@ import { ActivityScreen } from './screens/ActivityScreen'
 import { HistoryMonthScreen } from './screens/HistoryMonthScreen'
 import { HistoryScreen } from './screens/HistoryScreen'
 import { MonthDetailScreen } from './screens/MonthDetailScreen'
+import { RecurringEditorScreen } from './screens/RecurringEditorScreen'
+import { RecurringScreen } from './screens/RecurringScreen'
+import { RecurringSeriesScreen } from './screens/RecurringSeriesScreen'
 import { TransactionEditorScreen } from './screens/TransactionEditorScreen'
 import type { ActivityReturnTrip, ActivityStackParamList } from './navigation'
 import { sceneLayout } from './ui/ContentColumn'
@@ -73,6 +76,7 @@ export function ActivityStack({
             month={route.params?.month}
             facet={route.params?.facet}
             returnTo={route.params?.returnTo}
+            series={route.params?.series}
             review={route.params?.review}
           />
         )}
@@ -137,6 +141,69 @@ export function ActivityStack({
             }}
             onOpenTransaction={(transaction) =>
               navigation.navigate('TransactionEditor', { transaction })
+            }
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="Recurring">
+        {({ navigation, route }) => (
+          <RecurringScreen
+            month={route.params?.month}
+            backLabel="Activity"
+            refreshKey={refreshKey + editorRefresh}
+            onBack={() => popBack(navigation)}
+            onOpenSeries={(seriesId) => navigation.push('RecurringSeries', { seriesId })}
+            onCreate={() => navigation.push('RecurringEditor', { kind: 'create' })}
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="RecurringSeries">
+        {({ navigation, route }) => (
+          <RecurringSeriesScreen
+            seriesId={route.params.seriesId}
+            refreshKey={refreshKey + editorRefresh}
+            backLabel={
+              navigation.getState().routes.some((r: { name: string }) => r.name === 'Recurring')
+                ? 'Recurring'
+                : 'Activity'
+            }
+            onBack={() => popBack(navigation)}
+            onEdit={() =>
+              navigation.push('RecurringEditor', { kind: 'edit', seriesId: route.params.seriesId })
+            }
+            onOpenTransaction={(transaction) =>
+              navigation.navigate('TransactionEditor', { transaction })
+            }
+            onOpenInActivity={(series) => {
+              const state = navigation.getState()
+              // The bill and the Recurring list under it come back with the way back.
+              const routes: ActivityReturnTrip['routes'] = []
+              for (const r of state.routes.slice(1, state.index + 1)) {
+                if (r.name === 'Recurring' || r.name === 'RecurringSeries') {
+                  routes.push({
+                    name: r.name,
+                    params: r.params,
+                  } as ActivityReturnTrip['routes'][number])
+                }
+              }
+              navigation.popToTop()
+              navigation.navigate('ActivityHome', {
+                series: { id: series.id, name: series.name },
+                returnTo: { label: series.name, routes },
+              })
+            }}
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="RecurringEditor">
+        {({ navigation, route }) => (
+          <RecurringEditorScreen
+            mode={route.params}
+            onBack={() => popBack(navigation)}
+            onSaved={(seriesId) =>
+              route.params.kind === 'edit'
+                ? navigation.goBack()
+                : navigation.replace('RecurringSeries', { seriesId })
             }
           />
         )}

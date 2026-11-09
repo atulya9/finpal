@@ -187,6 +187,8 @@ export function resolveMerchant(
             /^(?:(?:private|pvt)(?:limited|ltd)?|limited|ltd|llp)$/.test(legalTail))
       const prefix =
         alias.mode === 'prefix' && key.length >= 8 && (handle ?? compactRaw).startsWith(compact)
+      const contains =
+        alias.mode === 'contains' && compact.length >= 8 && compactRaw.includes(compact)
       const phrase =
         (!alias.mode || alias.mode === 'words') && !handle && phraseIn(words, alias.words)
       const truncated =
@@ -200,9 +202,11 @@ export function resolveMerchant(
           ? exact
           : alias.mode === 'prefix'
             ? prefix
-            : handle
-              ? handleMatches(handle, compact)
-              : exact || phrase || truncated
+            : alias.mode === 'contains'
+              ? contains
+              : handle
+                ? handleMatches(handle, compact)
+                : exact || phrase || truncated
       if (!matched) continue
       // A cut-off descriptor scores by what the bank printed, so two merchants
       // sharing that start tie and stay unknown rather than one being guessed.

@@ -107,7 +107,12 @@ export function clampScrollOffset(
  * The month is left out on purpose, and so is the review toggle (a swipe resets it).
  */
 export function scrollContextKey(filters: ActivityFilters, query: string): string {
-  return JSON.stringify([filters.filter, filters.budgetIds, query.trim()])
+  return JSON.stringify([
+    filters.filter,
+    filters.budgetIds,
+    filters.series?.id ?? null,
+    query.trim(),
+  ])
 }
 
 /** Smallest row is 52pt, so no more than this many rows can scroll past an offset. */

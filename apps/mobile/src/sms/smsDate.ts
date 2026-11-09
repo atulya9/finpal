@@ -26,7 +26,8 @@ const REFUND_WORDS = /\b(?:refund\w*|revers\w*|chargeback)\b/i
 const MANDATE_WORDS = /\b(?:auto[- ]?debit|auto[- ]?pay|mandate|standing\s+instruction)\b/i
 const FUTURE_WORDS = /\b(?:will|shall|scheduled|upcoming|to\s+be|due)\b/i
 
-type Day = { y: number; m: number; d: number }
+export type WrittenDay = { y: number; m: number; d: number }
+type Day = WrittenDay
 
 function validDay(y: number, m: number, d: number): Day | null {
   if (m < 1 || m > 12 || d < 1 || d > 31) return null
@@ -39,6 +40,11 @@ function validDay(y: number, m: number, d: number): Day | null {
 function fullYear(text: string): number {
   const n = Number(text)
   return text.length === 2 ? 2000 + n : n
+}
+
+/** A date at the start of `rest` (ISO, 05-Mar-26, 05/03/2026), or null. */
+export function readWrittenDate(rest: string): { day: Day; length: number } | null {
+  return readDate(rest)
 }
 
 function readDate(rest: string): { day: Day; length: number } | null {

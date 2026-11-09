@@ -4,6 +4,7 @@ import Animated, { runOnJS, useAnimatedReaction, useAnimatedStyle } from 'react-
 import { ActivityBudgets } from './ActivityBudgets'
 import { ACTIVITY_SEARCH_INSET } from './ActivitySearchBar'
 import { ActivityHero, HeroSpacer, useHeroCollapse } from './ActivityHero'
+import { RecurringBillsLine } from './RecurringBillsLine'
 import { TransactionRow } from './TransactionRow'
 import type { ActivityFilters } from '../activityFilters'
 import { shapeSortedMonthPreview } from '../monthPreview'
@@ -19,6 +20,10 @@ import type { ManualTransaction } from '../types'
 type Props = {
   rangeKey: number
   title: string
+  /** `YYYY-MM`, for the bills line. */
+  month: string
+  /** Activity's ledger refresh, so the bills line reads the same cache. */
+  refreshKey: number
   /** Null until this month is in the cache. Rows are newest-first. */
   rows: readonly ManualTransaction[] | null
   filters: ActivityFilters
@@ -44,6 +49,8 @@ function samePreview(prev: Props, next: Props): boolean {
   return (
     prev.rangeKey === next.rangeKey &&
     prev.title === next.title &&
+    prev.month === next.month &&
+    prev.refreshKey === next.refreshKey &&
     prev.rows === next.rows &&
     prev.filters === next.filters &&
     prev.query === next.query &&
@@ -68,6 +75,8 @@ function samePreview(prev: Props, next: Props): boolean {
  */
 export const MonthPagePreview = memo(function MonthPagePreview({
   title,
+  month,
+  refreshKey,
   rows,
   filters,
   query,
@@ -220,6 +229,9 @@ export const MonthPagePreview = memo(function MonthPagePreview({
                 onToggle={noop}
               />
             ) : null}
+            <View style={styles.billsLine}>
+              <RecurringBillsLine month={month} refreshKey={refreshKey} />
+            </View>
             <View style={[styles.detailLink, showBudgetChrome && styles.detailLinkAfterBudget]}>
               <Text style={styles.detailLinkText}>{detail} in detail ›</Text>
             </View>
@@ -367,6 +379,7 @@ function makeStyles(colors: ThemeColors) {
     reviewTitle: { fontSize: font.body, fontWeight: '700', color: colors.text },
     reviewBody: { marginTop: space.xxs, fontSize: font.caption, color: colors.textMuted },
     reviewMore: { color: colors.textMuted, fontSize: font.label, fontWeight: '600' },
+    billsLine: { paddingHorizontal: space.lg },
     detailLink: {
       paddingHorizontal: space.lg,
       paddingTop: space.md,
