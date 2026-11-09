@@ -109,6 +109,7 @@ describe('seriesChange', () => {
       fromDate: 8,
       toDate: 12,
       latestPaidOn: '2026-11-12',
+      later: true,
     })
   })
 
@@ -119,6 +120,18 @@ describe('seriesChange', () => {
       paid('2026-11-02', 49900, '2026-10-28'),
     ]
     expect(seriesChange(s, cycles, TODAY)).toMatchObject({ kind: 'date', toDate: 28 })
+  })
+
+  it('says earlier for a payment before the due day across a month end', () => {
+    const s = series({ startsOn: '2026-01-02' })
+    const cycles = [
+      paid('2026-10-02', 49900, '2026-09-27'),
+      paid('2026-11-02', 49900, '2026-10-28'),
+    ]
+    const change = seriesChange(s, cycles, TODAY)!
+    expect(changeCopy(change, (p) => `₹${p}`).body).toBe(
+      'Due on the 2nd; the last two came earlier.',
+    )
   })
 
   it('leaves alone payments that are late one way then early the other', () => {

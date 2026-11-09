@@ -56,11 +56,12 @@ export function billMatchesSeries(
   const namesLast4 = (last4: string) => {
     const groups = [...`${key} ${name}`.matchAll(/\d{2,}/g)].map((m) => m[0])
     if (last4.length >= 4) return groups.includes(last4)
-    return (
-      !!bill.institution &&
-      `${key} ${name}`.includes(bill.institution) &&
-      groups.some((group) => group.length >= 3 && group.endsWith(last4))
+    // The bank by its icon key ("yesbank") or sender family ("yesbnk"): names use either.
+    const text = `${key} ${name}`
+    const bank = [bill.institution, bill.family?.toLowerCase()].some(
+      (word) => !!word && text.includes(word),
     )
+    return bank && groups.some((group) => group.length >= last4.length && group.endsWith(last4))
   }
   if (bill.kind === 'card_bill') {
     if (bill.last4 && namesLast4(bill.last4)) return true
@@ -221,7 +222,8 @@ export function seriesCycles(
         paidPaise < expectedPaise * PAID_SHARE
           ? 'partial'
           : 'paid'
-    } else status = due < today ? 'overdue' : 'due'
+      // A statement or notice can move this cycle's due day later than the schedule's.
+    } else status = (bill?.dueOn ?? due) < today ? 'overdue' : 'due'
     if (due >= from) {
       out.push({
         seriesId: series.id,

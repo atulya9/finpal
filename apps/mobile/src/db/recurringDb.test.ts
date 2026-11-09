@@ -78,6 +78,18 @@ describe('updateSeries', () => {
     expect((await loadSeriesById('gym'))?.startsOn).toBe('2026-06-05')
   })
 
+  it('keeps a bill due on the 31st there, though the editor opens on the 30th', async () => {
+    sqlite.exec(`INSERT INTO recurring_series (id, name, direction, kind, cadence, every, starts_on,
+        amount_mode, created_at, updated_at)
+      VALUES ('rent', 'Rent', 'debit', 'spend', 'month', 1, '2026-01-31', 'variable',
+        '2026-01-01', '2026-01-01')`)
+    await updateSeries(
+      'rent',
+      edit({ name: 'Rent', startsOn: '2026-11-30', amountMode: 'variable', amountPaise: null }),
+    )
+    expect((await loadSeriesById('rent'))?.startsOn).toBe('2026-01-31')
+  })
+
   it('takes the new start when the schedule changes', async () => {
     await updateSeries('gym', edit({ startsOn: '2026-12-10' }))
     expect((await loadSeriesById('gym'))?.startsOn).toBe('2026-12-10')

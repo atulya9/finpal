@@ -154,6 +154,18 @@ describe('seriesCycles with a bill', () => {
   })
 })
 
+describe('a statement due after the schedule', () => {
+  it('keeps the cycle due until the statement date, not the schedule day', () => {
+    // Scheduled on the 10th; this month's statement says the 22nd.
+    const s = series({ startsOn: '2026-01-10' })
+    const late = bill({ dueOn: '2026-11-22' })
+    const at = (today: string) =>
+      seriesCycles(s, [], [], [], '2026-11-01', '2026-11-30', today, [late])[0]?.status
+    expect(at('2026-11-15')).toBe('due')
+    expect(at('2026-11-23')).toBe('overdue')
+  })
+})
+
 describe('several pre-debit notices for one due day', () => {
   it('add up, one per mandate', () => {
     const sip = series({ name: 'Indian Clearing Corpor', merchantKey: null, kind: 'transfer' })

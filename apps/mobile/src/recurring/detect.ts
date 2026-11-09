@@ -63,7 +63,8 @@ function normalized(text: string): string {
 
 function groupKey(txn: DetectTxn): string | null {
   if (txn.merchantKey) return txn.merchantKey
-  const name = normalized(txn.label || txn.note)
+  // Without a payee key a tracked bill matches rows by note (rowMatchesSeries): group the same way.
+  const name = normalized(txn.note)
   return GENERIC_LABELS.has(name) ? null : `name:${name}`
 }
 

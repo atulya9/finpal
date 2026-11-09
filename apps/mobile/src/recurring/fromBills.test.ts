@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { suggestFromBills, type BillText } from '.'
+import { billMatchesSeries, suggestFromBills, type BillText } from '.'
 
 const TODAY = '2026-11-09'
 
@@ -117,5 +117,26 @@ describe('suggestFromBills', () => {
     )
     expect(both).toHaveLength(1)
     expect(both[0]?.startsOn).toBe('2026-11-27')
+  })
+
+  it('suggests bills that match their own statements once tracked', () => {
+    for (const [bill, keys] of [
+      [statement(), new Set<string>()],
+      [statement({ last4: '06' }), new Set<string>()],
+      [statement({ last4: '06' }), new Set(['unnamed:ICICI:8006:credit'])],
+      [statement({ last4: '406', institution: 'yesbank', family: 'YESBNK' }), new Set<string>()],
+      [notice(), new Set<string>()],
+    ] as const) {
+      const [found] = suggestFromBills([bill], [], keys, TODAY)
+      expect(found).toBeDefined()
+      const series = {
+        direction: 'debit' as const,
+        name: found!.name,
+        merchantKey: found!.merchantKey,
+      }
+      expect(billMatchesSeries(series, bill)).toBe(true)
+      // Tracked or dismissed, it covers the text: no second suggestion.
+      expect(suggestFromBills([bill], [series], keys, TODAY)).toEqual([])
+    }
   })
 })

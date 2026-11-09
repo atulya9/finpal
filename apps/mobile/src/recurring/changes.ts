@@ -16,7 +16,15 @@ import type { Cadence, Cycle, CycleTxn, Day, RecurringSeries } from './types'
 export type SeriesChange =
   | { kind: 'missed'; key: string; count: number; since: Day }
   | { kind: 'amount'; key: string; fromPaise: number; toPaise: number; since: Day }
-  | { kind: 'date'; key: string; fromDate: number; toDate: number; latestPaidOn: Day }
+  | {
+      kind: 'date'
+      key: string
+      fromDate: number
+      toDate: number
+      latestPaidOn: Day
+      /** Paid after the due day (across a month end too), not before it. */
+      later?: boolean
+    }
   | { kind: 'account'; key: string; fromAccountId: string; toAccountId: string; since: Day }
   | { kind: 'cadence'; key: string; cadence: Cadence; every: number; latestPaidOn: Day }
   | { kind: 'merchant'; key: string; merchantKey: string; name: string }
@@ -106,7 +114,14 @@ function dateChange(series: RecurringSeries, paid: Cycle[]): SeriesChange | null
   if (Math.abs(a - b) > DATE_AGREE) return null
   const fromDate = splitDay(series.startsOn).date
   const toDate = splitDay(last.paidOn!).date
-  return { kind: 'date', key: `date:${toDate}`, fromDate, toDate, latestPaidOn: last.paidOn! }
+  return {
+    kind: 'date',
+    key: `date:${toDate}`,
+    fromDate,
+    toDate,
+    latestPaidOn: last.paidOn!,
+    later: a > 0,
+  }
 }
 
 /** Several payments a day or two apart are one payment (a split bill, or several SIPs). */
@@ -309,7 +324,7 @@ export function changeCopy(
   }
   return {
     title: `Now paid around the ${ordinal(change.toDate)}`,
-    body: `Due on the ${ordinal(change.fromDate)}; the last two came ${change.toDate > change.fromDate ? 'later' : 'earlier'}.`,
+    body: `Due on the ${ordinal(change.fromDate)}; the last two came ${(change.later ?? change.toDate > change.fromDate) ? 'later' : 'earlier'}.`,
     update: `Move to the ${ordinal(change.toDate)}`,
   }
 }

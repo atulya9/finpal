@@ -8,6 +8,7 @@ import {
   isTracked,
   seriesHistory,
   rowMatchesSeries,
+  seriesCycles,
   seriesRows,
   suggestFromBills,
   toDetectTxn,
@@ -619,7 +620,21 @@ export async function applySeriesChange(
     return
   }
   if (change.kind === 'amount') {
-    for (const dueOn of cyclesPaidAtOldAmount(cycles, change)) {
+    // Every cycle since the start, not only the ones on screen: older full payments at the
+    // old amount must not turn part paid.
+    const day = today()
+    const data = await loadRecurringData(series.startsOn, day)
+    const all = seriesCycles(
+      series,
+      data.txns,
+      data.marks,
+      data.links,
+      series.startsOn,
+      day,
+      day,
+      data.bills,
+    )
+    for (const dueOn of cyclesPaidAtOldAmount(all.length > 0 ? all : cycles, change)) {
       await setCycleMark(series.id, dueOn, 'paid')
     }
     await updateSeries(series.id, { ...inputOf(series), amountPaise: change.toPaise })
@@ -650,7 +665,7 @@ export async function applySeriesChange(
 }
 
 /**
- * Debits that pay no tracked series, within five days of each of `days`, for the payee
+ * Debits within five days of each of `days`, for the payee
  * change card. Each has a payee key and the title Activity shows.
  */
 export async function loadNearbyDebits(
@@ -715,7 +730,13 @@ export async function changeContext(
     .cycles.filter((cycle) => cycle.dueOn < today)
     .slice(0, 3)
     .filter((cycle) => cycle.status === 'overdue')
+  const others = data.series.filter((item) => item.id !== series.id && isTracked(item))
+  // A payment another bill already counts is not this bill's new payee.
   const nearby =
-    missed.length >= 2 ? await loadNearbyDebits(missed.map((cycle) => cycle.dueOn)) : []
+    missed.length >= 2
+      ? (await loadNearbyDebits(missed.map((cycle) => cycle.dueOn))).filter(
+          (row) => !others.some((other) => seriesRows(other, [row], data.links).length > 0),
+        )
+      : []
   return { rows, nearby }
 }
