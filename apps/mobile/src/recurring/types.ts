@@ -104,6 +104,11 @@ export type BillText = {
   last4: string | null
   institution: string | null
   merchant: string | null
+  /** Sender family, e.g. `ICICI`: the bank part of a card payment's `unnamed:` key. */
+  family?: string | null
+  /** Pre-debit notices: the payee's merchant key and display name, when it has one. */
+  payeeKey?: string | null
+  payeeName?: string | null
   amountPaise: number
   minDuePaise: number | null
   dueOn: Day

@@ -9,6 +9,7 @@ import {
   seriesHistory,
   rowMatchesSeries,
   seriesRows,
+  suggestFromBills,
   toDetectTxn,
   isDay,
   monthDays,
@@ -30,6 +31,8 @@ import {
 } from '../recurring'
 import type { TxDirection, TxPurpose } from '../types'
 import { parseBillNotice } from '../sms/billNotice'
+import { resolveMerchant } from '../sms/merchantIdentity'
+import { classifySender } from '../sms/sender'
 import { getDb } from './client'
 import { loadRecurringCandidates, loadTransactions } from './transactions'
 import { newId, nowIso } from './util'
@@ -409,7 +412,15 @@ async function loadBillTexts(from: Day, to: Day): Promise<BillText[]> {
       body: row.body,
       receivedAt: row.received_at,
     })
-    if (notice) out.push({ ...notice, ref: `sms:${row.message_id}` })
+    if (!notice) continue
+    const payee = notice.merchant ? resolveMerchant(notice.merchant) : null
+    out.push({
+      ...notice,
+      ref: `sms:${row.message_id}`,
+      family: classifySender(row.sender).family,
+      payeeKey: payee?.key ?? null,
+      payeeName: payee?.name ?? null,
+    })
   }
   return out
 }
@@ -444,7 +455,20 @@ export async function refreshSuggestions(now = new Date()): Promise<RecurringSer
     to: splitToDate(addDays(day, 1)),
   })
   const others = existing.filter((series) => series.status !== 'suggested')
-  const found = detectRecurring(rows.map(toDetectTxn), others, day)
+  const detected = detectRecurring(rows.map(toDetectTxn), others, day)
+  // A statement or autopay text can start a bill nothing has paid yet.
+  const knownKeys = new Set(
+    rows.map((row) => toCycleTxn(row).merchantKey).filter((key): key is string => !!key),
+  )
+  const fromTexts = suggestFromBills(
+    await loadBillTexts(addDays(day, -45), day),
+    [...others, ...detected.map((item) => ({ ...item, direction: 'debit' as const }))],
+    knownKeys,
+    day,
+  )
+  const found = [...detected, ...fromTexts]
+  const sourceOf = (item: (typeof found)[number]) =>
+    fromTexts.includes(item) ? 'bill_text' : 'detected'
   const db = await getDb()
   const keyOf = (series: Pick<RecurringSeries, 'merchantKey' | 'name'>) =>
     series.merchantKey ?? `name:${series.name.trim().toLocaleLowerCase()}`
@@ -485,7 +509,7 @@ export async function refreshSuggestions(now = new Date()): Promise<RecurringSer
         (id, name, merchant_key, direction, kind, account_id, category_id, cadence, every,
          starts_on, ends_on, amount_mode, amount_paise, status, source, remind_days_json, role,
          created_at, updated_at)
-       VALUES (?, ?, ?, 'debit', ?, NULL, ?, ?, ?, ?, NULL, ?, ?, 'suggested', 'detected', ?, ?, ?, ?)`,
+       VALUES (?, ?, ?, 'debit', ?, NULL, ?, ?, ?, ?, NULL, ?, ?, 'suggested', ?, ?, ?, ?, ?)`,
       newId(),
       item.name,
       item.merchantKey,
@@ -496,6 +520,7 @@ export async function refreshSuggestions(now = new Date()): Promise<RecurringSer
       item.startsOn,
       item.amountPaise != null ? 'fixed' : 'variable',
       item.amountPaise,
+      sourceOf(item),
       JSON.stringify([1]),
       item.role,
       now_,

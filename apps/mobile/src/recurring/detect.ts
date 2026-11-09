@@ -81,6 +81,30 @@ function cleanLabel(label: string): string {
     : trimmed
 }
 
+/** Bank codes read as initials; any other family is title-cased ("AXIS" → "Axis"). */
+const BANK_INITIALS = new Set([
+  'ICICI',
+  'HDFC',
+  'HSBC',
+  'SBI',
+  'IDFC',
+  'RBL',
+  'AU',
+  'BOB',
+  'PNB',
+  'IOB',
+  'UCO',
+  'DBS',
+  'YES',
+])
+
+/** A sender family as people write the bank: "AXIS" → "Axis", "ICICI" stays. */
+export function bankName(family: string): string {
+  const code = family.trim().toUpperCase()
+  if (BANK_INITIALS.has(code)) return code
+  return code.charAt(0) + code.slice(1).toLowerCase()
+}
+
 /** A readable name: the most common real label, else one made from the merchant key. */
 function suggestionName(key: string, rows: readonly DetectTxn[]): string {
   const counts = new Map<string, number>()
@@ -93,7 +117,8 @@ function suggestionName(key: string, rows: readonly DetectTxn[]): string {
   if (best) return best
   if (key.startsWith('unnamed:')) {
     const [, bank, last4] = key.split(':')
-    return last4 && last4 !== '-' ? `${bank} ••${last4}` : (bank ?? 'Payment')
+    if (!bank) return 'Payment'
+    return last4 && last4 !== '-' ? `${bankName(bank)} ••${last4}` : bankName(bank)
   }
   if (key.startsWith('raw:')) return cleanLabel(key.slice(4))
   if (key.startsWith('merchant:')) return titleCase(key.slice(9))

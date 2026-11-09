@@ -168,14 +168,7 @@ export function RecurringScreen({
                       {series.name}
                     </Text>
                     <Text style={styles.rowSub} numberOfLines={1}>
-                      {[
-                        cadenceLabel(series),
-                        series.amountMode === 'fixed' && series.amountPaise != null
-                          ? formatPaiseAsInr(series.amountPaise)
-                          : null,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
+                      {suggestionLine(series)}
                     </Text>
                   </View>
                   <View style={styles.suggestionActions}>
@@ -320,6 +313,22 @@ const STATUS_ORDER: Record<RecurringSeries['status'], number> = {
 }
 
 /** Active first, then paused, then stopped; by name within each. */
+/** Under a suggestion: where it came from and when it's due, or its schedule. */
+function suggestionLine(series: RecurringSeries): string {
+  if (series.source === 'bill_text') {
+    const from = series.kind === 'transfer' ? 'From a card statement' : 'From an autopay text'
+    return `${from} · due ${shortDay(series.startsOn)}`
+  }
+  return [
+    cadenceLabel(series),
+    series.amountMode === 'fixed' && series.amountPaise != null
+      ? formatPaiseAsInr(series.amountPaise)
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 function sortForList(list: readonly RecurringSeries[]): RecurringSeries[] {
   return [...list].sort(
     (a, b) =>

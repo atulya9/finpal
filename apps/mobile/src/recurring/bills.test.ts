@@ -75,6 +75,18 @@ describe('billMatchesSeries', () => {
     ).toBe(false)
   })
 
+  it('matches a notice to a bill with the payee the catalogue resolved', () => {
+    const cult = series({ name: 'cult.fit', merchantKey: 'merchant:cult-fit' })
+    const notice = bill({
+      kind: 'upcoming',
+      merchant: 'Curefit Healthcare Pvt Ltd',
+      payeeKey: 'merchant:cult-fit',
+      last4: null,
+    })
+    expect(billMatchesSeries(cult, notice)).toBe(true)
+    expect(billMatchesSeries(cult, { ...notice, payeeKey: null })).toBe(false)
+  })
+
   it('matches a statement with fewer digits only at the same bank', () => {
     const sbi = series({ name: 'SBI Card', merchantKey: 'unnamed:SBI:0460:credit' })
     const short = bill({ last4: '60', institution: 'sbi' })

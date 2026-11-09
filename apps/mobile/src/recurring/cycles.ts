@@ -45,7 +45,10 @@ export function rowMatchesSeries(series: RecurringSeries, txn: CycleTxn): boolea
  * Whether a statement or pre-debit text is about this bill. A statement names the card;
  * a pre-debit notice names who it pays, else the account it debits.
  */
-export function billMatchesSeries(series: RecurringSeries, bill: BillText): boolean {
+export function billMatchesSeries(
+  series: Pick<RecurringSeries, 'direction' | 'name' | 'merchantKey'>,
+  bill: BillText,
+): boolean {
   if (series.direction !== 'debit') return false
   const name = normalized(series.name)
   const key = (series.merchantKey ?? '').toLocaleLowerCase()
@@ -69,6 +72,8 @@ export function billMatchesSeries(series: RecurringSeries, bill: BillText): bool
       /\bcard\b/.test(name)
     )
   }
+  // The payee the catalogue resolved ("Curefit Healthcare" is cult.fit) settles it.
+  if (bill.payeeKey && bill.payeeKey === series.merchantKey) return true
   if (bill.merchant) {
     const merchant = normalized(bill.merchant)
     if (merchant.length < 3) return false
