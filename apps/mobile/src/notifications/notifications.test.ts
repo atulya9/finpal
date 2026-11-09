@@ -123,6 +123,26 @@ describe('summary schedule', () => {
     ])
   })
 
+  it("starts bill reminders tomorrow when turned on after today's time", () => {
+    const evening = at(2026, 10, 16, 20, 0)
+    const on = { ...DEFAULT_NOTIFICATION_PREFS.bills, enabled: true, hour: 9, minute: 0 }
+    const armed = armSchedules(
+      DEFAULT_NOTIFICATION_PREFS,
+      { ...DEFAULT_NOTIFICATION_PREFS, bills: on },
+      evening,
+    )
+    expect(armed.sent.bills).toBe(at(2026, 10, 16, 9, 0).getTime())
+    // A time still ahead today keeps today's reminder.
+    const later = armSchedules(
+      DEFAULT_NOTIFICATION_PREFS,
+      { ...DEFAULT_NOTIFICATION_PREFS, bills: { ...on, hour: 21 } },
+      evening,
+    )
+    expect(later.sent.bills).toBe(0)
+    const off = armSchedules(armed, { ...armed, bills: { ...on, enabled: false } }, evening)
+    expect(off.sent.bills).toBe(0)
+  })
+
   it('reports a slot once when its alarm was missed', () => {
     const prefs = {
       ...DEFAULT_NOTIFICATION_PREFS,

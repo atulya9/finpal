@@ -82,7 +82,10 @@ export function useNotifications(
     const refresh = () => {
       void (async () => {
         await clearNativeDrain()
+        // Mark paid taps from the shade first, so the next alarm skips those bills.
+        await applyQueuedBillMarks().catch(() => {})
         await syncNotificationAlarms(await loadNotificationPrefs())
+        await clearSettledBillReminders().catch(() => {})
         await catchUpMissedSummaries()
         if (alive) openPending()
       })()

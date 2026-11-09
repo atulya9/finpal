@@ -138,6 +138,14 @@ describe('seriesCycles', () => {
     expect(cycle!.txnIds).toEqual([rows[3]!.id])
   })
 
+  it("lists a cycle's payments oldest first, newest rows first in", () => {
+    const s = series({ amountMode: 'variable', amountPaise: null })
+    const late = txn('2026-10-12', 30000)
+    const early = txn('2026-10-05', 30000)
+    const [cycle] = seriesCycles(s, [late, early], [], [], '2026-10-01', '2026-10-31', '2026-10-20')
+    expect(cycle!.txnIds).toEqual([early.id, late.id])
+  })
+
   it('respects links and marks', () => {
     const s = series()
     const odd = txn('2026-10-07', 64900, { merchantKey: 'nf-sg', note: 'NETFLIX.COM SG' })

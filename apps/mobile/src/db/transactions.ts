@@ -237,9 +237,15 @@ export async function loadRecurringCandidates(
       WHERE s.merchant_key IN (${list(merchantKeys.length)}))`)
     params.push(...merchantKeys)
   }
-  if (names.length) {
-    ors.push(`lower(trim(t.note)) IN (${list(names.length)})`)
-    params.push(...names.map((name) => name.trim().toLowerCase()))
+  // SQLite folds case for ASCII only and keeps inner spaces, so this is loose: a word-by-word
+  // LIKE, as typed and lowercased. The caller matches notes exactly (rowMatchesSeries).
+  for (const name of names) {
+    const words = name.trim().split(/\s+/).filter(Boolean)
+    if (words.length === 0) continue
+    const escape = (word: string) => word.replace(/[\\%_]/g, (c) => `\\${c}`)
+    const pattern = (list: string[]) => `%${list.map(escape).join('%')}%`
+    ors.push(`t.note LIKE ? ESCAPE '\\'`, `t.note LIKE ? ESCAPE '\\'`)
+    params.push(pattern(words), pattern(words.map((word) => word.toLocaleLowerCase())))
   }
   const smsRefs = refs.filter((ref) => ref.startsWith('sms:')).map((ref) => ref.slice(4))
   const txRefs = refs.filter((ref) => ref.startsWith('tx:')).map((ref) => ref.slice(3))

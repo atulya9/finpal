@@ -85,6 +85,13 @@ export function SettingsStack({ onStartupViewChange }: { onStartupViewChange?: (
             onEdit={() =>
               navigation.push('RecurringEditor', { kind: 'edit', seriesId: route.params.seriesId })
             }
+            onOpenTransaction={(transaction) =>
+              // The editor lives on the Activity tab.
+              navigation.getParent()?.navigate('Activity', {
+                screen: 'TransactionEditor',
+                params: { transaction },
+              })
+            }
             onOpenInActivity={(series) =>
               // Over on the Activity tab, with the bill under it so the way back returns there.
               navigation.getParent()?.navigate('Activity', {

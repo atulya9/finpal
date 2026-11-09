@@ -2,7 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 import { useFocusEffect } from '@react-navigation/native'
-import { loadRecurringMonth, recurringRevision, today } from '../db/recurring'
+import {
+  loadRecurringMonth,
+  recurringRevision,
+  subscribeRecurringChange,
+  today,
+} from '../db/recurring'
 import { formatPaiseAsInr } from '../format'
 import { recurringMonth, recurringMonthLine, shiftMonth } from '../recurring'
 import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
@@ -73,6 +78,8 @@ export function RecurringBillsLine({
   const [loaded, setLoaded] = useState<{ month: string; line: Line | null } | null>(null)
   const [focusTick, setFocusTick] = useState(0)
   useFocusEffect(useCallback(() => setFocusTick((tick) => tick + 1), []))
+  // A shade Mark paid or new suggestions while Activity stays open.
+  useEffect(() => subscribeRecurringChange(() => setFocusTick((tick) => tick + 1)), [])
 
   const interactive = onPress != null
   useEffect(() => {

@@ -230,7 +230,8 @@ export function seriesCycles(
         expectedPaise,
         paidPaise,
         paidOn,
-        txnIds: paidRows.map((row) => row.id),
+        // Oldest first, whatever order the rows were loaded in: the last is the latest.
+        txnIds: [...paidRows].sort((a, b) => a.day.localeCompare(b.day)).map((row) => row.id),
         marked: mark != null,
         bill,
       })

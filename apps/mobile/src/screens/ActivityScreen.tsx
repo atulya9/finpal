@@ -622,6 +622,7 @@ export function ActivityScreen({
       const budget = budgetById.get(id)
       if (budget) names.push(formatBudgetTitle(budget))
     }
+    if (filters.series) names.push(filters.series.name)
     for (const kind of filters.filter.kinds ?? []) names.push(purposeLabel(kind))
     if (soleChoice(filters.filter.ignored) === 'ignored') names.push('Ignored')
     return names

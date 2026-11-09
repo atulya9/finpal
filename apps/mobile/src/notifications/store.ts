@@ -44,7 +44,16 @@ export async function saveNotificationPrefs(
   next: NotificationPrefs,
   now = new Date(),
 ): Promise<NotificationPrefs> {
-  const armed = armSchedules(previous, next, now)
+  // A screen holds the prefs it loaded. Alarms and shade actions may have written since:
+  // keep their sent times, snoozes and queued Mark paid taps, take only the settings.
+  const stored = await loadNotificationPrefs()
+  const merged = {
+    ...next,
+    sent: stored.sent,
+    billSnoozes: stored.billSnoozes,
+    billPaid: stored.billPaid,
+  }
+  const armed = armSchedules(previous, merged, now)
   await persist(armed)
   await syncNotificationAlarms(armed, now)
   return armed

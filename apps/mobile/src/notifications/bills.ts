@@ -100,14 +100,15 @@ export function presentBillReminders(now = new Date()): Promise<void> {
 /** Take down reminders for bills that are now paid or skipped, e.g. after a payment text. */
 export async function clearSettledBillReminders(now = new Date()): Promise<void> {
   const today = dayOf(now)
-  const data = await loadRecurringData(addDays(today, -10), addDays(today, 10))
+  // As far back as post() reaches, so a snoozed or late-statement reminder is found too.
+  const data = await loadRecurringData(addDays(today, -40), addDays(today, 10))
   for (const series of data.series) {
     const cycles = seriesCycles(
       series,
       data.txns,
       data.marks,
       data.links,
-      addDays(today, -10),
+      addDays(today, -40),
       addDays(today, 10),
       today,
       data.bills,

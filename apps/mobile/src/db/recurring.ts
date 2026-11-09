@@ -13,6 +13,7 @@ import {
   toDetectTxn,
   isDay,
   monthDays,
+  nextDue,
   toCycleTxn,
   type AmountMode,
   type BillText,
@@ -191,6 +192,13 @@ function checkInput(input: SeriesInput): void {
  * Moves the first due day back over earlier payments that already match, so history shows
  * them. `startsOn` from the form is any due day; it fixes the day of month or week.
  */
+function sameSchedule(
+  a: Pick<SeriesInput, 'cadence' | 'every'>,
+  b: Pick<SeriesInput, 'cadence' | 'every'>,
+): boolean {
+  return a.cadence === b.cadence && a.every === b.every
+}
+
 async function withHistoryStart(input: SeriesInput, seriesId?: string): Promise<SeriesInput> {
   const db = await getDb()
   const now = today()
@@ -261,7 +269,18 @@ export async function createSeries(
 
 export async function updateSeries(id: string, input: SeriesInput): Promise<RecurringSeries> {
   checkInput(input)
+  const before = await loadSeriesById(id)
   input = await withHistoryStart(input, id)
+  // The editor starts from the next due day. On the same schedule, the earlier start stays,
+  // so hand-marked and overdue cycles keep their history.
+  if (
+    before &&
+    before.startsOn < input.startsOn &&
+    sameSchedule(before, input) &&
+    nextDue(before, input.startsOn) === input.startsOn
+  ) {
+    input = { ...input, startsOn: before.startsOn }
+  }
   const db = await getDb()
   await db.runAsync(
     `UPDATE recurring_series SET

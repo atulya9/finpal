@@ -183,6 +183,23 @@ export function armSchedules(
     else if (scheduleChanged(before, after, cadence))
       sent[cadence] = previousSlot(after, cadence, now)
   }
+  // Bill reminders turned on or moved to a time already past today start tomorrow,
+  // not with a late alert on the next open.
+  if (!after.bills.enabled) sent.bills = 0
+  else if (
+    !before.bills.enabled ||
+    before.bills.hour !== after.bills.hour ||
+    before.bills.minute !== after.bills.minute
+  ) {
+    const slot = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      after.bills.hour,
+      after.bills.minute,
+    ).getTime()
+    if (now.getTime() >= slot) sent.bills = slot
+  }
   return { ...after, sent }
 }
 
