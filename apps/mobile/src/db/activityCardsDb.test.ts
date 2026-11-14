@@ -55,12 +55,12 @@ describe('activity layout', () => {
   it('round-trips order, pin, filter, period and options', async () => {
     addFilter('filter:food')
     const cards: ActivityCard[] = [
+      { ...newActivityCard('budgets', 'b'), pinned: true },
       {
-        ...newActivityCard('budgets', 'b'),
-        pinned: true,
+        ...newActivityCard('breakdown', 'd'),
         savedFilterId: 'filter:food',
         period: 'year',
-        options: { top: 3, compact: true },
+        options: { by: 'label', compact: true },
       },
       { ...newActivityCard('totals', 't'), pinned: false },
       newActivityCard('monthDetail', 'm'),
@@ -84,8 +84,8 @@ describe('activity layout', () => {
     addFilter('filter:food')
     const stored = await saveActivityLayout([
       newActivityCard('totals', 't'),
-      { ...newActivityCard('budgets', 'b'), savedFilterId: 'filter:gone' },
-      { ...newActivityCard('bills', 'r'), savedFilterId: 'filter:food' },
+      { ...newActivityCard('cashFlow', 'b'), savedFilterId: 'filter:gone' },
+      { ...newActivityCard('list', 'r'), savedFilterId: 'filter:food' },
     ])
     expect(stored.map((card) => card.savedFilterId)).toEqual([null, null, 'filter:food'])
     sqlite.exec("DELETE FROM saved_filters WHERE id = 'filter:food'")

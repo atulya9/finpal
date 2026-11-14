@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   addableCardTypes,
+  budgetsPinned,
+  cardOption,
   cardPrecedes,
   defaultActivityLayout,
   headerCards,
@@ -9,6 +11,7 @@ import {
   normalizeActivityLayout,
   parseCardOptions,
   parseCardPeriod,
+  totalsPinned,
 } from './activityCards'
 
 describe('activity cards', () => {
@@ -46,12 +49,25 @@ describe('activity cards', () => {
   })
 
   it('offers only the cards that are not on the layout', () => {
-    expect(addableCardTypes(defaultActivityLayout())).toEqual([])
-    expect(addableCardTypes([newActivityCard('totals', 't')])).toEqual([
+    expect(addableCardTypes(defaultActivityLayout())).toEqual([
+      'cashFlow',
+      'breakdown',
+      'trend',
+      'balances',
+      'list',
+    ])
+    expect(addableCardTypes([newActivityCard('totals', 't')]).slice(0, 3)).toEqual([
       'budgets',
       'bills',
       'monthDetail',
     ])
+    // Cards that take their own list and period can be added again; balances cannot.
+    const full = [
+      ...defaultActivityLayout(),
+      newActivityCard('breakdown', 'd'),
+      newActivityCard('balances', 'a'),
+    ]
+    expect(addableCardTypes(full)).toEqual(['cashFlow', 'breakdown', 'trend', 'list'])
   })
 
   it('draws month-only cards in the header only for a month', () => {
@@ -81,6 +97,33 @@ describe('activity cards', () => {
     expect(cardPrecedes([newActivityCard('monthDetail', 'm')], 'budgets', 'monthDetail')).toBe(
       false,
     )
+  })
+
+  it('clears a list or period from a card that cannot use it', () => {
+    const [, budgets, flow] = normalizeActivityLayout([
+      newActivityCard('totals', 't'),
+      { ...newActivityCard('budgets', 'b'), savedFilterId: 'f', period: 'year' },
+      { ...newActivityCard('cashFlow', 'c'), savedFilterId: 'f', period: 'year' },
+    ])
+    expect([budgets!.savedFilterId, budgets!.period]).toEqual([null, 'screen'])
+    expect([flow!.savedFilterId, flow!.period]).toEqual(['f', 'year'])
+  })
+
+  it('reads an option, falling back to the first choice', () => {
+    const trend = newActivityCard('trend', 't')
+    expect(cardOption(trend, 'months')).toBe(6)
+    expect(cardOption({ ...trend, options: { months: 12 } }, 'months')).toBe(12)
+    expect(cardOption({ ...trend, options: { months: 7 } }, 'months')).toBe(6)
+    expect(cardOption(newActivityCard('breakdown', 'b'), 'by')).toBe('category')
+    expect(cardOption(trend, 'nope')).toBe('')
+  })
+
+  it('knows what is pinned', () => {
+    const layout = defaultActivityLayout()
+    expect([totalsPinned(layout), budgetsPinned(layout)]).toEqual([true, false])
+    const flipped = layout.map((card) => ({ ...card, pinned: !card.pinned }))
+    expect([totalsPinned(flipped), budgetsPinned(flipped)]).toEqual([false, true])
+    expect(totalsPinned([])).toBe(true)
   })
 
   it('falls back on a period or options it does not know', () => {

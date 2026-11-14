@@ -2,6 +2,7 @@ import { isTaxYear, taxYearRange } from '@finpal/shared'
 import type { ManualTransaction } from '../types'
 import { purposeOf } from '../txnKind'
 import {
+  UNCATEGORIZED_ID,
   FILTER_VERSION,
   emptyFilter,
   soleChoice,
@@ -163,9 +164,7 @@ export function matchesFilter(item: ManualTransaction, filter: Filter, now = new
     if (!hit) return false
   }
   if (filled(filter.categoryIds)) {
-    if (item.categoryId == null || !filter.categoryIds.includes(item.categoryId)) {
-      return false
-    }
+    if (!filter.categoryIds.includes(item.categoryId ?? UNCATEGORIZED_ID)) return false
   }
   const labelIds = filter.labelIds
   if (filled(labelIds)) {

@@ -17,6 +17,7 @@ import { RecurringScreen } from './screens/RecurringScreen'
 import { RecurringSeriesScreen } from './screens/RecurringSeriesScreen'
 import { ShortcutsScreen } from './screens/ShortcutsScreen'
 import { SmsRulesScreen } from './screens/SmsRulesScreen'
+import { ListsScreen } from './screens/ListsScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { ToursScreen } from './screens/ToursScreen'
 import type { SettingsStackParamList } from './navigation'
@@ -118,6 +119,19 @@ export function SettingsStack({ onStartupViewChange }: { onStartupViewChange?: (
               route.params.kind === 'edit'
                 ? navigation.goBack()
                 : navigation.replace('RecurringSeries', { seriesId })
+            }
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="Lists">
+        {({ navigation }) => (
+          <ListsScreen
+            onBack={() => navigation.goBack()}
+            onOpen={(list) =>
+              navigation.getParent()?.navigate('Activity', {
+                screen: 'ActivityHome',
+                params: { list: { id: list.id } },
+              })
             }
           />
         )}

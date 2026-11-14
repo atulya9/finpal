@@ -9,6 +9,8 @@ import {
   type HistoryFacetCatalogs,
 } from './activityFilters'
 import type { AccountType } from './db/types'
+import { UNCATEGORIZED_ID } from './filter'
+import { UNKNOWN_CATEGORY } from './monthSummary'
 import { formatAccountShort } from './format'
 import type { ManualTransaction } from './types'
 
@@ -49,6 +51,7 @@ export function monthDetailBackLabel(month: string): string {
 /** Catalog name for the facet. Accounts use `formatAccountShort`. */
 export function monthDetailFacetName(facet: HistoryFacet, catalogs: MonthDetailCatalogs): string {
   if (facet.kind === 'category') {
+    if (facet.id === UNCATEGORIZED_ID) return UNKNOWN_CATEGORY
     return trimmedName(catalogs.categories.find((item) => item.id === facet.id)?.name, 'category')
   }
   if (facet.kind === 'label') {

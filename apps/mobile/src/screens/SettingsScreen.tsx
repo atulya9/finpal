@@ -444,6 +444,13 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
               divider
             />
             <ListRow
+              title="Lists"
+              subtitle="Filters you saved from Activity"
+              onPress={() => navigation.navigate('Lists')}
+              accessibilityLabel="Lists"
+              divider
+            />
+            <ListRow
               title="Activity cards"
               subtitle="Choose what sits above your transactions, and in what order"
               onPress={() => navigation.navigate('ActivityCards')}

@@ -6,11 +6,21 @@ import { ACTIVITY_SEARCH_INSET } from './ActivitySearchBar'
 import { ActivityHero, HeroSpacer, useHeroCollapse } from './ActivityHero'
 import { RecurringBillsLine } from './RecurringBillsLine'
 import { TransactionRow } from './TransactionRow'
-import { cardPrecedes, headerCards, type ActivityCard } from '../activityCards'
+import {
+  budgetsPinned,
+  cardPrecedes,
+  headerCards,
+  totalsPinned,
+  type ActivityCard,
+} from '../activityCards'
 import type { ActivityFilters } from '../activityFilters'
-import { shapeSortedMonthPreview } from '../monthPreview'
+import { transactionMatchesFilters } from '../activityFilters'
+import { transactionMatchesSearch } from '../activitySearch'
+import type { SavedFilterRecord } from '../db/savedFilters'
+import { rangeForMonthKey, shapeSortedMonthPreview } from '../monthPreview'
+import { ActivityDataCard, isDataCard } from './ActivityDataCard'
 import { decideHeroSnap, heroCollapseRange } from '../heroCollapse'
-import { pinnedBudget } from '../pinnedTotals'
+import { barBudget } from '../pinnedTotals'
 import { clampScrollOffset, previewRowLimit } from '../scrollMemory'
 import type { BudgetProgress, BudgetRecord } from '../db/budgets'
 import { control, font, radius, space, touchMin, type ThemeColors } from '../theme'
@@ -25,6 +35,8 @@ type Props = {
   month: string
   /** Activity's ledger refresh, so the bills line reads the same cache. */
   refreshKey: number
+  /** Activity's data-card refresh, so cards here read the same cache. */
+  cardDataKey: number
   /** Null until this month is in the cache. Rows are newest-first. */
   rows: readonly ManualTransaction[] | null
   filters: ActivityFilters
@@ -35,6 +47,8 @@ type Props = {
   budgetsExpanded: boolean
   /** Activity's layout. The preview draws the same cards in the same order. */
   cards: readonly ActivityCard[]
+  /** Saved lists, for the cards that use one. */
+  lists: readonly SavedFilterRecord[]
   /** Set for a past month, so the inactive copy matches Activity. */
   budgetPeriodLabel?: string
   caption: string | null
@@ -54,6 +68,7 @@ function samePreview(prev: Props, next: Props): boolean {
     prev.title === next.title &&
     prev.month === next.month &&
     prev.refreshKey === next.refreshKey &&
+    prev.cardDataKey === next.cardDataKey &&
     prev.rows === next.rows &&
     prev.filters === next.filters &&
     prev.query === next.query &&
@@ -61,6 +76,7 @@ function samePreview(prev: Props, next: Props): boolean {
     prev.budgetInactive === next.budgetInactive &&
     prev.budgetsExpanded === next.budgetsExpanded &&
     prev.cards === next.cards &&
+    prev.lists === next.lists &&
     prev.budgetPeriodLabel === next.budgetPeriodLabel &&
     prev.caption === next.caption &&
     prev.showHint === next.showHint &&
@@ -78,9 +94,11 @@ function samePreview(prev: Props, next: Props): boolean {
  * `PREVIEW_ROWS_CAP` rows (or the end of what it painted) it stops short.
  */
 export const MonthPagePreview = memo(function MonthPagePreview({
+  rangeKey,
   title,
   month,
   refreshKey,
+  cardDataKey,
   rows,
   filters,
   query,
@@ -88,6 +106,7 @@ export const MonthPagePreview = memo(function MonthPagePreview({
   budgetInactive,
   budgetsExpanded,
   cards,
+  lists,
   budgetPeriodLabel,
   caption,
   showHint,
@@ -124,6 +143,22 @@ export const MonthPagePreview = memo(function MonthPagePreview({
     }
   }, [budgetActive, budgetInactive, filters.budgetIds])
   const header = useMemo(() => headerCards(cards, true), [cards])
+  const screenWindow = useMemo(() => {
+    const range = rangeForMonthKey(rangeKey)
+    return { from: range.from.getTime(), to: range.to.getTime() }
+  }, [rangeKey])
+  // What that month's data cards describe: every row its list will show, not just the ones painted.
+  const shownRows = useMemo(
+    () =>
+      rows && header.some(isDataCard)
+        ? rows.filter(
+            (item) =>
+              transactionMatchesFilters(item, filters, filterBudgets as BudgetRecord[]) &&
+              transactionMatchesSearch(item, query),
+          )
+        : null,
+    [rows, header, filters, filterBudgets, query],
+  )
   const showBudgetChrome =
     header.some((card) => card.type === 'budgets') &&
     shownBudgets != null &&
@@ -131,8 +166,11 @@ export const MonthPagePreview = memo(function MonthPagePreview({
   const detailAfterBudget = showBudgetChrome && cardPrecedes(header, 'budgets', 'monthDetail')
   const detail = title.replace(/ \d{4}$/, '')
   const budget = useMemo(
-    () => (shownBudgets ? pinnedBudget(filters.budgetIds, shownBudgets.active) : null),
-    [filters.budgetIds, shownBudgets],
+    () =>
+      shownBudgets
+        ? barBudget(filters.budgetIds, shownBudgets.active, budgetsPinned(header))
+        : null,
+    [filters.budgetIds, header, shownBudgets],
   )
 
   // The same collapse arithmetic as the live page, on a value that never moves:
@@ -140,15 +178,16 @@ export const MonthPagePreview = memo(function MonthPagePreview({
   // end the way the live page settles a clamped restore. It starts at the saved
   // offset so the first frame is already the right bar.
   const collapse = useHeroCollapse(scrollOffset, budget !== null)
+  const pinTotals = totalsPinned(cards)
   const sizes = useRef({ viewport: 0, content: 0 })
   const applyOffset = useCallback(() => {
     const { viewport, content } = sizes.current
     if (viewport <= 0 || content <= 0) return
     const clamped = clampScrollOffset(scrollOffset, content, viewport)
     const range = heroCollapseRange(collapse.expandedHeight.value, collapse.collapsedHeight.value)
-    const snapped = decideHeroSnap(clamped, range, content - viewport)
+    const snapped = pinTotals ? decideHeroSnap(clamped, range, content - viewport) : null
     collapse.scrollY.value = snapped ?? clamped
-  }, [collapse.collapsedHeight, collapse.expandedHeight, collapse.scrollY, scrollOffset])
+  }, [collapse.collapsedHeight, collapse.expandedHeight, collapse.scrollY, pinTotals, scrollOffset])
   useEffect(applyOffset, [applyOffset, shaped])
   // The hero measures itself after the first layout, which moves the end of its range.
   useAnimatedReaction(
@@ -242,6 +281,19 @@ export const MonthPagePreview = memo(function MonthPagePreview({
                   />
                 ) : null
               }
+              if (isDataCard(card)) {
+                return (
+                  <ActivityDataCard
+                    key={card.id}
+                    card={card}
+                    screen={screenWindow}
+                    shown={shownRows}
+                    lists={lists}
+                    screenFilter={filters.filter}
+                    refreshKey={cardDataKey}
+                  />
+                )
+              }
               if (card.type === 'bills') {
                 return (
                   <View key={card.id} style={styles.billsLine}>
@@ -320,6 +372,7 @@ export const MonthPagePreview = memo(function MonthPagePreview({
         totals={shaped?.totals ?? null}
         caption={shaped ? caption : null}
         budget={budget}
+        pinned={pinTotals}
       />
     </View>
   )

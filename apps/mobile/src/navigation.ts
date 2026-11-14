@@ -38,6 +38,8 @@ export type ActivityStackParamList = {
         series?: { id: string; name: string }
         /** Only texts to review. */
         review?: boolean
+        /** A saved list's id: show its filter. Taken once. */
+        list?: { id: string }
       }
     | undefined
   History: { year?: number } | undefined
@@ -56,6 +58,7 @@ export type SettingsStackParamList = {
   Budgets: undefined
   BudgetEditor: { kind: 'create' } | { kind: 'edit'; budget: BudgetRecord }
   Labels: undefined
+  Lists: undefined
   ActivityCards: undefined
   Backup: undefined
   SmsRules: undefined

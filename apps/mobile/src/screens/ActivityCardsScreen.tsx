@@ -2,7 +2,9 @@ import { useCallback, useRef, useState } from 'react'
 import { useFocusEffect } from '@react-navigation/native'
 import {
   Alert,
+  Pressable,
   ScrollView,
+  Switch,
   StyleSheet,
   Text,
   View,
@@ -14,18 +16,25 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import {
   ACTIVITY_CARD_DEFS,
+  ACTIVITY_CARD_PERIODS,
+  CARD_PERIOD_LABELS,
   addableCardTypes,
+  cardOption,
   isDefaultActivityLayout,
   newActivityCard,
   type ActivityCard,
   type ActivityCardType,
 } from '../activityCards'
+import { BottomSheet } from '../components/BottomSheet'
 import { ReorderGrip, ReorderGripIcon, moveActions, onMoveAction } from '../components/ReorderGrip'
 import { loadActivityLayout, resetActivityLayout, saveActivityLayout } from '../db/activityCards'
+import { loadSavedFilters, type SavedFilterRecord } from '../db/savedFilters'
+import { listMatchesNothing } from '../savedLists'
+import { loadAccountRecords, loadCategoryRecords, loadLabelRecords } from '../storage'
 import { newId } from '../db/util'
 import { animateLayout } from '../layoutAnim'
-import { font, space, touchMin, type ThemeColors } from '../theme'
-import { BackButton, Button, IconButton } from '../ui'
+import { font, opacity, space, touchMin, type ThemeColors } from '../theme'
+import { BackButton, Button, Chip, IconButton } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { publishActivityLayout } from '../useActivityLayout'
 import { useAndroidBackPress } from '../useAndroidBackPress'
@@ -49,6 +58,9 @@ export function ActivityCardsScreen({ onBack }: Props) {
   /** Cards that are always on: kept in front of the ones the user arranges. */
   const [fixed, setFixed] = useState<ActivityCard[]>([])
   const [cards, setCards] = useState<ActivityCard[] | null>(null)
+  const [lists, setLists] = useState<SavedFilterRecord[]>([])
+  /** The card whose settings sheet is open. */
+  const [editingId, setEditingId] = useState<string | null>(null)
 
   const fixedRef = useRef<ActivityCard[]>([])
   const cardsRef = useRef<ActivityCard[]>([])
@@ -67,7 +79,9 @@ export function ActivityCardsScreen({ onBack }: Props) {
   )
 
   const reload = useCallback(async () => {
-    show(await loadActivityLayout())
+    const [layout, nextLists] = await Promise.all([loadActivityLayout(), loadSavedFilters()])
+    setLists(nextLists)
+    show(layout)
   }, [show])
 
   useFocusEffect(
@@ -86,9 +100,9 @@ export function ActivityCardsScreen({ onBack }: Props) {
   /** Counts saves and resets, so only the newest one's result reaches Activity. */
   const writeSeq = useRef(0)
 
-  function persist(next: ActivityCard[]) {
+  function persist(next: ActivityCard[], nextFixed: ActivityCard[] = fixedRef.current) {
     const seq = ++writeSeq.current
-    void saveActivityLayout([...fixedRef.current, ...next])
+    void saveActivityLayout([...nextFixed, ...next])
       .then((stored) => {
         if (seq === writeSeq.current) publishActivityLayout(stored)
       })
@@ -114,8 +128,42 @@ export function ActivityCardsScreen({ onBack }: Props) {
     persist(next)
   }
 
-  function add(type: ActivityCardType) {
-    change([...cardsRef.current, newActivityCard(type, `${type}:${newId()}`)])
+  async function add(type: ActivityCardType) {
+    const card = newActivityCard(type, `${type}:${newId()}`)
+    if (ACTIVITY_CARD_DEFS[type].needsList) {
+      // Read now: the focus reload may not have filled `lists` yet.
+      const [fresh, categories, labels, accounts] = await Promise.all([
+        loadSavedFilters().catch(() => lists),
+        loadCategoryRecords(),
+        loadLabelRecords(),
+        loadAccountRecords(),
+      ])
+      const usable = fresh.filter(
+        (item) => !listMatchesNothing(item.filter, { categories, labels, accounts }),
+      )
+      if (usable.length === 0) {
+        Alert.alert(
+          ACTIVITY_CARD_DEFS[type].title,
+          'Save a list first: on Activity, open the filters and tap “Save as list”.',
+        )
+        return
+      }
+      card.savedFilterId = usable[0]!.id
+    }
+    change([...cardsRef.current, card])
+    if (isConfigurable(card)) setEditingId(card.id)
+  }
+
+  /** Change one card's settings, wherever it sits, and save. */
+  function updateCard(id: string, patch: Partial<ActivityCard>) {
+    if (drag.isDragging()) return
+    const apply = (card: ActivityCard) => (card.id === id ? { ...card, ...patch } : card)
+    const nextFixed = fixedRef.current.map(apply)
+    const next = cardsRef.current.map(apply)
+    fixedRef.current = nextFixed
+    setFixed(nextFixed)
+    commitCards(next)
+    persist(next, nextFixed)
   }
 
   function remove(id: string) {
@@ -139,6 +187,7 @@ export function ActivityCardsScreen({ onBack }: Props) {
   }
 
   const layout = cards ? [...fixed, ...cards] : null
+  const editing = layout?.find((card) => card.id === editingId) ?? null
   const addable = layout ? addableCardTypes(layout) : []
   const changed = layout !== null && !isDefaultActivityLayout(layout)
 
@@ -171,10 +220,16 @@ export function ActivityCardsScreen({ onBack }: Props) {
       </View>
 
       {fixed.map((card) => (
-        <View key={card.id} style={styles.row}>
-          <CardCopy type={card.type} />
+        <Pressable
+          key={card.id}
+          onPress={() => setEditingId(card.id)}
+          style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`${ACTIVITY_CARD_DEFS[card.type].title} settings`}
+        >
+          <CardCopy card={card} lists={lists} />
           <Text style={styles.fixedNote}>Always shown</Text>
-        </View>
+        </Pressable>
       ))}
 
       <View
@@ -193,6 +248,8 @@ export function ActivityCardsScreen({ onBack }: Props) {
             <CardRow
               key={item.id}
               item={item}
+              lists={lists}
+              onEdit={isConfigurable(item) ? () => setEditingId(item.id) : undefined}
               dragging={drag.draggingId === item.id}
               canMoveUp={index > 0}
               canMoveDown={index < (cards?.length ?? 0) - 1}
@@ -215,7 +272,7 @@ export function ActivityCardsScreen({ onBack }: Props) {
                     size="sm"
                     label="Add"
                     icon="add"
-                    onPress={() => add(type)}
+                    onPress={() => void add(type)}
                     accessibilityLabel={`Add ${ACTIVITY_CARD_DEFS[type].title}`}
                   />
                 </View>
@@ -231,34 +288,182 @@ export function ActivityCardsScreen({ onBack }: Props) {
           importantForAccessibility="no-hide-descendants"
           style={[styles.row, styles.rowFloat, { top: drag.floatTop }]}
         >
-          <CardCopy type={floatItem.type} />
+          <CardCopy card={floatItem} lists={lists} />
           <ReorderGripIcon />
           <View style={styles.rowActions}>
             <Ionicons name="remove-circle-outline" size={20} color={colors.danger} />
           </View>
         </View>
       ) : null}
+      <BottomSheet visible={editing !== null} onClose={() => setEditingId(null)} scroll>
+        {editing ? (
+          <CardSettings
+            card={editing}
+            lists={lists}
+            onChange={(patch) => updateCard(editing.id, patch)}
+            onDone={() => setEditingId(null)}
+          />
+        ) : null}
+      </BottomSheet>
     </SafeAreaView>
   )
 }
 
-function CardCopy({ type, muted = false }: { type: ActivityCardType; muted?: boolean }) {
+/** True when the card has something to set: a pin, a list, a period or a display option. */
+function isConfigurable(card: ActivityCard): boolean {
+  const def = ACTIVITY_CARD_DEFS[card.type]
+  return def.pinnable || def.takesList || def.takesPeriod || def.options.length > 0
+}
+
+/** What the card is set to, e.g. `Eating out · This year · Pinned`. Empty when all default. */
+function settingsSummary(card: ActivityCard, lists: readonly SavedFilterRecord[]): string {
+  const def = ACTIVITY_CARD_DEFS[card.type]
+  const parts: string[] = []
+  const list = card.savedFilterId ? lists.find((item) => item.id === card.savedFilterId) : null
+  if (list) parts.push(list.name)
+  else if (def.needsList) parts.push('No list picked')
+  if (def.takesPeriod && card.period !== 'screen') parts.push(CARD_PERIOD_LABELS[card.period])
+  for (const option of def.options) {
+    const value = cardOption(card, option.key)
+    if (value === option.choices[0]!.value) continue
+    const choice = option.choices.find((item) => item.value === value)
+    if (choice) parts.push(`${option.label} ${choice.label.toLowerCase()}`)
+  }
+  if (def.pinnable) parts.push(card.pinned ? 'Pinned' : 'Not pinned')
+  return parts.join(' · ')
+}
+
+function CardCopy({
+  type,
+  card,
+  lists = [],
+  muted = false,
+}: {
+  type?: ActivityCardType
+  card?: ActivityCard
+  lists?: readonly SavedFilterRecord[]
+  muted?: boolean
+}) {
   const { styles } = useThemedStyles(makeStyles)
-  const def = ACTIVITY_CARD_DEFS[type]
+  const def = ACTIVITY_CARD_DEFS[(card?.type ?? type)!]
+  const summary = card ? settingsSummary(card, lists) : ''
   return (
     <View style={styles.copy}>
       <Text style={[styles.rowTitle, muted && styles.rowTitleMuted]} numberOfLines={1}>
         {def.title}
       </Text>
       <Text style={styles.rowBody} numberOfLines={2}>
-        {def.monthOnly ? `${def.description}. Shown for a single month.` : def.description}
+        {summary ||
+          (def.monthOnly ? `${def.description}. Shown for a single month.` : def.description)}
       </Text>
+    </View>
+  )
+}
+
+function CardSettings({
+  card,
+  lists,
+  onChange,
+  onDone,
+}: {
+  card: ActivityCard
+  lists: readonly SavedFilterRecord[]
+  onChange: (patch: Partial<ActivityCard>) => void
+  onDone: () => void
+}) {
+  const { colors, styles } = useThemedStyles(makeStyles)
+  const def = ACTIVITY_CARD_DEFS[card.type]
+  return (
+    <View style={styles.sheet}>
+      <View style={styles.sheetHead}>
+        <Text style={styles.sheetTitle}>{def.title}</Text>
+        <Button variant="text" size="sm" label="Done" onPress={onDone} />
+      </View>
+      {def.pinnable ? (
+        <View style={styles.sheetSwitch}>
+          <View style={styles.copy}>
+            <Text style={styles.rowTitle}>Pin to top</Text>
+            <Text style={styles.rowBody}>
+              {card.type === 'totals'
+                ? 'The totals shrink into a bar that stays in view as you scroll.'
+                : 'Progress on one budget stays in view as you scroll: the one you filtered to, or the first.'}
+            </Text>
+          </View>
+          <Switch
+            value={card.pinned}
+            onValueChange={(pinned) => onChange({ pinned })}
+            trackColor={{ true: colors.primary, false: colors.border }}
+            accessibilityLabel="Pin to top"
+          />
+        </View>
+      ) : null}
+      {def.takesList ? (
+        <View style={styles.sheetSection}>
+          <Text style={styles.sheetLabel}>List</Text>
+          <View style={styles.chipCloud}>
+            {def.needsList ? null : (
+              <Chip
+                label="Activity’s filters"
+                selected={card.savedFilterId === null}
+                onPress={() => onChange({ savedFilterId: null })}
+              />
+            )}
+            {lists.map((list) => (
+              <Chip
+                key={list.id}
+                label={list.name}
+                selected={card.savedFilterId === list.id}
+                onPress={() => onChange({ savedFilterId: list.id })}
+              />
+            ))}
+          </View>
+          {lists.length === 0 ? (
+            <Text style={styles.rowBody}>
+              No lists yet. On Activity, open the filters and tap “Save as list”.
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
+      {def.takesPeriod ? (
+        <View style={styles.sheetSection}>
+          <Text style={styles.sheetLabel}>Period</Text>
+          <View style={styles.chipCloud}>
+            {ACTIVITY_CARD_PERIODS.map((period) => (
+              <Chip
+                key={period}
+                label={CARD_PERIOD_LABELS[period]}
+                selected={card.period === period}
+                onPress={() => onChange({ period })}
+              />
+            ))}
+          </View>
+        </View>
+      ) : null}
+      {def.options.map((option) => (
+        <View key={option.key} style={styles.sheetSection}>
+          <Text style={styles.sheetLabel}>{option.label}</Text>
+          <View style={styles.chipCloud}>
+            {option.choices.map((choice) => (
+              <Chip
+                key={String(choice.value)}
+                label={choice.label}
+                selected={cardOption(card, option.key) === choice.value}
+                onPress={() =>
+                  onChange({ options: { ...card.options, [option.key]: choice.value } })
+                }
+              />
+            ))}
+          </View>
+        </View>
+      ))}
     </View>
   )
 }
 
 function CardRow({
   item,
+  lists,
+  onEdit,
   dragging,
   canMoveUp,
   canMoveDown,
@@ -270,6 +475,9 @@ function CardRow({
   onDragEnd,
 }: {
   item: ActivityCard
+  lists: readonly SavedFilterRecord[]
+  /** Opens the card's settings. Missing when it has none. */
+  onEdit?: () => void
   dragging: boolean
   canMoveUp: boolean
   canMoveDown: boolean
@@ -280,7 +488,7 @@ function CardRow({
   onDragMove: (e: GestureResponderEvent, g: PanResponderGestureState) => void
   onDragEnd: () => void
 }) {
-  const { styles } = useThemedStyles(makeStyles)
+  const { colors, styles } = useThemedStyles(makeStyles)
   const rowRef = useRef<View>(null)
   const title = ACTIVITY_CARD_DEFS[item.type].title
 
@@ -295,7 +503,19 @@ function CardRow({
       accessibilityActions={moveActions(canMoveUp, canMoveDown)}
       onAccessibilityAction={(e) => onMoveAction(e, canMoveUp, canMoveDown, onMove)}
     >
-      <CardCopy type={item.type} />
+      {onEdit ? (
+        <Pressable
+          onPress={onEdit}
+          style={({ pressed }) => [styles.copyHit, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel={`${title} settings`}
+        >
+          <CardCopy card={item} lists={lists} />
+          <Ionicons name="options-outline" size={18} color={colors.textMuted} />
+        </Pressable>
+      ) : (
+        <CardCopy card={item} lists={lists} />
+      )}
       <ReorderGrip
         name={title}
         noun="card"
@@ -418,6 +638,53 @@ function makeStyles(colors: ThemeColors) {
     },
     addSection: {
       marginTop: space.lg,
+    },
+    pressed: {
+      opacity: opacity.pressed,
+    },
+    copyHit: {
+      flex: 1,
+      minWidth: 0,
+      minHeight: touchMin,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    sheet: {
+      paddingHorizontal: space.lg,
+      paddingBottom: space.lg,
+      gap: space.lg,
+    },
+    sheetHead: {
+      minHeight: touchMin,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    sheetTitle: {
+      fontSize: font.label,
+      fontWeight: '700',
+      color: colors.text,
+    },
+    sheetSwitch: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.md,
+    },
+    sheetSection: {
+      gap: space.sm,
+    },
+    sheetLabel: {
+      fontSize: font.small,
+      fontWeight: '700',
+      color: colors.textMuted,
+      textTransform: 'uppercase',
+      letterSpacing: 0.4,
+    },
+    chipCloud: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: space.sm,
     },
     addHeading: {
       paddingHorizontal: space.lg,

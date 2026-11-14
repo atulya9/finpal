@@ -4,7 +4,17 @@
  * `db/activityCards.ts`.
  */
 
-export const ACTIVITY_CARD_TYPES = ['totals', 'budgets', 'bills', 'monthDetail'] as const
+export const ACTIVITY_CARD_TYPES = [
+  'totals',
+  'budgets',
+  'bills',
+  'monthDetail',
+  'cashFlow',
+  'breakdown',
+  'trend',
+  'balances',
+  'list',
+] as const
 export type ActivityCardType = (typeof ACTIVITY_CARD_TYPES)[number]
 
 /** The window a card reads. `screen` follows the month or range Activity is showing. */
@@ -25,6 +35,14 @@ export type ActivityCard = {
   options: ActivityCardOptions
 }
 
+/** A display choice the cards screen offers for a card type. Stored in `options` under `key`. */
+export type ActivityCardOptionDef = {
+  key: string
+  label: string
+  /** The first choice is the default. */
+  choices: readonly { value: string | number; label: string }[]
+}
+
 export type ActivityCardDef = {
   type: ActivityCardType
   title: string
@@ -37,7 +55,16 @@ export type ActivityCardDef = {
   /** Only drawn while Activity shows a single month. */
   monthOnly: boolean
   pinnedByDefault: boolean
+  /** Can be narrowed by a saved list. */
+  takesList: boolean
+  /** Draws nothing without a saved list. */
+  needsList: boolean
+  /** Can read a window other than the one Activity shows. */
+  takesPeriod: boolean
+  options: readonly ActivityCardOptionDef[]
 }
+
+const PLAIN = { takesList: false, needsList: false, takesPeriod: false, options: [] } as const
 
 export const ACTIVITY_CARD_DEFS: Record<ActivityCardType, ActivityCardDef> = {
   totals: {
@@ -49,6 +76,7 @@ export const ACTIVITY_CARD_DEFS: Record<ActivityCardType, ActivityCardDef> = {
     multiple: false,
     monthOnly: false,
     pinnedByDefault: true,
+    ...PLAIN,
   },
   budgets: {
     type: 'budgets',
@@ -59,6 +87,7 @@ export const ACTIVITY_CARD_DEFS: Record<ActivityCardType, ActivityCardDef> = {
     multiple: false,
     monthOnly: false,
     pinnedByDefault: false,
+    ...PLAIN,
   },
   bills: {
     type: 'bills',
@@ -69,6 +98,7 @@ export const ACTIVITY_CARD_DEFS: Record<ActivityCardType, ActivityCardDef> = {
     multiple: false,
     monthOnly: true,
     pinnedByDefault: false,
+    ...PLAIN,
   },
   monthDetail: {
     type: 'monthDetail',
@@ -79,8 +109,104 @@ export const ACTIVITY_CARD_DEFS: Record<ActivityCardType, ActivityCardDef> = {
     multiple: false,
     monthOnly: true,
     pinnedByDefault: false,
+    ...PLAIN,
+  },
+  cashFlow: {
+    type: 'cashFlow',
+    title: 'Net cash flow',
+    description: 'Money in against money out',
+    removable: true,
+    pinnable: false,
+    multiple: true,
+    monthOnly: false,
+    pinnedByDefault: false,
+    takesList: true,
+    needsList: false,
+    takesPeriod: true,
+    options: [],
+  },
+  breakdown: {
+    type: 'breakdown',
+    title: 'Spend breakdown',
+    description: 'A donut of where the money went',
+    removable: true,
+    pinnable: false,
+    multiple: true,
+    monthOnly: false,
+    pinnedByDefault: false,
+    takesList: true,
+    needsList: false,
+    takesPeriod: true,
+    options: [
+      {
+        key: 'by',
+        label: 'Split by',
+        choices: [
+          { value: 'category', label: 'Category' },
+          { value: 'label', label: 'Label' },
+          { value: 'account', label: 'Account' },
+        ],
+      },
+    ],
+  },
+  trend: {
+    type: 'trend',
+    title: 'Month trend',
+    description: 'Spend month by month',
+    removable: true,
+    pinnable: false,
+    multiple: true,
+    monthOnly: false,
+    pinnedByDefault: false,
+    takesList: true,
+    needsList: false,
+    takesPeriod: false,
+    options: [
+      {
+        key: 'months',
+        label: 'Months',
+        choices: [
+          { value: 6, label: '6' },
+          { value: 3, label: '3' },
+          { value: 12, label: '12' },
+        ],
+      },
+    ],
+  },
+  balances: {
+    type: 'balances',
+    title: 'Account balances',
+    description: 'What each account holds now',
+    removable: true,
+    pinnable: false,
+    multiple: false,
+    monthOnly: false,
+    pinnedByDefault: false,
+    ...PLAIN,
+  },
+  list: {
+    type: 'list',
+    title: 'Saved list',
+    description: 'Totals for one of your lists',
+    removable: true,
+    pinnable: false,
+    multiple: true,
+    monthOnly: false,
+    pinnedByDefault: false,
+    takesList: true,
+    needsList: true,
+    takesPeriod: true,
+    options: [],
   },
 }
+
+/** The cards an unchanged ledger shows, in order. */
+export const DEFAULT_CARD_TYPES: readonly ActivityCardType[] = [
+  'totals',
+  'budgets',
+  'bills',
+  'monthDetail',
+]
 
 export function isActivityCardType(value: unknown): value is ActivityCardType {
   return typeof value === 'string' && (ACTIVITY_CARD_TYPES as readonly string[]).includes(value)
@@ -122,7 +248,7 @@ export function newActivityCard(type: ActivityCardType, id: string): ActivityCar
 
 /** Today's Activity screen: totals pinned, then budgets, the bills line and the month link. */
 export function defaultActivityLayout(): ActivityCard[] {
-  return ACTIVITY_CARD_TYPES.map((type) => newActivityCard(type, `default:${type}`))
+  return DEFAULT_CARD_TYPES.map((type) => newActivityCard(type, `default:${type}`))
 }
 
 /** True when `cards` draws the same screen as the default: same types, order and settings. */
@@ -140,10 +266,47 @@ export function isDefaultActivityLayout(cards: readonly ActivityCard[]): boolean
   return shape(cards) === shape(defaultActivityLayout())
 }
 
+/** A card with what its type cannot use cleared: a pin, a list, a period. */
+function tidyCard(card: ActivityCard, def: ActivityCardDef): ActivityCard {
+  const pinned = def.pinnable && card.pinned
+  const savedFilterId = def.takesList ? card.savedFilterId : null
+  const period = def.takesPeriod ? card.period : 'screen'
+  if (pinned === card.pinned && savedFilterId === card.savedFilterId && period === card.period) {
+    return card
+  }
+  return { ...card, pinned, savedFilterId, period }
+}
+
+/** The value a card shows for one of its type's options: the stored one if it is a choice, else the default. */
+export function cardOption(card: ActivityCard, key: string): string | number {
+  const def = ACTIVITY_CARD_DEFS[card.type].options.find((option) => option.key === key)
+  if (!def) return ''
+  const stored = card.options[key]
+  const hit = def.choices.find((choice) => choice.value === stored)
+  return (hit ?? def.choices[0]!).value
+}
+
+export const CARD_PERIOD_LABELS: Record<ActivityCardPeriod, string> = {
+  screen: 'Follows Activity',
+  month: 'This month',
+  lastMonth: 'Last month',
+  year: 'This year',
+}
+
+/** True when the totals collapse into a bar that stays in view. */
+export function totalsPinned(cards: readonly ActivityCard[]): boolean {
+  return cards.find((card) => card.type === 'totals')?.pinned ?? true
+}
+
+/** True when budget progress stays in view while the list scrolls. */
+export function budgetsPinned(cards: readonly ActivityCard[]): boolean {
+  return cards.some((card) => card.type === 'budgets' && card.pinned)
+}
+
 /**
  * A layout Activity can draw: a second card of a single-instance type and
- * repeated ids are dropped, a pin on a card that cannot pin is cleared, and a
- * missing required card is put back at the top.
+ * repeated ids are dropped, a pin, list or period on a card that cannot use it
+ * is cleared, and a missing required card is put back at the top.
  */
 export function normalizeActivityLayout(cards: readonly ActivityCard[]): ActivityCard[] {
   const ids = new Set<string>()
@@ -155,7 +318,7 @@ export function normalizeActivityLayout(cards: readonly ActivityCard[]): Activit
     if (!def.multiple && types.has(card.type)) continue
     ids.add(card.id)
     types.add(card.type)
-    layout.push(def.pinnable || !card.pinned ? card : { ...card, pinned: false })
+    layout.push(tidyCard(card, def))
   }
   const missing = ACTIVITY_CARD_TYPES.filter(
     (type) => !ACTIVITY_CARD_DEFS[type].removable && !types.has(type),
