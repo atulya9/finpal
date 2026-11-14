@@ -158,6 +158,9 @@ const COLLECT_PATTERNS: readonly RegExp[] = [
   /\bhas\s+requested\s+(?:money|payment|(?:rs\.?|inr)\b|₹)/i,
   /\bwill\s+be\s+debited\s+on\s+approv(?:e|ing|al)\b/i,
   /\bon\s+approving\b/i,
+  // "You have a UPI request of Rs. 500.00 from X. Please authorize it through your UPI app."
+  /\b(?:upi|collect|payment)\s+request\s+(?:of|for)\s+(?:rs\.?|inr|₹)/i,
+  /\bauthori[sz]e\s+it\s+(?:through|via|on|in|from)\s+your\s+upi\s+app\b/i,
 ]
 
 /**
