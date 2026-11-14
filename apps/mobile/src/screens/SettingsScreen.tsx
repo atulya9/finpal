@@ -462,6 +462,13 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
               subtitle={backupDetail}
               onPress={() => navigation.navigate('Backup')}
               accessibilityLabel="Backup & restore"
+              divider
+            />
+            <ListRow
+              title="Send to finpal.site"
+              subtitle="Tax totals as a locked file for the website's calculators"
+              onPress={() => navigation.navigate('Handoff')}
+              accessibilityLabel="Send to finpal.site"
             />
           </Card>
         </Section>
