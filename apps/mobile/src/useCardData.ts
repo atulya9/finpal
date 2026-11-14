@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { AccountBalance } from './accountBalance'
 import type { CardWindow } from './activityCardData'
+import { createRowsCache } from './cardRowsCache'
 import {
   loadAccountBalances,
   loadAccountRecords,
@@ -12,32 +13,10 @@ import type { ManualTransaction } from './types'
 /** Windows kept at once: a few cards on the month in view and its two neighbours. */
 const ROWS_CACHE_LIMIT = 12
 
-type RowsEntry = { refreshKey: number; rows: ManualTransaction[] | null; pending: Promise<void> }
-
-const rowsCache = new Map<string, RowsEntry>()
-
-function readRows(window: CardWindow, refreshKey: number): RowsEntry {
-  const key = `${window.from}:${window.to}`
-  const hit = rowsCache.get(key)
-  if (hit && hit.refreshKey === refreshKey) return hit
-  const entry: RowsEntry = { refreshKey, rows: null, pending: Promise.resolve() }
-  entry.pending = loadTransactions({ from: new Date(window.from), to: new Date(window.to) })
-    .then((rows) => {
-      entry.rows = rows
-    })
-    .catch(() => {
-      // Leave the card on its empty state. The next ledger refresh reads again.
-      if (rowsCache.get(key) === entry) rowsCache.delete(key)
-    })
-  rowsCache.delete(key)
-  rowsCache.set(key, entry)
-  while (rowsCache.size > ROWS_CACHE_LIMIT) {
-    const oldest = rowsCache.keys().next().value
-    if (oldest === undefined) break
-    rowsCache.delete(oldest)
-  }
-  return entry
-}
+const rowsCache = createRowsCache<ManualTransaction>(
+  (window) => loadTransactions({ from: new Date(window.from), to: new Date(window.to) }),
+  ROWS_CACHE_LIMIT,
+)
 
 /**
  * The ledger's rows in `window`, shared between cards (and the neighbour-month
@@ -59,7 +38,7 @@ export function useLedgerRows(
   useEffect(() => {
     if (from === null || to === null) return
     let active = true
-    const entry = readRows({ from, to }, refreshKey)
+    const entry = rowsCache.read({ from, to }, refreshKey)
     void entry.pending.then(() => {
       if (active && entry.rows) setState({ window: `${from}:${to}`, refreshKey, rows: entry.rows })
     })
@@ -67,11 +46,11 @@ export function useLedgerRows(
       active = false
     }
   }, [from, refreshKey, to])
-  if (windowKey === null) return null
+  if (from === null || to === null || windowKey === null) return null
   if (state?.window === windowKey && state.refreshKey === refreshKey) return state.rows
   // Already loaded by another card or an earlier mount: no empty frame.
-  const cached = rowsCache.get(windowKey)
-  if (cached && cached.refreshKey === refreshKey && cached.rows) return cached.rows
+  const cached = rowsCache.peek({ from, to }, refreshKey)
+  if (cached) return cached
   // A refresh of the same window keeps the last rows on screen until it lands.
   return state?.window === windowKey ? state.rows : null
 }

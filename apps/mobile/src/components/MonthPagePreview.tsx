@@ -16,6 +16,7 @@ import {
 import type { ActivityFilters } from '../activityFilters'
 import { transactionMatchesFilters } from '../activityFilters'
 import { transactionMatchesSearch } from '../activitySearch'
+import type { ListCatalogs } from '../savedLists'
 import type { SavedFilterRecord } from '../db/savedFilters'
 import { rangeForMonthKey, shapeSortedMonthPreview } from '../monthPreview'
 import { ActivityDataCard, isDataCard } from './ActivityDataCard'
@@ -49,6 +50,7 @@ type Props = {
   cards: readonly ActivityCard[]
   /** Saved lists, for the cards that use one. */
   lists: readonly SavedFilterRecord[]
+  listCatalogs: ListCatalogs | null
   /** Set for a past month, so the inactive copy matches Activity. */
   budgetPeriodLabel?: string
   caption: string | null
@@ -77,6 +79,7 @@ function samePreview(prev: Props, next: Props): boolean {
     prev.budgetsExpanded === next.budgetsExpanded &&
     prev.cards === next.cards &&
     prev.lists === next.lists &&
+    prev.listCatalogs === next.listCatalogs &&
     prev.budgetPeriodLabel === next.budgetPeriodLabel &&
     prev.caption === next.caption &&
     prev.showHint === next.showHint &&
@@ -107,6 +110,7 @@ export const MonthPagePreview = memo(function MonthPagePreview({
   budgetsExpanded,
   cards,
   lists,
+  listCatalogs,
   budgetPeriodLabel,
   caption,
   showHint,
@@ -289,6 +293,7 @@ export const MonthPagePreview = memo(function MonthPagePreview({
                     screen={screenWindow}
                     shown={shownRows}
                     lists={lists}
+                    listCatalogs={listCatalogs}
                     screenFilter={filters.filter}
                     refreshKey={cardDataKey}
                   />

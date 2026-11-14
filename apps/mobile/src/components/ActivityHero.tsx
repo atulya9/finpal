@@ -266,8 +266,19 @@ function ScrollingHero({
 }: ActivityHeroProps) {
   const { styles } = useThemedStyles(makeStyles)
   const [barShown, setBarShown] = useState(false)
+  // Scrolled fully off the top: screen readers should skip it like the eye does.
+  const [offScreen, setOffScreen] = useState(false)
   const barHeight = budgetBarHeight(collapse.bar)
   const withBar = budget !== null
+
+  useAnimatedReaction(
+    () =>
+      collapse.expandedHeight.value > 0 && collapse.scrollY.value >= collapse.expandedHeight.value,
+    (next, prev) => {
+      if (next !== prev) runOnJS(setOffScreen)(next)
+    },
+    [],
+  )
 
   useAnimatedReaction(
     () => withBar && collapse.scrollY.value >= collapse.expandedHeight.value - barHeight,
@@ -300,7 +311,12 @@ function ScrollingHero({
 
   return (
     <>
-      <Animated.View pointerEvents="box-none" style={[styles.root, rootStyle]}>
+      <Animated.View
+        pointerEvents="box-none"
+        style={[styles.root, rootStyle]}
+        accessibilityElementsHidden={offScreen}
+        importantForAccessibility={offScreen ? 'no-hide-descendants' : 'auto'}
+      >
         <View pointerEvents="box-none" onLayout={onContentLayout}>
           <View pointerEvents="box-none" style={styles.monthRow}>
             <View pointerEvents="box-none" style={styles.monthInner}>

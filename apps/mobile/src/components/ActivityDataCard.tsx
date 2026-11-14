@@ -24,6 +24,7 @@ import { activityTotals } from '../activityTotals'
 import { categoryColor, toChartValue } from '../chartScale'
 import type { SavedFilterRecord } from '../db/savedFilters'
 import type { Filter } from '../filter'
+import { listMatchesNothing, missingListRefsNote, type ListCatalogs } from '../savedLists'
 import { formatActivityNet, formatPaiseAsInr, formatPaiseCompact } from '../format'
 import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useTheme, useThemedStyles } from '../ThemeContext'
@@ -52,6 +53,8 @@ type Props = {
   /** That range's rows after Activity's filters and search. Null while they load. */
   shown: readonly ManualTransaction[] | null
   lists: readonly SavedFilterRecord[]
+  /** Categories, labels and accounts, to tell a list that now matches nothing. Null while loading. */
+  listCatalogs: ListCatalogs | null
   /** Activity's filter (its date is ignored), for a card with no list that reads its own window. */
   screenFilter: Filter
   refreshKey: number
@@ -72,6 +75,7 @@ export function ActivityDataCard({
   screen,
   shown,
   lists,
+  listCatalogs,
   screenFilter,
   refreshKey,
   onOpenList,
@@ -101,6 +105,21 @@ export function ActivityDataCard({
   if (def.takesPeriod && card.period !== 'screen')
     captionParts.push(CARD_PERIOD_LABELS[card.period])
   const caption = captionParts.join(' · ')
+
+  // A list whose category, label or account was deleted would read as ₹0: say why instead.
+  const deadNote =
+    list && listCatalogs && listMatchesNothing(list.filter, listCatalogs)
+      ? missingListRefsNote(list.filter, listCatalogs)
+      : null
+  if (list && deadNote) {
+    return (
+      <Frame title={card.type === 'list' ? list.name : def.title} caption={caption}>
+        <Text
+          style={styles.muted}
+        >{`${deadNote}. Pick another list in Customize → Activity cards.`}</Text>
+      </Frame>
+    )
+  }
 
   if (card.type === 'list') {
     if (!list) {

@@ -775,6 +775,10 @@ export function ActivityScreen({
   // previous window's bars off the new header.
   const budgetsReady = budgetLoadedFor === (budgetMonthFrom === null ? 'live' : budgetMonthFrom)
   const cards = useMemo(() => headerCards(layout, monthMode), [layout, monthMode])
+  const listCatalogs = useMemo(
+    () => (catalogsReady ? { categories, labels, accounts } : null),
+    [accounts, catalogsReady, categories, labels],
+  )
   const screenWindow = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo])
   const openListCard = useCallback(
     (item: SavedFilterRecord, period: ActivityCardPeriod) => {
@@ -1091,6 +1095,7 @@ export function ActivityScreen({
           budgetsExpanded={budgetsExpanded}
           cards={layout}
           lists={lists}
+          listCatalogs={listCatalogs}
           cardDataKey={cardDataKey}
           budgetPeriodLabel={live ? undefined : title}
           caption={totalsNarrow}
@@ -1108,6 +1113,7 @@ export function ActivityScreen({
       colors,
       layout,
       lists,
+      listCatalogs,
       cardDataKey,
       deferredQuery,
       filters,
@@ -1338,6 +1344,7 @@ export function ActivityScreen({
                         screen={screenWindow}
                         shown={rowsReady ? searched : null}
                         lists={lists}
+                        listCatalogs={listCatalogs}
                         screenFilter={filters.filter}
                         refreshKey={cardDataKey}
                         onOpenList={openListCard}
