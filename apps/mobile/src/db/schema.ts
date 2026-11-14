@@ -53,7 +53,7 @@ export const DB_NAME = 'finpal.db'
  * (sms_events.received_at), merchant_preference_revisions.applies_from, and
  * sms_rules.applies_from and sms_rules.applies_until store epoch milliseconds.
  */
-export const SCHEMA_VERSION = 30
+export const SCHEMA_VERSION = 31
 /** Oldest user_version this build can open or restore. Older ones are pre-release dev databases. */
 export const BASELINE_SCHEMA_VERSION = 20
 
@@ -405,6 +405,20 @@ CREATE TABLE recurring_links (
 );
 `
 
+/**
+ * v31 DDL, applied by MIGRATIONS[10] after v30. Not part of SCHEMA_SQL.
+ * Opening balance: what the account held (a card: what was owed) at
+ * opening_balance_at. Every transaction at or after that instant moves it.
+ * Signed, so an overdraft or a card in credit fits. credit_limit_paise lets a
+ * card's "available limit" texts be checked against the amount owed.
+ */
+export const MIGRATION_31_SQL = `
+ALTER TABLE accounts ADD COLUMN opening_balance_paise INTEGER;
+ALTER TABLE accounts ADD COLUMN opening_balance_at TEXT;
+ALTER TABLE accounts ADD COLUMN credit_limit_paise INTEGER
+  CHECK (credit_limit_paise IS NULL OR credit_limit_paise >= 0);
+`
+
 /** Frozen v20 baseline plus every later migration's DDL. Tests that need the schema this build opens exec this. */
 export const CURRENT_SCHEMA_SQL = `${SCHEMA_SQL}
 ${MIGRATION_21_SQL}
@@ -416,4 +430,5 @@ ${MIGRATION_26_SQL}
 ${MIGRATION_27_SQL}
 ${MIGRATION_28_SQL}
 ${MIGRATION_29_SQL}
-${MIGRATION_30_SQL}`
+${MIGRATION_30_SQL}
+${MIGRATION_31_SQL}`

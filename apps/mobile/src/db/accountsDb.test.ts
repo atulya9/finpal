@@ -151,6 +151,24 @@ describe('deleteAccounts', () => {
 })
 
 describe('mergeAccounts', () => {
+  it('gives the keeper a balance it lacks, and keeps its own (#114)', async () => {
+    insertAccount('hdfc', '1111', 'hdfc', 'HDFC Bank')
+    insertAccount('icici', '2222', 'icici', 'ICICI Bank')
+    insertAccount('sbi', '3333', 'sbi', 'SBI')
+    const setOpening = sqlite.prepare(
+      'UPDATE accounts SET opening_balance_paise = ?, opening_balance_at = ? WHERE id = ?',
+    )
+    setOpening.run(5_000_00, '2026-11-01T00:00:00.000Z', 'hdfc')
+    setOpening.run(9_000_00, '2026-11-02T00:00:00.000Z', 'sbi')
+    await mergeAccounts(['hdfc'], 'icici')
+    await mergeAccounts(['icici'], 'sbi')
+    const opening = sqlite.prepare(
+      'SELECT opening_balance_paise AS paise, opening_balance_at AS at FROM accounts WHERE id = ?',
+    )
+    expect(opening.get('icici')).toEqual({ paise: 5_000_00, at: '2026-11-01T00:00:00.000Z' })
+    expect(opening.get('sbi')).toEqual({ paise: 9_000_00, at: '2026-11-02T00:00:00.000Z' })
+  })
+
   it('hides the source, moves both sides of a transaction, and flattens a chain', async () => {
     insertAccount('hdfc', '1111', 'hdfc', 'HDFC Bank')
     insertAccount('icici', '2222', 'icici', 'ICICI Bank')

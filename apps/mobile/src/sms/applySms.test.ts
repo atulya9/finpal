@@ -1316,7 +1316,7 @@ describe('Canara duplicate alerts and unmatched reversals', () => {
     receivedAt,
     sender: 'VM-CANBNK-S',
     source: 'live',
-    body: `Dear Customer, Acct XXXXX54321 Dr. INR 250.00 on 03/02/26 to RAMESH KUMA; UPI: ${ref}; Bal INR 9,876.54-CanaraBank`,
+    body: `Dear Customer, Acct XXXXX54321 Dr. INR 250.00 on 03/02/26 to RAMESH KUMA; UPI: ${ref}; Bal INR 12,345.67-CanaraBank`,
   })
 
   for (const drFirst of [false, true]) {

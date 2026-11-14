@@ -13,6 +13,7 @@ import {
   MIGRATION_28_SQL,
   MIGRATION_29_SQL,
   MIGRATION_30_SQL,
+  MIGRATION_31_SQL,
   SCHEMA_SQL,
   SCHEMA_VERSION,
   SEED_CASH_ACCOUNT,
@@ -269,6 +270,19 @@ async function migrationV30(db: SQLiteDatabase): Promise<void> {
 }
 
 /**
+ * v31: opening balance and credit limit on accounts. Balances now read
+ * `balance_after_paise`, which a transfer booked from a credit text filled with the
+ * destination's figure. That can't be told apart from a source figure, so SMS
+ * transfers drop theirs; the next debit text on the source sets it again.
+ */
+async function migrationV31(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(MIGRATION_31_SQL)
+  await db.execAsync(
+    `UPDATE transactions SET balance_after_paise = NULL WHERE kind = 'transfer' AND origin = 'sms'`,
+  )
+}
+
+/**
  * Ordered schema changes after the v20 baseline. MIGRATIONS[i] upgrades
  * user_version BASELINE_SCHEMA_VERSION + i to BASELINE_SCHEMA_VERSION + i + 1.
  * Append only; never edit a step that has shipped.
@@ -284,6 +298,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migrationV28,
   migrationV29,
   migrationV30,
+  migrationV31,
 ]
 
 export type SchemaErrorCode = 'pre-release' | 'too-new' | 'migration-failed'
