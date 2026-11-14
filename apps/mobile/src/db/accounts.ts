@@ -1,5 +1,11 @@
 import type { SQLiteDatabase } from 'expo-sqlite'
-import { isAccountType, parseAccountInput, type AccountInput } from './accountFields'
+import {
+  isAccountType,
+  parseAccountInput,
+  type AccountInput,
+  type AccountOpening,
+} from './accountFields'
+import { saveAccountOpening } from './accountBalances'
 import type { AccountLinkRow } from './accountLink'
 import { getDb } from './client'
 import { newId, nowIso } from './util'
@@ -40,8 +46,12 @@ export async function loadAccountLinkRows(database?: SQLiteDatabase): Promise<Ac
   return rows.map(normalizeLinkRow)
 }
 
-export async function createAccount(input: AccountInput): Promise<AccountRecord[]> {
-  await createAccountRecord(input)
+export async function createAccount(
+  input: AccountInput,
+  opening?: AccountOpening,
+): Promise<AccountRecord[]> {
+  const created = await createAccountRecord(input)
+  if (created && opening) await saveAccountOpening(created.id, created.type, opening)
   return loadAccountRecords()
 }
 
@@ -92,7 +102,12 @@ export async function patchAccountIdentity(
   )
 }
 
-export async function updateAccount(id: string, input: AccountInput): Promise<AccountRecord[]> {
+/** Save the account's fields, and its opening balance and limit when given. */
+export async function updateAccount(
+  id: string,
+  input: AccountInput,
+  opening?: AccountOpening,
+): Promise<AccountRecord[]> {
   const parsed = parseAccountInput(input)
   if (!id || !parsed) return loadAccountRecords()
 
@@ -118,6 +133,7 @@ export async function updateAccount(id: string, input: AccountInput): Promise<Ac
       now,
       id,
     )
+    if (opening) await saveAccountOpening(id, parsed.type, opening, txn)
     // Last 4, type and bank mark decide which texts an account condition matches.
     if (
       before.type !== parsed.type ||
@@ -263,6 +279,24 @@ export async function mergeAccounts(
         intoId,
         now,
         id,
+      )
+      // The keeper takes a balance or card limit it lacks from the merged account.
+      await txn.runAsync(
+        `UPDATE accounts SET
+           opening_balance_paise = CASE WHEN opening_balance_paise IS NULL
+             THEN (SELECT opening_balance_paise FROM accounts WHERE id = ?)
+             ELSE opening_balance_paise END,
+           opening_balance_at = CASE WHEN opening_balance_paise IS NULL
+             THEN (SELECT opening_balance_at FROM accounts WHERE id = ?)
+             ELSE opening_balance_at END,
+           credit_limit_paise = CASE WHEN credit_limit_paise IS NULL AND type = 'credit_card'
+             THEN (SELECT credit_limit_paise FROM accounts WHERE id = ?)
+             ELSE credit_limit_paise END
+         WHERE id = ?`,
+        id,
+        id,
+        id,
+        intoId,
       )
       await txn.runAsync(
         `UPDATE accounts

@@ -325,6 +325,16 @@ export function formatWhen(iso: string): string {
 /** Relative hours stop here; older rows show a clock time or a date. */
 const RELATIVE_HOURS_MAX = 6
 
+/** "last txn 2:45 pm" today, "last txn yesterday", "last txn 10 Nov", or with the year when it differs. */
+export function formatLastTxn(iso: string, now = new Date()): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  if (isSameDay(d, now)) return `last txn ${format(d, 'h:mm a', { locale: enIN })}`
+  if (isSameDay(d, subDays(now, 1))) return 'last txn yesterday'
+  if (isSameYear(d, now)) return `last txn ${format(d, 'd MMM', { locale: enIN })}`
+  return `last txn ${format(d, 'd MMM yyyy', { locale: enIN })}`
+}
+
 /**
  * Time label for Activity. Minutes and hours count elapsed time, so midnight
  * does not change them: Now · 5 minutes ago · 3 hours ago (under 6h) ·

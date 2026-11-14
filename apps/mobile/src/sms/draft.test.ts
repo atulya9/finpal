@@ -73,6 +73,20 @@ describe('draftSms', () => {
     expect(drafted.counterpartyAccountId).toBe('icici-1')
   })
 
+  it('keeps the source balance on a transfer row, never the credit text’s own (#114)', () => {
+    const credit = book(
+      'JD-ICICIB-T',
+      'Rs.5,000.00 credited to A/c XX2222 from A/c XX1111. IMPS. Avl Bal Rs 9,000.00',
+    )
+    expect(credit.accountId).toBe('hdfc-1')
+    expect(credit.balanceAfterPaise).toBeNull()
+    const debit = book(
+      'VM-HDFCBK-S',
+      'Rs.5,000.00 debited from A/c XX1111 and credited to A/c XX2222. IMPS Ref 123456789012. Avl Bal Rs 4,000.00',
+    )
+    expect(debit.balanceAfterPaise).toBe(4_000_00)
+  })
+
   it('keeps an own-account debit out of spend when the other account is not saved yet', () => {
     const drafted = book(
       'VM-HDFCBK-S',

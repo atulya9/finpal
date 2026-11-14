@@ -87,6 +87,8 @@ export {
   type AccountInput,
   type AccountRecord,
 } from './db/accounts'
+export { loadAccountBalances, loadAccountOpening } from './db/accountBalances'
+export { NO_OPENING, type AccountOpening } from './db/accountFields'
 export type { AccountType, BudgetEvery, CategoryKind } from './db/types'
 export {
   countTransactions,

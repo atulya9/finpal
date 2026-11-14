@@ -10,16 +10,17 @@ import { TourAnchor } from '../components/TourAnchor'
 import { TourHint } from '../components/TourHint'
 import { animateLayout } from '../layoutAnim'
 import type { SettingsStackParamList } from '../navigation'
-import { formatAccountLabel, formatAccountSubtitle } from '../format'
+import type { AccountBalance } from '../accountBalance'
+import { formatAccountSubtitle, formatLastTxn, formatPaiseAsInr } from '../format'
 import {
-  deleteAccount,
   deleteAccounts,
+  loadAccountBalances,
   loadAccountRecords,
   mergeAccounts,
   type AccountRecord,
 } from '../storage'
 import { font, opacity, radius, space, touchMin, type ThemeColors } from '../theme'
-import { BackButton, Button, Card, IconButton } from '../ui'
+import { BackButton, Button, Card } from '../ui'
 import { useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
@@ -37,13 +38,19 @@ export function AccountsScreen({ onBack }: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<SettingsStackParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
   const [accounts, setAccounts] = useState<AccountRecord[] | null>(null)
+  const [balances, setBalances] = useState<Map<string, AccountBalance>>(() => new Map())
   const [selecting, setSelecting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [mergeOpen, setMergeOpen] = useState(false)
   const [mergeTargetId, setMergeTargetId] = useState<string | null>(null)
 
   const reload = useCallback(async () => {
-    setAccounts(await loadAccountRecords())
+    const [nextAccounts, nextBalances] = await Promise.all([
+      loadAccountRecords(),
+      loadAccountBalances(),
+    ])
+    setAccounts(nextAccounts)
+    setBalances(nextBalances)
   }, [])
 
   useFocusEffect(
@@ -93,24 +100,6 @@ export function AccountsScreen({ onBack }: Props) {
     })
   }
 
-  function confirmDelete(item: AccountRecord) {
-    const label = formatAccountLabel(item.name)
-    Alert.alert(
-      'Delete account?',
-      `"${label}" will be removed from Accounts and cleared on past transactions. New texts will not add it back.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            void deleteAccount(item.id).then(setAccounts)
-          },
-        },
-      ],
-    )
-  }
-
   function confirmDeleteSelected() {
     const list = [...selected]
     if (list.length === 0) return
@@ -129,9 +118,9 @@ export function AccountsScreen({ onBack }: Props) {
           text: 'Delete',
           style: 'destructive',
           onPress: () => {
-            void deleteAccounts(list).then((next) => {
-              setAccounts(next)
+            void deleteAccounts(list).then(() => {
               exitSelectMode()
+              return reload()
             })
           },
         },
@@ -157,9 +146,9 @@ export function AccountsScreen({ onBack }: Props) {
     void mergeAccounts(
       others.map((account) => account.id),
       mergeTarget.id,
-    ).then((next) => {
-      setAccounts(next)
+    ).then(() => {
       exitSelectMode()
+      return reload()
     })
   }
 
@@ -203,6 +192,9 @@ export function AccountsScreen({ onBack }: Props) {
         }
         renderItem={({ item }) => {
           const isOn = selected.has(item.id)
+          const balance = balances.get(item.id)
+          const shown = balance?.balancePaise != null ? balance : null
+          const lastTxn = shown?.lastTxnAt ? formatLastTxn(shown.lastTxnAt) : ''
           return (
             <Pressable
               onPress={() => {
@@ -221,7 +213,11 @@ export function AccountsScreen({ onBack }: Props) {
               style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
               accessibilityRole={selecting ? 'checkbox' : 'button'}
               accessibilityState={selecting ? { checked: isOn } : undefined}
-              accessibilityLabel={item.name}
+              accessibilityLabel={
+                shown
+                  ? `${item.name}, ${shown.owed ? 'owed' : 'balance'} ${formatPaiseAsInr(shown.balancePaise!)}${lastTxn ? `, ${lastTxn}` : ''}`
+                  : item.name
+              }
               accessibilityHint={selecting ? undefined : 'Opens the account editor'}
             >
               <AccountIcon
@@ -229,7 +225,7 @@ export function AccountsScreen({ onBack }: Props) {
                 emoji={item.emoji}
                 type={item.type}
                 name={item.name}
-                size={36}
+                size={32}
               />
               <View style={styles.rowCopy}>
                 <Text style={styles.rowTitle} numberOfLines={1}>
@@ -239,20 +235,29 @@ export function AccountsScreen({ onBack }: Props) {
                   {formatAccountSubtitle(item)}
                 </Text>
               </View>
-              <View style={[styles.rowActions, selecting && styles.rowActionsSelect]}>
-                {selecting ? (
-                  <View style={[styles.checkbox, isOn && styles.checkboxOn]}>
-                    {isOn ? <Ionicons name="checkmark" size={16} color={colors.onPrimary} /> : null}
-                  </View>
-                ) : (
-                  <IconButton
-                    icon="trash-outline"
-                    tone="danger"
-                    accessibilityLabel={`Delete ${item.name}`}
-                    onPress={() => confirmDelete(item)}
-                  />
-                )}
-              </View>
+              {shown ? (
+                <View style={styles.rowBalance}>
+                  <Text
+                    style={[
+                      styles.rowAmount,
+                      shown.owed || shown.balancePaise! < 0 ? styles.amountOwed : null,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {formatPaiseAsInr(shown.balancePaise!)}
+                  </Text>
+                  {lastTxn ? (
+                    <Text style={styles.rowMeta} numberOfLines={1}>
+                      {lastTxn}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+              {selecting ? (
+                <View style={[styles.checkbox, isOn && styles.checkboxOn]}>
+                  {isOn ? <Ionicons name="checkmark" size={16} color={colors.onPrimary} /> : null}
+                </View>
+              ) : null}
             </Pressable>
           )
         }}
@@ -434,6 +439,11 @@ function makeStyles(colors: ThemeColors) {
     },
     rowCopy: {
       flex: 1,
+      minWidth: 0,
+      gap: space.xxs,
+    },
+    rowBalance: {
+      alignItems: 'flex-end',
       gap: space.xxs,
     },
     rowTitle: {
@@ -442,18 +452,17 @@ function makeStyles(colors: ThemeColors) {
       color: colors.text,
     },
     rowMeta: {
-      fontSize: font.small,
+      fontSize: font.caption,
       color: colors.textMuted,
     },
-    rowActions: {
-      width: touchMin,
-      minHeight: touchMin,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'flex-end',
+    rowAmount: {
+      fontSize: font.body,
+      fontWeight: '700',
+      color: colors.text,
+      fontVariant: ['tabular-nums'],
     },
-    rowActionsSelect: {
-      justifyContent: 'center',
+    amountOwed: {
+      color: colors.debit,
     },
     checkbox: {
       width: CHECKBOX_SIZE,

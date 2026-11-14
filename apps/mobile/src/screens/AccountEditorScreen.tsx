@@ -14,6 +14,10 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
+import DateTimePicker, {
+  DateTimePickerAndroid,
+  type DateTimePickerChangeEvent,
+} from '@react-native-community/datetimepicker'
 import {
   catalogAllowsCustom,
   catalogCustomLabel,
@@ -26,13 +30,25 @@ import {
 import { AccountIcon } from '../components/AccountIcon'
 import { FadeScaleModal } from '../components/FadeScaleModal'
 import { TourAnchor } from '../components/TourAnchor'
-import { normalizeLast4 } from '../db/accountFields'
+import { MAX_BALANCE_PAISE, normalizeLast4 } from '../db/accountFields'
 import { normalizeName } from '../parseEntry'
-import { ACCOUNT_TYPE_LABELS, accountDisplayEmoji } from '../format'
-import { createAccount, updateAccount, type AccountRecord, type AccountType } from '../storage'
+import {
+  ACCOUNT_TYPE_LABELS,
+  accountDisplayEmoji,
+  formatPaiseForInput,
+  parseRupeesToPaise,
+} from '../format'
+import {
+  createAccount,
+  loadAccountOpening,
+  updateAccount,
+  type AccountOpening,
+  type AccountRecord,
+  type AccountType,
+} from '../storage'
 import { font, radius, space, touchMin, type ThemeColors } from '../theme'
-import { BackButton, Button, Card, Chip } from '../ui'
-import { useThemedStyles } from '../ThemeContext'
+import { BackButton, Button, Card, Chip, DateField } from '../ui'
+import { useTheme, useThemedStyles } from '../ThemeContext'
 import { useAndroidBackPress } from '../useAndroidBackPress'
 
 const TYPE_OPTIONS: AccountType[] = ['cash', 'bank', 'credit_card', 'wallet', 'other']
@@ -45,6 +61,7 @@ type Props = {
 
 export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
   const { colors, styles } = useThemedStyles(makeStyles)
+  const { scheme } = useTheme()
   const editing = mode.kind === 'edit' ? mode.account : null
   const [type, setType] = useState<AccountType>(editing?.type ?? 'bank')
   const [pickedKey, setPickedKey] = useState<string | null>(() =>
@@ -57,6 +74,15 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
   const [name, setName] = useState(editing?.name ?? '')
   const [last4, setLast4] = useState(editing?.last4 ?? '')
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [openingText, setOpeningText] = useState('')
+  /** Null means now: a new balance, or one whose amount changed with no date picked. */
+  const [openingAt, setOpeningAt] = useState<string | null>(null)
+  const [openingPicked, setOpeningPicked] = useState(false)
+  /** A save before the stored balance loads would clear it, so it waits. */
+  const [openingLoaded, setOpeningLoaded] = useState(() => !editing)
+  const [limitText, setLimitText] = useState('')
+  const [iosDatePicker, setIosDatePicker] = useState(false)
+  const [today] = useState(() => new Date())
   const [keyboardInset, setKeyboardInset] = useState(0)
   const scrollRef = useRef<ScrollView>(null)
   const bodyRef = useRef<View>(null)
@@ -68,6 +94,9 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
   const showCatalog = catalog.length > 0
   const showLast4 = type === 'bank' || type === 'credit_card' || type === 'wallet'
   const showName = custom || picked !== null
+  const owed = type === 'credit_card'
+  const limitPaise = owed ? parseRupeesToPaise(limitText) : null
+  const editingId = editing?.id ?? null
   const typeEmoji = accountDisplayEmoji({
     type,
     emoji: null,
@@ -96,6 +125,54 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
       hide.remove()
     }
   }, [])
+
+  useEffect(() => {
+    if (!editingId) return
+    let live = true
+    void loadAccountOpening(editingId).then((opening) => {
+      if (!live) return
+      setOpeningLoaded(true)
+      if (opening.openingBalancePaise != null) {
+        setOpeningText(formatSignedForInput(opening.openingBalancePaise))
+        setOpeningAt(opening.openingBalanceAt)
+      }
+      if (opening.creditLimitPaise != null) {
+        setLimitText(formatPaiseForInput(opening.creditLimitPaise))
+      }
+    })
+    return () => {
+      live = false
+    }
+  }, [editingId])
+
+  /** The balance at the end of a past day, or now for today, so today's rows aren't added twice. */
+  function pickOpeningDay(date: Date) {
+    const now = new Date()
+    const at = isSameLocalDay(date, now) ? now : endOfLocalDay(date)
+    setOpeningAt(at.toISOString())
+    setOpeningPicked(true)
+  }
+
+  function changeOpeningText(next: string) {
+    setOpeningText(next)
+    // A new figure is today's unless the person picks its date.
+    if (!openingPicked) setOpeningAt(null)
+  }
+
+  function openOpeningDate() {
+    Keyboard.dismiss()
+    const value = openingAt ? new Date(openingAt) : new Date()
+    const pick = (date: Date) => pickOpeningDay(date)
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({
+        value,
+        mode: 'date',
+        display: 'default',
+        maximumDate: new Date(),
+        onValueChange: (_event, selected) => pick(selected),
+      })
+    } else setIosDatePicker(true)
+  }
 
   useAndroidBackPress(
     useCallback(() => {
@@ -191,6 +268,32 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
       return
     }
 
+    if (!openingLoaded) return
+    const openingPaise = openingText.trim() ? parseSignedRupeesToPaise(openingText) : null
+    if (
+      openingText.trim() &&
+      (openingPaise === null || Math.abs(openingPaise) > MAX_BALANCE_PAISE)
+    ) {
+      Alert.alert(
+        owed ? 'Amount owed' : 'Account balance',
+        'Enter an amount in rupees, or leave it blank.',
+      )
+      return
+    }
+    if (
+      owed &&
+      limitText.trim() &&
+      (limitPaise === null || limitPaise <= 0 || limitPaise > MAX_BALANCE_PAISE)
+    ) {
+      Alert.alert('Credit limit', 'Enter the limit in rupees, or leave it blank.')
+      return
+    }
+    const opening: AccountOpening = {
+      openingBalancePaise: openingPaise,
+      openingBalanceAt: openingPaise === null ? null : (openingAt ?? new Date().toISOString()),
+      creditLimitPaise: owed ? limitPaise : null,
+    }
+
     const input = {
       name: key,
       type,
@@ -201,10 +304,10 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
     }
 
     if (!editing) {
-      onSaved(await createAccount(input))
+      onSaved(await createAccount(input, opening))
       return
     }
-    onSaved(await updateAccount(editing.id, input))
+    onSaved(await updateAccount(editing.id, input, opening))
   }
 
   return (
@@ -357,6 +460,62 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
                 />
               </View>
             ) : null}
+
+            <View style={styles.field}>
+              <Text style={styles.label}>{owed ? 'Amount owed' : 'Account balance'}</Text>
+              <View style={styles.balanceRow}>
+                <TextInput
+                  value={openingText}
+                  onChangeText={changeOpeningText}
+                  placeholder="Optional"
+                  placeholderTextColor={colors.textMuted}
+                  style={[styles.input, styles.balanceInput]}
+                  keyboardType="numbers-and-punctuation"
+                  accessibilityLabel={owed ? 'Amount owed in rupees' : 'Account balance in rupees'}
+                />
+                <DateField
+                  value={formatOpeningDate(openingAt)}
+                  onPress={openOpeningDate}
+                  accessibilityLabel={`As of ${formatOpeningDate(openingAt)}`}
+                />
+              </View>
+              {Platform.OS === 'ios' && iosDatePicker ? (
+                <View>
+                  <DateTimePicker
+                    value={openingAt ? new Date(openingAt) : today}
+                    mode="date"
+                    display="spinner"
+                    maximumDate={today}
+                    themeVariant={scheme}
+                    accentColor={colors.primary}
+                    onValueChange={(_event: DateTimePickerChangeEvent, date: Date) =>
+                      pickOpeningDay(date)
+                    }
+                  />
+                  <Button
+                    variant="text"
+                    size="sm"
+                    label="Done"
+                    onPress={() => setIosDatePicker(false)}
+                  />
+                </View>
+              ) : null}
+            </View>
+
+            {owed ? (
+              <View style={styles.field}>
+                <Text style={styles.label}>Credit limit</Text>
+                <TextInput
+                  value={limitText}
+                  onChangeText={setLimitText}
+                  placeholder="Optional"
+                  placeholderTextColor={colors.textMuted}
+                  style={styles.input}
+                  keyboardType="decimal-pad"
+                  accessibilityLabel="Credit limit in rupees"
+                />
+              </View>
+            ) : null}
           </ScrollView>
 
           <TourAnchor id="account-save">
@@ -438,6 +597,37 @@ export function AccountEditorScreen({ mode, onBack, onSaved }: Props) {
   )
 }
 
+function endOfLocalDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999)
+}
+
+function isSameLocalDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  )
+}
+
+/** "9 Nov 2026": the day the balance was true on. */
+function formatOpeningDate(iso: string | null): string {
+  const date = iso ? new Date(iso) : new Date()
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+/** Rupees that may be negative (an overdraft, or a card in credit). */
+function parseSignedRupeesToPaise(raw: string): number | null {
+  const trimmed = raw.trim()
+  const negative = /^[-−]/.test(trimmed)
+  const paise = parseRupeesToPaise(negative ? trimmed.slice(1) : trimmed)
+  if (paise === null) return null
+  return negative ? -paise : paise
+}
+
+function formatSignedForInput(paise: number): string {
+  return `${paise < 0 ? '-' : ''}${formatPaiseForInput(paise)}`
+}
+
 function catalogNameLocked(name: string, type: AccountType, iconKey: string | null): boolean {
   const current = findCatalogItem(type, iconKey)
   if (!current) return true
@@ -513,6 +703,14 @@ function makeStyles(colors: ThemeColors) {
       fontSize: font.body,
       color: colors.text,
       backgroundColor: colors.surface,
+    },
+    balanceRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    balanceInput: {
+      flex: 1,
     },
     chipCloud: {
       flexDirection: 'row',

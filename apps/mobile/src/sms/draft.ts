@@ -148,7 +148,8 @@ function bookMovement(movement: SmsMovement, accounts: readonly SavedAccountRef[
     merchant: null,
     instrument: movement.instrument,
     upiRef: movement.upiRef,
-    balanceAfterPaise: movement.balanceAfterPaise,
+    // The row's balance is the source account's. A credit text reports the destination's.
+    balanceAfterPaise: movement.direction === 'debit' ? movement.balanceAfterPaise : null,
     institution: movement.direction === 'debit' ? movement.institution : (source?.iconKey ?? null),
     counterpartyInstitution:
       movement.direction === 'credit' ? movement.institution : (destination?.iconKey ?? null),
