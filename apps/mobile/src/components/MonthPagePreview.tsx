@@ -8,6 +8,7 @@ import { RecurringBillsLine } from './RecurringBillsLine'
 import { TransactionRow } from './TransactionRow'
 import {
   budgetsPinned,
+  cardDirectlyBefore,
   cardPrecedes,
   headerCards,
   totalsPinned,
@@ -168,6 +169,8 @@ export const MonthPagePreview = memo(function MonthPagePreview({
     shownBudgets != null &&
     (shownBudgets.active.length > 0 || shownBudgets.inactive.length > 0)
   const detailAfterBudget = showBudgetChrome && cardPrecedes(header, 'budgets', 'monthDetail')
+  // The budget card already leaves room below it.
+  const billsAfterBudget = showBudgetChrome && cardDirectlyBefore(header, 'budgets', 'bills')
   const detail = title.replace(/ \d{4}$/, '')
   const budget = useMemo(
     () =>
@@ -302,7 +305,11 @@ export const MonthPagePreview = memo(function MonthPagePreview({
               if (card.type === 'bills') {
                 return (
                   <View key={card.id} style={styles.billsLine}>
-                    <RecurringBillsLine month={month} refreshKey={refreshKey} />
+                    <RecurringBillsLine
+                      month={month}
+                      refreshKey={refreshKey}
+                      afterBudget={billsAfterBudget}
+                    />
                   </View>
                 )
               }
