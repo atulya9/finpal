@@ -52,3 +52,46 @@ function emptyToNull(raw: string | null): string | null {
   const value = normalizeName(raw)
   return value || null
 }
+
+/** What an account held (a card: what was owed) at an instant, plus a card's limit. */
+export type AccountOpening = {
+  openingBalancePaise: number | null
+  openingBalanceAt: string | null
+  creditLimitPaise: number | null
+}
+
+export const NO_OPENING: AccountOpening = {
+  openingBalancePaise: null,
+  openingBalanceAt: null,
+  creditLimitPaise: null,
+}
+
+/** ₹1,000 crore, the same ceiling as manual tax amounts. */
+export const MAX_BALANCE_PAISE = 1_000 * 10_000_000 * 100
+
+/**
+ * A usable opening for this account type. A balance needs a valid date, and the
+ * date is dropped without one. Only a credit card keeps a credit limit.
+ */
+export function normalizeOpening(opening: AccountOpening, type: AccountType): AccountOpening {
+  const balance = opening.openingBalancePaise
+  const at = opening.openingBalanceAt
+  const hasBalance =
+    balance != null &&
+    Number.isSafeInteger(balance) &&
+    Math.abs(balance) <= MAX_BALANCE_PAISE &&
+    at != null &&
+    Number.isFinite(Date.parse(at))
+  const limit = opening.creditLimitPaise
+  const hasLimit =
+    type === 'credit_card' &&
+    limit != null &&
+    Number.isSafeInteger(limit) &&
+    limit > 0 &&
+    limit <= MAX_BALANCE_PAISE
+  return {
+    openingBalancePaise: hasBalance ? balance : null,
+    openingBalanceAt: hasBalance ? new Date(Date.parse(at)).toISOString() : null,
+    creditLimitPaise: hasLimit ? limit : null,
+  }
+}

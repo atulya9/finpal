@@ -25,6 +25,7 @@ const seeds: Partial<Record<number, (db: SQLiteDatabase) => Promise<void>>> = {
   28: seedV28,
   29: seedV29,
   30: seedV30,
+  31: seedV31,
 }
 
 type Row = Record<string, unknown>
@@ -267,6 +268,39 @@ async function seedV30(db: SQLiteDatabase): Promise<void> {
   `)
 }
 
+async function seedV31(db: SQLiteDatabase): Promise<void> {
+  await seedV30(db)
+  await db.execAsync(`
+    UPDATE accounts
+    SET opening_balance_paise = -125050, opening_balance_at = '2026-10-01T00:00:00.000Z',
+        credit_limit_paise = 20000000
+    WHERE id = 'acct:cash';
+  `)
+}
+
+it('drops the balance an SMS transfer may have taken from its credit text (v31)', async () => {
+  const db = openDatabase()
+  await migrate(db, {}, [])
+  await migrate(db, {}, MIGRATIONS.slice(0, 30 - BASELINE_SCHEMA_VERSION))
+  await seedV30(db)
+  await db.execAsync(`
+    INSERT INTO transactions (
+      id, amount_paise, direction, kind, origin, origin_ref, received_at, created_at, updated_at,
+      account_id, counterparty_account_id, balance_after_paise
+    ) VALUES ('tx:sms-transfer', 100, 'debit', 'transfer', 'sms', 'sms:t',
+      '2026-10-20T00:00:00.000Z', '2026-10-20', '2026-10-20', 'acct:bank', 'acct:cash', 777);
+  `)
+  await migrate(db)
+  const rows = await db.getAllAsync<{ id: string; balance_after_paise: number | null }>(
+    `SELECT id, balance_after_paise FROM transactions
+     WHERE id IN ('tx:sms-transfer', 'tx:food') ORDER BY id`,
+  )
+  expect(rows).toEqual([
+    { id: 'tx:food', balance_after_paise: 500000 },
+    { id: 'tx:sms-transfer', balance_after_paise: null },
+  ])
+})
+
 for (let version = BASELINE_SCHEMA_VERSION; version <= SCHEMA_VERSION; version += 1) {
   it(`keeps a seeded v${version} ledger intact when upgrading to v${SCHEMA_VERSION}`, async () => {
     const seed = seeds[version]
@@ -330,6 +364,10 @@ it('upgrades a fresh database through every migration', async () => {
   expect(columns.map((column) => column.name)).toContain('filter_json')
   expect(columns.map((column) => column.name)).toContain('pin_order')
   expect(columns.map((column) => column.name)).toContain('name')
+  const accountColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(accounts)')
+  expect(accountColumns.map((column) => column.name)).toEqual(
+    expect.arrayContaining(['opening_balance_paise', 'opening_balance_at', 'credit_limit_paise']),
+  )
   const ruleColumns = await db.getAllAsync<{ name: string }>('PRAGMA table_info(sms_rules)')
   expect(ruleColumns.map((column) => column.name)).toContain('applies_from')
   expect(ruleColumns.map((column) => column.name)).toContain('applies_until')

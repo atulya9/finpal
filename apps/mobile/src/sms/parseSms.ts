@@ -370,11 +370,45 @@ function balanceAfter(text: string): number | null {
       'i',
     ),
     new RegExp(String.raw`\b(?:total\s+)?avail\.?\s*bal(?:ance)?\b${BALANCE_FIGURE}`, 'i'),
+    // A card's "Avl Limit: INR 1,50,000.00" is the limit left. The ledger reads it that way.
+    new RegExp(
+      String.raw`\b(?:avl|avbl|avail|available)\.?\s*(?:credit\s+)?(?:lmt|limit)\b${BALANCE_FIGURE}`,
+      'i',
+    ),
   ]
   for (const pattern of patterns) {
     const match = pattern.exec(text)
     const figure = match?.[1] ?? match?.[2]
-    if (figure) return rupeeTextToPaise(figure)
+    if (!match || !figure) continue
+    // "… 120.00 Dr" is overdrawn, and the ledger keeps no balance below zero.
+    if (/^\s*Dr\b/i.test(text.slice(match.index + match[0].length))) return null
+    return balanceFigureToPaise(figure)
+  }
+  return bareBalance(text)
+}
+
+/** Like rupeeTextToPaise, but an empty account's 0.00 is a real balance. */
+function balanceFigureToPaise(raw: string): number | null {
+  if (/^0+(?:\.0{1,2})?$/.test(raw.replace(/,/g, '').trim())) return 0
+  return rupeeTextToPaise(raw)
+}
+
+/** Words before "Bal" that make it some other figure: a minimum, a card's dues, a statement. */
+const OTHER_BALANCE_BEFORE =
+  /\b(?:min(?:imum)?|avg|average|outstanding|due|total|closing|opening|stmt|statement|required|maintain)\.?\s*$/i
+
+/**
+ * Canara's "…; Bal INR 9,876.54" and "A/c Bal Rs 500": a bare label needs a currency, so
+ * "Balance: https://…" is not a figure, and "Min Bal" or "outstanding balance" is not this one. A "Dr" balance is overdrawn and the ledger keeps
+ * none below zero. A FASTag balance is the tag wallet's, not the bank account's.
+ */
+function bareBalance(text: string): number | null {
+  if (/\bfastag\b/i.test(text)) return null
+  const pattern =
+    /\b(?:a\/c\s+|ac\s+|clr\.?\s*)?bal(?:ance)?\.?\s*[:.-]?\s*(?:rs\.?|inr|₹)\s*[:.]?\s*(\d[\d,]*(?:\.\d{1,2})?)(\s*Dr\b)?/gi
+  for (const match of text.matchAll(pattern)) {
+    if (!match[1] || OTHER_BALANCE_BEFORE.test(text.slice(0, match.index))) continue
+    return match[2] ? null : balanceFigureToPaise(match[1])
   }
   return null
 }

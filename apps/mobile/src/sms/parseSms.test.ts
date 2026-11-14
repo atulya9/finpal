@@ -58,7 +58,7 @@ describe('parseSms', () => {
     expect(parsed.accountLast4).toBe('1111')
   })
 
-  it('reads an ICICI card swipe and ignores the credit limits', () => {
+  it('reads an ICICI card swipe and the limit left, not the total limit', () => {
     const parsed = movement(
       parseSms({
         sender: 'JD-ICICIB-T',
@@ -69,7 +69,7 @@ describe('parseSms', () => {
     expect(parsed.merchant).toBe('BIGBAZAAR')
     expect(parsed.accountLast4).toBe('7788')
     expect(parsed.instrument).toBe('card')
-    expect(parsed.balanceAfterPaise).toBeNull()
+    expect(parsed.balanceAfterPaise).toBe(6_000_000)
   })
 
   it('reads an Axis verb-first card alert', () => {
@@ -98,7 +98,7 @@ describe('parseSms', () => {
     expect(parsed.accountLast4).toBe('4567')
     expect(parsed.instrument).toBe('card')
     expect(parsed.institution).toBe('axis')
-    expect(parsed.balanceAfterPaise).toBeNull()
+    expect(parsed.balanceAfterPaise).toBe(5_000_000)
   })
 
   it('books an SBI credit of Rs and ignores the available balance', () => {
@@ -834,7 +834,7 @@ describe('parseSms', () => {
     expect(parsed.merchant).toBe('BIG BAZAAR')
     expect(parsed.accountLast4).toBe('1111')
     expect(parsed.creditCard).toBe(true)
-    expect(parsed.balanceAfterPaise).toBeNull()
+    expect(parsed.balanceAfterPaise).toBe(5_000_000)
   })
 
   it('keeps the Axis payee line and drops a dispute footer', () => {
@@ -2155,5 +2155,102 @@ describe('final review: card bill acknowledgements and success tails', () => {
       }),
     )
     expect(bill.merchant ?? '').not.toMatch(/successful/i)
+  })
+})
+
+describe('balance after a text (#114)', () => {
+  function balanceOf(sender: string, body: string): number | null {
+    const parsed = parseSms({ sender, body })
+    return 'balanceAfterPaise' in parsed ? parsed.balanceAfterPaise : null
+  }
+
+  it('reads a card text’s limit left', () => {
+    expect(
+      balanceOf(
+        'JD-ICICIT-S',
+        'INR 450.00 spent using ICICI Bank Card XX3456 on 01-Oct-26 on 4021 CITY MART . Avl Limit: INR 1,50,000.00. If not you, call 1800 2662/SMS BLOCK 3456 to 9215676766.',
+      ),
+    ).toBe(150_000_00)
+    expect(
+      balanceOf(
+        'AX-AXISBK-S',
+        'Spent\nCard no. XX4567\nINR 400.00\n02-10-26 10:15:00\nFLIPKART PA\nAvl Lmt INR 20000\nSMS BLOCK 4567 to 918691000002, if not you - Axis Bank',
+      ),
+    ).toBe(20_000_00)
+    expect(
+      balanceOf(
+        'JD-ICICIT-S',
+        'Rs 1,234.50 spent on ICICI Bank Card XX3456 on 05-Feb-26 at EXAMPLE SHOP. Avl Lmt: Rs 2,45,678.90. To dispute, call 18002662/SMS BLOCK 3456 to 9215676766.',
+      ),
+    ).toBe(245_678_90)
+  })
+
+  it('reads Canara’s bare "Bal INR"', () => {
+    expect(
+      balanceOf(
+        'VM-CANBNK-S',
+        'Dear Customer, Acct XXXXX54321 Dr. INR 1,250.00 on 03/02/26 to RAMESH KUMA; UPI: 612345678904; Bal INR 9,876.54-CanaraBank',
+      ),
+    ).toBe(9_876_54)
+    expect(
+      balanceOf(
+        'VM-CANBNK-S',
+        'Dear Customer, Acct XXXXX54321 Cr. INR 500.00 on 03/02/26 from RAMESH KUMA; UPI: 612345678905; Bal INR 10,376.54-CanaraBank',
+      ),
+    ).toBe(10_376_54)
+  })
+
+  it('reads no figure from a link, a FASTag wallet or an overdrawn balance', () => {
+    expect(
+      balanceOf(
+        'AX-PAYTMB-S',
+        'Rs.120.50 sent to someone@upi from PPBL a/c 91XX1234. UPI Ref:612345678901. Balance:https://m.paytm.me/pbCheckBal. Query:http://m.p-y.tm/care',
+      ),
+    ).toBeNull()
+    expect(
+      balanceOf(
+        'JD-ICICIT-S',
+        'Rs.60 paid at Example Plaza for KA01AB1234 on 03-02-2026 10:00:00 with ICICI Bank FASTag. Bal Rs.1500. Call 18002100104 for dispute',
+      ),
+    ).toBeNull()
+    expect(
+      balanceOf(
+        'VM-CANBNK-S',
+        'Dear Customer, Acct XXXXX54321 Dr. INR 250.00 on 03/02/26 to RAMESH KUMA; UPI: 612345678906; Bal INR 120.00 Dr-CanaraBank',
+      ),
+    ).toBeNull()
+  })
+
+  it('reads no overdrawn figure after a labelled balance either', () => {
+    expect(
+      balanceOf(
+        'VM-CANBNK-S',
+        'Dear Customer, Acct XXXXX54321 Dr. INR 250.00 on 03/02/26 to RAMESH KUMA; UPI: 612345678907; Avl Bal INR 120.00 Dr-CanaraBank',
+      ),
+    ).toBeNull()
+  })
+
+  it('reads an empty account’s zero balance', () => {
+    expect(
+      balanceOf(
+        'VM-CANBNK-S',
+        'Dear Customer, Acct XXXXX54321 Dr. INR 250.00 on 03/02/26 to RAMESH KUMA; UPI: 612345678908; Bal INR 0.00-CanaraBank',
+      ),
+    ).toBe(0)
+  })
+
+  it('skips a minimum or outstanding balance for the account’s own', () => {
+    expect(
+      balanceOf(
+        'VM-CANBNK-S',
+        'Dear Customer, Acct XXXXX54321 Dr. INR 250.00 on 03/02/26 to RAMESH KUMA; UPI: 612345678909; Min Bal Rs 5000 not kept. Bal INR 4,750.00-CanaraBank',
+      ),
+    ).toBe(4_750_00)
+    expect(
+      balanceOf(
+        'JD-ICICIT-S',
+        'Rs 1,234.50 spent on ICICI Bank Card XX3456 on 05-Feb-26 at EXAMPLE SHOP. Total outstanding balance Rs 12,000.00. Call 18002662 to dispute.',
+      ),
+    ).toBeNull()
   })
 })

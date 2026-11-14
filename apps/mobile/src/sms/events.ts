@@ -6,7 +6,7 @@ import { parseSms, type SmsParse } from './parseSms'
  * Stamped on each saved parse. Bump when a stored snapshot would book
  * differently, so an inbox reload rebuilds those texts with the new rules.
  */
-export const SMS_PARSER_VERSION = 5
+export const SMS_PARSER_VERSION = 6
 
 /**
  * A stored snapshot is reused only when it was written by this parser.

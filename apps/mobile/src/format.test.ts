@@ -9,6 +9,7 @@ import {
   formatBudgetScope,
   formatBudgetTitle,
   formatTxnAccount,
+  formatLastTxn,
   formatWhenRelative,
 } from './format'
 
@@ -344,5 +345,19 @@ describe('formatWhenRelative', () => {
   it('labels a future time by its day', () => {
     expect(formatWhenRelative(at(2026, 10, 24, 9, 14), now)).toBe('Today at 9:14 AM')
     expect(formatWhenRelative(at(2026, 11, 2, 9, 14), now)).toBe('2 Nov')
+  })
+})
+
+describe('formatLastTxn', () => {
+  const at = (y: number, mo: number, d: number, h: number, mi = 0) =>
+    new Date(y, mo - 1, d, h, mi).toISOString()
+  const now = new Date(2026, 10, 14, 9, 0) // 14 Nov 2026, 9:00 AM
+
+  it('names the time today, then yesterday, then the date', () => {
+    expect(formatLastTxn(at(2026, 11, 14, 8, 5), now)).toMatch(/^last txn 8:05 am$/i)
+    expect(formatLastTxn(at(2026, 11, 13, 23, 0), now)).toBe('last txn yesterday')
+    expect(formatLastTxn(at(2026, 11, 10, 14, 45), now)).toBe('last txn 10 Nov')
+    expect(formatLastTxn(at(2025, 12, 31, 10), now)).toBe('last txn 31 Dec 2025')
+    expect(formatLastTxn('nope', now)).toBe('')
   })
 })
