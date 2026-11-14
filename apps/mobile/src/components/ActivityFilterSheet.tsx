@@ -8,6 +8,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native'
 import DateTimePicker, {
@@ -24,15 +25,34 @@ import {
   type ActivityFilters,
   type DatePreset,
 } from '../activityFilters'
+import type { SavedFilterRecord } from '../db/savedFilters'
 import { localMonthRange } from '../db/util'
-import { addLocalDays, formatLocalDay, parseLocalDay } from '../filter'
+import {
+  addLocalDays,
+  formatLocalDay,
+  parseLocalDay,
+  UNCATEGORIZED_ID,
+  type Filter,
+} from '../filter'
+import {
+  LIST_NAME_MAX,
+  UNCATEGORIZED_LABEL,
+  canSaveAsList,
+  cleanListName,
+  filtersForList,
+  listFilterFromActivity,
+  listMatchesNothing,
+  listNameTaken,
+  pruneListFilter,
+  sameListFilter,
+} from '../savedLists'
 import { AccountIcon } from './AccountIcon'
 import { formatBudgetTitle, formatCategoryLabel, formatTxnAccount } from '../format'
 import type { AccountRecord, BudgetRecord, CategoryRecord, LabelRecord } from '../storage'
 import { displayAccent, font, radius, space, touchMin, type ThemeColors } from '../theme'
 import { useTheme, useThemedStyles } from '../ThemeContext'
 import { TX_PURPOSES, purposeLabel } from '../txnKind'
-import { Chip } from '../ui'
+import { Button, Chip } from '../ui'
 import { modalOrientations, wideColumnStyle } from '../ui/ContentColumn'
 
 type Props = {
@@ -42,6 +62,10 @@ type Props = {
   labels: LabelRecord[]
   budgets: BudgetRecord[]
   accounts: AccountRecord[]
+  /** Saved lists (#255), in the user's order. */
+  lists: SavedFilterRecord[]
+  /** Store the sheet's filter under a name. Rejects when it could not be saved. */
+  onSaveList: (name: string, filter: Filter) => Promise<void>
   onApply: (next: ActivityFilters) => void
   onClose: () => void
 }
@@ -77,6 +101,8 @@ export function ActivityFilterSheet({
   labels,
   budgets,
   accounts,
+  lists,
+  onSaveList,
   onApply,
   onClose,
 }: Props) {
@@ -90,6 +116,10 @@ export function ActivityFilterSheet({
   const [customTo, setCustomTo] = useState(initialCustom.to)
   const [iosField, setIosField] = useState<'from' | 'to' | null>(null)
   const [shown, setShown] = useState(visible)
+  /** Null while the name field is closed. */
+  const [listName, setListName] = useState<string | null>(null)
+  const [listError, setListError] = useState<string | null>(null)
+  const [savingList, setSavingList] = useState(false)
   const progress = useRef(new Animated.Value(visible ? 1 : 0)).current
 
   useEffect(() => {
@@ -101,6 +131,8 @@ export function ActivityFilterSheet({
     if (!visible) return
     setDraft(value)
     setIosField(null)
+    setListName(null)
+    setListError(null)
     const custom = customRangeFrom(value) ?? customRef.current
     setCustomFrom(custom.from)
     setCustomTo(custom.to)
@@ -161,29 +193,84 @@ export function ActivityFilterSheet({
     else if (iosField === 'to') setCustomTo(date)
   }
 
-  function apply() {
+  /** The draft with the custom days as picked: what Done applies and what a list stores. */
+  function resolvedDraft(): ActivityFilters {
+    if (draft.filter.date?.preset !== 'custom') return draft
+    const { from, to } = normalizeCustomRange(customFrom, customTo)
+    return {
+      ...draft,
+      filter: {
+        ...draft.filter,
+        date: { preset: 'custom', from: formatLocalDay(from), to: formatLocalDay(to) },
+      },
+    }
+  }
+
+  async function apply() {
+    // A name typed but not saved: Done saves it, and stays open if it can't.
+    if (listName !== null && cleanListName(listName) && !(await saveList())) return
     const { from, to } = normalizeCustomRange(customFrom, customTo)
     customRef.current = { from, to }
     setCustomFrom(from)
     setCustomTo(to)
-    if (draft.filter.date?.preset !== 'custom') {
-      onApply(draft)
-      onClose()
-      return
-    }
-    onApply({
-      ...draft,
-      filter: {
-        ...draft.filter,
-        date: {
-          preset: 'custom',
-          from: formatLocalDay(from),
-          to: formatLocalDay(to),
-        },
-      },
-    })
+    onApply(resolvedDraft())
     onClose()
   }
+
+  function pickList(list: SavedFilterRecord) {
+    const next = filtersForList(list.filter)
+    const custom = customRangeFrom(next)
+    if (custom) {
+      setCustomFrom(custom.from)
+      setCustomTo(custom.to)
+    }
+    setIosField(null)
+    setListName(null)
+    setListError(null)
+    setDraft(next)
+  }
+
+  /** True when the list was saved. */
+  async function saveList(): Promise<boolean> {
+    if (listName === null || savingList) return false
+    const name = cleanListName(listName)
+    if (!name) {
+      setListError('Give the list a name.')
+      return false
+    }
+    if (listNameTaken(name, lists)) {
+      setListError('You already have a list with that name.')
+      return false
+    }
+    setSavingList(true)
+    try {
+      await onSaveList(name, listFilterFromActivity(resolvedDraft()))
+      setListName(null)
+      setListError(null)
+      return true
+    } catch {
+      setListError('Could not save the list. Please try again.')
+      return false
+    } finally {
+      setSavingList(false)
+    }
+  }
+
+  // A list whose category or label was deleted matches nothing; Customize → Lists says so.
+  const usableLists = lists.filter(
+    (list) => !listMatchesNothing(list.filter, { categories, labels, accounts }),
+  )
+  const draftListFilter = listFilterFromActivity(resolvedDraft())
+  const saveable = canSaveAsList(resolvedDraft())
+  const currentList =
+    draft.budgetIds.length === 0 && !draft.series
+      ? lists.find((list) =>
+          sameListFilter(
+            pruneListFilter(list.filter, { categories, labels, accounts }),
+            draftListFilter,
+          ),
+        )
+      : undefined
 
   if (!shown) return null
 
@@ -245,7 +332,7 @@ export function ActivityFilterSheet({
             </Pressable>
             <Text style={styles.title}>Filters</Text>
             <Pressable
-              onPress={apply}
+              onPress={() => void apply()}
               style={styles.headerBtn}
               accessibilityRole="button"
               accessibilityLabel="Apply filters"
@@ -259,6 +346,63 @@ export function ActivityFilterSheet({
             contentContainerStyle={styles.body}
             keyboardShouldPersistTaps="handled"
           >
+            {usableLists.length > 0 || saveable ? (
+              <Section title="Lists">
+                {usableLists.length > 0 ? (
+                  <View style={styles.chipCloud}>
+                    {usableLists.map((list) => (
+                      <Chip
+                        key={list.id}
+                        label={list.name}
+                        selected={currentList?.id === list.id}
+                        onPress={() => pickList(list)}
+                      />
+                    ))}
+                  </View>
+                ) : null}
+                {listName !== null ? (
+                  <View style={styles.listSave}>
+                    <TextInput
+                      value={listName}
+                      onChangeText={(text) => {
+                        setListName(text)
+                        setListError(null)
+                      }}
+                      placeholder="Name this list"
+                      placeholderTextColor={colors.textMuted}
+                      style={styles.listInput}
+                      maxLength={LIST_NAME_MAX}
+                      autoFocus
+                      returnKeyType="done"
+                      onSubmitEditing={() => void saveList()}
+                      accessibilityLabel="List name"
+                    />
+                    <Button
+                      size="sm"
+                      label="Save"
+                      disabled={savingList}
+                      onPress={() => void saveList()}
+                      accessibilityLabel="Save list"
+                    />
+                  </View>
+                ) : saveable && !currentList ? (
+                  <Button
+                    variant="text"
+                    size="sm"
+                    icon="bookmark-outline"
+                    label="Save as list"
+                    onPress={() => setListName('')}
+                    accessibilityHint="Keeps these filters under a name"
+                    style={styles.listSaveLink}
+                  />
+                ) : null}
+                {listError ? <Text style={styles.listError}>{listError}</Text> : null}
+                {listName !== null && draft.budgetIds.length > 0 ? (
+                  <Text style={styles.hint}>A list does not keep the budgets you picked.</Text>
+                ) : null}
+              </Section>
+            ) : null}
+
             <Section title="Duration">
               <View style={styles.chipCloud}>
                 {DATE_PRESETS.map((item) => (
@@ -398,27 +542,29 @@ export function ActivityFilterSheet({
             <Section title="Categories">
               {categories.length === 0 ? (
                 <Text style={styles.hint}>None yet. Add some in Customize.</Text>
-              ) : (
-                <View style={styles.chipCloud}>
-                  {categories.map((item) => (
-                    <Chip
-                      key={item.id}
-                      label={formatCategoryLabel(item.name, item.emoji)}
-                      selected={(draft.filter.categoryIds ?? []).includes(item.id)}
-                      multiple
-                      onPress={() =>
-                        setDraft((prev) => ({
-                          ...prev,
-                          filter: {
-                            ...prev.filter,
-                            categoryIds: toggleString(prev.filter.categoryIds ?? [], item.id),
-                          },
-                        }))
-                      }
-                    />
-                  ))}
-                </View>
-              )}
+              ) : null}
+              <View style={styles.chipCloud}>
+                {[
+                  ...categories,
+                  { id: UNCATEGORIZED_ID, name: UNCATEGORIZED_LABEL, emoji: null },
+                ].map((item) => (
+                  <Chip
+                    key={item.id}
+                    label={formatCategoryLabel(item.name, item.emoji)}
+                    selected={(draft.filter.categoryIds ?? []).includes(item.id)}
+                    multiple
+                    onPress={() =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        filter: {
+                          ...prev.filter,
+                          categoryIds: toggleString(prev.filter.categoryIds ?? [], item.id),
+                        },
+                      }))
+                    }
+                  />
+                ))}
+              </View>
             </Section>
 
             <Section title="Labels">
@@ -595,6 +741,30 @@ function makeStyles(colors: ThemeColors) {
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: space.sm,
+    },
+    listSave: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: space.sm,
+    },
+    listInput: {
+      flex: 1,
+      minHeight: touchMin,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radius.md,
+      paddingHorizontal: space.md,
+      fontSize: font.body,
+      color: colors.text,
+      backgroundColor: colors.surfaceMuted,
+    },
+    listSaveLink: {
+      alignSelf: 'flex-start',
+    },
+    listError: {
+      fontSize: font.small,
+      color: colors.danger,
+      lineHeight: 18,
     },
     dot: {
       width: 8,

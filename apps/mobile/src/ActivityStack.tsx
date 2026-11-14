@@ -78,6 +78,7 @@ export function ActivityStack({
             returnTo={route.params?.returnTo}
             series={route.params?.series}
             review={route.params?.review}
+            list={route.params?.list}
           />
         )}
       </Stack.Screen>

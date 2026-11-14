@@ -74,6 +74,8 @@ export function ActivityListPage({
   // Draw the rows that reach the saved offset on the first pass, so it is not blank there.
   const initialRows = initialOffset > 0 ? previewRowLimit(initialOffset) : undefined
   const collapse = useHeroCollapse(initialOffset, hero.budget !== null)
+  // An unpinned hero scrolls away whole: there is no bar to settle at.
+  const pinTotals = hero.pinned !== false
   const ownRef = useRef<FlatList<ManualTransaction> | null>(null)
   const setRefs = useCallback(
     (instance: FlatList<ManualTransaction> | null) => {
@@ -116,11 +118,12 @@ export function ActivityListPage({
       if (moving.current) return
       const { content, viewport } = sizes.current
       if (content <= 0 || viewport <= 0) return
+      if (!pinTotals) return
       const range = heroCollapseRange(collapse.expandedHeight.value, collapse.collapsedHeight.value)
       const target = decideHeroSnap(collapse.scrollY.value, range, content - viewport)
       if (target !== null) scrollTo(target, animated)
     },
-    [collapse.collapsedHeight, collapse.expandedHeight, collapse.scrollY, scrollTo],
+    [collapse.collapsedHeight, collapse.expandedHeight, collapse.scrollY, pinTotals, scrollTo],
   )
 
   // One scroll to the saved offset, once the rows are in and the list is tall
@@ -220,6 +223,7 @@ export function ActivityListPage({
 
   const settle = (offset: number, maxOffset: number) => {
     'worklet'
+    if (!pinTotals) return
     const range = heroCollapseRange(collapse.expandedHeight.value, collapse.collapsedHeight.value)
     const target = decideHeroSnap(offset, range, maxOffset)
     if (target !== null) runOnJS(snapTo)(target)

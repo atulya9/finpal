@@ -62,6 +62,14 @@ import {
 } from '../activityFilters'
 import { transactionMatchesSearch } from '../activitySearch'
 import { activityTotals, totalsCaption } from '../activityTotals'
+import {
+  budgetsPinned,
+  cardPrecedes,
+  headerCards,
+  totalsPinned,
+  type ActivityCardPeriod,
+} from '../activityCards'
+import { useActivityLayout } from '../useActivityLayout'
 import { animateLayout } from '../layoutAnim'
 import {
   budgetViewedMonthForKey,
@@ -70,7 +78,15 @@ import {
   readMonthEntry,
 } from '../monthPreview'
 import { clampedMonthDelta, type MonthShiftResult } from '../monthSwipe'
-import { activityListKey, pinnedBudget, pinnedBudgetFitsPeriod } from '../pinnedTotals'
+import { activityListKey, barBudget, pinnedBudgetFitsPeriod } from '../pinnedTotals'
+import { createSavedFilter, loadSavedFilters, type SavedFilterRecord } from '../db/savedFilters'
+import {
+  LIST_MATCHES_NOTHING,
+  UNCATEGORIZED_LABEL,
+  filtersForList,
+  listMatchesNothing,
+} from '../savedLists'
+import { ActivityDataCard, isDataCard } from '../components/ActivityDataCard'
 import {
   createScrollMemory,
   forgetMonthOffsets,
@@ -88,7 +104,7 @@ import {
 import { filtersCoveringWindow } from '../notifications/schedule'
 import type { ActivityReturnTrip, ActivityStackParamList, TabParamList } from '../navigation'
 import { showActivityHint, showExploreTours } from '../onboarding'
-import { soleChoice } from '../filter/types'
+import { UNCATEGORIZED_ID, soleChoice } from '../filter/types'
 import {
   decideReviewEffect,
   isPendingOnlyReviewFacet,
@@ -137,6 +153,8 @@ type Props = {
   review?: boolean
   /** A recurring bill from its "Open in Activity": show its payments. Taken once. */
   series?: { id: string; name: string }
+  /** A saved list from Customize → Lists: show its filter. Taken once. */
+  list?: { id: string }
 }
 
 /** Activity's own view before "Open in Activity" replaced it. */
@@ -176,6 +194,7 @@ export function ActivityScreen({
   returnTo,
   review,
   series,
+  list,
 }: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<ActivityStackParamList>>()
   const { colors, styles } = useThemedStyles(makeStyles)
@@ -201,6 +220,7 @@ export function ActivityScreen({
   /** Which budget window `budgetActive` was loaded for. Rows can commit sooner. */
   const [budgetLoadedFor, setBudgetLoadedFor] = useState<number | 'live' | null>(null)
   const [budgetsExpanded, setBudgetsExpanded] = useState(false)
+  const layout = useActivityLayout(refreshKey)
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<ActivityFilters>(() => defaultFilters())
   const [filterOpen, setFilterOpen] = useState(false)
@@ -208,6 +228,9 @@ export function ActivityScreen({
   const [labels, setLabels] = useState<LabelRecord[]>([])
   const [accounts, setAccounts] = useState<AccountRecord[]>([])
   const [catalogsReady, setCatalogsReady] = useState(false)
+  const [lists, setLists] = useState<SavedFilterRecord[]>([])
+  /** Bumped on every reload and bulk edit, so data cards read the ledger again. */
+  const [cardDataKey, setCardDataKey] = useState(0)
   const appliedFacet = useRef<string | null>(null)
   const [selecting, setSelecting] = useState(false)
   const confirming = useRef(false)
@@ -330,6 +353,30 @@ export function ActivityScreen({
       pendingTrip.current = null
     })
   }, [navigation, series])
+
+  useEffect(() => {
+    if (!list) return
+    navigation.setParams({ list: undefined })
+    void loadSavedFilters().then((all) => {
+      const hit = all.find((item) => item.id === list.id)
+      if (!hit) return
+      if (listMatchesNothing(hit.filter, { categories, labels, accounts })) {
+        Alert.alert(hit.name, LIST_MATCHES_NOTHING)
+        return
+      }
+      // A clean view of the list, opened at the top, with no way back to rebuild.
+      scrollMemory.clear()
+      setFilters(filtersForList(hit.filter))
+      setQuery('')
+      setReviewOnly(false)
+      setSelecting(false)
+      setSelected(new Set())
+      setFilterOpen(false)
+      setTopSignal((n) => n + 1)
+      setReturnTrip(null)
+      pendingTrip.current = null
+    })
+  }, [accounts, categories, labels, list, navigation, scrollMemory])
 
   // Ledger reloads can add payments: keep the repeat icons current.
   useEffect(() => {
@@ -498,23 +545,34 @@ export function ActivityScreen({
   const reload = useCallback(
     async (isActive: () => boolean) => {
       const requestedKey = rangeFrom
-      const [txns, budgets, nextCategories, nextLabels, nextAccounts, settings, latestMonth] =
-        await Promise.all([
-          loadTransactions({
-            from: new Date(requestedKey),
-            to: new Date(rangeTo),
-          }),
-          loadAllBudgetProgress(
-            undefined,
-            budgetMonthFrom === null ? undefined : new Date(budgetMonthFrom),
-          ),
-          loadCategoryRecords(),
-          loadLabelRecords(),
-          loadAccountRecords(),
-          loadSettings(),
-          latestTransactionMonth(),
-        ])
+      const [
+        txns,
+        budgets,
+        nextCategories,
+        nextLabels,
+        nextAccounts,
+        settings,
+        latestMonth,
+        nextLists,
+      ] = await Promise.all([
+        loadTransactions({
+          from: new Date(requestedKey),
+          to: new Date(rangeTo),
+        }),
+        loadAllBudgetProgress(
+          undefined,
+          budgetMonthFrom === null ? undefined : new Date(budgetMonthFrom),
+        ),
+        loadCategoryRecords(),
+        loadLabelRecords(),
+        loadAccountRecords(),
+        loadSettings(),
+        latestTransactionMonth(),
+        loadSavedFilters(),
+      ])
       if (!isActive()) return
+      setLists(nextLists)
+      setCardDataKey((n) => n + 1)
       loadedGeneration.current += 1
       setLoaded({
         rows: txns,
@@ -607,7 +665,7 @@ export function ActivityScreen({
     const budgetById = new Map(budgetRecords.map((item) => [item.id, item]))
     const names: string[] = []
     for (const id of filters.filter.categoryIds ?? []) {
-      const name = categoryById.get(id)
+      const name = id === UNCATEGORIZED_ID ? UNCATEGORIZED_LABEL : categoryById.get(id)
       if (name) names.push(name)
     }
     for (const id of filters.filter.labelIds ?? []) {
@@ -716,8 +774,46 @@ export function ActivityScreen({
   // A cached month can paint before this month's budget reload. Keep the
   // previous window's bars off the new header.
   const budgetsReady = budgetLoadedFor === (budgetMonthFrom === null ? 'live' : budgetMonthFrom)
+  const cards = useMemo(() => headerCards(layout, monthMode), [layout, monthMode])
+  const listCatalogs = useMemo(
+    () => (catalogsReady ? { categories, labels, accounts } : null),
+    [accounts, catalogsReady, categories, labels],
+  )
+  const screenWindow = useMemo(() => ({ from: rangeFrom, to: rangeTo }), [rangeFrom, rangeTo])
+  const openListCard = useCallback(
+    (item: SavedFilterRecord, period: ActivityCardPeriod) => {
+      if (listMatchesNothing(item.filter, { categories, labels, accounts })) {
+        Alert.alert(item.name, LIST_MATCHES_NOTHING)
+        return
+      }
+      // Open the window the card totals, not the list's own period.
+      const base = filtersForList(item.filter)
+      const next: ActivityFilters =
+        period === 'screen'
+          ? {
+              ...base,
+              filter: { ...base.filter, date: filters.filter.date },
+              monthCursor: filters.monthCursor,
+            }
+          : { ...base, filter: { ...base.filter, date: { preset: period } }, monthCursor: null }
+      scrollMemory.clear()
+      setFilters(next)
+      setQuery('')
+      setReviewOnly(false)
+      setSelecting(false)
+      setSelected(new Set())
+      setReturnTrip(null)
+      pendingTrip.current = null
+      setTopSignal((n) => n + 1)
+    },
+    [accounts, categories, filters.filter.date, filters.monthCursor, labels, scrollMemory],
+  )
   const showBudgetChrome =
-    rowsReady && budgetsReady && (shownBudgetActive.length > 0 || shownBudgetInactive.length > 0)
+    cards.some((card) => card.type === 'budgets') &&
+    rowsReady &&
+    budgetsReady &&
+    (shownBudgetActive.length > 0 || shownBudgetInactive.length > 0)
+  const detailAfterBudget = showBudgetChrome && cardPrecedes(cards, 'budgets', 'monthDetail')
 
   const prefetchBudgets = useMemo(
     () => (monthMode && budgetsReady ? { active: budgetActive, inactive: budgetInactive } : null),
@@ -867,6 +963,7 @@ export function ActivityScreen({
         })
         return touched ? next : existing
       })
+      setCardDataKey((k) => k + 1)
       await refreshBudgets()
       exitSelectMode()
     })()
@@ -900,6 +997,7 @@ export function ActivityScreen({
           })
           return touched ? next : existing
         })
+        setCardDataKey((k) => k + 1)
         await refreshBudgets()
         exitSelectMode()
         toast.show({
@@ -938,6 +1036,7 @@ export function ActivityScreen({
                 const next = existing.filter((row) => !gone.has(row.id))
                 return next.length === existing.length ? existing : next
               })
+              setCardDataKey((k) => k + 1)
               await refreshBudgets()
               exitSelectMode()
             })()
@@ -994,6 +1093,10 @@ export function ActivityScreen({
           budgetActive={entry?.budgets.active ?? null}
           budgetInactive={entry?.budgets.inactive ?? null}
           budgetsExpanded={budgetsExpanded}
+          cards={layout}
+          lists={lists}
+          listCatalogs={listCatalogs}
+          cardDataKey={cardDataKey}
           budgetPeriodLabel={live ? undefined : title}
           caption={totalsNarrow}
           showHint={showHint}
@@ -1008,6 +1111,10 @@ export function ActivityScreen({
     [
       budgetsExpanded,
       colors,
+      layout,
+      lists,
+      listCatalogs,
+      cardDataKey,
       deferredQuery,
       filters,
       monthCache,
@@ -1124,8 +1231,10 @@ export function ActivityScreen({
               caption: totalsNarrow,
               budget:
                 rowsReady && budgetsReady && pinnedBudgetFitsPeriod(datePreset)
-                  ? pinnedBudget(filters.budgetIds, shownBudgetActive)
+                  ? barBudget(filters.budgetIds, shownBudgetActive, budgetsPinned(cards))
                   : null,
+              // Selecting keeps the hero, and its cancel button, in view.
+              pinned: selecting || totalsPinned(layout),
             }}
             data={rowsReady ? visible : []}
             contentContainerStyle={[
@@ -1207,41 +1316,72 @@ export function ActivityScreen({
                     </Pressable>
                   </TourAnchor>
                 ) : null}
-                <ActivityBudgets
-                  active={rowsReady && budgetsReady ? shownBudgetActive : []}
-                  inactive={rowsReady && budgetsReady ? shownBudgetInactive : []}
-                  expanded={budgetsExpanded}
-                  periodLabel={budgetMonthFrom === null ? undefined : periodLabel}
-                  fillCollapsed={
-                    filters.budgetIds.length > 0 ||
-                    (budgetMonthFrom !== null && shownBudgetActive.length === 0)
+                {cards.map((card) => {
+                  if (card.type === 'budgets') {
+                    return (
+                      <ActivityBudgets
+                        key={card.id}
+                        active={rowsReady && budgetsReady ? shownBudgetActive : []}
+                        inactive={rowsReady && budgetsReady ? shownBudgetInactive : []}
+                        expanded={budgetsExpanded}
+                        periodLabel={budgetMonthFrom === null ? undefined : periodLabel}
+                        fillCollapsed={
+                          filters.budgetIds.length > 0 ||
+                          (budgetMonthFrom !== null && shownBudgetActive.length === 0)
+                        }
+                        onToggle={() => {
+                          animateLayout(200)
+                          setBudgetsExpanded((open) => !open)
+                        }}
+                      />
+                    )
                   }
-                  onToggle={() => {
-                    animateLayout(200)
-                    setBudgetsExpanded((open) => !open)
-                  }}
-                />
-                {monthMode ? (
-                  <View style={styles.billsLine}>
-                    <RecurringBillsLine
-                      month={monthCursor}
-                      refreshKey={refreshKey}
-                      onPress={() => navigation.push('Recurring', { month: monthCursor })}
-                    />
-                  </View>
-                ) : null}
-                {monthMode ? (
-                  <Pressable
-                    onPress={() => navigation.push('HistoryMonth', { month: monthCursor })}
-                    style={[styles.detailLink, showBudgetChrome && styles.detailLinkAfterBudget]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${periodLabel} in detail`}
-                  >
-                    <Text style={styles.detailLinkText}>
-                      {periodLabel.replace(/ \d{4}$/, '')} in detail ›
-                    </Text>
-                  </Pressable>
-                ) : null}
+                  if (isDataCard(card)) {
+                    return (
+                      <ActivityDataCard
+                        key={card.id}
+                        card={card}
+                        screen={screenWindow}
+                        shown={rowsReady ? searched : null}
+                        lists={lists}
+                        listCatalogs={listCatalogs}
+                        screenFilter={filters.filter}
+                        refreshKey={cardDataKey}
+                        onOpenList={openListCard}
+                      />
+                    )
+                  }
+                  if (card.type === 'bills') {
+                    return (
+                      <View key={card.id} style={styles.billsLine}>
+                        <RecurringBillsLine
+                          month={monthCursor}
+                          refreshKey={refreshKey}
+                          onPress={() => navigation.push('Recurring', { month: monthCursor })}
+                        />
+                      </View>
+                    )
+                  }
+                  if (card.type === 'monthDetail') {
+                    return (
+                      <Pressable
+                        key={card.id}
+                        onPress={() => navigation.push('HistoryMonth', { month: monthCursor })}
+                        style={[
+                          styles.detailLink,
+                          detailAfterBudget && styles.detailLinkAfterBudget,
+                        ]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${periodLabel} in detail`}
+                      >
+                        <Text style={styles.detailLinkText}>
+                          {periodLabel.replace(/ \d{4}$/, '')} in detail ›
+                        </Text>
+                      </Pressable>
+                    )
+                  }
+                  return null
+                })}
               </>
             }
             empty={
@@ -1361,6 +1501,12 @@ export function ActivityScreen({
         labels={labels}
         budgets={budgetRecords}
         accounts={accounts}
+        lists={lists}
+        onSaveList={async (name, filter) => {
+          const saved = await createSavedFilter(name, filter)
+          setLists((prev) => [...prev, saved])
+          toast.show({ message: `Saved “${saved.name}”. Find it in Customize → Lists.` })
+        }}
         onApply={setFilters}
         onClose={() => setFilterOpen(false)}
       />

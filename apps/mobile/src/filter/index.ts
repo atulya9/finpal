@@ -1,5 +1,6 @@
 export {
   FILTER_VERSION,
+  UNCATEGORIZED_ID,
   emptyFilter,
   type AmountMatch,
   type Filter,

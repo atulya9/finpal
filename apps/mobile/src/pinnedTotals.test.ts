@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityListKey, pinnedBudget, pinnedBudgetFitsPeriod } from './pinnedTotals'
+import { activityListKey, barBudget, pinnedBudget, pinnedBudgetFitsPeriod } from './pinnedTotals'
 import type { BudgetProgress } from './storage'
 
 const item = (id: string) => ({ budget: { id } }) as unknown as BudgetProgress
@@ -16,6 +16,17 @@ describe('pinnedBudget', () => {
   it('is null for a single id that is only in the inactive list', () => {
     // Inactive budgets are not in `active`, so the lookup finds nothing.
     expect(pinnedBudget(['paused'], [item('a')])).toBeNull()
+  })
+})
+
+describe('barBudget', () => {
+  it('keeps the filtered budget, else the first when the budgets card is pinned', () => {
+    const active = [item('a'), item('b')]
+    expect(barBudget([], active, false)).toBeNull()
+    expect(barBudget([], active, true)).toBe(active[0])
+    expect(barBudget(['b'], active, false)).toBe(active[1])
+    expect(barBudget(['b'], active, true)).toBe(active[1])
+    expect(barBudget([], [], true)).toBeNull()
   })
 })
 

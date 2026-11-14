@@ -231,8 +231,118 @@ export type ActivityHeroProps = {
   totals: ActivityTotals | null
   /** What narrows the totals (search or filters), or null. */
   caption: string | null
-  /** Set when Activity is filtered to one budget on a month. */
+  /** The budget whose progress stays in view: the one Activity is filtered to, or a pinned budgets card's first. */
   budget: BudgetProgress | null
+  /**
+   * False when the totals card is not pinned (#115): the hero scrolls away
+   * with the list instead of shrinking into a bar. Defaults to true.
+   */
+  pinned?: boolean
+}
+
+/** Activity's month row and totals: a bar that stays in view, or a block that scrolls away. */
+export function ActivityHero(props: ActivityHeroProps) {
+  return props.pinned === false ? <ScrollingHero {...props} /> : <PinnedHero {...props} />
+}
+
+/** Height of the bar an unpinned hero leaves behind for a pinned budget. */
+export function budgetBarHeight(bar: HeroBar): number {
+  return space.sm + bar.budgetHeight + space.sm
+}
+
+/**
+ * The unpinned hero. It rides the list's scroll offset one for one, so it
+ * leaves with the rows. If a budget is pinned, a slim bar with its progress
+ * fades in at the top as the hero goes.
+ */
+function ScrollingHero({
+  collapse,
+  lead,
+  historyAction,
+  cancelAction,
+  totals,
+  caption,
+  budget,
+}: ActivityHeroProps) {
+  const { styles } = useThemedStyles(makeStyles)
+  const [barShown, setBarShown] = useState(false)
+  // Scrolled fully off the top: screen readers should skip it like the eye does.
+  const [offScreen, setOffScreen] = useState(false)
+  const barHeight = budgetBarHeight(collapse.bar)
+  const withBar = budget !== null
+
+  useAnimatedReaction(
+    () =>
+      collapse.expandedHeight.value > 0 && collapse.scrollY.value >= collapse.expandedHeight.value,
+    (next, prev) => {
+      if (next !== prev) runOnJS(setOffScreen)(next)
+    },
+    [],
+  )
+
+  useAnimatedReaction(
+    () => withBar && collapse.scrollY.value >= collapse.expandedHeight.value - barHeight,
+    (next, prev) => {
+      if (next !== prev) runOnJS(setBarShown)(next)
+    },
+    [withBar, barHeight],
+  )
+  const rootStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -collapse.scrollY.value }],
+  }))
+  const barStyle = useAnimatedStyle(() => {
+    const end = Math.max(barHeight, collapse.expandedHeight.value)
+    return {
+      opacity: interpolate(
+        collapse.scrollY.value,
+        [end - barHeight, end],
+        [0, 1],
+        Extrapolation.CLAMP,
+      ),
+    }
+  })
+  const onContentLayout = (event: LayoutChangeEvent) => {
+    collapse.expandedHeight.value = event.nativeEvent.layout.height
+  }
+  const onNetLayout = (event: LayoutChangeEvent) => {
+    collapse.netTop.value = event.nativeEvent.layout.y
+    collapse.netHeight.value = event.nativeEvent.layout.height
+  }
+
+  return (
+    <>
+      <Animated.View
+        pointerEvents="box-none"
+        style={[styles.root, rootStyle]}
+        accessibilityElementsHidden={offScreen}
+        importantForAccessibility={offScreen ? 'no-hide-descendants' : 'auto'}
+      >
+        <View pointerEvents="box-none" onLayout={onContentLayout}>
+          <View pointerEvents="box-none" style={styles.monthRow}>
+            <View pointerEvents="box-none" style={styles.monthInner}>
+              {lead}
+            </View>
+            <View pointerEvents="box-none" style={styles.monthActions}>
+              {historyAction}
+              {cancelAction}
+            </View>
+          </View>
+          <TotalsBlock totals={totals} caption={caption} onNetLayout={onNetLayout} />
+        </View>
+      </Animated.View>
+      {budget ? (
+        <Animated.View
+          // Rows scroll under the bar once it shows. Until then it must not take their taps.
+          pointerEvents={barShown ? 'auto' : 'none'}
+          accessibilityElementsHidden={!barShown}
+          importantForAccessibility={barShown ? 'yes' : 'no-hide-descendants'}
+          style={[styles.budgetBar, { height: barHeight }, barStyle]}
+        >
+          <BudgetProgressBar item={budget} thin />
+        </Animated.View>
+      ) : null}
+    </>
+  )
 }
 
 /**
@@ -247,7 +357,7 @@ export type ActivityHeroProps = {
  * It does not intercept touches while open (`box-none`), so a drag that starts
  * on the amount still scrolls the list.
  */
-export function ActivityHero({
+function PinnedHero({
   collapse,
   lead,
   historyAction,
@@ -542,6 +652,18 @@ function makeStyles(colors: ThemeColors) {
       position: 'absolute',
       left: space.lg,
       right: space.lg,
+    },
+    budgetBar: {
+      position: 'absolute',
+      top: 0,
+      left: 0,
+      right: 0,
+      zIndex: 3,
+      paddingHorizontal: space.lg,
+      justifyContent: 'center',
+      backgroundColor: colors.background,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: colors.border,
     },
     moved: { color: colors.textMuted, fontWeight: '600' },
     debit: { color: colors.debit },

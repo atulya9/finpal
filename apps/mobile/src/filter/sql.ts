@@ -1,5 +1,5 @@
 import { activeMerchants, resolveDateRange } from './evaluate'
-import { soleChoice, type Filter } from './types'
+import { UNCATEGORIZED_ID, soleChoice, type Filter } from './types'
 
 const PURPOSE_PARAMS = ['spend', 'income', 'transfer', 'credit', 'income', 'spend']
 
@@ -43,9 +43,12 @@ export function buildFilterSql(
   }
 
   if (filter.categoryIds && filter.categoryIds.length > 0) {
-    const marks = filter.categoryIds.map(() => '?').join(', ')
-    clauses.push(`${alias}.category_id IN (${marks})`)
-    params.push(...filter.categoryIds)
+    const ids = filter.categoryIds.filter((id) => id !== UNCATEGORIZED_ID)
+    const parts: string[] = []
+    if (ids.length > 0) parts.push(`${alias}.category_id IN (${ids.map(() => '?').join(', ')})`)
+    if (ids.length < filter.categoryIds.length) parts.push(`${alias}.category_id IS NULL`)
+    clauses.push(parts.length > 1 ? `(${parts.join(' OR ')})` : parts[0]!)
+    params.push(...ids)
   }
 
   if (filter.labelIds && filter.labelIds.length > 0) {

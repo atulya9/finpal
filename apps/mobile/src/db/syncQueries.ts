@@ -29,7 +29,7 @@ export const FOREIGN_KEY_DEPENDENTS: Readonly<Record<string, readonly string[]>>
   labels: ['transaction_labels', 'budget_labels', 'merchant_preference_revision_labels'],
   merchant_preference_revisions: ['merchant_preference_revision_labels'],
   recurring_series: ['recurring_marks', 'recurring_links'],
-  saved_filters: ['tax_mappings'],
+  saved_filters: ['activity_cards', 'tax_mappings'],
   transactions: ['transaction_labels', 'sms_messages', 'sms_reversal_links'],
 }
 
