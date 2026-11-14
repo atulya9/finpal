@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SCHEMA_SQL } from '../db/schema'
 import { loadTransactions, loadTransactionsMatching } from '../db/transactions'
-import { buildFilterSql, emptyFilter, matchesFilter, type Filter } from './index'
+import { UNCATEGORIZED_ID, buildFilterSql, emptyFilter, matchesFilter, type Filter } from './index'
 
 const state = vi.hoisted(() => ({ db: null as unknown }))
 vi.mock('../db/client', () => ({ getDb: async () => state.db }))
@@ -612,6 +612,22 @@ describe('filter SQL parity', () => {
     const food = (await loadTransactions()).find((row) => row.id === 'tx-food')
     expect(food?.category).toBe('Meals')
     expect(food?.categoryId).toBe('cat-food')
+  })
+
+  it('matches rows with no category, alone or beside a category', async () => {
+    const all = await loadTransactions()
+    const ids = (filter: Filter) =>
+      all.filter((row) => matchesFilter(row, filter, now)).map((row) => row.id)
+    const none: Filter = { version: 1, categoryIds: [UNCATEGORIZED_ID] }
+    const mixed: Filter = { version: 1, categoryIds: ['cat-food', UNCATEGORIZED_ID] }
+    expect(ids(none).length).toBeGreaterThan(0)
+    expect(all.filter((row) => ids(none).includes(row.id)).every((row) => !row.categoryId)).toBe(
+      true,
+    )
+    expect(ids(mixed)).toEqual(expect.arrayContaining(['tx-food', ...ids(none)]))
+    await expectParity(none, ids(none))
+    await expectParity(mixed, ids(mixed))
+    expect(buildFilterSql(mixed, now).params).not.toContain(UNCATEGORIZED_ID)
   })
 
   it('binds values and uses the requested alias', () => {

@@ -5,6 +5,7 @@ import { AccountEditorScreen } from './screens/AccountEditorScreen'
 import { AccountsScreen } from './screens/AccountsScreen'
 import { BackupScreen } from './screens/BackupScreen'
 import { BudgetEditorScreen } from './screens/BudgetEditorScreen'
+import { ActivityCardsScreen } from './screens/ActivityCardsScreen'
 import { BudgetsScreen } from './screens/BudgetsScreen'
 import { CategoriesScreen } from './screens/CategoriesScreen'
 import { CategoryEditorScreen } from './screens/CategoryEditorScreen'
@@ -16,6 +17,7 @@ import { RecurringScreen } from './screens/RecurringScreen'
 import { RecurringSeriesScreen } from './screens/RecurringSeriesScreen'
 import { ShortcutsScreen } from './screens/ShortcutsScreen'
 import { SmsRulesScreen } from './screens/SmsRulesScreen'
+import { ListsScreen } from './screens/ListsScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import { ToursScreen } from './screens/ToursScreen'
 import type { SettingsStackParamList } from './navigation'
@@ -120,6 +122,22 @@ export function SettingsStack({ onStartupViewChange }: { onStartupViewChange?: (
             }
           />
         )}
+      </Stack.Screen>
+      <Stack.Screen name="Lists">
+        {({ navigation }) => (
+          <ListsScreen
+            onBack={() => navigation.goBack()}
+            onOpen={(list) =>
+              navigation.getParent()?.navigate('Activity', {
+                screen: 'ActivityHome',
+                params: { list: { id: list.id } },
+              })
+            }
+          />
+        )}
+      </Stack.Screen>
+      <Stack.Screen name="ActivityCards">
+        {({ navigation }) => <ActivityCardsScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
       <Stack.Screen name="Labels">
         {({ navigation }) => <LabelsScreen onBack={() => navigation.goBack()} />}

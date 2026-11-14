@@ -14,6 +14,7 @@ import {
   MIGRATION_29_SQL,
   MIGRATION_30_SQL,
   MIGRATION_31_SQL,
+  MIGRATION_32_SQL,
   SCHEMA_SQL,
   SCHEMA_VERSION,
   SEED_CASH_ACCOUNT,
@@ -282,6 +283,11 @@ async function migrationV31(db: SQLiteDatabase): Promise<void> {
   )
 }
 
+/** v32: Activity's card layout. */
+async function migrationV32(db: SQLiteDatabase): Promise<void> {
+  await db.execAsync(MIGRATION_32_SQL)
+}
+
 /**
  * Ordered schema changes after the v20 baseline. MIGRATIONS[i] upgrades
  * user_version BASELINE_SCHEMA_VERSION + i to BASELINE_SCHEMA_VERSION + i + 1.
@@ -299,6 +305,7 @@ export const MIGRATIONS: readonly Migration[] = [
   migrationV29,
   migrationV30,
   migrationV31,
+  migrationV32,
 ]
 
 export type SchemaErrorCode = 'pre-release' | 'too-new' | 'migration-failed'

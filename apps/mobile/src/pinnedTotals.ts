@@ -10,6 +10,19 @@ export function pinnedBudget(
 }
 
 /**
+ * The budget whose progress stays in view while the list scrolls: the one
+ * Activity is filtered to, else the first shown when the budgets card is
+ * pinned (#115). Only one row fits the bar.
+ */
+export function barBudget(
+  budgetIds: readonly string[],
+  active: readonly BudgetProgress[],
+  budgetsCardPinned: boolean,
+): BudgetProgress | null {
+  return pinnedBudget(budgetIds, active) ?? (budgetsCardPinned ? (active[0] ?? null) : null)
+}
+
+/**
  * Identity of the mounted list. Changes on every range or preset change, so a
  * new range always mounts a fresh list. Used as the page key and as the key of
  * the remembered scroll offsets.

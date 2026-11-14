@@ -21,6 +21,7 @@ import {
   transactionMatchesBudget,
   transactionMatchesFilters,
   filtersForHistoryFacet,
+  historyFacetResolves,
   filtersForOpenInActivity,
   clearedFilters,
   historyFacetForRow,
@@ -29,7 +30,7 @@ import {
 } from './activityFilters'
 import { UNKNOWN_CATEGORY } from './monthSummary'
 import type { BudgetRecord } from './db/budgets'
-import type { Filter } from './filter'
+import { UNCATEGORIZED_ID, type Filter } from './filter'
 import type { ManualTransaction } from './types'
 
 const now = new Date(2026, 7, 15, 14, 0, 0)
@@ -516,6 +517,7 @@ describe('historyFacetForRow', () => {
     ],
     accounts: [{ id: 'acct-hdfc' }],
   }
+  const sharedCatalogs = catalogs
 
   it('resolves a category by trimmed case-insensitive name', () => {
     expect(historyFacetForRow({ kind: 'category', name: '  food ' }, catalogs)).toEqual({
@@ -553,10 +555,21 @@ describe('historyFacetForRow', () => {
     })
   })
 
-  it('does not make the Unknown category pressable', () => {
-    expect(historyFacetForRow({ kind: 'category', name: UNKNOWN_CATEGORY }, catalogs)).toBeNull()
-    expect(historyFacetForRow({ kind: 'category', name: ' unknown ' }, catalogs)).toBeNull()
-    expect(historyFacetForRow({ kind: 'category', name: 'UNKNOWN' }, catalogs)).toBeNull()
+  it('opens the Unknown category as the rows with no category', () => {
+    const none = { kind: 'category', id: UNCATEGORIZED_ID }
+    // The shared fixture has a catalog "Unknown"; drop it so the row is only no-category spend.
+    const catalogs: HistoryFacetCatalogs = {
+      ...sharedCatalogs,
+      categories: sharedCatalogs.categories.filter((item) => item.id !== 'cat-unknown'),
+    }
+    expect(historyFacetForRow({ kind: 'category', name: UNKNOWN_CATEGORY }, catalogs)).toEqual(none)
+    expect(historyFacetForRow({ kind: 'category', name: ' unknown ' }, catalogs)).toEqual(none)
+    expect(historyFacetForRow({ kind: 'category', name: 'UNKNOWN' }, catalogs)).toEqual(none)
+    expect(historyFacetResolves({ kind: 'category', id: UNCATEGORIZED_ID }, catalogs)).toBe(true)
+    expect(
+      filtersForHistoryFacet(defaultFilters(), { kind: 'category', id: UNCATEGORIZED_ID }, catalogs)
+        .filter.categoryIds,
+    ).toEqual([UNCATEGORIZED_ID])
   })
 
   it('still resolves a label named Unknown', () => {
@@ -590,6 +603,10 @@ describe('pruneMissingIds', () => {
     expect(pruned.filter.labelIds).toEqual(['x'])
     expect(pruneMissingIds(pruned, new Set(['a']), new Set(['x']))).toBe(pruned)
     expect(pruneMissingIds(base, new Set(), new Set())).toBe(base)
+    const none = { ...base, filter: { ...base.filter, categoryIds: [UNCATEGORIZED_ID, 'gone'] } }
+    expect(pruneMissingIds(none, new Set(), new Set()).filter.categoryIds).toEqual([
+      UNCATEGORIZED_ID,
+    ])
   })
 })
 
@@ -648,5 +665,16 @@ describe('clearedFilters', () => {
       filter: { ...range.filter, date: { preset: 'year' }, categoryIds: ['c'] },
     }
     expect(clearedFilters(custom).filter.date).toEqual({ preset: 'year' })
+  })
+})
+
+describe('Unknown history row beside a catalog Unknown', () => {
+  it('stays a plain row, since it also sums that category', () => {
+    const withUnknown = {
+      categories: [{ id: 'cat-unknown', name: 'Unknown' }],
+      labels: [],
+      accounts: [],
+    }
+    expect(historyFacetForRow({ kind: 'category', name: UNKNOWN_CATEGORY }, withUnknown)).toBeNull()
   })
 })

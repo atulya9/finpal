@@ -1,6 +1,7 @@
 import type { BudgetRecord } from './db/budgets'
 import {
   FILTER_VERSION,
+  UNCATEGORIZED_ID,
   addLocalDays,
   budgetFilter,
   matchesFilter,
@@ -68,8 +69,8 @@ function sameFacetName(a: string, b: string): boolean {
 /**
  * Catalog facet for one history-month row, or null when it cannot be a real filter.
  * Category and label match a catalog name (trim, case-insensitive); the first hit wins.
- * The synthetic Unknown category is never pressable: Filter has no uncategorized choice,
- * and that row also absorbs a catalog category of the same name.
+ * The synthetic Unknown category opens the rows with no category (`UNCATEGORIZED_ID`),
+ * unless a catalog category is also named Unknown (that row sums both).
  * An account is pressable only when its id is still in the catalog.
  */
 export function historyFacetForRow(
@@ -80,7 +81,12 @@ export function historyFacetForRow(
     if (!row.id || !catalogs.accounts.some((account) => account.id === row.id)) return null
     return { kind: 'account', id: row.id }
   }
-  if (row.kind === 'category' && sameFacetName(row.name, UNKNOWN_CATEGORY)) return null
+  if (row.kind === 'category' && sameFacetName(row.name, UNKNOWN_CATEGORY)) {
+    // That row also sums a catalog category of the same name, which
+    // Uncategorized would leave out, so it stays a plain row then.
+    if (catalogs.categories.some((item) => sameFacetName(item.name, UNKNOWN_CATEGORY))) return null
+    return { kind: 'category', id: UNCATEGORIZED_ID }
+  }
   const name = row.name.trim()
   if (!name) return null
   const rows = row.kind === 'category' ? catalogs.categories : catalogs.labels
@@ -126,8 +132,9 @@ export function clearedFilters(filters: ActivityFilters): ActivityFilters {
   }
 }
 
-/** The facet's id is still in its catalog (not deleted or merged away). */
+/** The facet's id is still in its catalog (not deleted or merged away). No category always resolves. */
 export function historyFacetResolves(facet: HistoryFacet, catalogs: HistoryFacetCatalogs): boolean {
+  if (facet.kind === 'category' && facet.id === UNCATEGORIZED_ID) return true
   const rows =
     facet.kind === 'category'
       ? catalogs.categories
@@ -365,7 +372,7 @@ export function pruneMissingIds(
   labelIds: ReadonlySet<string>,
 ): ActivityFilters {
   const { categoryIds: cats, labelIds: labels } = filters.filter
-  const keptCats = cats?.filter((id) => categoryIds.has(id))
+  const keptCats = cats?.filter((id) => id === UNCATEGORIZED_ID || categoryIds.has(id))
   const keptLabels = labels?.filter((id) => labelIds.has(id))
   if (keptCats?.length === cats?.length && keptLabels?.length === labels?.length) return filters
   return {

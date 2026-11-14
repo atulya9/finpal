@@ -5,6 +5,12 @@ import type { TxPurpose } from '../types'
 export const FILTER_VERSION = 1
 
 /**
+ * In `categoryIds`, stands for rows with no category. Not a catalog id (those
+ * are `cat:<key>` or random), so it is never deleted, merged or renamed.
+ */
+export const UNCATEGORIZED_ID = '~uncategorized'
+
+/**
  * Relative presets resolve against "now" every time; custom stores fixed local days.
  * `taxYear` is a fixed Indian tax year, 1 Apr–31 Mar local (`year: '2026-27'`).
  */
@@ -37,7 +43,7 @@ export type Filter = {
   kinds?: TxPurpose[]
   /** The row's own account; a transfer also matches its other side. A stray counterparty on spend or income is ignored. */
   accountIds?: string[]
-  /** Stable category ids. A rename does not change a stored filter. */
+  /** Stable category ids. A rename does not change a stored filter. `UNCATEGORIZED_ID` matches rows with none. */
   categoryIds?: string[]
   /** Any label on the row matches any of these ids. */
   labelIds?: string[]
