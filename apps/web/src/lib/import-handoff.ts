@@ -2,7 +2,6 @@ import {
   HandoffError,
   MAX_HANDOFF_FILE_BYTES,
   conceptsForTaxYear,
-  inspectHandoffFile,
   isAct1961Section,
   openHandoffFile,
   sectionRef,
@@ -18,17 +17,10 @@ import {
 
 export const IMPORT_PATH = '/import'
 
-/** Reads a picked or dropped file as bytes, refusing anything over the size limit first. */
-export async function readPickedFile(file: Blob): Promise<Uint8Array> {
+/** Reads a picked or dropped file, refusing anything over the size limit before reading it. */
+export async function readHandoffFile(file: Blob): Promise<HandoffPayload> {
   if (file.size > MAX_HANDOFF_FILE_BYTES) throw new HandoffError('too-large', 'picked file')
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  // Checks magic, header and version now, so a wrong or newer file fails before the code step.
-  inspectHandoffFile(bytes)
-  return bytes
-}
-
-export function decryptHandoff(bytes: Uint8Array, code: string): Promise<HandoffPayload> {
-  return openHandoffFile({ file: bytes, code })
+  return openHandoffFile(new Uint8Array(await file.arrayBuffer()))
 }
 
 /** The message to show for any failure; unexpected errors get a generic line. */

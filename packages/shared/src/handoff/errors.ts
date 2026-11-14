@@ -5,11 +5,9 @@ export type HandoffErrorCode =
   | 'too-large'
   /** Made by a newer Finpal app than this code understands. */
   | 'newer-version'
-  /** The code is not six digits. */
-  | 'invalid-code'
-  /** Wrong code, or the file was changed or damaged. AES-GCM cannot tell these apart. */
-  | 'wrong-code-or-damaged'
-  /** Decrypted fine, but the data inside does not match the format. */
+  /** Cut short or corrupted (gzip's checksum fails). */
+  | 'damaged'
+  /** Read fine, but the data inside does not match the format. */
   | 'invalid-payload'
 
 export const HANDOFF_ERROR_MESSAGES: Record<HandoffErrorCode, string> = {
@@ -18,9 +16,7 @@ export const HANDOFF_ERROR_MESSAGES: Record<HandoffErrorCode, string> = {
   'too-large': 'This file is larger than Finpal handoff files can be.',
   'newer-version':
     'This file was made by a newer version of the Finpal app than this page understands. Reload the page to get the latest version, then try again.',
-  'invalid-code': 'Enter the 6-digit code the app showed when it made this file.',
-  'wrong-code-or-damaged':
-    'That code does not open this file. Check the 6-digit code from the app, or export a new file.',
+  damaged: 'This file is damaged or incomplete. Export a new file from the app.',
   'invalid-payload':
     'This file opened, but the data inside is not valid. Export a new file from the app.',
 }

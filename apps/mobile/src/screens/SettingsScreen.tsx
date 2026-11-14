@@ -466,7 +466,7 @@ export function SettingsScreen({ onStartupViewChange }: Props) {
             />
             <ListRow
               title="Send to finpal.site"
-              subtitle="Tax totals as a locked file for the website's calculators"
+              subtitle="Tax totals as a file for the website's calculators"
               onPress={() => navigation.navigate('Handoff')}
               accessibilityLabel="Send to finpal.site"
             />

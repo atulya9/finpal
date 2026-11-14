@@ -1,8 +1,7 @@
 import { gzipSync } from 'fflate'
 import { describe, expect, it } from 'vitest'
-import { decodeBase64, decodeUtf8, encodeBase64, encodeUtf8 } from './bytes'
+import { crc32, decodeUtf8, encodeUtf8 } from './bytes'
 import {
-  DEFAULT_HANDOFF_KDF,
   HANDOFF_FILE_EXTENSION,
   HandoffError,
   HANDOFF_LIMITS,
@@ -10,26 +9,13 @@ import {
   MAX_HANDOFF_FILE_BYTES,
   buildHandoffPayload,
   createHandoffFile,
-  generateHandoffCode,
   handoffFileName,
-  inspectHandoffFile,
-  normalizeHandoffCode,
   openHandoffFile,
   parseHandoffPayload,
   sanitizeHandoffText,
   type BuildHandoffInput,
   type HandoffErrorCode,
 } from './index'
-import { gcm } from '@noble/ciphers/aes.js'
-import { scrypt } from '@noble/hashes/scrypt.js'
-
-/** Fast KDF for tests; the minimum the reader accepts. */
-const FAST_KDF = { N: 2 ** 10, r: 8, p: 1 }
-
-function counterRandom(seed = 1): (n: number) => Uint8Array {
-  let next = seed
-  return (n) => Uint8Array.from({ length: n }, () => (next = (next * 73 + 41) % 256))
-}
 
 /**
  * A v1 payload exactly as the first app release writes it. Frozen: never edit. Every
@@ -99,22 +85,28 @@ const FROZEN_V1 = {
 }
 
 /**
- * `FROZEN_V1` encrypted with code 042917 by the first release's writer (N = 2^10 so the
- * test is fast). Frozen: if this stops opening, the file format broke.
+ * `FROZEN_V1` as the first release's writer stores it, in hex. Frozen: if this stops
+ * opening, the file format broke.
  */
-const FROZEN_V1_FILE_BASE64 = [
-  'RklOUEFMSE8AAACYeyJmb3JtYXQiOjEsImFwcCI6ImZpbnBhbC1oYW5kb2ZmIiwia2RmIjp7Im5hbWUiOiJzY3J5cH',
-  'QiLCJOIjoxMDI0LCJyIjo4LCJwIjoxLCJka0xlbiI6MzJ9LCJzYWx0IjoicGdPYTN5NmJZamMyczZvUHZrdHladz09',
-  'Iiwibm9uY2UiOiJ4bU82UDA3N2dwZFdFOHB2In1UyWzhOUMZ3Ls9kU9qbIucW/VnyMtkAFbZSbg8pESkpbqRjx1H7d',
-  'q1GsOXmRtIdfNCofYmSr+2unCp4p0zeagodnEPsqPBaO3QGT5+matBwm1fkPRKOzaP/LsDFghB+Gi07LOHrSNi8cYn',
-  'nCchnYS5+IQF8TEOo1UhFxa8z68IHlVXEeDGce4PEVvlnJSUkuJ+MNJkiydxC7T4qoOPsvrDtNjSIrREfNpHd2JMGP',
-  'Ma02u4qCHBQoSAR4VMFCEa/qy0I14FaNrzTaEnyBPyWxLBAQi6CNVCTC6kNeaouWPkFjCzEXu5D3TR2yJ0P5yVj8tQ',
-  'NcYcyK9uxar1UWdDi8Q0ZYenvTg2+txOcSB2QVbEvxNHN3aHU3/T6XBd8ZLlMlij4e8jCD2UngZFR7GEuZjLJ8PNqU',
-  'te5l8OEWuFk2ddzSlVXb+7FBJFn+5v7y8ZIopXYRGYen60MFxI9IpU8D3S+RDvBg1wLMCiYl3cKB6g4Tehzvpyfb08',
-  'tcuDW0XkLNW5k4eeG7hHNdMv/bB1T7mc+0tH5N8UnXgSZSLBDmppntWn3zc+u0je3tok4m4+fo7T523wlGnhTwWOh4',
-  '7CI+vtYZ7ru4wKiDbdvd8Lek8FHy76bmIEmC6g3vfZLiMoXeoBLNea9MToXzuaToStRLW053G74wvttV46qW5Gteqz',
-  'er6Kk0nPlFevcaTJ39OX',
+const FROZEN_V1_FILE_HEX = [
+  '46494e50414c484f000000237b22666f726d6174223a312c22617070223a2266696e70616c2d68616e646f66',
+  '66227d1f8b08000000000002039d53616bdb3010fd2b419f63233b4ddbf85b9751161823d031d8463e28d225',
+  '16b32523c9a125e4bfef4e6e9cda84b136e4d3ddd3bb77ef9d8fecc08a6ccaa40311403d0456b09ce7b74996',
+  '25d9fc7bc68b192f384f39e7bfd89489a66105be01e7b53588e5e95dcab1e16509b5f871aee78bd39405f1fc',
+  '13843b33e67788d34656ad02ac05278c173220de63a37176a72b6c1c99d8c3276114625aa3c0dd127f231c98',
+  'e01ffa96450db15343709615c1b530650ef6ba869509082650a5180a91d648688267c5ef23d3f45a816ae3e8',
+  '549b03f850133991e18280808e2dd820aab5d01e656573b4007f84316d5feeab6fd659da96a6e783e24ad178',
+  '16329c1272b639f37cb381dc58af1f273b67eb492861b2c567b244e5af6ae119ea26aa2d9d48c8887f4a9d5d',
+  '557a5523267f45e38c6dfad91898ad2155faa01518045c26ef44e547a3ff6be8b0d80ddd9cd091c149f45945',
+  'cb145ee7f990f83ce137748c35f18d8350da41a488316f3579f547c79bf10d6e104fc6c952c40bf9ba5a6241',
+  '22fbdeba172cac8c6fc97ea00152768ad997cf8fcbc9933868b327072ab1852a7a75cf976fccc26047521749',
+  '4647fa41a917e2d99818ffe4cb80b80ffe9d1ee017555947d5cb62f1ca622ab535a1ac5e9ee2434a25167a21',
+  '9444247d1571d3ad47d287c0f908b8b8ef809bd35fee9667a385040000',
 ].join('')
+
+function fromHex(hex: string): Uint8Array {
+  return Uint8Array.from(hex.match(/../g) ?? [], (byte) => parseInt(byte, 16))
+}
 
 function totalsInput(): BuildHandoffInput {
   return {
@@ -144,17 +136,6 @@ function clone<T>(value: T): T {
 function codeOf(fn: () => unknown): HandoffErrorCode | 'none' | 'other' {
   try {
     fn()
-    return 'none'
-  } catch (error) {
-    return error instanceof HandoffError ? error.code : 'other'
-  }
-}
-
-async function asyncCodeOf(
-  promise: Promise<unknown>,
-): Promise<HandoffErrorCode | 'none' | 'other'> {
-  try {
-    await promise
     return 'none'
   } catch (error) {
     return error instanceof HandoffError ? error.code : 'other'
@@ -282,206 +263,88 @@ describe('sanitizeHandoffText', () => {
   })
 })
 
-describe('handoff code', () => {
-  it('generates six digits, keeping leading zeros', () => {
-    expect(generateHandoffCode(() => Uint8Array.from([0, 0, 0, 7]))).toBe('000007')
-    const random = counterRandom(9)
-    for (let i = 0; i < 200; i++) expect(generateHandoffCode(random)).toMatch(/^\d{6}$/)
-  })
-
-  it('rejects biased draws and retries', () => {
-    const draws = [Uint8Array.from([255, 255, 255, 255]), Uint8Array.from([0, 0, 0, 42])]
-    expect(generateHandoffCode(() => draws.shift()!)).toBe('000042')
-  })
-
-  it('throws when randomness is broken', () => {
-    expect(() => generateHandoffCode(() => new Uint8Array(0))).toThrow()
-  })
-
-  it('normalizes spaces and dashes', () => {
-    expect(normalizeHandoffCode(' 123 456 ')).toBe('123456')
-    expect(normalizeHandoffCode('123-456')).toBe('123456')
-    expect(normalizeHandoffCode('12345')).toBeNull()
-    expect(normalizeHandoffCode('12345a')).toBeNull()
-    expect(normalizeHandoffCode('١٢٣٤٥٦')).toBeNull()
-  })
-})
-
 describe('handoff file', () => {
-  async function makeFile(code = '123456', payload = buildHandoffPayload(totalsInput())) {
-    return createHandoffFile({ payload, code, randomBytes: counterRandom(), kdf: FAST_KDF })
+  function makeFile(payload = buildHandoffPayload(totalsInput())): Uint8Array {
+    return createHandoffFile(payload)
   }
 
-  it('round-trips a payload with the right code', async () => {
-    const payload = parseHandoffPayload(clone(FROZEN_V1))
-    const file = await createHandoffFile({
-      payload,
-      code: '042917',
-      randomBytes: counterRandom(3),
-      kdf: FAST_KDF,
-    })
-    expect(await openHandoffFile({ file, code: '042 917' })).toEqual(payload)
-  })
-
-  it('opens the frozen v1 file', async () => {
-    const base64 = FROZEN_V1_FILE_BASE64
-    const file = decodeBase64(
-      base64,
-      (base64.length / 4) * 3 - (base64.match(/=+$/)?.[0].length ?? 0),
-    )!
-    expect(await openHandoffFile({ file, code: '042917' })).toEqual(FROZEN_V1)
-  })
-
-  it('uses the default KDF settings when none are given', async () => {
-    const file = await createHandoffFile({
-      payload: buildHandoffPayload(totalsInput()),
-      code: '000000',
-      randomBytes: counterRandom(),
-    })
-    const headerLength = new DataView(file.buffer).getUint32(8, false)
-    const header = JSON.parse(decodeUtf8(file.subarray(12, 12 + headerLength)))
-    expect(header.kdf).toEqual({ name: 'scrypt', ...DEFAULT_HANDOFF_KDF, dkLen: 32 })
-    expect(header.format).toBe(1)
-    expect(Object.keys(header).sort()).toEqual(['app', 'format', 'kdf', 'nonce', 'salt'])
-  })
-
-  it('does not leak payload text in the file bytes', async () => {
-    const file = await makeFile('123456', parseHandoffPayload(clone(FROZEN_V1)))
-    const asText = Array.from(file, (b) => String.fromCharCode(b)).join('')
-    for (const needle of ['Landlord', 'investments', '2026-27', 'HDFC']) {
-      expect(asText).not.toContain(needle)
-    }
-  })
-
-  it('rejects the wrong code', async () => {
-    const file = await makeFile('123456')
-    expect(await asyncCodeOf(openHandoffFile({ file, code: '123457' }))).toBe(
-      'wrong-code-or-damaged',
-    )
-  })
-
-  it('rejects a code that is not six digits before running the KDF', async () => {
-    const file = await makeFile()
-    expect(await asyncCodeOf(openHandoffFile({ file, code: '12345' }))).toBe('invalid-code')
-    expect(
-      await asyncCodeOf(
-        createHandoffFile({
-          payload: buildHandoffPayload(totalsInput()),
-          code: 'abcdef',
-          randomBytes: counterRandom(),
-        }),
-      ),
-    ).toBe('invalid-code')
-  })
-
-  it('detects a changed header or body', async () => {
-    const file = await makeFile()
-    const body = new Uint8Array(file)
-    body[body.length - 1]! ^= 1
-    expect(await asyncCodeOf(openHandoffFile({ file: body, code: '123456' }))).toBe(
-      'wrong-code-or-damaged',
-    )
-    // Re-encode the header with another (valid) nonce: the AAD no longer matches.
-    const headerLength = new DataView(file.buffer).getUint32(8, false)
-    const header = JSON.parse(decodeUtf8(file.subarray(12, 12 + headerLength)))
-    header.nonce = encodeBase64(new Uint8Array(12))
-    const newHeader = encodeUtf8(JSON.stringify(header))
-    const swapped = new Uint8Array(12 + newHeader.length + file.length - 12 - headerLength)
-    swapped.set(file.subarray(0, 12))
-    new DataView(swapped.buffer).setUint32(8, newHeader.length, false)
-    swapped.set(newHeader, 12)
-    swapped.set(file.subarray(12 + headerLength), 12 + newHeader.length)
-    expect(await asyncCodeOf(openHandoffFile({ file: swapped, code: '123456' }))).toBe(
-      'wrong-code-or-damaged',
-    )
-  })
-
-  it('rejects files that are not handoffs', async () => {
-    expect(codeOf(() => inspectHandoffFile(new Uint8Array(0)))).toBe('not-a-handoff')
-    expect(codeOf(() => inspectHandoffFile(encodeUtf8('{"v":1}')))).toBe('not-a-handoff')
-    // A Finpal backup has a different magic.
-    expect(codeOf(() => inspectHandoffFile(encodeUtf8('FINPALBK\0\0\0\x02{}')))).toBe(
-      'not-a-handoff',
-    )
-    const file = await makeFile()
-    expect(codeOf(() => inspectHandoffFile(file.subarray(0, 20)))).toBe('not-a-handoff')
-    expect(inspectHandoffFile(file)).toEqual({ format: 1 })
-  })
-
-  function withHeader(file: Uint8Array, edit: (header: Record<string, any>) => void): Uint8Array {
-    const headerLength = new DataView(file.buffer).getUint32(8, false)
-    const header = JSON.parse(decodeUtf8(file.subarray(12, 12 + headerLength)))
-    edit(header)
-    const bytes = encodeUtf8(JSON.stringify(header))
-    const out = new Uint8Array(12 + bytes.length + file.length - 12 - headerLength)
-    out.set(file.subarray(0, 8))
-    new DataView(out.buffer).setUint32(8, bytes.length, false)
-    out.set(bytes, 12)
-    out.set(file.subarray(12 + headerLength), 12 + bytes.length)
-    return out
+  function headerOf(file: Uint8Array): Record<string, unknown> {
+    const length = new DataView(file.buffer, file.byteOffset).getUint32(8, false)
+    return JSON.parse(decodeUtf8(file.subarray(12, 12 + length)))
   }
 
-  it('rejects newer file formats with a clear message before asking for the code', async () => {
-    const newer = withHeader(await makeFile(), (h) => (h.format = 2))
-    expect(codeOf(() => inspectHandoffFile(newer))).toBe('newer-version')
-  })
-
-  it.each([
-    ['N too large', (h: any) => (h.kdf.N = 2 ** 17)],
-    ['N too small', (h: any) => (h.kdf.N = 2 ** 9)],
-    ['N not a power of two', (h: any) => (h.kdf.N = 3000)],
-    ['other KDF', (h: any) => (h.kdf.name = 'pbkdf2')],
-    ['short salt', (h: any) => (h.salt = 'AAAA')],
-    ['other app', (h: any) => (h.app = 'finpal')],
-  ])('rejects a header with %s', async (_name, edit) => {
-    const file = withHeader(await makeFile(), edit)
-    expect(codeOf(() => inspectHandoffFile(file))).toBe('not-a-handoff')
-  })
-
-  it('rejects oversized files before reading them', () => {
-    const big = new Uint8Array(MAX_HANDOFF_FILE_BYTES + 1)
-    expect(codeOf(() => inspectHandoffFile(big))).toBe('too-large')
-  })
-
-  /** Encrypts arbitrary bytes the way the writer does, to test what the reader does after decrypting. */
-  function sealRaw(plain: Uint8Array, code = '123456'): Uint8Array {
-    const header = {
-      format: 1,
-      app: 'finpal-handoff',
-      kdf: { name: 'scrypt', ...FAST_KDF, dkLen: 32 },
-      salt: encodeBase64(new Uint8Array(16)),
-      nonce: encodeBase64(new Uint8Array(12)),
-    }
+  /** A file with the given header and body, built the way the writer does. */
+  function rawFile(header: unknown, body: Uint8Array): Uint8Array {
     const headerBytes = encodeUtf8(JSON.stringify(header))
-    const aad = new Uint8Array(12 + headerBytes.length)
-    aad.set(encodeUtf8('FINPALHO'))
-    new DataView(aad.buffer).setUint32(8, headerBytes.length, false)
-    aad.set(headerBytes, 12)
-    const key = scrypt(encodeUtf8(code), new Uint8Array(16), { ...FAST_KDF, dkLen: 32 })
-    const body = gcm(key, new Uint8Array(12), aad).encrypt(plain)
-    const file = new Uint8Array(aad.length + body.length)
-    file.set(aad)
-    file.set(body, aad.length)
+    const file = new Uint8Array(12 + headerBytes.length + body.length)
+    file.set(encodeUtf8('FINPALHO'))
+    new DataView(file.buffer).setUint32(8, headerBytes.length, false)
+    file.set(headerBytes, 12)
+    file.set(body, 12 + headerBytes.length)
     return file
   }
 
-  it('stops a decompression bomb at the size limit', async () => {
-    // 40 MiB of zeros gzips to ~40 KiB; the cap is 32 MiB.
-    const bomb = gzipSync(new Uint8Array(40 * 1024 * 1024))
-    expect(await asyncCodeOf(openHandoffFile({ file: sealRaw(bomb), code: '123456' }))).toBe(
+  const HEADER = { format: 1, app: 'finpal-handoff' }
+
+  it('round-trips a payload', () => {
+    const payload = parseHandoffPayload(clone(FROZEN_V1))
+    expect(openHandoffFile(createHandoffFile(payload))).toEqual(payload)
+  })
+
+  it('opens the frozen v1 file', () => {
+    expect(openHandoffFile(fromHex(FROZEN_V1_FILE_HEX))).toEqual(FROZEN_V1)
+  })
+
+  it('writes a minimal header', () => {
+    expect(headerOf(makeFile())).toEqual(HEADER)
+  })
+
+  it('validates the payload before writing', () => {
+    const bad = { ...buildHandoffPayload(totalsInput()), taxYear: 'soon' }
+    expect(codeOf(() => createHandoffFile(bad as never))).toBe('invalid-payload')
+  })
+
+  it('rejects files that are not handoffs', () => {
+    expect(codeOf(() => openHandoffFile(new Uint8Array(0)))).toBe('not-a-handoff')
+    expect(codeOf(() => openHandoffFile(encodeUtf8('{"v":1}')))).toBe('not-a-handoff')
+    // A Finpal backup has a different magic.
+    expect(codeOf(() => openHandoffFile(encodeUtf8('FINPALBK\0\0\0\x02{}')))).toBe('not-a-handoff')
+    expect(codeOf(() => openHandoffFile(makeFile().subarray(0, 14)))).toBe('not-a-handoff')
+    expect(
+      codeOf(() => openHandoffFile(rawFile({ ...HEADER, app: 'finpal' }, new Uint8Array()))),
+    ).toBe('not-a-handoff')
+  })
+
+  it('rejects newer file formats with a clear message', () => {
+    const newer = rawFile({ ...HEADER, format: 2 }, new Uint8Array())
+    expect(codeOf(() => openHandoffFile(newer))).toBe('newer-version')
+  })
+
+  it('reports a cut-off or corrupted file as damaged', () => {
+    const file = makeFile()
+    expect(codeOf(() => openHandoffFile(file.subarray(0, file.length - 6)))).toBe('damaged')
+    const flipped = new Uint8Array(file)
+    flipped[flipped.length - 1]! ^= 1
+    expect(codeOf(() => openHandoffFile(flipped))).toBe('damaged')
+  })
+
+  it('rejects oversized files before reading them', () => {
+    expect(codeOf(() => openHandoffFile(new Uint8Array(MAX_HANDOFF_FILE_BYTES + 1)))).toBe(
       'too-large',
     )
   })
 
-  it('rejects a well-encrypted body that is not gzip JSON', async () => {
-    const notGzip = sealRaw(encodeUtf8('{"v":1}'))
-    expect(await asyncCodeOf(openHandoffFile({ file: notGzip, code: '123456' }))).toBe(
-      'invalid-payload',
-    )
-    const newer = sealRaw(gzipSync(encodeUtf8(JSON.stringify({ ...FROZEN_V1, v: 2 }))))
-    expect(await asyncCodeOf(openHandoffFile({ file: newer, code: '123456' }))).toBe(
-      'newer-version',
-    )
+  it('stops a decompression bomb at the size limit', () => {
+    // 40 MiB of zeros gzips to ~40 KiB; the cap is 32 MiB.
+    const bomb = rawFile(HEADER, gzipSync(new Uint8Array(40 * 1024 * 1024)))
+    expect(codeOf(() => openHandoffFile(bomb))).toBe('too-large')
+  })
+
+  it('rejects a body that is not JSON, and newer payload versions', () => {
+    const notJson = rawFile(HEADER, gzipSync(encodeUtf8('not json')))
+    expect(codeOf(() => openHandoffFile(notJson))).toBe('invalid-payload')
+    const newer = rawFile(HEADER, gzipSync(encodeUtf8(JSON.stringify({ ...FROZEN_V1, v: 2 }))))
+    expect(codeOf(() => openHandoffFile(newer))).toBe('newer-version')
   })
 
   it('names files by tax year', () => {
@@ -490,6 +353,11 @@ describe('handoff file', () => {
 })
 
 describe('bytes', () => {
+  it('computes gzip CRC-32', () => {
+    expect(crc32(encodeUtf8('123456789'))).toBe(0xcbf43926)
+    expect(crc32(new Uint8Array(0))).toBe(0)
+  })
+
   it('round-trips UTF-8, including emoji and Devanagari', () => {
     const text = 'Rent ₹ किराया 🏠 é'
     expect(decodeUtf8(encodeUtf8(text))).toBe(text)
@@ -498,14 +366,5 @@ describe('bytes', () => {
   it('rejects malformed UTF-8', () => {
     expect(() => decodeUtf8(Uint8Array.from([0xc3]))).toThrow()
     expect(() => decodeUtf8(Uint8Array.from([0xed, 0xa0, 0x80]))).toThrow()
-  })
-
-  it('round-trips canonical base64 only', () => {
-    const bytes = Uint8Array.from([1, 2, 3, 4, 5])
-    const encoded = encodeBase64(bytes)
-    expect(decodeBase64(encoded, 5)).toEqual(bytes)
-    expect(decodeBase64(encoded, 4)).toBeNull()
-    expect(decodeBase64('AQIDBAU=', 5)).toEqual(bytes)
-    expect(decodeBase64('AQIDBAV=', 5)).toBeNull()
   })
 })

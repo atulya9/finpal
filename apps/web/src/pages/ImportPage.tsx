@@ -1,20 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { FileUp, Lock, Trash2 } from 'lucide-react'
-import { HANDOFF_FILE_EXTENSION, normalizeHandoffCode, type HandoffPayload } from '@finpal/shared'
+import { FileUp, Trash2 } from 'lucide-react'
+import { HANDOFF_FILE_EXTENSION, type HandoffPayload } from '@finpal/shared'
 import { ToolPageHeader } from '@/components/tools/ToolPageHeader'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { formatInr } from '@/lib/format'
 import {
-  decryptHandoff,
   diffHandoffs,
   importErrorMessage,
   previewHandoff,
   profileRows,
-  readPickedFile,
+  readHandoffFile,
   taxYearLabel,
   type ImportChange,
 } from '@/lib/import-handoff'
@@ -30,7 +27,6 @@ import { cn } from '@/lib/utils'
 
 type Step =
   | { kind: 'pick' }
-  | { kind: 'code'; name: string; bytes: Uint8Array }
   | {
       kind: 'preview'
       name: string
@@ -69,7 +65,6 @@ function changeLine(change: ImportChange): string {
 
 export function ImportPage() {
   const [step, setStep] = useState<Step>({ kind: 'pick' })
-  const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -87,7 +82,6 @@ export function ImportPage() {
 
   const startOver = useCallback(() => {
     setStep({ kind: 'pick' })
-    setCode('')
     setError(null)
     if (fileInput.current) fileInput.current.value = ''
   }, [])
@@ -95,12 +89,22 @@ export function ImportPage() {
   const takeFile = useCallback(async (file: File | undefined) => {
     if (!file) return
     setError(null)
+    setBusy(true)
     try {
-      const bytes = await readPickedFile(file)
-      setStep({ kind: 'code', name: file.name, bytes })
-      setCode('')
+      const payload = await readHandoffFile(file)
+      const existing = await loadImport(payload.taxYear).catch(() => null)
+      setStep({
+        kind: 'preview',
+        name: file.name,
+        payload,
+        existing,
+        changes: existing ? diffHandoffs(existing.payload, payload) : [],
+      })
     } catch (e) {
       setError(importErrorMessage(e))
+      if (fileInput.current) fileInput.current.value = ''
+    } finally {
+      setBusy(false)
     }
   }, [])
 
@@ -111,31 +115,6 @@ export function ImportPage() {
       void takeFile(event.dataTransfer.files[0])
     },
     [takeFile],
-  )
-
-  const onUnlock = useCallback(
-    async (event: FormEvent) => {
-      event.preventDefault()
-      if (step.kind !== 'code' || busy) return
-      setError(null)
-      setBusy(true)
-      try {
-        const payload = await decryptHandoff(step.bytes, code)
-        const existing = await loadImport(payload.taxYear).catch(() => null)
-        setStep({
-          kind: 'preview',
-          name: step.name,
-          payload,
-          existing,
-          changes: existing ? diffHandoffs(existing.payload, payload) : [],
-        })
-      } catch (e) {
-        setError(importErrorMessage(e))
-      } finally {
-        setBusy(false)
-      }
-    },
-    [busy, code, step],
   )
 
   const onConfirm = useCallback(async () => {
@@ -167,13 +146,11 @@ export function ImportPage() {
     }
   }, [confirmDelete, refreshStored, startOver, step.kind])
 
-  const codeReady = normalizeHandoffCode(code) !== null
-
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <ToolPageHeader
         title="Import from the app"
-        description="Bring tax totals from the Finpal app into this browser. The file is opened here with its code and is never uploaded."
+        description="Bring tax totals from the Finpal app into this browser. The file is read here and never uploaded."
       />
 
       {error ? (
@@ -222,43 +199,6 @@ export function ImportPage() {
               className="sr-only"
               onChange={(event) => void takeFile(event.target.files?.[0])}
             />
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {step.kind === 'code' ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>2. Enter the code</CardTitle>
-            <CardDescription>
-              The app showed a 6-digit code when it made{' '}
-              <span className="font-medium text-foreground">{step.name}</span>.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={(event) => void onUnlock(event)} className="flex flex-col gap-3">
-              <Label htmlFor="handoff-code">Code</Label>
-              <Input
-                id="handoff-code"
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                inputMode="numeric"
-                autoComplete="off"
-                maxLength={9}
-                placeholder="123 456"
-                className="max-w-40 font-mono text-lg tracking-widest"
-                autoFocus
-              />
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit" disabled={!codeReady || busy} className="gap-1.5">
-                  <Lock className="size-3.5" />
-                  {busy ? 'Opening…' : 'Open file'}
-                </Button>
-                <Button type="button" variant="ghost" onClick={startOver} disabled={busy}>
-                  Choose another file
-                </Button>
-              </div>
-            </form>
           </CardContent>
         </Card>
       ) : null}
@@ -370,7 +310,7 @@ function Preview({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>3. Check and import</CardTitle>
+        <CardTitle>2. Check and import</CardTitle>
         <CardDescription>
           Tax year {taxYearLabel(preview.taxYear)} · made on {dateTime(preview.createdAt)} ·{' '}
           {preview.include === 'transactions'

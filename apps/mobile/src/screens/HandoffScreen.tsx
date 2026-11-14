@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from 'react-native'
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Ionicons } from '@expo/vector-icons'
 import {
@@ -52,11 +44,6 @@ function yearLabel(year: TaxYear): string {
   return year.replace('-', '–')
 }
 
-/** `042917` → `042 917`, easier to read out and type. */
-function spacedCode(code: string): string {
-  return `${code.slice(0, 3)} ${code.slice(3)}`
-}
-
 /** The current tax year, and the previous one while it still has a concept list. */
 function exportYears(now: Date): TaxYear[] {
   const current = taxYearOfDate(now)
@@ -72,7 +59,6 @@ export function HandoffScreen({ onBack }: Props) {
   const [include, setInclude] = useState<HandoffInclude>(DEFAULT_HANDOFF_OPTIONS.include)
   const [monthlySpend, setMonthlySpend] = useState(DEFAULT_HANDOFF_OPTIONS.monthlySpend)
   const [busy, setBusy] = useState<'export' | 'share' | null>(null)
-  const [progress, setProgress] = useState(0)
   const [result, setResult] = useState<HandoffExport | null>(null)
 
   useAndroidBackPress(
@@ -82,7 +68,7 @@ export function HandoffScreen({ onBack }: Props) {
     }, [onBack]),
   )
 
-  // A file from an earlier visit has no code on screen any more, so it is no use: remove it.
+  // Don't leave a copy of the file in the app's cache once the screen is closed.
   useEffect(() => {
     cleanupHandoffFiles()
     return cleanupHandoffFiles
@@ -96,13 +82,11 @@ export function HandoffScreen({ onBack }: Props) {
   const onExport = useCallback(async () => {
     if (busy) return
     setBusy('export')
-    setProgress(0)
     try {
-      const exported = await exportHandoffFile(
-        taxYear,
-        { include, monthlySpend: include === 'transactions' && monthlySpend },
-        setProgress,
-      )
+      const exported = await exportHandoffFile(taxYear, {
+        include,
+        monthlySpend: include === 'transactions' && monthlySpend,
+      })
       setResult(exported)
     } catch {
       toast.show({ message: 'Could not make the file. Try again.', durationMs: 3000 })
@@ -133,25 +117,11 @@ export function HandoffScreen({ onBack }: Props) {
       <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
         <Text style={styles.lead}>
           Make a file for the import page on finpal.site, then open it there on a computer. The file
-          is locked with a 6-digit code and never passes through a server.
+          goes only where you send it; it never passes through a Finpal server.
         </Text>
 
         {result ? (
           <>
-            <Card style={styles.block}>
-              <Text style={styles.cardTitle}>Your code</Text>
-              <Text
-                style={styles.code}
-                selectable
-                accessibilityLabel={`Code ${result.code.split('').join(' ')}`}
-              >
-                {spacedCode(result.code)}
-              </Text>
-              <Text style={styles.cardBody}>
-                Enter it on finpal.site/import with the file. It is shown only now; make a new file
-                if you lose it.
-              </Text>
-            </Card>
             <Card style={styles.block}>
               <Text style={styles.cardTitle}>{result.name}</Text>
               <Text style={styles.cardBody}>
@@ -171,8 +141,8 @@ export function HandoffScreen({ onBack }: Props) {
             <View style={styles.warning} accessibilityRole="text">
               <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
               <Text style={styles.warningText}>
-                After importing, delete the file from wherever you sent or saved it. Anyone with the
-                file and the code can read it, and a 6-digit code can be guessed with enough effort.
+                The file is not locked: anyone with a copy can read it. After importing, delete it
+                from wherever you sent or saved it.
               </Text>
             </View>
             <Button
@@ -262,12 +232,6 @@ export function HandoffScreen({ onBack }: Props) {
               disabled={busy !== null}
               style={styles.action}
             />
-            {busy === 'export' ? (
-              <View style={styles.progress} accessibilityLiveRegion="polite">
-                <ActivityIndicator color={colors.primary} />
-                <Text style={styles.note}>Locking the file… {Math.round(progress * 100)}%</Text>
-              </View>
-            ) : null}
           </>
         )}
       </ScrollView>
@@ -311,22 +275,8 @@ function makeStyles(colors: ThemeColors) {
     cardTitle: { fontSize: font.body, fontWeight: '600', color: colors.text },
     cardBody: { fontSize: font.small, lineHeight: 20, color: colors.textMuted },
     note: { fontSize: font.small, lineHeight: 20, color: colors.textMuted },
-    code: {
-      fontSize: font.hero,
-      fontWeight: '700',
-      letterSpacing: 4,
-      color: colors.text,
-      fontVariant: ['tabular-nums'],
-    },
     action: { marginTop: space.lg },
     again: { marginTop: space.md, alignSelf: 'center' },
-    progress: {
-      marginTop: space.md,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: space.sm,
-    },
     warning: {
       marginTop: space.lg,
       flexDirection: 'row',

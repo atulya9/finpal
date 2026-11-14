@@ -10,7 +10,7 @@ export const PRIVACY_SECTIONS = [
     paragraphs: [
       'The calculators run in your browser. Calculator inputs are not uploaded to Finpal. Saved inputs, appearance preferences, and a short-lived handoff when you send numbers from one tool to another use localStorage in that browser on that device; the calculators also work when browser storage is unavailable.',
       'Cloudflare hosts the website and may keep standard server request logs when your browser requests pages and assets. These requests do not include your calculator inputs.',
-      'Import from app reads a .finpal-handoff file that you export from the Finpal app. The file is opened with its 6-digit code inside your browser and is never uploaded. If you confirm the import, the data (tax totals, your tax profile, and any transactions you chose to include) is stored in IndexedDB in this browser on this device only. It stays there until you use “Delete imported data” on the import page or clear this site’s data in your browser.',
+      'Import from app reads a .finpal-handoff file that you export from the Finpal app. The file is read inside your browser and is never uploaded. It is not encrypted, so anyone with a copy can read it; delete it from wherever you sent or saved it after importing. If you confirm the import, the data (tax totals, your tax profile, and any transactions you chose to include) is stored in IndexedDB in this browser on this device only. It stays there until you use “Delete imported data” on the import page or clear this site’s data in your browser.',
     ],
   },
   {

@@ -268,15 +268,8 @@ describe('monthlySpendFor', () => {
 })
 
 describe('file round trip', () => {
-  it('app payload → .finpal-handoff file → website parse', async () => {
+  it('app payload → .finpal-handoff file → website parse', () => {
     const payload = build({ include: 'transactions', monthlySpend: true })
-    let seed = 5
-    const file = await createHandoffFile({
-      payload,
-      code: '314159',
-      randomBytes: (n) => Uint8Array.from({ length: n }, () => (seed = (seed * 97 + 13) % 256)),
-      kdf: { N: 2 ** 10, r: 8, p: 1 },
-    })
-    expect(await openHandoffFile({ file, code: '314159' })).toEqual(payload)
+    expect(openHandoffFile(createHandoffFile(payload))).toEqual(payload)
   })
 })

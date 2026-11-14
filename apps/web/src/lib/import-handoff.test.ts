@@ -9,17 +9,14 @@ import {
 } from '@finpal/shared'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  decryptHandoff,
   diffHandoffs,
   importErrorMessage,
   previewHandoff,
   profileRows,
-  readPickedFile,
+  readHandoffFile,
   taxYearLabel,
 } from './import-handoff'
 import { deleteAllImports, listImports, loadImport, saveImport } from './imported-data'
-
-const FAST_KDF = { N: 2 ** 10, r: 8, p: 1 }
 
 function input(over: Partial<BuildHandoffInput> = {}): BuildHandoffInput {
   return {
@@ -63,15 +60,8 @@ function input(over: Partial<BuildHandoffInput> = {}): BuildHandoffInput {
   }
 }
 
-async function fileFor(payload: HandoffPayload, code = '271828'): Promise<Blob> {
-  let seed = 11
-  const bytes = await createHandoffFile({
-    payload,
-    code,
-    randomBytes: (n) => Uint8Array.from({ length: n }, () => (seed = (seed * 57 + 3) % 256)),
-    kdf: FAST_KDF,
-  })
-  return new Blob([bytes as Uint8Array<ArrayBuffer>])
+function fileFor(payload: HandoffPayload): Blob {
+  return new Blob([createHandoffFile(payload) as Uint8Array<ArrayBuffer>])
 }
 
 /** Every way a page could reach the network, replaced with spies that fail the test if called. */
@@ -114,12 +104,11 @@ afterEach(() => {
 })
 
 describe('import pipeline', () => {
-  it('file → code → preview → IndexedDB → re-import diff → delete, with no network', async () => {
+  it('file → preview → IndexedDB → re-import diff → delete, with no network', async () => {
     const spies = blockNetwork()
 
     const first = buildHandoffPayload(input())
-    const bytes = await readPickedFile(await fileFor(first))
-    const opened = await decryptHandoff(bytes, '271 828')
+    const opened = await readHandoffFile(fileFor(first))
     expect(opened).toEqual(first)
 
     expect(await loadImport('2026-27')).toBeNull()
@@ -141,7 +130,7 @@ describe('import pipeline', () => {
         profile: { ...input().profile, regimeIntent: 'undecided' },
       }),
     )
-    const reopened = await decryptHandoff(await readPickedFile(await fileFor(second)), '271828')
+    const reopened = await readHandoffFile(fileFor(second))
     const existing = await loadImport(reopened.taxYear)
     expect(diffHandoffs(existing!.payload, reopened)).toEqual([
       {
@@ -187,23 +176,24 @@ describe('import pipeline', () => {
 })
 
 describe('reading files', () => {
-  it('rejects a file that is not a handoff before asking for the code', async () => {
-    const error = await readPickedFile(new Blob(['{"v":1}'])).catch((e) => e)
+  it('rejects a file that is not a handoff', async () => {
+    const error = await readHandoffFile(new Blob(['{"v":1}'])).catch((e) => e)
     expect(error).toBeInstanceOf(HandoffError)
     expect((error as HandoffError).code).toBe('not-a-handoff')
   })
 
   it('rejects an oversized file without reading it', async () => {
     const big = { size: MAX_HANDOFF_FILE_BYTES + 1, arrayBuffer: vi.fn() } as unknown as Blob
-    const error = await readPickedFile(big).catch((e) => e)
+    const error = await readHandoffFile(big).catch((e) => e)
     expect((error as HandoffError).code).toBe('too-large')
     expect(big.arrayBuffer).not.toHaveBeenCalled()
   })
 
-  it('explains a wrong code', async () => {
-    const bytes = await readPickedFile(await fileFor(buildHandoffPayload(input())))
-    const error = await decryptHandoff(bytes, '000000').catch((e) => e)
-    expect(importErrorMessage(error)).toMatch(/code does not open this file/)
+  it('explains a damaged file', async () => {
+    const bytes = createHandoffFile(buildHandoffPayload(input()))
+    const cut = new Blob([bytes.slice(0, bytes.length - 5) as Uint8Array<ArrayBuffer>])
+    const error = await readHandoffFile(cut).catch((e) => e)
+    expect(importErrorMessage(error)).toMatch(/damaged or incomplete/)
     expect(importErrorMessage(new Error('boom'))).toMatch(/Could not read this file/)
   })
 })

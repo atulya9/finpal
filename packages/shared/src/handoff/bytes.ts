@@ -1,10 +1,7 @@
 /**
  * Byte helpers that need no DOM or Node globals: Hermes may lack `TextDecoder`, and the
- * shared package's TypeScript lib has neither `TextEncoder` nor `atob`.
+ * shared package's TypeScript lib has no `TextEncoder`.
  */
-
-const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 
 /** Code point at `i`, with lone surrogates replaced by U+FFFD as TextEncoder does. */
 function codePointAt(value: string, i: number): number {
@@ -92,32 +89,19 @@ export function decodeUtf8(bytes: Uint8Array): string {
   return parts.join('')
 }
 
-export function encodeBase64(bytes: Uint8Array): string {
-  let result = ''
-  for (let i = 0; i < bytes.length; i += 3) {
-    const word = (bytes[i]! << 16) | ((bytes[i + 1] ?? 0) << 8) | (bytes[i + 2] ?? 0)
-    result += BASE64[(word >>> 18) & 63]! + BASE64[(word >>> 12) & 63]!
-    result += i + 1 < bytes.length ? BASE64[(word >>> 6) & 63] : '='
-    result += i + 2 < bytes.length ? BASE64[word & 63] : '='
-  }
-  return result
-}
+let crcTable: Uint32Array | undefined
 
-/** Canonical base64 of exactly `length` bytes, or null. */
-export function decodeBase64(value: string, length: number): Uint8Array | null {
-  if (value.length !== Math.ceil(length / 3) * 4 || !BASE64_PATTERN.test(value)) return null
-  const padding = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0
-  if ((value.length / 4) * 3 - padding !== length) return null
-  const bytes = new Uint8Array(length)
-  for (let i = 0, j = 0; i < value.length; i += 4) {
-    const word =
-      (BASE64.indexOf(value[i]!) << 18) |
-      (BASE64.indexOf(value[i + 1]!) << 12) |
-      ((BASE64.indexOf(value[i + 2]!) & 63) << 6) |
-      (BASE64.indexOf(value[i + 3]!) & 63)
-    bytes[j++] = word >>> 16
-    if (j < length) bytes[j++] = word >>> 8
-    if (j < length) bytes[j++] = word
+/** CRC-32 (IEEE), as gzip stores it. */
+export function crc32(bytes: Uint8Array): number {
+  if (!crcTable) {
+    crcTable = new Uint32Array(256)
+    for (let n = 0; n < 256; n++) {
+      let c = n
+      for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+      crcTable[n] = c >>> 0
+    }
   }
-  return encodeBase64(bytes) === value ? bytes : null
+  let crc = 0xffffffff
+  for (let i = 0; i < bytes.length; i++) crc = crcTable[(crc ^ bytes[i]!) & 0xff]! ^ (crc >>> 8)
+  return (crc ^ 0xffffffff) >>> 0
 }

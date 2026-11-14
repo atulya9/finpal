@@ -2,8 +2,8 @@ import type { AgeBand, ParentsAgeBand } from '../taxConcepts'
 import type { TaxYear } from '../taxYear'
 
 /**
- * What the app sends to finpal.site (#119 §7). Plain data, before compression and
- * encryption. Money is integer paise. Data minimisation: no SMS bodies, no UPI or bank
+ * What the app sends to finpal.site (#119 §7). Plain data, before compression. Money is
+ * integer paise. Data minimisation: no SMS bodies, no UPI or bank
  * references, no account numbers or last-4 digits, no balances, no free-text notes on rows.
  */
 
