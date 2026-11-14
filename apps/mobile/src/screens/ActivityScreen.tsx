@@ -64,6 +64,7 @@ import { transactionMatchesSearch } from '../activitySearch'
 import { activityTotals, totalsCaption } from '../activityTotals'
 import {
   budgetsPinned,
+  cardDirectlyBefore,
   cardPrecedes,
   headerCards,
   totalsPinned,
@@ -814,6 +815,8 @@ export function ActivityScreen({
     budgetsReady &&
     (shownBudgetActive.length > 0 || shownBudgetInactive.length > 0)
   const detailAfterBudget = showBudgetChrome && cardPrecedes(cards, 'budgets', 'monthDetail')
+  // The budget card already leaves room below it.
+  const billsAfterBudget = showBudgetChrome && cardDirectlyBefore(cards, 'budgets', 'bills')
 
   const prefetchBudgets = useMemo(
     () => (monthMode && budgetsReady ? { active: budgetActive, inactive: budgetInactive } : null),
@@ -1357,6 +1360,7 @@ export function ActivityScreen({
                         <RecurringBillsLine
                           month={monthCursor}
                           refreshKey={refreshKey}
+                          afterBudget={billsAfterBudget}
                           onPress={() => navigation.push('Recurring', { month: monthCursor })}
                         />
                       </View>

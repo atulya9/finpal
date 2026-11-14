@@ -1572,6 +1572,12 @@ describe('parseSms', () => {
         body: 'ACME has requested Rs 499.00 from your A/c XX1111. The amount will be debited on approving the request.',
       }),
     ).toMatchObject({ outcome: 'ignore', reason: 'upcoming' })
+    expect(
+      parseSms({
+        sender: 'JD-HDFCBK-T',
+        body: 'Action Required: You have a UPI request of Rs. 100000.00 from EXAMPLE BROKING LIMITED RZP. Please authorize it through your UPI app. -HDFC Bank',
+      }),
+    ).toMatchObject({ outcome: 'ignore', reason: 'upcoming' })
   })
 
   it('drops login codes and security passwords that quote an amount', () => {

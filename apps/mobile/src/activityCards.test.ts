@@ -3,6 +3,7 @@ import {
   addableCardTypes,
   budgetsPinned,
   cardOption,
+  cardDirectlyBefore,
   cardPrecedes,
   defaultActivityLayout,
   headerCards,
@@ -88,6 +89,13 @@ describe('activity cards', () => {
     expect(isDefaultActivityLayout([{ ...renamed[0]!, pinned: false }, ...renamed.slice(1)])).toBe(
       false,
     )
+  })
+
+  it('knows whether one card comes directly before another', () => {
+    const layout = defaultActivityLayout()
+    expect(cardDirectlyBefore(layout, 'budgets', 'bills')).toBe(true)
+    expect(cardDirectlyBefore(layout, 'budgets', 'monthDetail')).toBe(false)
+    expect(cardDirectlyBefore([newActivityCard('bills', 'b')], 'budgets', 'bills')).toBe(false)
   })
 
   it('knows whether one card comes before another', () => {
