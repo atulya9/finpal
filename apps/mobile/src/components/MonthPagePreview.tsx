@@ -6,6 +6,7 @@ import { ACTIVITY_SEARCH_INSET } from './ActivitySearchBar'
 import { ActivityHero, HeroSpacer, useHeroCollapse } from './ActivityHero'
 import { RecurringBillsLine } from './RecurringBillsLine'
 import { TransactionRow } from './TransactionRow'
+import { cardPrecedes, headerCards, type ActivityCard } from '../activityCards'
 import type { ActivityFilters } from '../activityFilters'
 import { shapeSortedMonthPreview } from '../monthPreview'
 import { decideHeroSnap, heroCollapseRange } from '../heroCollapse'
@@ -32,6 +33,8 @@ type Props = {
   budgetActive: readonly BudgetProgress[] | null
   budgetInactive: readonly BudgetRecord[] | null
   budgetsExpanded: boolean
+  /** Activity's layout. The preview draws the same cards in the same order. */
+  cards: readonly ActivityCard[]
   /** Set for a past month, so the inactive copy matches Activity. */
   budgetPeriodLabel?: string
   caption: string | null
@@ -57,6 +60,7 @@ function samePreview(prev: Props, next: Props): boolean {
     prev.budgetActive === next.budgetActive &&
     prev.budgetInactive === next.budgetInactive &&
     prev.budgetsExpanded === next.budgetsExpanded &&
+    prev.cards === next.cards &&
     prev.budgetPeriodLabel === next.budgetPeriodLabel &&
     prev.caption === next.caption &&
     prev.showHint === next.showHint &&
@@ -83,6 +87,7 @@ export const MonthPagePreview = memo(function MonthPagePreview({
   budgetActive,
   budgetInactive,
   budgetsExpanded,
+  cards,
   budgetPeriodLabel,
   caption,
   showHint,
@@ -118,8 +123,12 @@ export const MonthPagePreview = memo(function MonthPagePreview({
       inactive: budgetInactive.filter((item) => picked.has(item.id)),
     }
   }, [budgetActive, budgetInactive, filters.budgetIds])
+  const header = useMemo(() => headerCards(cards, true), [cards])
   const showBudgetChrome =
-    shownBudgets != null && (shownBudgets.active.length > 0 || shownBudgets.inactive.length > 0)
+    header.some((card) => card.type === 'budgets') &&
+    shownBudgets != null &&
+    (shownBudgets.active.length > 0 || shownBudgets.inactive.length > 0)
+  const detailAfterBudget = showBudgetChrome && cardPrecedes(header, 'budgets', 'monthDetail')
   const detail = title.replace(/ \d{4}$/, '')
   const budget = useMemo(
     () => (shownBudgets ? pinnedBudget(filters.budgetIds, shownBudgets.active) : null),
@@ -216,25 +225,42 @@ export const MonthPagePreview = memo(function MonthPagePreview({
                 <Text style={styles.reviewMore}>›</Text>
               </View>
             ) : null}
-            {shownBudgets ? (
-              <ActivityBudgets
-                active={shownBudgets.active as BudgetProgress[]}
-                inactive={shownBudgets.inactive as BudgetRecord[]}
-                expanded={budgetsExpanded}
-                periodLabel={budgetPeriodLabel}
-                fillCollapsed={
-                  filters.budgetIds.length > 0 ||
-                  (budgetPeriodLabel != null && shownBudgets.active.length === 0)
-                }
-                onToggle={noop}
-              />
-            ) : null}
-            <View style={styles.billsLine}>
-              <RecurringBillsLine month={month} refreshKey={refreshKey} />
-            </View>
-            <View style={[styles.detailLink, showBudgetChrome && styles.detailLinkAfterBudget]}>
-              <Text style={styles.detailLinkText}>{detail} in detail ›</Text>
-            </View>
+            {header.map((card) => {
+              if (card.type === 'budgets') {
+                return shownBudgets ? (
+                  <ActivityBudgets
+                    key={card.id}
+                    active={shownBudgets.active as BudgetProgress[]}
+                    inactive={shownBudgets.inactive as BudgetRecord[]}
+                    expanded={budgetsExpanded}
+                    periodLabel={budgetPeriodLabel}
+                    fillCollapsed={
+                      filters.budgetIds.length > 0 ||
+                      (budgetPeriodLabel != null && shownBudgets.active.length === 0)
+                    }
+                    onToggle={noop}
+                  />
+                ) : null
+              }
+              if (card.type === 'bills') {
+                return (
+                  <View key={card.id} style={styles.billsLine}>
+                    <RecurringBillsLine month={month} refreshKey={refreshKey} />
+                  </View>
+                )
+              }
+              if (card.type === 'monthDetail') {
+                return (
+                  <View
+                    key={card.id}
+                    style={[styles.detailLink, detailAfterBudget && styles.detailLinkAfterBudget]}
+                  >
+                    <Text style={styles.detailLinkText}>{detail} in detail ›</Text>
+                  </View>
+                )
+              }
+              return null
+            })}
             {shaped.rows.length > 0 ? (
               shaped.rows.map((item) => (
                 <TransactionRow

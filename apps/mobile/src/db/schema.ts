@@ -53,7 +53,7 @@ export const DB_NAME = 'finpal.db'
  * (sms_events.received_at), merchant_preference_revisions.applies_from, and
  * sms_rules.applies_from and sms_rules.applies_until store epoch milliseconds.
  */
-export const SCHEMA_VERSION = 31
+export const SCHEMA_VERSION = 32
 /** Oldest user_version this build can open or restore. Older ones are pre-release dev databases. */
 export const BASELINE_SCHEMA_VERSION = 20
 
@@ -419,6 +419,27 @@ ALTER TABLE accounts ADD COLUMN credit_limit_paise INTEGER
   CHECK (credit_limit_paise IS NULL OR credit_limit_paise >= 0);
 `
 
+/**
+ * v32: Activity's cards (#115), in the ledger so a backup carries the layout.
+ * No rows means the default layout. type and period are not CHECKed: a backup
+ * from a newer build may hold kinds this one skips. A deleted saved filter
+ * leaves the card on Activity's own filters.
+ */
+export const MIGRATION_32_SQL = `
+CREATE TABLE activity_cards (
+  id              TEXT PRIMARY KEY NOT NULL,
+  type            TEXT NOT NULL,
+  position        INTEGER NOT NULL DEFAULT 0,
+  pinned          INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
+  saved_filter_id TEXT REFERENCES saved_filters(id) ON DELETE SET NULL,
+  period          TEXT NOT NULL DEFAULT 'screen',
+  options_json    TEXT NOT NULL DEFAULT '{}',
+  created_at      TEXT NOT NULL,
+  updated_at      TEXT NOT NULL
+);
+CREATE INDEX activity_cards_position ON activity_cards (position);
+`
+
 /** Frozen v20 baseline plus every later migration's DDL. Tests that need the schema this build opens exec this. */
 export const CURRENT_SCHEMA_SQL = `${SCHEMA_SQL}
 ${MIGRATION_21_SQL}
@@ -431,4 +452,5 @@ ${MIGRATION_27_SQL}
 ${MIGRATION_28_SQL}
 ${MIGRATION_29_SQL}
 ${MIGRATION_30_SQL}
-${MIGRATION_31_SQL}`
+${MIGRATION_31_SQL}
+${MIGRATION_32_SQL}`

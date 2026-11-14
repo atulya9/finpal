@@ -62,6 +62,8 @@ import {
 } from '../activityFilters'
 import { transactionMatchesSearch } from '../activitySearch'
 import { activityTotals, totalsCaption } from '../activityTotals'
+import { cardPrecedes, headerCards } from '../activityCards'
+import { useActivityLayout } from '../useActivityLayout'
 import { animateLayout } from '../layoutAnim'
 import {
   budgetViewedMonthForKey,
@@ -201,6 +203,7 @@ export function ActivityScreen({
   /** Which budget window `budgetActive` was loaded for. Rows can commit sooner. */
   const [budgetLoadedFor, setBudgetLoadedFor] = useState<number | 'live' | null>(null)
   const [budgetsExpanded, setBudgetsExpanded] = useState(false)
+  const layout = useActivityLayout(refreshKey)
   const [query, setQuery] = useState('')
   const [filters, setFilters] = useState<ActivityFilters>(() => defaultFilters())
   const [filterOpen, setFilterOpen] = useState(false)
@@ -716,8 +719,13 @@ export function ActivityScreen({
   // A cached month can paint before this month's budget reload. Keep the
   // previous window's bars off the new header.
   const budgetsReady = budgetLoadedFor === (budgetMonthFrom === null ? 'live' : budgetMonthFrom)
+  const cards = useMemo(() => headerCards(layout, monthMode), [layout, monthMode])
   const showBudgetChrome =
-    rowsReady && budgetsReady && (shownBudgetActive.length > 0 || shownBudgetInactive.length > 0)
+    cards.some((card) => card.type === 'budgets') &&
+    rowsReady &&
+    budgetsReady &&
+    (shownBudgetActive.length > 0 || shownBudgetInactive.length > 0)
+  const detailAfterBudget = showBudgetChrome && cardPrecedes(cards, 'budgets', 'monthDetail')
 
   const prefetchBudgets = useMemo(
     () => (monthMode && budgetsReady ? { active: budgetActive, inactive: budgetInactive } : null),
@@ -994,6 +1002,7 @@ export function ActivityScreen({
           budgetActive={entry?.budgets.active ?? null}
           budgetInactive={entry?.budgets.inactive ?? null}
           budgetsExpanded={budgetsExpanded}
+          cards={layout}
           budgetPeriodLabel={live ? undefined : title}
           caption={totalsNarrow}
           showHint={showHint}
@@ -1008,6 +1017,7 @@ export function ActivityScreen({
     [
       budgetsExpanded,
       colors,
+      layout,
       deferredQuery,
       filters,
       monthCache,
@@ -1207,41 +1217,57 @@ export function ActivityScreen({
                     </Pressable>
                   </TourAnchor>
                 ) : null}
-                <ActivityBudgets
-                  active={rowsReady && budgetsReady ? shownBudgetActive : []}
-                  inactive={rowsReady && budgetsReady ? shownBudgetInactive : []}
-                  expanded={budgetsExpanded}
-                  periodLabel={budgetMonthFrom === null ? undefined : periodLabel}
-                  fillCollapsed={
-                    filters.budgetIds.length > 0 ||
-                    (budgetMonthFrom !== null && shownBudgetActive.length === 0)
+                {cards.map((card) => {
+                  if (card.type === 'budgets') {
+                    return (
+                      <ActivityBudgets
+                        key={card.id}
+                        active={rowsReady && budgetsReady ? shownBudgetActive : []}
+                        inactive={rowsReady && budgetsReady ? shownBudgetInactive : []}
+                        expanded={budgetsExpanded}
+                        periodLabel={budgetMonthFrom === null ? undefined : periodLabel}
+                        fillCollapsed={
+                          filters.budgetIds.length > 0 ||
+                          (budgetMonthFrom !== null && shownBudgetActive.length === 0)
+                        }
+                        onToggle={() => {
+                          animateLayout(200)
+                          setBudgetsExpanded((open) => !open)
+                        }}
+                      />
+                    )
                   }
-                  onToggle={() => {
-                    animateLayout(200)
-                    setBudgetsExpanded((open) => !open)
-                  }}
-                />
-                {monthMode ? (
-                  <View style={styles.billsLine}>
-                    <RecurringBillsLine
-                      month={monthCursor}
-                      refreshKey={refreshKey}
-                      onPress={() => navigation.push('Recurring', { month: monthCursor })}
-                    />
-                  </View>
-                ) : null}
-                {monthMode ? (
-                  <Pressable
-                    onPress={() => navigation.push('HistoryMonth', { month: monthCursor })}
-                    style={[styles.detailLink, showBudgetChrome && styles.detailLinkAfterBudget]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${periodLabel} in detail`}
-                  >
-                    <Text style={styles.detailLinkText}>
-                      {periodLabel.replace(/ \d{4}$/, '')} in detail ›
-                    </Text>
-                  </Pressable>
-                ) : null}
+                  if (card.type === 'bills') {
+                    return (
+                      <View key={card.id} style={styles.billsLine}>
+                        <RecurringBillsLine
+                          month={monthCursor}
+                          refreshKey={refreshKey}
+                          onPress={() => navigation.push('Recurring', { month: monthCursor })}
+                        />
+                      </View>
+                    )
+                  }
+                  if (card.type === 'monthDetail') {
+                    return (
+                      <Pressable
+                        key={card.id}
+                        onPress={() => navigation.push('HistoryMonth', { month: monthCursor })}
+                        style={[
+                          styles.detailLink,
+                          detailAfterBudget && styles.detailLinkAfterBudget,
+                        ]}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${periodLabel} in detail`}
+                      >
+                        <Text style={styles.detailLinkText}>
+                          {periodLabel.replace(/ \d{4}$/, '')} in detail ›
+                        </Text>
+                      </Pressable>
+                    )
+                  }
+                  return null
+                })}
               </>
             }
             empty={

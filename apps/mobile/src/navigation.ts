@@ -56,6 +56,7 @@ export type SettingsStackParamList = {
   Budgets: undefined
   BudgetEditor: { kind: 'create' } | { kind: 'edit'; budget: BudgetRecord }
   Labels: undefined
+  ActivityCards: undefined
   Backup: undefined
   SmsRules: undefined
   Privacy: undefined

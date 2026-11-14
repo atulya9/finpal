@@ -26,6 +26,7 @@ const seeds: Partial<Record<number, (db: SQLiteDatabase) => Promise<void>>> = {
   29: seedV29,
   30: seedV30,
   31: seedV31,
+  32: seedV32,
 }
 
 type Row = Record<string, unknown>
@@ -278,6 +279,16 @@ async function seedV31(db: SQLiteDatabase): Promise<void> {
   `)
 }
 
+async function seedV32(db: SQLiteDatabase): Promise<void> {
+  await seedV31(db)
+  await db.execAsync(`
+    INSERT INTO activity_cards
+      (id, type, position, pinned, saved_filter_id, period, options_json, created_at, updated_at)
+    VALUES
+      ('card:budgets', 'budgets', 0, 1, 'filter:food', 'year', '{"top":3}', '2026-11-14', '2026-11-14');
+  `)
+}
+
 it('drops the balance an SMS transfer may have taken from its credit text (v31)', async () => {
   const db = openDatabase()
   await migrate(db, {}, [])
@@ -334,6 +345,7 @@ for (let version = BASELINE_SCHEMA_VERSION; version <= SCHEMA_VERSION; version +
         ...(version >= 21 ? ['saved_filters'] : []),
         ...(version >= 29 ? ['tax_mappings', 'tax_profile'] : []),
         ...(version >= 30 ? ['recurring_series', 'recurring_marks', 'recurring_links'] : []),
+        ...(version >= 32 ? ['activity_cards'] : []),
       ]),
     )
 

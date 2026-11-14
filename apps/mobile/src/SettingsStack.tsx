@@ -5,6 +5,7 @@ import { AccountEditorScreen } from './screens/AccountEditorScreen'
 import { AccountsScreen } from './screens/AccountsScreen'
 import { BackupScreen } from './screens/BackupScreen'
 import { BudgetEditorScreen } from './screens/BudgetEditorScreen'
+import { ActivityCardsScreen } from './screens/ActivityCardsScreen'
 import { BudgetsScreen } from './screens/BudgetsScreen'
 import { CategoriesScreen } from './screens/CategoriesScreen'
 import { CategoryEditorScreen } from './screens/CategoryEditorScreen'
@@ -120,6 +121,9 @@ export function SettingsStack({ onStartupViewChange }: { onStartupViewChange?: (
             }
           />
         )}
+      </Stack.Screen>
+      <Stack.Screen name="ActivityCards">
+        {({ navigation }) => <ActivityCardsScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
       <Stack.Screen name="Labels">
         {({ navigation }) => <LabelsScreen onBack={() => navigation.goBack()} />}
