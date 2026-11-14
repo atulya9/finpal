@@ -69,10 +69,13 @@ export function RecurringBillsLine({
   month,
   refreshKey,
   onPress,
+  afterBudget = false,
 }: {
   month: string
   refreshKey: number
   onPress?: () => void
+  /** Drawn right under the budget card, whose bottom margin already leaves room. */
+  afterBudget?: boolean
 }) {
   const { colors, styles } = useThemedStyles(makeStyles)
   const [loaded, setLoaded] = useState<{ month: string; line: Line | null } | null>(null)
@@ -111,6 +114,7 @@ export function RecurringBillsLine({
       disabled={!onPress}
       style={({ pressed }) => [
         styles.line,
+        afterBudget && styles.lineAfterBudget,
         line.attention && styles.attention,
         pressed && styles.pressed,
       ]}
@@ -141,7 +145,7 @@ function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     line: {
       minHeight: touchMin,
-      marginTop: space.sm,
+      marginVertical: space.sm,
       paddingHorizontal: space.md,
       borderRadius: radius.lg,
       borderWidth: 1,
@@ -152,6 +156,8 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'space-between',
       gap: space.sm,
     },
+    // Cancels the budget card's bottom margin, so the gap above matches the one below.
+    lineAfterBudget: { marginTop: space.sm - space.md },
     attention: { borderColor: colors.danger },
     left: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1 },
     text: { fontSize: font.small, fontWeight: '600', color: colors.text, flexShrink: 1 },

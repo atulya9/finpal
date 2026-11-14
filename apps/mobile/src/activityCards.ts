@@ -344,6 +344,16 @@ export function headerCards(cards: readonly ActivityCard[], monthMode: boolean):
   )
 }
 
+/** True when `type` is drawn directly before `after` in the header. */
+export function cardDirectlyBefore(
+  cards: readonly ActivityCard[],
+  type: ActivityCardType,
+  after: ActivityCardType,
+): boolean {
+  const at = cards.findIndex((card) => card.type === after)
+  return at > 0 && cards[at - 1]!.type === type
+}
+
 /** True when `type` is drawn somewhere before `before` in the header. */
 export function cardPrecedes(
   cards: readonly ActivityCard[],
