@@ -87,6 +87,10 @@ export function AppShell() {
         >
           How Finpal estimates
         </NavLink>
+        {' · '}
+        <NavLink to="/import" className="underline-offset-4 hover:text-foreground hover:underline">
+          Import from app
+        </NavLink>
       </footer>
     </div>
   )

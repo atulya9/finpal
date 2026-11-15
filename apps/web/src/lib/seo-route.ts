@@ -97,6 +97,12 @@ const STATIC_SEO: Record<string, Omit<RouteSeo, 'path' | 'canonicalUrl'>> = {
       'Assumptions behind Finpal’s Indian tax and finance calculators for FY 2026–27: the law they follow, what they simplify, and what is out of scope.',
     noindex: false,
   },
+  '/import': {
+    title: `Import from the app · ${SITE_NAME}`,
+    description:
+      'Bring tax totals from the Finpal app into this browser from a file you export. Nothing is uploaded.',
+    noindex: true,
+  },
   '/settings': {
     title: `Settings · ${SITE_NAME}`,
     description:

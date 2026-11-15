@@ -54,6 +54,12 @@ describe('routeSeoForPath', () => {
     expect(seo.noindex).toBe(false)
   })
 
+  it('marks the import page as noindex', () => {
+    const seo = routeSeoForPath('/import')
+    expect(seo.noindex).toBe(true)
+    expect(seo.canonicalUrl).toBe(`${SITE_ORIGIN}/import`)
+  })
+
   it('marks settings as noindex', () => {
     const seo = routeSeoForPath('/settings')
     expect(seo.noindex).toBe(true)

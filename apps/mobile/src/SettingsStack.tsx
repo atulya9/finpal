@@ -9,6 +9,7 @@ import { ActivityCardsScreen } from './screens/ActivityCardsScreen'
 import { BudgetsScreen } from './screens/BudgetsScreen'
 import { CategoriesScreen } from './screens/CategoriesScreen'
 import { CategoryEditorScreen } from './screens/CategoryEditorScreen'
+import { HandoffScreen } from './screens/HandoffScreen'
 import { LabelsScreen } from './screens/LabelsScreen'
 import { NotificationsScreen } from './screens/NotificationsScreen'
 import { PrivacyScreen } from './screens/PrivacyScreen'
@@ -147,6 +148,9 @@ export function SettingsStack({ onStartupViewChange }: { onStartupViewChange?: (
       </Stack.Screen>
       <Stack.Screen name="Backup">
         {({ navigation }) => <BackupScreen onBack={() => navigation.goBack()} />}
+      </Stack.Screen>
+      <Stack.Screen name="Handoff">
+        {({ navigation }) => <HandoffScreen onBack={() => navigation.goBack()} />}
       </Stack.Screen>
       <Stack.Screen name="Privacy">
         {({ navigation }) => <PrivacyScreen onBack={() => navigation.goBack()} />}

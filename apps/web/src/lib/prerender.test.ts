@@ -44,6 +44,7 @@ describe('publicPrerenderPaths', () => {
       expect(paths).toContain(TOOL_META[id].path)
     }
     expect(paths).not.toContain('/settings')
+    expect(paths).not.toContain('/import')
   })
 })
 
