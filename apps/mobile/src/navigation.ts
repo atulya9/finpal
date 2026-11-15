@@ -61,6 +61,7 @@ export type SettingsStackParamList = {
   Lists: undefined
   ActivityCards: undefined
   Backup: undefined
+  Handoff: undefined
   SmsRules: undefined
   Privacy: undefined
   Shortcuts: undefined

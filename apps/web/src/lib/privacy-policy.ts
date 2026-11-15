@@ -1,5 +1,5 @@
 /** Shared policy copy for the React page and build-time HTML. */
-export const PRIVACY_EFFECTIVE_DATE = '21 October 2026'
+export const PRIVACY_EFFECTIVE_DATE = '15 November 2026'
 export const PRIVACY_INTRO =
   'This policy covers finpal.site and the Finpal Android and iOS apps. Calculations and financial records are processed on your device.'
 export const PRIVACY_CONTACT_URL = 'https://github.com/atulya9/finpal/issues'
@@ -10,6 +10,7 @@ export const PRIVACY_SECTIONS = [
     paragraphs: [
       'The calculators run in your browser. Calculator inputs are not uploaded to Finpal. Saved inputs, appearance preferences, and a short-lived handoff when you send numbers from one tool to another use localStorage in that browser on that device; the calculators also work when browser storage is unavailable.',
       'Cloudflare hosts the website and may keep standard server request logs when your browser requests pages and assets. These requests do not include your calculator inputs.',
+      'Import from app reads a .finpal-handoff file that you export from the Finpal app. The file is read inside your browser and is never uploaded. It is not encrypted, so anyone with a copy can read it; delete it from wherever you sent or saved it after importing. If you confirm the import, the data (tax totals, your tax profile, and any transactions you chose to include) is stored in IndexedDB in this browser on this device only. It stays there until you use “Delete imported data” on the import page or clear this site’s data in your browser.',
     ],
   },
   {
@@ -25,7 +26,7 @@ export const PRIVACY_SECTIONS = [
     title: 'On-device storage and network use',
     paragraphs: [
       'The mobile ledger is stored in an on-device SQLite database. Saved bank texts include their original text, sender, timestamps, and extracted transaction details, such as amounts, merchants, account endings, balances, and payment references. Pending texts are also queued locally. App preferences use local storage, including AsyncStorage.',
-      'Finpal has no backend for financial data, no accounts of its own, no analytics, and no ads. The website and app do not sync financial data with each other. The app sends messages or ledger data over the network only if you use Google Drive backup, described below. That backup is optional and stays off until you connect it, and scheduled backups upload only if you turn “Backup frequency” on for Google Drive. An error report is sent only if you turn on the debug log in a build that includes a Sentry destination, described below.',
+      'Finpal has no backend for financial data, no accounts of its own, no analytics, and no ads. The website and app do not sync financial data with each other; the only link is a file you export from the app and import on the website yourself, described above. The app sends messages or ledger data over the network only if you use Google Drive backup, described below. That backup is optional and stays off until you connect it, and scheduled backups upload only if you turn “Backup frequency” on for Google Drive. An error report is sent only if you turn on the debug log in a build that includes a Sentry destination, described below.',
     ],
   },
   {
@@ -57,7 +58,7 @@ export const PRIVACY_SECTIONS = [
   {
     title: 'Deleting your data',
     paragraphs: [
-      'On the website, use Settings to clear saved calculator inputs. To remove all website storage, including appearance preferences, clear this site’s data in your browser.',
+      'On the website, use Settings to clear saved calculator inputs, and “Delete imported data” on the import page to remove data imported from the app. To remove all website storage, including appearance preferences, clear this site’s data in your browser.',
       'In the mobile app, you can delete transactions from Activity. Deleting a transaction does not erase its saved source bank text, which can be used again when you reload texts. There is no in-app clear-all control. To remove the app’s local data, uninstall the app, or clear its storage in Android settings. This does not delete messages in your phone’s Messages app. Any operating-system backup copies must be managed separately through your device’s backup settings. A Google Drive backup is not removed by uninstalling or by disconnecting; delete hidden app data as described under “Google Drive backup”.',
     ],
   },

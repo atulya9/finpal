@@ -20,6 +20,7 @@ describe('publicSitemapPaths', () => {
     const paths = publicSitemapPaths()
     expect(paths).not.toContain('/settings')
     expect(paths).not.toContain('/calculator')
+    expect(paths).not.toContain('/import')
   })
 })
 
