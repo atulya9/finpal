@@ -55,7 +55,7 @@ function changeLine(change: ImportChange): string {
     case 'profile':
       return `${change.label}: ${change.before} → ${change.after}`
     case 'conceptDetail':
-      return `${change.name}: manual amount or linked filter changed`
+      return `${change.name}: manual amount, note or linked filter changed`
     case 'transactions':
       return change.before === change.after
         ? `Transactions: ${plural(change.after, 'row')} updated`
