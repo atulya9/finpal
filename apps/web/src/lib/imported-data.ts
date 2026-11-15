@@ -75,9 +75,8 @@ async function withStore<T>(
   if (!db) return missing
   try {
     const tx = db.transaction(STORE, mode)
-    const result = request(run(tx.objectStore(STORE)))
-    await done(tx)
-    return await result
+    const [result] = await Promise.all([request(run(tx.objectStore(STORE))), done(tx)])
+    return result
   } finally {
     db.close()
   }

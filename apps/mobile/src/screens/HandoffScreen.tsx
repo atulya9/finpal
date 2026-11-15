@@ -68,16 +68,14 @@ export function HandoffScreen({ onBack }: Props) {
     }, [onBack]),
   )
 
-  // Don't leave a copy of the file in the app's cache once the screen is closed.
+  // Clear files left by an earlier visit. Not on unmount: on Android the receiving app may
+  // still be reading the shared file after the share sheet closes. Each export also clears
+  // the cache before writing, so at most one file is ever kept.
   useEffect(() => {
     cleanupHandoffFiles()
-    return cleanupHandoffFiles
   }, [])
 
-  const reset = useCallback(() => {
-    cleanupHandoffFiles()
-    setResult(null)
-  }, [])
+  const reset = useCallback(() => setResult(null), [])
 
   const onExport = useCallback(async () => {
     if (busy) return

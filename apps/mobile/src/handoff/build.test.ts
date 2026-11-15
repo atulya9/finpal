@@ -254,6 +254,10 @@ describe('handoffAccountName', () => {
     ['HDFC ••4821', '4821', 'HDFC'],
     ['ICICI XX4821 Salary', '4821', 'ICICI Salary'],
     ['Axis 4821', '4821', 'Axis'],
+    ['Amex 4821', '4821', 'Amex'],
+    ['Amex XX4821', '4821', 'Amex'],
+    ['Max card x4821', '4821', 'Max card'],
+    ['HDFC-4821', '4821', 'HDFC'],
     ['Cash', null, 'Cash'],
     ['', null, undefined],
   ])('%s (last4 %s) → %s', (accountName, accountLast4, expected) => {

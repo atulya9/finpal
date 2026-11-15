@@ -210,12 +210,14 @@ describe('handoff payload', () => {
     expect(codeOf(() => parseHandoffPayload(payload))).toBe('invalid-payload')
   })
 
-  it('rejects totals-only files that carry rows or ids', () => {
+  it('rejects totals-only files that carry rows, ids or monthly spend', () => {
     const withRows = { ...clone(FROZEN_V1), include: 'totals' }
     expect(codeOf(() => parseHandoffPayload(withRows))).toBe('invalid-payload')
     const withIds = clone(totalsInput())
     withIds.concepts[0]!.transactionIds = ['t1']
     expect(codeOf(() => buildHandoffPayload(withIds))).toBe('invalid-payload')
+    const withSpend = { ...totalsInput(), monthlySpend: [{ month: '2026-04', spendPaise: 100 }] }
+    expect(codeOf(() => buildHandoffPayload(withSpend))).toBe('invalid-payload')
   })
 
   it('enforces list size limits', () => {

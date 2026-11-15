@@ -1,6 +1,8 @@
 import {
   HandoffError,
   MAX_HANDOFF_FILE_BYTES,
+  SUPPORTED_TAX_YEARS,
+  compareTaxYears,
   conceptsForTaxYear,
   isAct1961Section,
   openHandoffFile,
@@ -8,6 +10,7 @@ import {
   type HandoffPayload,
   type HandoffProfile,
   type TaxConcept,
+  type TaxYear,
 } from '@finpal/shared'
 
 /**
@@ -66,8 +69,16 @@ export type HandoffPreview = {
   months: number
 }
 
+/** The year's concepts, or the newest list for a later year this site does not know yet (as the app does). */
+function conceptsFor(taxYear: TaxYear): readonly TaxConcept[] {
+  const own = conceptsForTaxYear(taxYear)
+  if (own.length > 0) return own
+  const newest = SUPPORTED_TAX_YEARS[SUPPORTED_TAX_YEARS.length - 1]
+  return newest && compareTaxYears(taxYear, newest) > 0 ? conceptsForTaxYear(newest) : []
+}
+
 export function previewHandoff(payload: HandoffPayload): HandoffPreview {
-  const known = new Map(conceptsForTaxYear(payload.taxYear).map((c) => [c.id as string, c]))
+  const known = new Map(conceptsFor(payload.taxYear).map((c) => [c.id as string, c]))
   const concepts = payload.concepts.map((c): ConceptRow => {
     const concept = known.get(c.id)
     return {
@@ -126,7 +137,9 @@ export function profileRows(profile: HandoffProfile): { label: string; value: st
 export type ImportChange =
   | { kind: 'concept'; id: string; name: string; beforePaise: number; afterPaise: number }
   | { kind: 'profile'; label: string; before: string; after: string }
+  | { kind: 'conceptDetail'; id: string; name: string }
   | { kind: 'transactions'; before: number; after: number }
+  | { kind: 'monthlySpend'; before: number; after: number }
   | { kind: 'include'; before: HandoffPayload['include']; after: HandoffPayload['include'] }
 
 /** What replacing `before` with `after` (the same tax year) would change. Empty when nothing. */
@@ -134,14 +147,25 @@ export function diffHandoffs(before: HandoffPayload, after: HandoffPayload): Imp
   const changes: ImportChange[] = []
   const names = new Map(previewHandoff(after).concepts.map((c) => [c.id, c.name]))
   for (const c of previewHandoff(before).concepts) if (!names.has(c.id)) names.set(c.id, c.name)
-  const totals = (p: HandoffPayload) => new Map(p.concepts.map((c) => [c.id, c.totalPaise]))
-  const was = totals(before)
-  const now = totals(after)
+  const byId = (p: HandoffPayload) => new Map(p.concepts.map((c) => [c.id, c]))
+  const was = byId(before)
+  const now = byId(after)
   for (const id of new Set([...now.keys(), ...was.keys()])) {
-    const beforePaise = was.get(id) ?? 0
-    const afterPaise = now.get(id) ?? 0
+    const old = was.get(id)
+    const next = now.get(id)
+    const name = names.get(id) ?? id
+    const beforePaise = old?.totalPaise ?? 0
+    const afterPaise = next?.totalPaise ?? 0
     if (beforePaise !== afterPaise) {
-      changes.push({ kind: 'concept', id, name: names.get(id) ?? id, beforePaise, afterPaise })
+      changes.push({ kind: 'concept', id, name, beforePaise, afterPaise })
+    } else if (
+      !old ||
+      !next ||
+      old.manualPaise !== next.manualPaise ||
+      old.mapped !== next.mapped ||
+      (old.manualNote ?? '') !== (next.manualNote ?? '')
+    ) {
+      changes.push({ kind: 'conceptDetail', id, name })
     }
   }
   const oldProfile = profileRows(before.profile)
@@ -154,11 +178,18 @@ export function diffHandoffs(before: HandoffPayload, after: HandoffPayload): Imp
   if (before.include !== after.include) {
     changes.push({ kind: 'include', before: before.include, after: after.include })
   }
-  if (before.transactions.length !== after.transactions.length) {
+  if (JSON.stringify(before.transactions) !== JSON.stringify(after.transactions)) {
     changes.push({
       kind: 'transactions',
       before: before.transactions.length,
       after: after.transactions.length,
+    })
+  }
+  if (JSON.stringify(before.monthlySpend ?? []) !== JSON.stringify(after.monthlySpend ?? [])) {
+    changes.push({
+      kind: 'monthlySpend',
+      before: before.monthlySpend?.length ?? 0,
+      after: after.monthlySpend?.length ?? 0,
     })
   }
   return changes

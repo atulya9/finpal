@@ -100,7 +100,7 @@ const STATIC_SEO: Record<string, Omit<RouteSeo, 'path' | 'canonicalUrl'>> = {
   '/import': {
     title: `Import from the app · ${SITE_NAME}`,
     description:
-      'Bring tax totals from the Finpal app into this browser with a locked file. Nothing is uploaded.',
+      'Bring tax totals from the Finpal app into this browser from a file you export. Nothing is uploaded.',
     noindex: true,
   },
   '/settings': {

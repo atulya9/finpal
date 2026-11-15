@@ -103,6 +103,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const clone = <T>(value: T): T => structuredClone(value)
+
 describe('import pipeline', () => {
   it('file → preview → IndexedDB → re-import diff → delete, with no network', async () => {
     const spies = blockNetwork()
@@ -143,6 +145,7 @@ describe('import pipeline', () => {
       { kind: 'profile', label: 'Regime you expect', before: 'Old regime', after: 'Not decided' },
       { kind: 'include', before: 'transactions', after: 'totals' },
       { kind: 'transactions', before: 2, after: 0 },
+      { kind: 'monthlySpend', before: 1, after: 0 },
     ])
     await saveImport(reopened)
     const all = await listImports()
@@ -213,6 +216,32 @@ describe('preview', () => {
     expect(preview.concepts.find((c) => c.id === 'exemption.hra-rent')?.section).toMatch(
       /^§10\(13A\) \(now Sch\. III/,
     )
+  })
+
+  it('reports a changed manual amount or monthly spend even when totals match', () => {
+    const before = buildHandoffPayload(input())
+    const after = clone(before)
+    const concept = after.concepts.find((c) => c.manualPaise === 0 && c.transactionCount > 0)!
+    concept.mapped = !concept.mapped
+    after.monthlySpend![0]!.spendPaise += 100
+    expect(diffHandoffs(before, after)).toEqual([
+      { kind: 'conceptDetail', id: concept.id, name: expect.any(String) },
+      { kind: 'monthlySpend', before: 1, after: 1 },
+    ])
+    expect(diffHandoffs(before, clone(before))).toEqual([])
+  })
+
+  it('names concepts of a later tax year with the newest list this page knows', () => {
+    const payload = buildHandoffPayload(
+      input({
+        taxYear: '2027-28',
+        include: 'totals',
+        concepts: input().concepts.map((c) => ({ ...c, transactionIds: [] })),
+        transactions: [],
+        monthlySpend: undefined,
+      }),
+    )
+    expect(previewHandoff(payload).concepts[0]).toMatchObject({ name: 'Investments' })
   })
 
   it('shows concept ids a newer app knows but this page does not', () => {

@@ -54,8 +54,18 @@ function changeLine(change: ImportChange): string {
       return `${change.name}: ${rupees(change.beforePaise)} → ${rupees(change.afterPaise)}`
     case 'profile':
       return `${change.label}: ${change.before} → ${change.after}`
+    case 'conceptDetail':
+      return `${change.name}: manual amount or linked filter changed`
     case 'transactions':
-      return `Transactions: ${change.before.toLocaleString('en-IN')} → ${change.after.toLocaleString('en-IN')}`
+      return change.before === change.after
+        ? `Transactions: ${plural(change.after, 'row')} updated`
+        : `Transactions: ${change.before.toLocaleString('en-IN')} → ${change.after.toLocaleString('en-IN')}`
+    case 'monthlySpend':
+      return change.after === 0
+        ? 'Monthly spending: the stored months will be removed'
+        : change.before === change.after
+          ? `Monthly spending: ${plural(change.after, 'month')} updated`
+          : `Monthly spending: ${plural(change.before, 'month')} → ${plural(change.after, 'month')}`
     case 'include':
       return change.after === 'totals'
         ? 'Totals only now; the stored transactions will be removed'
@@ -71,6 +81,7 @@ export function ImportPage() {
   const [stored, setStored] = useState<ImportedRecord[] | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  const latestPick = useRef(0)
 
   const refreshStored = useCallback(() => {
     listImports()
@@ -81,6 +92,9 @@ export function ImportPage() {
   useEffect(refreshStored, [refreshStored])
 
   const startOver = useCallback(() => {
+    latestPick.current++
+    setBusy(false)
+    setConfirmDelete(false)
     setStep({ kind: 'pick' })
     setError(null)
     if (fileInput.current) fileInput.current.value = ''
@@ -88,11 +102,15 @@ export function ImportPage() {
 
   const takeFile = useCallback(async (file: File | undefined) => {
     if (!file) return
+    // Only the latest pick counts: an earlier, slower read must not replace its preview.
+    const token = ++latestPick.current
     setError(null)
+    setConfirmDelete(false)
     setBusy(true)
     try {
       const payload = await readHandoffFile(file)
       const existing = await loadImport(payload.taxYear).catch(() => null)
+      if (token !== latestPick.current) return
       setStep({
         kind: 'preview',
         name: file.name,
@@ -101,10 +119,11 @@ export function ImportPage() {
         changes: existing ? diffHandoffs(existing.payload, payload) : [],
       })
     } catch (e) {
+      if (token !== latestPick.current) return
       setError(importErrorMessage(e))
       if (fileInput.current) fileInput.current.value = ''
     } finally {
-      setBusy(false)
+      if (token === latestPick.current) setBusy(false)
     }
   }, [])
 
@@ -120,6 +139,7 @@ export function ImportPage() {
   const onConfirm = useCallback(async () => {
     if (step.kind !== 'preview' || busy) return
     setError(null)
+    setConfirmDelete(false)
     setBusy(true)
     try {
       const record = await saveImport(step.payload)
@@ -140,11 +160,20 @@ export function ImportPage() {
     setConfirmDelete(false)
     try {
       await deleteAllImports()
+      // An open preview compared against a record that is now gone.
+      setStep((current) =>
+        current.kind === 'preview'
+          ? { ...current, existing: null, changes: [] }
+          : current.kind === 'done'
+            ? { kind: 'pick' }
+            : current,
+      )
+    } catch {
+      setError('Could not delete the imported data. Close other tabs of this site and try again.')
     } finally {
       refreshStored()
-      if (step.kind === 'done') startOver()
     }
-  }, [confirmDelete, refreshStored, startOver, step.kind])
+  }, [confirmDelete, refreshStored])
 
   return (
     <div className="flex max-w-3xl flex-col gap-6">

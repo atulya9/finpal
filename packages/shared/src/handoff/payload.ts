@@ -252,6 +252,7 @@ function parseV1(p: Record<string, unknown>): HandoffV1 {
     transactions,
   }
   if (p.monthlySpend !== undefined) {
+    if (include === 'totals') fail('monthlySpend', 'totals-only file carries monthly spend')
     const months = list(p.monthlySpend, 'monthlySpend', HANDOFF_LIMITS.monthlySpend).map((m, i) =>
       parseMonthlySpend(m, `monthlySpend[${i}]`),
     )

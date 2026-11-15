@@ -71,7 +71,11 @@ export function handoffAccountName(row: ManualTransaction): string | undefined {
   let name = row.accountName
   if (!name) return undefined
   const last4 = row.accountLast4?.trim()
-  if (last4) name = name.replace(new RegExp(`[•*xX]*\\s*${escapeRegExp(last4)}`, 'g'), ' ')
+  // A mask run (••, XX, **) only counts after a non-letter, so "Amex 1234" keeps its x.
+  if (last4) {
+    const masked = new RegExp(`(^|[^A-Za-z0-9])[•*xX]*\\s*${escapeRegExp(last4)}`, 'g')
+    name = name.replace(masked, '$1 ')
+  }
   return sanitizeHandoffText(name)
 }
 
