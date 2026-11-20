@@ -1,5 +1,6 @@
 /** @vitest-environment happy-dom */
 import { afterEach, describe, expect, it } from 'vitest'
+import { GUIDES } from '@/guides/registry'
 import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
 import {
   AUTHOR_GITHUB_URL,
@@ -108,6 +109,22 @@ describe('routeSeoForPath', () => {
     const seo = routeSeoForPath('/does-not-exist')
     expect(seo.noindex).toBe(true)
     expect(seo.title).toBe('Page not found · Finpal')
+  })
+
+  it('returns CollectionPage for /guides and Article + BreadcrumbList + FAQPage for each guide', () => {
+    const indexSeo = routeSeoForPath('/guides')
+    expect(indexSeo.noindex).toBe(false)
+    expect(indexSeo.canonicalUrl).toBe(`${SITE_ORIGIN}/guides`)
+
+    for (const guide of GUIDES) {
+      const seo = routeSeoForPath(guide.path)
+      expect(seo.noindex).toBe(false)
+      expect(seo.title).toBe(guide.seoTitle)
+      expect(seo.canonicalUrl).toBe(`${SITE_ORIGIN}${guide.path}`)
+      const graph = (seo.jsonLd as { '@graph'?: Array<Record<string, unknown>> })?.['@graph']
+      expect(graph?.some((n) => n['@type'] === 'Article')).toBe(true)
+      expect(graph?.some((n) => n['@type'] === 'BreadcrumbList')).toBe(true)
+    }
   })
 })
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { GUIDES } from '@/guides/registry'
 import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
 import {
   buildLlmsFullTxt,
@@ -20,6 +21,10 @@ describe('buildLlmsTxt', () => {
       const meta = TOOL_META[id]
       expect(txt).toContain(absoluteLink(meta.path))
       expect(txt).toContain(meta.name)
+    }
+    for (const guide of GUIDES) {
+      expect(txt).toContain(absoluteLink(guide.path))
+      expect(txt).toContain(guide.title)
     }
     expect(txt).toContain(`${SITE_ORIGIN}/llms-full.txt`)
     expect(txt).toContain(`${SITE_ORIGIN}/tools.json`)

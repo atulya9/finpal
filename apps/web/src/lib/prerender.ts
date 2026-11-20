@@ -8,6 +8,8 @@
  */
 
 // Relative imports: also loaded from vite.config (no `@/*` alias).
+import { GUIDES, getGuideByPath, getGuidesForTool } from '../guides/registry'
+import { GUIDE_CATEGORY_LABELS, type GuideBlock, type GuideEntry } from '../guides/types'
 import { getToolContent } from '../tools/content'
 import { TOOL_META, TOOL_ORDER, getToolMetaByPath, type ToolId } from '../tools/registry'
 import { routeSeoForPath, type RouteSeo } from './seo-route'
@@ -121,6 +123,7 @@ function listHtml(items: string[]): string {
 function renderToolBody(toolId: ToolId): string {
   const meta = TOOL_META[toolId]
   const content = getToolContent(toolId)
+  const relatedGuides = getGuidesForTool(toolId)
   const faqHtml = content.faqs
     .map(
       (faq) =>
@@ -130,6 +133,14 @@ function renderToolBody(toolId: ToolId): string {
   const sourcesHtml = listHtml(
     content.sources.map((src) => `<a href="${escapeAttr(src.url)}">${escapeHtml(src.label)}</a>`),
   )
+  const relatedGuidesHtml =
+    relatedGuides.length > 0
+      ? `<h3>Related guides</h3>\n  ${listHtml(
+          relatedGuides.map(
+            (g) => `<a href="${escapeAttr(g.path)}">${escapeHtml(g.shortTitle)}</a>`,
+          ),
+        )}`
+      : ''
 
   return `
 <article class="seo-prerender">
@@ -145,6 +156,7 @@ function renderToolBody(toolId: ToolId): string {
   ${listHtml(content.doesNotCover.map(escapeHtml))}
   <h2>Frequently asked questions</h2>
   ${faqHtml}
+  ${relatedGuidesHtml}
   <p>Rules last reviewed: ${escapeHtml(content.rulesLastReviewed)} · <a href="${METHODOLOGY_PATH}#changelog">Rule-change log</a></p>
   <h3>Primary sources</h3>
   ${sourcesHtml}
@@ -157,6 +169,10 @@ function renderHomeBody(): string {
     const t = TOOL_META[id]
     return `<a href="${escapeAttr(t.path)}">${escapeHtml(t.name)}</a> — ${escapeHtml(t.description)}`
   })
+  const guides = GUIDES.map(
+    (g) =>
+      `<a href="${escapeAttr(g.path)}">${escapeHtml(g.shortTitle)}</a> — ${escapeHtml(g.description)}`,
+  )
   return `
 <article class="seo-prerender">
   <h1>Tax, salary, and loan calculators for India.</h1>
@@ -164,6 +180,8 @@ function renderHomeBody(): string {
   <p>Coming soon: An expense tracker for everyday spending, as its own phone app.</p>
   <h2>The calculators</h2>
   ${listHtml(tools)}
+  <h2>Guides &amp; references</h2>
+  ${listHtml(guides)}
   <p>Estimates only. Not tax, legal, or lending advice. <a href="${METHODOLOGY_PATH}">Assumptions and limits</a></p>
 </article>`.trim()
 }
@@ -246,6 +264,84 @@ function renderImportBody(): string {
 </article>`.trim()
 }
 
+function guideBlockHtml(block: GuideBlock): string {
+  switch (block.type) {
+    case 'p':
+      return `<p>${escapeHtml(block.text)}</p>`
+    case 'ul':
+      return listHtml(block.items.map(escapeHtml))
+    case 'ol':
+      return `<ol>${block.items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ol>`
+    case 'callout':
+      return `<aside><h3>${escapeHtml(block.title)}</h3><p>${escapeHtml(block.text)}</p></aside>`
+    case 'table': {
+      const caption = block.caption ? `<caption>${escapeHtml(block.caption)}</caption>` : ''
+      const head = `<thead><tr>${block.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>`
+      const body = `<tbody>${block.rows
+        .map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`)
+        .join('')}</tbody>`
+      return `<table>${caption}${head}${body}</table>`
+    }
+  }
+}
+
+function renderGuidesIndexBody(): string {
+  const items = GUIDES.map(
+    (g) =>
+      `<a href="${escapeAttr(g.path)}">${escapeHtml(g.title)}</a> (${escapeHtml(GUIDE_CATEGORY_LABELS[g.category])}) — ${escapeHtml(g.description)}`,
+  )
+  return `
+<article class="seo-prerender">
+  <p><a href="/">Home</a></p>
+  <h1>Guides &amp; references</h1>
+  <p>Worked examples and statutory references for tax year 2026–27 under the Income-tax Act, 2025.</p>
+  ${listHtml(items)}
+  <p><small><a href="${METHODOLOGY_PATH}">How Finpal estimates</a></small></p>
+</article>`.trim()
+}
+
+function renderGuideBody(guide: GuideEntry): string {
+  const sectionsHtml = guide.sections
+    .map(
+      (s) =>
+        `<section id="${escapeAttr(s.id)}"><h2>${escapeHtml(s.heading)}</h2>${s.blocks
+          .map(guideBlockHtml)
+          .join('\n  ')}</section>`,
+    )
+    .join('\n  ')
+  const faqHtml = guide.faqs
+    .map(
+      (faq) =>
+        `<details><summary>${escapeHtml(faq.question)}</summary><p>${escapeHtml(faq.answer)}</p></details>`,
+    )
+    .join('')
+  const toolsHtml = listHtml(
+    guide.relatedTools.map((id) => {
+      const t = TOOL_META[id]
+      return `<a href="${escapeAttr(t.path)}">${escapeHtml(t.name)}</a>`
+    }),
+  )
+  const sourcesHtml = listHtml(
+    guide.sources.map((s) => `<a href="${escapeAttr(s.url)}">${escapeHtml(s.label)}</a>`),
+  )
+
+  return `
+<article class="seo-prerender">
+  <p><a href="/guides">All guides</a></p>
+  <p>${escapeHtml(GUIDE_CATEGORY_LABELS[guide.category])} · Updated ${escapeHtml(guide.updatedAt)} · ${guide.readingMinutes} min read</p>
+  <h1>${escapeHtml(guide.title)}</h1>
+  <p>${escapeHtml(guide.description)}</p>
+  ${guide.intro.map((p) => `<p>${escapeHtml(p)}</p>`).join('\n  ')}
+  ${sectionsHtml}
+  ${guide.faqs.length > 0 ? `<h2>Frequently asked questions</h2>\n  ${faqHtml}` : ''}
+  <h2>Calculators</h2>
+  ${toolsHtml}
+  <h2>Primary sources</h2>
+  ${sourcesHtml}
+  <p><small>${escapeHtml(guide.disclaimer)} <a href="${METHODOLOGY_PATH}">How Finpal estimates</a></small></p>
+</article>`.trim()
+}
+
 function renderNotFoundBody(): string {
   return `
 <article class="seo-prerender">
@@ -254,6 +350,7 @@ function renderNotFoundBody(): string {
   <ul>
     <li><a href="/">Home</a></li>
     <li><a href="/tools">All calculators</a></li>
+    <li><a href="/guides">Guides</a></li>
     <li><a href="${METHODOLOGY_PATH}">How Finpal estimates</a></li>
   </ul>
 </article>`.trim()
@@ -264,6 +361,7 @@ export function prerenderBodyHtml(pathname: string): string {
   const pathNorm = pathname.replace(/\/+$/, '') || '/'
   if (pathNorm === '/') return renderHomeBody()
   if (pathNorm === '/tools') return renderToolsIndexBody()
+  if (pathNorm === '/guides') return renderGuidesIndexBody()
   if (pathNorm === '/privacy') return renderPrivacyBody()
   if (pathNorm === METHODOLOGY_PATH) return renderMethodologyBody()
   if (pathNorm === '/settings') return renderSettingsBody()
@@ -271,6 +369,8 @@ export function prerenderBodyHtml(pathname: string): string {
   if (pathNorm === '/404') return renderNotFoundBody()
   const tool = getToolMetaByPath(pathNorm)
   if (tool) return renderToolBody(tool.id)
+  const guide = getGuideByPath(pathNorm)
+  if (guide) return renderGuideBody(guide)
   return renderNotFoundBody()
 }
 

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { getGuidesForTool } from '@/guides/registry'
 import { METHODOLOGY_PATH } from '@/lib/methodology'
 import { getToolContent } from '@/tools/content'
 import type { ToolId } from '@/tools/registry'
@@ -9,6 +10,7 @@ import type { ToolId } from '@/tools/registry'
  */
 export function ToolExplainer({ toolId }: { toolId: ToolId }) {
   const content = getToolContent(toolId)
+  const relatedGuides = getGuidesForTool(toolId)
   const headingId = `about-${toolId}`
   const faqHeadingId = `faq-${toolId}`
 
@@ -71,6 +73,24 @@ export function ToolExplainer({ toolId }: { toolId: ToolId }) {
       </div>
 
       <div className="max-w-3xl space-y-4">
+        {relatedGuides.length > 0 ? (
+          <div className="space-y-2 pb-2">
+            <h3 className="text-sm font-semibold text-foreground">Related guides</h3>
+            <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+              {relatedGuides.map((g) => (
+                <li key={g.slug}>
+                  <Link
+                    to={g.path}
+                    className="font-medium text-foreground/85 underline underline-offset-4 hover:text-primary"
+                  >
+                    {g.shortTitle}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         <div className="space-y-1 text-xs text-muted-foreground">
           <p>
             Rules last reviewed:{' '}

@@ -1,19 +1,24 @@
 import { describe, expect, it } from 'vitest'
+import { GUIDES } from '@/guides/registry'
 import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
 import { buildRobotsTxt, buildSitemapXml, publicSitemapPaths } from '@/lib/sitemap'
 import { SITE_ORIGIN } from '@/lib/site'
 
 describe('publicSitemapPaths', () => {
-  it('includes home, tools index, privacy, methodology, and every registered tool path', () => {
+  it('includes home, tools index, guides index, privacy, methodology, and every registered tool and guide', () => {
     const paths = publicSitemapPaths()
     expect(paths[0]).toBe('/')
     expect(paths[1]).toBe('/tools')
+    expect(paths).toContain('/guides')
     expect(paths).toContain('/privacy')
     expect(paths).toContain('/methodology')
     for (const id of TOOL_ORDER) {
       expect(paths).toContain(TOOL_META[id].path)
     }
-    expect(paths).toHaveLength(4 + TOOL_ORDER.length)
+    for (const guide of GUIDES) {
+      expect(paths).toContain(guide.path)
+    }
+    expect(paths).toHaveLength(5 + TOOL_ORDER.length + GUIDES.length)
   })
 
   it('does not include settings or legacy calculator path', () => {

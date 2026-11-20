@@ -3,6 +3,8 @@
  */
 
 // Relative imports: also loaded from vite.config (no `@/*` alias).
+import { GUIDES, getGuideByPath } from '../guides/registry'
+import type { GuideEntry } from '../guides/types'
 import { TOOL_META, TOOL_ORDER, getToolMetaByPath, type ToolMeta } from '../tools/registry'
 import { getToolContent } from '../tools/content'
 import {
@@ -143,6 +145,31 @@ const STATIC_SEO: Record<string, Omit<RouteSeo, 'path' | 'canonicalUrl'>> = {
       'Assumptions behind Finpal’s Indian tax and finance calculators for FY 2026–27: the law they follow, what they simplify, and what is out of scope.',
     noindex: false,
   },
+  '/guides': {
+    title: `Tax & finance guides (FY 2026–27) · ${SITE_NAME}`,
+    description:
+      'Worked examples and statutory references for Indian taxpayers: Income-tax Act 2025 section mapping, advance tax 234B/234C, 87A rebate, LTCG, HRA, SIP, and FIRE.',
+    noindex: false,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: 'Finpal tax & finance guides',
+      url: absoluteUrl('/guides'),
+      description:
+        'Worked examples and statutory references for Indian taxpayers for tax year 2026–27.',
+      isPartOf: {
+        '@type': 'WebSite',
+        name: SITE_NAME,
+        url: `${SITE_ORIGIN}/`,
+      },
+      hasPart: GUIDES.map((g) => ({
+        '@type': 'Article',
+        headline: g.title,
+        url: absoluteUrl(g.path),
+        description: g.seoDescription,
+      })),
+    },
+  },
   '/import': {
     title: `Import from the app · ${SITE_NAME}`,
     description:
@@ -216,6 +243,86 @@ function toolRouteSeo(tool: ToolMeta): RouteSeo {
   }
 }
 
+const MONTHS: Record<string, string> = {
+  January: '01',
+  February: '02',
+  March: '03',
+  April: '04',
+  May: '05',
+  June: '06',
+  July: '07',
+  August: '08',
+  September: '09',
+  October: '10',
+  November: '11',
+  December: '12',
+}
+
+function toIsoDate(label: string): string | undefined {
+  const m = /^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/.exec(label.trim())
+  if (!m) return undefined
+  const month = MONTHS[m[2]]
+  if (!month) return undefined
+  return `${m[3]}-${month}-${m[1].padStart(2, '0')}`
+}
+
+function guideJsonLd(guide: GuideEntry): Record<string, unknown> {
+  const url = absoluteUrl(guide.path)
+  const published = toIsoDate(guide.publishedAt)
+  const modified = toIsoDate(guide.updatedAt)
+  const article: Record<string, unknown> = {
+    '@type': 'Article',
+    headline: guide.title,
+    description: guide.seoDescription,
+    mainEntityOfPage: url,
+    url,
+    inLanguage: 'en-IN',
+    ...(published ? { datePublished: published } : {}),
+    ...(modified ? { dateModified: modified } : {}),
+    author: authorRefJsonLd(),
+    publisher: publisherRefJsonLd(),
+    isPartOf: {
+      '@type': 'WebSite',
+      name: SITE_NAME,
+      url: `${SITE_ORIGIN}/`,
+    },
+  }
+  const breadcrumb = {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE_NAME, item: `${SITE_ORIGIN}/` },
+      { '@type': 'ListItem', position: 2, name: 'Guides', item: absoluteUrl('/guides') },
+      { '@type': 'ListItem', position: 3, name: guide.shortTitle, item: url },
+    ],
+  }
+  const graph: Record<string, unknown>[] = [article, breadcrumb]
+  if (guide.faqs.length > 0) {
+    graph.push({
+      '@type': 'FAQPage',
+      mainEntity: guide.faqs.map((faq) => ({
+        '@type': 'Question',
+        name: faq.question,
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: faq.answer,
+        },
+      })),
+    })
+  }
+  return { '@context': 'https://schema.org', '@graph': graph }
+}
+
+function guideRouteSeo(guide: GuideEntry): RouteSeo {
+  return {
+    path: guide.path,
+    title: guide.seoTitle,
+    description: guide.seoDescription,
+    canonicalUrl: absoluteUrl(guide.path),
+    noindex: false,
+    jsonLd: guideJsonLd(guide),
+  }
+}
+
 function normalizePath(pathname: string): string {
   return pathname.replace(/\/+$/, '') || '/'
 }
@@ -231,6 +338,9 @@ export function routeSeoForPath(pathname: string): RouteSeo {
 
   const tool = getToolMetaByPath(path)
   if (tool) return toolRouteSeo(tool)
+
+  const guide = getGuideByPath(path)
+  if (guide) return guideRouteSeo(guide)
 
   const staticSeo = STATIC_SEO[path]
   if (staticSeo) {

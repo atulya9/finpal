@@ -4,6 +4,7 @@
  */
 
 // Relative imports: also loaded from vite.config (no `@/*` alias).
+import { GUIDES } from '../guides/registry'
 import { getToolContent } from '../tools/content'
 import { TOOL_META, TOOL_ORDER, type ToolId, type ToolMeta } from '../tools/registry'
 import { METHODOLOGY_PATH } from './methodology'
@@ -42,9 +43,12 @@ function toolLine(meta: ToolMeta): string {
   return `- [${meta.name}](${absoluteUrl(meta.path)}): ${meta.description}`
 }
 
-/** Short llms.txt (site summary + tool links). */
+/** Short llms.txt (site summary + tool links + guides). */
 export function buildLlmsTxt(): string {
   const tools = TOOL_ORDER.map((id) => toolLine(TOOL_META[id])).join('\n')
+  const guides = GUIDES.map((g) => `- [${g.title}](${absoluteUrl(g.path)}): ${g.description}`).join(
+    '\n',
+  )
 
   return `# ${SITE_NAME}
 
@@ -57,12 +61,17 @@ Production: ${SITE_ORIGIN}/
 
 ${tools}
 
+## Guides & references
+
+${guides}
+
 ## Further reading
 
 - Full tool blurbs: ${absoluteUrl('/llms-full.txt')}
 - Structured catalog: ${absoluteUrl('/tools.json')}
 - HTML sitemap: ${absoluteUrl('/sitemap.xml')}
 - Human tool index: ${absoluteUrl('/tools')}
+- Guides index: ${absoluteUrl('/guides')}
 - Assumptions and out-of-scope list: ${absoluteUrl(METHODOLOGY_PATH)}
 
 ## Scope and limits
@@ -98,6 +107,11 @@ ${content.disclaimer}
 `
   }).join('\n')
 
+  const guideSections = GUIDES.map((g) => {
+    const intro = g.intro.join('\n\n')
+    return `## ${g.title}\n\nURL: ${absoluteUrl(g.path)}\n\n${intro}\n\n${g.disclaimer}\n`
+  }).join('\n')
+
   return `# ${SITE_NAME} — full tool notes
 
 > ${SITE_DESCRIPTION}
@@ -111,6 +125,7 @@ ${DISCLAIMER_NOTE}
 ${TAX_YEAR_NOTE}
 
 ${sections}
+${guideSections}
 ## Related files
 
 - Short summary: ${absoluteUrl('/llms.txt')}

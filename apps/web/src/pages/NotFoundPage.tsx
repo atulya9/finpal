@@ -22,6 +22,9 @@ export function NotFoundPage() {
         <Link to="/tools" className={cn(buttonVariants({ variant: 'outline' }))}>
           All calculators
         </Link>
+        <Link to="/guides" className={cn(buttonVariants({ variant: 'outline' }))}>
+          Guides
+        </Link>
         <Link to={METHODOLOGY_PATH} className={cn(buttonVariants({ variant: 'ghost' }))}>
           How Finpal estimates
         </Link>

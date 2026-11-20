@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import indexHtml from '../../index.html?raw'
+import { GUIDES } from '@/guides/registry'
 import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
 import {
   NOINDEX_PRERENDER_PATHS,
@@ -38,13 +39,17 @@ const MINIMAL_TEMPLATE = `<!doctype html>
 `
 
 describe('publicPrerenderPaths', () => {
-  it('matches home, tools index, privacy, and every tool', () => {
+  it('matches home, tools index, guides, privacy, and every tool', () => {
     const paths = publicPrerenderPaths()
     expect(paths).toContain('/')
     expect(paths).toContain('/tools')
+    expect(paths).toContain('/guides')
     expect(paths).toContain('/privacy')
     for (const id of TOOL_ORDER) {
       expect(paths).toContain(TOOL_META[id].path)
+    }
+    for (const guide of GUIDES) {
+      expect(paths).toContain(guide.path)
     }
     expect(paths).not.toContain('/settings')
     expect(paths).not.toContain('/import')
@@ -113,9 +118,23 @@ describe('prerenderBodyHtml', () => {
     expect(prerenderBodyHtml('/tools/income-tax')).toContain('tax year 2026–27')
   })
 
-  it('lists tools on home and tools index', () => {
+  it('lists tools and guides on home and indexes', () => {
     expect(prerenderBodyHtml('/')).toContain('Income tax calculator')
+    expect(prerenderBodyHtml('/')).toContain('/guides/advance-tax-234b-234c-worked-examples')
     expect(prerenderBodyHtml('/tools')).toContain(TOOL_META.fire.path)
+    expect(prerenderBodyHtml('/guides')).toContain('Income-tax Act, 1961 to 2025 section mapping')
+  })
+
+  it('prerenders every guide with tables, FAQs, and no stray FY/AY wording', () => {
+    for (const guide of GUIDES) {
+      const body = prerenderBodyHtml(guide.path)
+      expect(body).toContain(`<h1>${escapeHtml(guide.title)}</h1>`)
+      const stray = body.match(/\bFY 2026|\bAY 2027|assessment year/g)
+      expect(stray, guide.slug).toBeNull()
+    }
+    const advBody = prerenderBodyHtml('/tools/advance-tax')
+    expect(advBody).toContain('Related guides')
+    expect(advBody).toContain('/guides/advance-tax-234b-234c-worked-examples')
   })
 
   it('includes the complete privacy policy without JS', () => {
