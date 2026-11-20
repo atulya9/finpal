@@ -62,7 +62,7 @@ export const ADVANCE_TAX_GUIDE: GuideEntry = {
   updatedAt: '20 November 2026',
   readingMinutes: 6,
   relatedTools: ['advance-tax', 'income-tax', 'capital-gains'],
-  relatedGuides: ['income-tax-act-2025-section-mapping'],
+  relatedGuides: ['ltcg-12-5-percent-exemption', 'income-tax-act-2025-section-mapping'],
   intro: [
     'If your estimated income tax for the year after TDS and TCS credit is ₹10,000 or more (§208, now s.404), tax is meant to be paid in four quarterly instalments during the year rather than all at once when filing your return.',
     'Falling behind triggers simple interest at 1% per month under §234C (now s.425) for missed quarterly targets, and §234B (now s.424) if total advance tax paid by 31 March is below 90% of your net tax liability. Every worked example below is computed directly with Finpal’s advance tax engine for tax year 2026–27.',

@@ -2,9 +2,22 @@
 import type { ToolId } from '../tools/registry'
 import { ACT_2025_SECTION_MAPPING_GUIDE } from './entries/act-2025-section-mapping'
 import { ADVANCE_TAX_GUIDE } from './entries/advance-tax-234b-234c'
+import { FIRE_NUMBER_GUIDE } from './entries/fire-number-india'
+import { HRA_EDGE_CASES_GUIDE } from './entries/hra-edge-cases'
+import { LTCG_GUIDE } from './entries/ltcg-equity-exemption'
+import { REBATE_87A_GUIDE } from './entries/rebate-87a-marginal-relief'
+import { STEP_UP_SIP_GUIDE } from './entries/step-up-sip-vs-flat-sip'
 import type { GuideEntry } from './types'
 
-export const GUIDES: readonly GuideEntry[] = [ADVANCE_TAX_GUIDE, ACT_2025_SECTION_MAPPING_GUIDE]
+export const GUIDES: readonly GuideEntry[] = [
+  ADVANCE_TAX_GUIDE,
+  ACT_2025_SECTION_MAPPING_GUIDE,
+  REBATE_87A_GUIDE,
+  LTCG_GUIDE,
+  HRA_EDGE_CASES_GUIDE,
+  STEP_UP_SIP_GUIDE,
+  FIRE_NUMBER_GUIDE,
+]
 
 export const GUIDE_SLUGS: readonly string[] = GUIDES.map((g) => g.slug)
 

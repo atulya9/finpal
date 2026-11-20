@@ -26,6 +26,7 @@ describe('buildLlmsTxt', () => {
       expect(txt).toContain(absoluteLink(guide.path))
       expect(txt).toContain(guide.title)
     }
+    expect(txt).toContain(absoluteLink('/salary'))
     expect(txt).toContain(`${SITE_ORIGIN}/llms-full.txt`)
     expect(txt).toContain(`${SITE_ORIGIN}/tools.json`)
   })

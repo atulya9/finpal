@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import indexHtml from '../../index.html?raw'
 import { GUIDES } from '@/guides/registry'
+import { SALARY_ENTRIES } from '@/salary/registry'
 import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
 import {
   NOINDEX_PRERENDER_PATHS,
@@ -39,17 +40,21 @@ const MINIMAL_TEMPLATE = `<!doctype html>
 `
 
 describe('publicPrerenderPaths', () => {
-  it('matches home, tools index, guides, privacy, and every tool', () => {
+  it('matches home, tools index, guides, salary, privacy, and every tool/guide/salary page', () => {
     const paths = publicPrerenderPaths()
     expect(paths).toContain('/')
     expect(paths).toContain('/tools')
     expect(paths).toContain('/guides')
+    expect(paths).toContain('/salary')
     expect(paths).toContain('/privacy')
     for (const id of TOOL_ORDER) {
       expect(paths).toContain(TOOL_META[id].path)
     }
     for (const guide of GUIDES) {
       expect(paths).toContain(guide.path)
+    }
+    for (const salary of SALARY_ENTRIES) {
+      expect(paths).toContain(salary.level.path)
     }
     expect(paths).not.toContain('/settings')
     expect(paths).not.toContain('/import')
@@ -125,12 +130,20 @@ describe('prerenderBodyHtml', () => {
     expect(prerenderBodyHtml('/guides')).toContain('Income-tax Act, 1961 to 2025 section mapping')
   })
 
-  it('prerenders every guide with tables, FAQs, and no stray FY/AY wording', () => {
+  it('prerenders every guide and salary page with tables, FAQs, and no stray FY/AY wording', () => {
     for (const guide of GUIDES) {
       const body = prerenderBodyHtml(guide.path)
       expect(body).toContain(`<h1>${escapeHtml(guide.title)}</h1>`)
       const stray = body.match(/\bFY 2026|\bAY 2027|assessment year/g)
       expect(stray, guide.slug).toBeNull()
+    }
+    expect(prerenderBodyHtml('/salary')).toContain('Income tax by salary')
+    for (const salary of SALARY_ENTRIES) {
+      const body = prerenderBodyHtml(salary.level.path)
+      expect(body).toContain(`<h1>${escapeHtml(salary.title)}</h1>`)
+      expect(body).toContain(`/tools/income-tax?salary=${salary.level.salaryRupees}`)
+      const stray = body.match(/\bFY 2026|\bAY 2027|assessment year/g)
+      expect(stray, salary.level.slug).toBeNull()
     }
     const advBody = prerenderBodyHtml('/tools/advance-tax')
     expect(advBody).toContain('Related guides')

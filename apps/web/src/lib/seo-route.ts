@@ -5,6 +5,7 @@
 // Relative imports: also loaded from vite.config (no `@/*` alias).
 import { GUIDES, getGuideByPath } from '../guides/registry'
 import type { GuideEntry } from '../guides/types'
+import { SALARY_ENTRIES, getSalaryByPath, type SalaryEntry } from '../salary/registry'
 import { TOOL_META, TOOL_ORDER, getToolMetaByPath, type ToolMeta } from '../tools/registry'
 import { getToolContent } from '../tools/content'
 import {
@@ -170,6 +171,31 @@ const STATIC_SEO: Record<string, Omit<RouteSeo, 'path' | 'canonicalUrl'>> = {
       })),
     },
   },
+  '/salary': {
+    title: `Income tax by salary (₹5L – ₹1Cr, FY 2026–27) · ${SITE_NAME}`,
+    description:
+      'Compare old vs new regime income tax and break-even deduction thresholds across 26 Indian salary levels from ₹5 lakh to ₹1 crore for FY 2026–27.',
+    noindex: false,
+    jsonLd: {
+      '@context': 'https://schema.org',
+      '@type': 'CollectionPage',
+      name: 'Income tax by salary (tax year 2026–27)',
+      url: absoluteUrl('/salary'),
+      description:
+        'Computed old vs new regime income tax comparisons and break-even deduction thresholds across 26 Indian salary levels.',
+      isPartOf: {
+        '@type': 'WebSite',
+        name: SITE_NAME,
+        url: `${SITE_ORIGIN}/`,
+      },
+      hasPart: SALARY_ENTRIES.map((s) => ({
+        '@type': 'Article',
+        headline: s.title,
+        url: absoluteUrl(s.level.path),
+        description: s.seoDescription,
+      })),
+    },
+  },
   '/import': {
     title: `Import from the app · ${SITE_NAME}`,
     description:
@@ -323,6 +349,58 @@ function guideRouteSeo(guide: GuideEntry): RouteSeo {
   }
 }
 
+function salaryJsonLd(entry: SalaryEntry): Record<string, unknown> {
+  const url = absoluteUrl(entry.level.path)
+  const article: Record<string, unknown> = {
+    '@type': 'Article',
+    headline: entry.title,
+    description: entry.seoDescription,
+    mainEntityOfPage: url,
+    url,
+    inLanguage: 'en-IN',
+    datePublished: '2026-11-20',
+    dateModified: '2026-11-20',
+    author: authorRefJsonLd(),
+    publisher: publisherRefJsonLd(),
+    isPartOf: {
+      '@type': 'WebSite',
+      name: SITE_NAME,
+      url: `${SITE_ORIGIN}/`,
+    },
+  }
+  const breadcrumb = {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE_NAME, item: `${SITE_ORIGIN}/` },
+      { '@type': 'ListItem', position: 2, name: 'Tax by salary', item: absoluteUrl('/salary') },
+      { '@type': 'ListItem', position: 3, name: entry.level.label, item: url },
+    ],
+  }
+  const faq = {
+    '@type': 'FAQPage',
+    mainEntity: entry.faqs.map((item) => ({
+      '@type': 'Question',
+      name: item.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: item.answer,
+      },
+    })),
+  }
+  return { '@context': 'https://schema.org', '@graph': [article, breadcrumb, faq] }
+}
+
+function salaryRouteSeo(entry: SalaryEntry): RouteSeo {
+  return {
+    path: entry.level.path,
+    title: entry.seoTitle,
+    description: entry.seoDescription,
+    canonicalUrl: absoluteUrl(entry.level.path),
+    noindex: false,
+    jsonLd: salaryJsonLd(entry),
+  }
+}
+
 function normalizePath(pathname: string): string {
   return pathname.replace(/\/+$/, '') || '/'
 }
@@ -341,6 +419,9 @@ export function routeSeoForPath(pathname: string): RouteSeo {
 
   const guide = getGuideByPath(path)
   if (guide) return guideRouteSeo(guide)
+
+  const salary = getSalaryByPath(path)
+  if (salary) return salaryRouteSeo(salary)
 
   const staticSeo = STATIC_SEO[path]
   if (staticSeo) {

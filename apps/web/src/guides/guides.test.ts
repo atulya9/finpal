@@ -11,8 +11,8 @@ import {
 import { TOOL_IDS } from '@/tools/registry'
 
 describe('guides registry (#181)', () => {
-  it('registers unique slugs, paths, titles, and SEO metadata', () => {
-    expect(GUIDES.length).toBeGreaterThanOrEqual(2)
+  it('registers all 7 guides with unique slugs, paths, titles, and SEO metadata', () => {
+    expect(GUIDES).toHaveLength(7)
     expect(new Set(GUIDE_SLUGS).size).toBe(GUIDES.length)
     expect(new Set(GUIDES.map((g) => g.path)).size).toBe(GUIDES.length)
     expect(new Set(GUIDES.map((g) => g.seoTitle)).size).toBe(GUIDES.length)

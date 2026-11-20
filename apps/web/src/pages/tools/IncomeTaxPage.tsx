@@ -8,6 +8,7 @@ import {
   FileText,
   Sparkles,
   TrendingDown,
+  X,
 } from 'lucide-react'
 import {
   AdditionalInfoSection,
@@ -23,6 +24,7 @@ import {
   type CalculatorFormValues,
 } from '@/components/income-tax/schema'
 import { RegimeResultCard } from '@/components/income-tax/RegimeResultCard'
+import { Button } from '@/components/ui/button'
 import { EmptyResult } from '@/components/tools/EmptyResult'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { HeroSurface } from '@/components/tools/HeroSurface'
@@ -47,22 +49,47 @@ import { cn } from '@/lib/utils'
 
 const ITR_DETAILS_ID = 'itr-form-details'
 
+function parseSalaryQueryParam(): number | null {
+  if (typeof window === 'undefined') return null
+  const raw = new URLSearchParams(window.location.search).get('salary')
+  if (!raw) return null
+  const parsed = Number(raw)
+  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 1_000_000_000) return null
+  return Math.round(parsed)
+}
+
 function loadWithTransfer(): {
   values: CalculatorFormValues
   notice: ConsumedTransfer | null
+  salaryNotice: string | null
 } {
   const base = loadCalculatorValues()
   const transfer = consumeToolTransfer('income-tax')
-  if (!transfer) return { values: base, notice: null }
-  const values = applyIncomeTaxTransfer(base, transfer)
-  saveCalculatorValues(values)
-  return { values, notice: toConsumedNotice(transfer) }
+  if (transfer) {
+    const values = applyIncomeTaxTransfer(base, transfer)
+    saveCalculatorValues(values)
+    return { values, notice: toConsumedNotice(transfer), salaryNotice: null }
+  }
+  const querySalary = parseSalaryQueryParam()
+  if (querySalary !== null) {
+    const values: CalculatorFormValues = {
+      ...base,
+      salaryIncome: querySalary,
+    }
+    return {
+      values,
+      notice: null,
+      salaryNotice: `Pre-filled ${formatInr(querySalary)} salary from the salary tax breakdown. Adjust deductions below — inputs stay on this device.`,
+    }
+  }
+  return { values: base, notice: null, salaryNotice: null }
 }
 
 export function IncomeTaxPage() {
   const [boot] = useState(loadWithTransfer)
   const [values, setValues] = useState<CalculatorFormValues>(boot.values)
   const [transferNotice, setTransferNotice] = useState<ConsumedTransfer | null>(boot.notice)
+  const [salaryNotice, setSalaryNotice] = useState<string | null>(boot.salaryNotice)
 
   const saveDebounced = useDebouncedSave(saveCalculatorValues)
 
@@ -191,6 +218,24 @@ export function IncomeTaxPage() {
             notice={transferNotice}
             onDismiss={() => setTransferNotice(null)}
           />
+        ) : salaryNotice ? (
+          <div
+            role="status"
+            className="flex flex-col gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <p className="text-sm text-foreground">{salaryNotice}</p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="shrink-0 self-end sm:self-center"
+              onClick={() => setSalaryNotice(null)}
+              aria-label="Dismiss salary pre-fill notice"
+            >
+              <X className="size-3.5" />
+              Dismiss
+            </Button>
+          </div>
         ) : null}
 
         <ToolSplit

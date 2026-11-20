@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { GUIDES } from '@/guides/registry'
+import { SALARY_ENTRIES } from '@/salary/registry'
 import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
 import { buildRobotsTxt, buildSitemapXml, publicSitemapPaths } from '@/lib/sitemap'
 import { SITE_ORIGIN } from '@/lib/site'
 
 describe('publicSitemapPaths', () => {
-  it('includes home, tools index, guides index, privacy, methodology, and every registered tool and guide', () => {
+  it('includes home, tools index, guides index, salary index, privacy, methodology, and every tool, guide, and salary page', () => {
     const paths = publicSitemapPaths()
     expect(paths[0]).toBe('/')
     expect(paths[1]).toBe('/tools')
     expect(paths).toContain('/guides')
+    expect(paths).toContain('/salary')
     expect(paths).toContain('/privacy')
     expect(paths).toContain('/methodology')
     for (const id of TOOL_ORDER) {
@@ -18,7 +20,10 @@ describe('publicSitemapPaths', () => {
     for (const guide of GUIDES) {
       expect(paths).toContain(guide.path)
     }
-    expect(paths).toHaveLength(5 + TOOL_ORDER.length + GUIDES.length)
+    for (const salary of SALARY_ENTRIES) {
+      expect(paths).toContain(salary.level.path)
+    }
+    expect(paths).toHaveLength(6 + TOOL_ORDER.length + GUIDES.length + SALARY_ENTRIES.length)
   })
 
   it('does not include settings or legacy calculator path', () => {

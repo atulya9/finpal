@@ -10,8 +10,15 @@
 // Relative imports: also loaded from vite.config (no `@/*` alias).
 import { GUIDES, getGuideByPath, getGuidesForTool } from '../guides/registry'
 import { GUIDE_CATEGORY_LABELS, type GuideBlock, type GuideEntry } from '../guides/types'
+import {
+  SALARY_ENTRIES,
+  getSalaryByPath,
+  getSalaryBySlug,
+  type SalaryEntry,
+} from '../salary/registry'
 import { getToolContent } from '../tools/content'
 import { TOOL_META, TOOL_ORDER, getToolMetaByPath, type ToolId } from '../tools/registry'
+import { formatInr } from './format'
 import { routeSeoForPath, type RouteSeo } from './seo-route'
 import { publicSitemapPaths } from './sitemap'
 import {
@@ -182,6 +189,8 @@ function renderHomeBody(): string {
   ${listHtml(tools)}
   <h2>Guides &amp; references</h2>
   ${listHtml(guides)}
+  <h2>Tax by salary (tax year 2026–27)</h2>
+  <p><a href="/salary">Income tax by salary (₹5 lakh – ₹1 crore)</a> — computed old vs new regime comparison and break-even deduction thresholds across ${SALARY_ENTRIES.length} salary levels.</p>
   <p>Estimates only. Not tax, legal, or lending advice. <a href="${METHODOLOGY_PATH}">Assumptions and limits</a></p>
 </article>`.trim()
 }
@@ -342,6 +351,92 @@ function renderGuideBody(guide: GuideEntry): string {
 </article>`.trim()
 }
 
+function renderSalaryIndexBody(): string {
+  const rows = SALARY_ENTRIES.map(
+    (entry) =>
+      `<tr><td><a href="${escapeAttr(entry.level.path)}">${escapeHtml(entry.level.label)}</a></td><td>${escapeHtml(formatInr(entry.newRegime.totalTax))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.totalTax))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.totalTax))}</td><td>${escapeHtml(formatInr(entry.breakEvenExtraDeductions))}</td></tr>`,
+  ).join('')
+
+  return `
+<article class="seo-prerender">
+  <p><a href="/">Home</a></p>
+  <h1>Income tax by salary (tax year 2026–27)</h1>
+  <p>Computed old vs new regime comparison and break-even deduction thresholds across ${SALARY_ENTRIES.length} Indian salary levels, from ₹5 lakh to ₹1 crore.</p>
+  <table>
+    <thead><tr><th>Gross salary</th><th>New regime tax</th><th>Old (no extra ded.)</th><th>Old (₹2.25L ded.)</th><th>Break-even extra ded.</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
+  <p><a href="/tools/income-tax">Open custom income tax calculator</a> · <a href="${METHODOLOGY_PATH}">How Finpal estimates</a></p>
+</article>`.trim()
+}
+
+function renderSalarySlabTableHtml(
+  title: string,
+  entry: SalaryEntry,
+  regime: 'new' | 'old',
+): string {
+  const result = regime === 'new' ? entry.newRegime : entry.oldRegimeNoDeductions
+  const rows = result.slabBreakdown
+    .map((r) => {
+      const range =
+        r.to == null ? `Above ${formatInr(r.from)}` : `${formatInr(r.from)} – ${formatInr(r.to)}`
+      return `<tr><td>${escapeHtml(range)}</td><td>${Math.round(r.rate * 100)}%</td><td>${escapeHtml(formatInr(r.taxInSlab))}</td></tr>`
+    })
+    .join('')
+  return `<table><caption>${escapeHtml(title)}</caption><thead><tr><th>Slab</th><th>Rate</th><th>Tax</th></tr></thead><tbody>${rows}</tbody></table>`
+}
+
+function renderSalaryDetailBody(entry: SalaryEntry): string {
+  const prev = entry.prevSlug ? getSalaryBySlug(entry.prevSlug) : undefined
+  const next = entry.nextSlug ? getSalaryBySlug(entry.nextSlug) : undefined
+  const faqHtml = entry.faqs
+    .map(
+      (faq) =>
+        `<details><summary>${escapeHtml(faq.question)}</summary><p>${escapeHtml(faq.answer)}</p></details>`,
+    )
+    .join('')
+  const guidesHtml = listHtml(
+    entry.relatedGuides
+      .map((slug) => {
+        const g = GUIDES.find((item) => item.slug === slug)
+        return g ? `<a href="${escapeAttr(g.path)}">${escapeHtml(g.shortTitle)}</a>` : ''
+      })
+      .filter(Boolean),
+  )
+
+  return `
+<article class="seo-prerender">
+  <p><a href="/salary">All salary levels</a></p>
+  <h1>${escapeHtml(entry.title)}</h1>
+  <p>${escapeHtml(entry.description)}</p>
+  <p><a href="/tools/income-tax?salary=${entry.level.salaryRupees}">Customise with your deductions in the income tax calculator</a></p>
+  <table>
+    <thead><tr><th>Line item</th><th>New regime (§115BAC, now s.202)</th><th>Old (no extra ded.)</th><th>Old (₹2.25L ded.)</th></tr></thead>
+    <tbody>
+      <tr><td>Gross salary</td><td>${escapeHtml(formatInr(entry.level.salaryRupees))}</td><td>${escapeHtml(formatInr(entry.level.salaryRupees))}</td><td>${escapeHtml(formatInr(entry.level.salaryRupees))}</td></tr>
+      <tr><td>Standard deduction</td><td>${escapeHtml(formatInr(entry.newRegime.standardDeductionApplied))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.standardDeductionApplied))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.standardDeductionApplied))}</td></tr>
+      <tr><td>Chapter VIII deductions</td><td>₹0</td><td>₹0</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.chapterViaApplied))}</td></tr>
+      <tr><td>Taxable income</td><td>${escapeHtml(formatInr(entry.newRegime.ordinaryTaxableIncome))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.ordinaryTaxableIncome))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.ordinaryTaxableIncome))}</td></tr>
+      <tr><td>§87A rebate (now s.156)</td><td>${escapeHtml(formatInr(entry.newRegime.rebate87A))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.rebate87A))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.rebate87A))}</td></tr>
+      <tr><td>Surcharge</td><td>${escapeHtml(formatInr(entry.newRegime.surcharge))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.surcharge))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.surcharge))}</td></tr>
+      <tr><td>4% Cess</td><td>${escapeHtml(formatInr(entry.newRegime.cess))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.cess))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.cess))}</td></tr>
+      <tr><td>Total income tax</td><td>${escapeHtml(formatInr(entry.newRegime.totalTax))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.totalTax))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.totalTax))}</td></tr>
+    </tbody>
+  </table>
+  <h2>Key takeaways at ${escapeHtml(entry.level.label)}</h2>
+  ${entry.bandInsights.map((p) => `<p>${escapeHtml(p)}</p>`).join('\n  ')}
+  <h2>Slab-by-slab tax breakdown</h2>
+  ${renderSalarySlabTableHtml('New regime slabs', entry, 'new')}
+  ${renderSalarySlabTableHtml('Old regime slabs (no extra deductions)', entry, 'old')}
+  <h2>Frequently asked questions</h2>
+  ${faqHtml}
+  <p>${prev ? `<a href="${escapeAttr(prev.level.path)}">${escapeHtml(prev.level.label)}</a>` : ''}${prev && next ? ' · ' : ''}${next ? `<a href="${escapeAttr(next.level.path)}">${escapeHtml(next.level.label)}</a>` : ''}</p>
+  <h2>Related guides</h2>
+  ${guidesHtml}
+  <p><small>Estimate, not tax advice. <a href="${METHODOLOGY_PATH}">How Finpal estimates</a></small></p>
+</article>`.trim()
+}
+
 function renderNotFoundBody(): string {
   return `
 <article class="seo-prerender">
@@ -351,6 +446,7 @@ function renderNotFoundBody(): string {
     <li><a href="/">Home</a></li>
     <li><a href="/tools">All calculators</a></li>
     <li><a href="/guides">Guides</a></li>
+    <li><a href="/salary">Tax by salary</a></li>
     <li><a href="${METHODOLOGY_PATH}">How Finpal estimates</a></li>
   </ul>
 </article>`.trim()
@@ -362,6 +458,7 @@ export function prerenderBodyHtml(pathname: string): string {
   if (pathNorm === '/') return renderHomeBody()
   if (pathNorm === '/tools') return renderToolsIndexBody()
   if (pathNorm === '/guides') return renderGuidesIndexBody()
+  if (pathNorm === '/salary') return renderSalaryIndexBody()
   if (pathNorm === '/privacy') return renderPrivacyBody()
   if (pathNorm === METHODOLOGY_PATH) return renderMethodologyBody()
   if (pathNorm === '/settings') return renderSettingsBody()
@@ -371,6 +468,8 @@ export function prerenderBodyHtml(pathname: string): string {
   if (tool) return renderToolBody(tool.id)
   const guide = getGuideByPath(pathNorm)
   if (guide) return renderGuideBody(guide)
+  const salary = getSalaryByPath(pathNorm)
+  if (salary) return renderSalaryDetailBody(salary)
   return renderNotFoundBody()
 }
 

@@ -22,6 +22,12 @@ const GuidesIndexPage = lazy(() =>
 const GuidePage = lazy(() =>
   import('@/pages/guides/GuidePage').then((m) => ({ default: m.GuidePage })),
 )
+const SalaryIndexPage = lazy(() =>
+  import('@/pages/salary/SalaryIndexPage').then((m) => ({ default: m.SalaryIndexPage })),
+)
+const SalaryDetailPage = lazy(() =>
+  import('@/pages/salary/SalaryDetailPage').then((m) => ({ default: m.SalaryDetailPage })),
+)
 const NotFoundPage = lazy(() =>
   import('@/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })),
 )
@@ -43,6 +49,8 @@ export default function App() {
           <Route path="methodology" element={<MethodologyPage />} />
           <Route path="guides" element={<GuidesIndexPage />} />
           <Route path="guides/:slug" element={<GuidePage />} />
+          <Route path="salary" element={<SalaryIndexPage />} />
+          <Route path="salary/:slug" element={<SalaryDetailPage />} />
           <Route path="import" element={<ImportPage />} />
           {/* Legacy path — production uses public/_redirects 301 */}
           <Route path="calculator" element={<Navigate to="/tools/income-tax" replace />} />

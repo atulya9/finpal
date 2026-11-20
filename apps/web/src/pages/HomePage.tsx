@@ -159,6 +159,13 @@ export function HomePage() {
           </p>
           <div className="flex flex-wrap items-center gap-5">
             <Link
+              to="/salary"
+              className="inline-flex items-center gap-2 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Tax by salary
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+            <Link
               to="/guides"
               className="inline-flex items-center gap-2 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >

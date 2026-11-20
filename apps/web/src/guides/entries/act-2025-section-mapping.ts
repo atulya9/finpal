@@ -58,7 +58,7 @@ export const ACT_2025_SECTION_MAPPING_GUIDE: GuideEntry = {
   updatedAt: '20 November 2026',
   readingMinutes: 5,
   relatedTools: ['income-tax', 'hra', 'capital-gains', 'advance-tax', 'take-home'],
-  relatedGuides: ['advance-tax-234b-234c-worked-examples'],
+  relatedGuides: ['87a-rebate-marginal-relief', 'advance-tax-234b-234c-worked-examples'],
   csvExport: {
     filename: 'finpal-income-tax-act-1961-to-2025.csv',
     label: 'Download CSV mapping',

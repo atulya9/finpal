@@ -15,6 +15,28 @@ export function GuidesIndexPage() {
         </p>
       </div>
 
+      <Link
+        to="/salary"
+        className="group flex items-start justify-between gap-4 rounded-2xl border border-primary/25 bg-accent/40 p-5 transition-colors hover:border-primary/50 hover:bg-accent/60"
+      >
+        <div className="min-w-0 space-y-1">
+          <p className="text-xs font-semibold tracking-wider text-primary uppercase">
+            Salary tax tables
+          </p>
+          <h2 className="text-lg font-semibold tracking-tight text-foreground">
+            Income tax by salary (₹5 lakh – ₹1 crore)
+          </h2>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            26 computed old vs new regime breakdowns, slab tables, and downloadable break-even CSV
+            for tax year 2026–27.
+          </p>
+        </div>
+        <ArrowUpRight
+          className="mt-1 size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
+          aria-hidden="true"
+        />
+      </Link>
+
       <div className="grid gap-4">
         {GUIDES.map((guide) => (
           <Link

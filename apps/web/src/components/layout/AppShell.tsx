@@ -82,6 +82,10 @@ export function AppShell() {
           Guides
         </NavLink>
         {' · '}
+        <NavLink to="/salary" className="underline-offset-4 hover:text-foreground hover:underline">
+          Tax by salary
+        </NavLink>
+        {' · '}
         <NavLink to="/privacy" className="underline-offset-4 hover:text-foreground hover:underline">
           Privacy
         </NavLink>

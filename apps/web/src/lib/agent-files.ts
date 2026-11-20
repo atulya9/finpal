@@ -5,8 +5,10 @@
 
 // Relative imports: also loaded from vite.config (no `@/*` alias).
 import { GUIDES } from '../guides/registry'
+import { SALARY_ENTRIES } from '../salary/registry'
 import { getToolContent } from '../tools/content'
 import { TOOL_META, TOOL_ORDER, type ToolId, type ToolMeta } from '../tools/registry'
+import { formatInr } from './format'
 import { METHODOLOGY_PATH } from './methodology'
 import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN, absoluteUrl } from './site'
 
@@ -65,6 +67,10 @@ ${tools}
 
 ${guides}
 
+## Tax by salary (₹5 lakh – ₹1 crore)
+
+- [Income tax by salary (tax year 2026–27)](${absoluteUrl('/salary')}): Computed old vs new regime comparison and break-even deductions across ${SALARY_ENTRIES.length} salary levels.
+
 ## Further reading
 
 - Full tool blurbs: ${absoluteUrl('/llms-full.txt')}
@@ -72,6 +78,7 @@ ${guides}
 - HTML sitemap: ${absoluteUrl('/sitemap.xml')}
 - Human tool index: ${absoluteUrl('/tools')}
 - Guides index: ${absoluteUrl('/guides')}
+- Salary tax index: ${absoluteUrl('/salary')}
 - Assumptions and out-of-scope list: ${absoluteUrl(METHODOLOGY_PATH)}
 
 ## Scope and limits
@@ -112,6 +119,18 @@ ${content.disclaimer}
     return `## ${g.title}\n\nURL: ${absoluteUrl(g.path)}\n\n${intro}\n\n${g.disclaimer}\n`
   }).join('\n')
 
+  const salarySummary = [
+    '## Income tax by salary (tax year 2026–27)',
+    '',
+    `URL: ${absoluteUrl('/salary')}`,
+    '',
+    ...SALARY_ENTRIES.map(
+      (s) =>
+        `- [${s.level.label}](${absoluteUrl(s.level.path)}): New ${formatInr(s.newRegime.totalTax)} · Old (no extra ded.) ${formatInr(s.oldRegimeNoDeductions.totalTax)} · Break-even ded. ${formatInr(s.breakEvenExtraDeductions)}`,
+    ),
+    '',
+  ].join('\n')
+
   return `# ${SITE_NAME} — full tool notes
 
 > ${SITE_DESCRIPTION}
@@ -126,6 +145,7 @@ ${TAX_YEAR_NOTE}
 
 ${sections}
 ${guideSections}
+${salarySummary}
 ## Related files
 
 - Short summary: ${absoluteUrl('/llms.txt')}
