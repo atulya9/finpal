@@ -1,5 +1,6 @@
 import { formatInr } from '../../lib/format'
 import { computeTax } from '../../tax-engine/compute'
+import { REBATE_87A_META } from '../meta'
 import type { GuideEntry } from '../types'
 
 const SALARIED_LEVELS = [
@@ -23,21 +24,7 @@ const oldAt500 = computeTax({ regime: 'old', salaryIncome: 550_000 })
 const oldAt520 = computeTax({ regime: 'old', salaryIncome: 570_000 })
 
 export const REBATE_87A_GUIDE: GuideEntry = {
-  slug: '87a-rebate-marginal-relief',
-  path: '/guides/87a-rebate-marginal-relief',
-  title: '§87A rebate and marginal relief above ₹12 lakh',
-  shortTitle: '§87A rebate & marginal relief',
-  description:
-    'How the ₹12 lakh taxable income rebate (₹12.75 lakh salaried) works under §87A (now s.156), where marginal relief smooths the cliff, and why special-rate capital gains behave differently.',
-  seoTitle: 'Section 87A rebate & marginal relief (FY 2026–27) · Finpal',
-  seoDescription:
-    'Worked new-regime table for the ₹12 lakh Section 87A (s.156) rebate, ₹12.75 lakh salaried zero-tax threshold, and marginal relief up to ₹13.45 lakh for FY 2026–27.',
-  category: 'tax',
-  publishedAt: '20 November 2026',
-  updatedAt: '20 November 2026',
-  readingMinutes: 5,
-  relatedTools: ['income-tax', 'take-home', 'capital-gains'],
-  relatedGuides: ['income-tax-act-2025-section-mapping', 'ltcg-12-5-percent-exemption'],
+  ...REBATE_87A_META,
   intro: [
     'Under the new tax regime (§115BAC, now s.202) for tax year 2026–27, resident individuals whose total taxable income is ₹12,00,000 or less pay zero ordinary slab tax after the §87A (now s.156) rebate of up to ₹60,000. For salaried taxpayers claiming the ₹75,000 standard deduction, zero tax extends up to ₹12,75,000 of gross salary.',
     'Crossing ₹12,00,000 taxable income by even ₹10,000 would otherwise trigger ₹60,000+ of slab tax overnight. Marginal relief prevents that cliff by capping tax (before 4% cess) at the excess income above ₹12,00,000.',

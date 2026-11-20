@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Plugin, ResolvedConfig } from 'vite'
+import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -84,6 +85,7 @@ function seoAssetsPlugin(): Plugin {
   let resolvedOutDir = ''
   /** Production `vite build` only — not dev, vitest, or SSR. */
   let shouldPrerender = false
+  let cfAnalyticsToken: string | undefined
 
   return {
     name: 'finpal-seo-assets',
@@ -93,6 +95,8 @@ function seoAssetsPlugin(): Plugin {
       const isVitest = Boolean(process.env.VITEST)
       shouldPrerender =
         config.command === 'build' && config.mode === 'production' && !config.build.ssr && !isVitest
+      const env = loadEnv(config.mode, config.root, 'VITE_')
+      cfAnalyticsToken = env.VITE_CF_WEB_ANALYTICS_TOKEN || process.env.VITE_CF_WEB_ANALYTICS_TOKEN
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
@@ -117,7 +121,7 @@ function seoAssetsPlugin(): Plugin {
     },
     transformIndexHtml(html) {
       if (!shouldPrerender) return html
-      return injectCloudflareAnalytics(html, process.env.VITE_CF_WEB_ANALYTICS_TOKEN)
+      return injectCloudflareAnalytics(html, cfAnalyticsToken)
     },
     closeBundle() {
       if (!shouldPrerender) return

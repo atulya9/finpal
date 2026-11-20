@@ -22,33 +22,23 @@ import {
   CHART_TOOLTIP_STYLE,
   compactInr,
 } from '@/lib/chart-format'
+import { downloadCsv } from '@/lib/download'
 import { formatInr } from '@/lib/format'
 import { METHODOLOGY_PATH } from '@/lib/methodology'
 import { buildRegimeBreakEvenCsv } from '@/salary/compute'
-import { SALARY_ENTRIES } from '@/salary/registry'
-
-function downloadCsv(filename: string, contents: string) {
-  const blob = new Blob([contents], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
-}
+import { getAllSalaryEntries } from '@/salary/registry'
 
 export function SalaryIndexPage() {
+  const salaryEntries = useMemo(() => getAllSalaryEntries(), [])
   const chartData = useMemo(
     () =>
-      SALARY_ENTRIES.map((entry) => ({
+      salaryEntries.map((entry) => ({
         label: entry.level.label.replace('₹', ''),
         newTax: entry.newRegime.totalTax,
         oldNoDedTax: entry.oldRegimeNoDeductions.totalTax,
         breakEven: entry.breakEvenExtraDeductions,
       })),
-    [],
+    [salaryEntries],
   )
 
   return (
@@ -163,7 +153,7 @@ export function SalaryIndexPage() {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {SALARY_ENTRIES.map((entry) => (
+              {salaryEntries.map((entry) => (
                 <tr key={entry.level.slug} className="hover:bg-accent/40">
                   <td className="px-4 py-2.5 font-medium whitespace-nowrap text-foreground">
                     <Link to={entry.level.path} className="hover:text-primary hover:underline">

@@ -3,23 +3,12 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, ArrowUpRight, Download, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { getGuideBySlug } from '@/guides/registry'
+import { getGuideMetaBySlug, type GuideMeta } from '@/guides/meta'
 import { GUIDE_CATEGORY_LABELS, type GuideBlock, type GuideEntry } from '@/guides/types'
+import { downloadCsv } from '@/lib/download'
 import { METHODOLOGY_PATH } from '@/lib/methodology'
 import { cn } from '@/lib/utils'
 import { getToolMeta } from '@/tools/registry'
-
-function downloadCsv(filename: string, contents: string) {
-  const blob = new Blob([contents], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(url)
-}
 
 export function GuideArticleView({ guide }: { guide: GuideEntry }) {
   const [tableQuery, setTableQuery] = useState('')
@@ -30,8 +19,8 @@ export function GuideArticleView({ guide }: { guide: GuideEntry }) {
   const relatedGuideEntries = useMemo(
     () =>
       guide.relatedGuides
-        .map((slug) => getGuideBySlug(slug))
-        .filter((g): g is GuideEntry => Boolean(g)),
+        .map((slug) => getGuideMetaBySlug(slug))
+        .filter((g): g is GuideMeta => Boolean(g)),
     [guide.relatedGuides],
   )
 

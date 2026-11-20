@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { buildRegimeBreakEvenCsv, computeSalaryBreakdown } from '@/salary/compute'
+import {
+  buildRegimeBreakEvenCsv,
+  computeSalaryBreakdown,
+  marginalReliefAmount,
+} from '@/salary/compute'
 import { SALARY_LEVELS } from '@/salary/levels'
-import { SALARY_ENTRIES, getSalaryByPath, getSalaryBySlug } from '@/salary/registry'
+import { getAllSalaryEntries, getSalaryByPath, getSalaryBySlug } from '@/salary/registry'
 import { computeTax } from '@/tax-engine'
 
 describe('salary registry (#181)', () => {
   it('registers all 26 curated salary levels with unique slugs, titles, and descriptions', () => {
-    expect(SALARY_ENTRIES).toHaveLength(26)
+    const entries = getAllSalaryEntries()
+    expect(entries).toHaveLength(26)
     expect(SALARY_LEVELS).toHaveLength(26)
-    expect(new Set(SALARY_ENTRIES.map((e) => e.level.slug)).size).toBe(26)
-    expect(new Set(SALARY_ENTRIES.map((e) => e.level.path)).size).toBe(26)
-    expect(new Set(SALARY_ENTRIES.map((e) => e.seoTitle)).size).toBe(26)
-    expect(new Set(SALARY_ENTRIES.map((e) => e.seoDescription)).size).toBe(26)
+    expect(new Set(entries.map((e) => e.level.slug)).size).toBe(26)
+    expect(new Set(entries.map((e) => e.level.path)).size).toBe(26)
+    expect(new Set(entries.map((e) => e.seoTitle)).size).toBe(26)
+    expect(new Set(entries.map((e) => e.seoDescription)).size).toBe(26)
 
     expect(getSalaryBySlug('15-lakh')?.level.salaryRupees).toBe(1_500_000)
     expect(getSalaryByPath('/salary/1-crore/')?.level.salaryRupees).toBe(10_000_000)
@@ -28,6 +33,7 @@ describe('salary tax computations and break-even invariants', () => {
     expect(at13.newRegime.ordinaryTaxableIncome).toBe(1_225_000)
     expect(at13.newRegime.taxAfterRebate).toBe(25_000)
     expect(at13.newRegime.totalTax).toBe(26_000)
+    expect(marginalReliefAmount(at13.newRegime)).toBe(38_750)
 
     const at60 = getSalaryBySlug('60-lakh')!
     expect(at60.newRegime.surcharge).toBeGreaterThan(0)
@@ -36,6 +42,17 @@ describe('salary tax computations and break-even invariants', () => {
     const at1Cr = getSalaryBySlug('1-crore')!
     expect(at1Cr.newRegime.surcharge).toBeGreaterThan(0)
     expect(at1Cr.newRegime.totalTax).toBeGreaterThan(2_500_000)
+  })
+
+  it('writes non-contradictory copy when illustrative ₹2.25L deductions already zero out tax', () => {
+    for (const slug of ['6-lakh', '7-lakh']) {
+      const entry = getSalaryBySlug(slug)!
+      expect(entry.oldRegimeCommonDeductions.totalTax).toBe(0)
+      const prose = entry.bandInsights.join(' ')
+      expect(prose).not.toContain('stays ₹0')
+      expect(prose).toContain('already reduces old-regime tax to ₹0')
+      expect(prose).toContain('beyond the ₹50,000 standard deduction')
+    }
   })
 
   it('satisfies the exact break-even extra deduction invariant for all 26 levels', () => {

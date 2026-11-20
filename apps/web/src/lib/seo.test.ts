@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { afterEach, describe, expect, it } from 'vitest'
 import { GUIDES } from '@/guides/registry'
-import { SALARY_ENTRIES } from '@/salary/registry'
+import { getAllSalaryEntries } from '@/salary/registry'
 import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
 import {
   AUTHOR_GITHUB_URL,
@@ -13,6 +13,7 @@ import {
 } from '@/lib/site'
 import { applyDocumentSeo } from '@/lib/seo'
 import { routeSeoForPath } from '@/lib/seo-route'
+import { clientRouteSeoForPath } from '@/lib/seo-route-base'
 
 describe('routeSeoForPath', () => {
   it('returns homepage title, description, Person author, and sameAs links', () => {
@@ -133,7 +134,11 @@ describe('routeSeoForPath', () => {
     expect(indexSeo.noindex).toBe(false)
     expect(indexSeo.canonicalUrl).toBe(`${SITE_ORIGIN}/salary`)
 
-    for (const entry of SALARY_ENTRIES) {
+    for (const entry of getAllSalaryEntries()) {
+      const clientSeo = clientRouteSeoForPath(entry.level.path)
+      expect(clientSeo.title).toBe(entry.seoTitle)
+      expect(clientSeo.canonicalUrl).toBe(`${SITE_ORIGIN}${entry.level.path}`)
+
       const seo = routeSeoForPath(entry.level.path)
       expect(seo.noindex).toBe(false)
       expect(seo.title).toBe(entry.seoTitle)

@@ -3,10 +3,9 @@
  */
 
 import { SITE_NAME, siteOgImageUrl } from '@/lib/site'
-import { routeSeoForPath, type RouteSeo } from '@/lib/seo-route'
+import type { RouteSeo } from '@/lib/seo-route-base'
 
 export type { RouteSeo }
-export { routeSeoForPath }
 
 const OG_IMAGE = siteOgImageUrl()
 const JSON_LD_SCRIPT_ID = 'finpal-json-ld'

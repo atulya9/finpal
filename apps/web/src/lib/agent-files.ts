@@ -5,7 +5,8 @@
 
 // Relative imports: also loaded from vite.config (no `@/*` alias).
 import { GUIDES } from '../guides/registry'
-import { SALARY_ENTRIES } from '../salary/registry'
+import { SALARY_LEVELS } from '../salary/levels'
+import { getAllSalaryEntries } from '../salary/registry'
 import { getToolContent } from '../tools/content'
 import { TOOL_META, TOOL_ORDER, type ToolId, type ToolMeta } from '../tools/registry'
 import { formatInr } from './format'
@@ -69,7 +70,7 @@ ${guides}
 
 ## Tax by salary (₹5 lakh – ₹1 crore)
 
-- [Income tax by salary (tax year 2026–27)](${absoluteUrl('/salary')}): Computed old vs new regime comparison and break-even deductions across ${SALARY_ENTRIES.length} salary levels.
+- [Income tax by salary (tax year 2026–27)](${absoluteUrl('/salary')}): Computed old vs new regime comparison and break-even deductions across ${SALARY_LEVELS.length} salary levels.
 
 ## Further reading
 
@@ -124,7 +125,7 @@ ${content.disclaimer}
     '',
     `URL: ${absoluteUrl('/salary')}`,
     '',
-    ...SALARY_ENTRIES.map(
+    ...getAllSalaryEntries().map(
       (s) =>
         `- [${s.level.label}](${absoluteUrl(s.level.path)}): New ${formatInr(s.newRegime.totalTax)} · Old (no extra ded.) ${formatInr(s.oldRegimeNoDeductions.totalTax)} · Break-even ded. ${formatInr(s.breakEvenExtraDeductions)}`,
     ),

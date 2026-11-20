@@ -10,8 +10,10 @@
 // Relative imports: also loaded from vite.config (no `@/*` alias).
 import { GUIDES, getGuideByPath, getGuidesForTool } from '../guides/registry'
 import { GUIDE_CATEGORY_LABELS, type GuideBlock, type GuideEntry } from '../guides/types'
+import { marginalReliefAmount } from '../salary/compute'
+import { SALARY_LEVELS } from '../salary/levels'
 import {
-  SALARY_ENTRIES,
+  getAllSalaryEntries,
   getSalaryByPath,
   getSalaryBySlug,
   type SalaryEntry,
@@ -190,7 +192,7 @@ function renderHomeBody(): string {
   <h2>Guides &amp; references</h2>
   ${listHtml(guides)}
   <h2>Tax by salary (tax year 2026–27)</h2>
-  <p><a href="/salary">Income tax by salary (₹5 lakh – ₹1 crore)</a> — computed old vs new regime comparison and break-even deduction thresholds across ${SALARY_ENTRIES.length} salary levels.</p>
+  <p><a href="/salary">Income tax by salary (₹5 lakh – ₹1 crore)</a> — computed old vs new regime comparison and break-even deduction thresholds across ${SALARY_LEVELS.length} salary levels.</p>
   <p>Estimates only. Not tax, legal, or lending advice. <a href="${METHODOLOGY_PATH}">Assumptions and limits</a></p>
 </article>`.trim()
 }
@@ -234,7 +236,7 @@ function methodologySectionHtml(section: MethodologySection): string {
         section.links.map((l) => `<a href="${escapeAttr(l.href)}">${escapeHtml(l.label)}</a>`),
       )
     : ''
-  return `<section><h2>${escapeHtml(section.title)}</h2>${paragraphs}${bullets}${links}</section>`
+  return `<section id="${escapeAttr(section.id)}"><h2>${escapeHtml(section.title)}</h2>${paragraphs}${bullets}${links}</section>`
 }
 
 function renderMethodologyBody(): string {
@@ -249,9 +251,9 @@ function renderMethodologyBody(): string {
   <p>Last updated: ${escapeHtml(METHODOLOGY_UPDATED)}</p>
   <p>${escapeHtml(METHODOLOGY_INTRO)}</p>
   ${sections.map(methodologySectionHtml).join('\n  ')}
-  <section><h2>Rule-change changelog</h2>${changelogHtml}</section>
-  <h2>Found a mistake?</h2>
-  <p>${escapeHtml(METHODOLOGY_REPORT_TEXT)} <a href="${escapeAttr(METHODOLOGY_REPORT_URL)}">Open an issue</a></p>
+  <section id="changelog"><h2>Rule-change changelog</h2>${changelogHtml}</section>
+  <section id="report"><h2>Found a mistake?</h2>
+  <p>${escapeHtml(METHODOLOGY_REPORT_TEXT)} <a href="${escapeAttr(METHODOLOGY_REPORT_URL)}">Open an issue</a></p></section>
 </article>`.trim()
 }
 
@@ -352,16 +354,19 @@ function renderGuideBody(guide: GuideEntry): string {
 }
 
 function renderSalaryIndexBody(): string {
-  const rows = SALARY_ENTRIES.map(
-    (entry) =>
-      `<tr><td><a href="${escapeAttr(entry.level.path)}">${escapeHtml(entry.level.label)}</a></td><td>${escapeHtml(formatInr(entry.newRegime.totalTax))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.totalTax))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.totalTax))}</td><td>${escapeHtml(formatInr(entry.breakEvenExtraDeductions))}</td></tr>`,
-  ).join('')
+  const entries = getAllSalaryEntries()
+  const rows = entries
+    .map(
+      (entry) =>
+        `<tr><td><a href="${escapeAttr(entry.level.path)}">${escapeHtml(entry.level.label)}</a></td><td>${escapeHtml(formatInr(entry.newRegime.totalTax))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.totalTax))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.totalTax))}</td><td>${escapeHtml(formatInr(entry.breakEvenExtraDeductions))}</td></tr>`,
+    )
+    .join('')
 
   return `
 <article class="seo-prerender">
   <p><a href="/">Home</a></p>
   <h1>Income tax by salary (tax year 2026–27)</h1>
-  <p>Computed old vs new regime comparison and break-even deduction thresholds across ${SALARY_ENTRIES.length} Indian salary levels, from ₹5 lakh to ₹1 crore.</p>
+  <p>Computed old vs new regime comparison and break-even deduction thresholds across ${entries.length} Indian salary levels, from ₹5 lakh to ₹1 crore.</p>
   <table>
     <thead><tr><th>Gross salary</th><th>New regime tax</th><th>Old (no extra ded.)</th><th>Old (₹2.25L ded.)</th><th>Break-even extra ded.</th></tr></thead>
     <tbody>${rows}</tbody>
@@ -389,6 +394,14 @@ function renderSalarySlabTableHtml(
 function renderSalaryDetailBody(entry: SalaryEntry): string {
   const prev = entry.prevSlug ? getSalaryBySlug(entry.prevSlug) : undefined
   const next = entry.nextSlug ? getSalaryBySlug(entry.nextSlug) : undefined
+  const newMarginalRelief = marginalReliefAmount(entry.newRegime)
+  const oldNoDedMarginalRelief = marginalReliefAmount(entry.oldRegimeNoDeductions)
+  const oldCommonMarginalRelief = marginalReliefAmount(entry.oldRegimeCommonDeductions)
+  const showMarginalReliefRow =
+    newMarginalRelief > 0 || oldNoDedMarginalRelief > 0 || oldCommonMarginalRelief > 0
+  const marginalReliefHtml = showMarginalReliefRow
+    ? `\n      <tr><td>§87A marginal relief</td><td>${escapeHtml(formatInr(newMarginalRelief))}</td><td>${escapeHtml(formatInr(oldNoDedMarginalRelief))}</td><td>${escapeHtml(formatInr(oldCommonMarginalRelief))}</td></tr>`
+    : ''
   const faqHtml = entry.faqs
     .map(
       (faq) =>
@@ -417,7 +430,8 @@ function renderSalaryDetailBody(entry: SalaryEntry): string {
       <tr><td>Standard deduction</td><td>${escapeHtml(formatInr(entry.newRegime.standardDeductionApplied))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.standardDeductionApplied))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.standardDeductionApplied))}</td></tr>
       <tr><td>Chapter VIII deductions</td><td>₹0</td><td>₹0</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.chapterViaApplied))}</td></tr>
       <tr><td>Taxable income</td><td>${escapeHtml(formatInr(entry.newRegime.ordinaryTaxableIncome))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.ordinaryTaxableIncome))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.ordinaryTaxableIncome))}</td></tr>
-      <tr><td>§87A rebate (now s.156)</td><td>${escapeHtml(formatInr(entry.newRegime.rebate87A))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.rebate87A))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.rebate87A))}</td></tr>
+      <tr><td>Slab tax</td><td>${escapeHtml(formatInr(entry.newRegime.taxBeforeRebate))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.taxBeforeRebate))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.taxBeforeRebate))}</td></tr>
+      <tr><td>§87A rebate (now s.156)</td><td>${escapeHtml(formatInr(entry.newRegime.rebate87A))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.rebate87A))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.rebate87A))}</td></tr>${marginalReliefHtml}
       <tr><td>Surcharge</td><td>${escapeHtml(formatInr(entry.newRegime.surcharge))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.surcharge))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.surcharge))}</td></tr>
       <tr><td>4% Cess</td><td>${escapeHtml(formatInr(entry.newRegime.cess))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.cess))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.cess))}</td></tr>
       <tr><td>Total income tax</td><td>${escapeHtml(formatInr(entry.newRegime.totalTax))}</td><td>${escapeHtml(formatInr(entry.oldRegimeNoDeductions.totalTax))}</td><td>${escapeHtml(formatInr(entry.oldRegimeCommonDeductions.totalTax))}</td></tr>

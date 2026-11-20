@@ -1,5 +1,6 @@
 import { computeCapitalGains } from '../../capital-gains/compute'
 import { formatInr } from '../../lib/format'
+import { LTCG_META } from '../meta'
 import type { GuideEntry } from '../types'
 
 const equityLtcgOnly = computeCapitalGains({
@@ -54,7 +55,7 @@ const mixedAssets = computeCapitalGains({
     },
     {
       id: 'ex-3b',
-      label: 'Gold ETF (> 24 mo)',
+      label: 'Physical gold (> 24 mo)',
       assetClass: 'goldBondsOther',
       term: 'long',
       saleValue: 4_00_000,
@@ -66,21 +67,7 @@ const mixedAssets = computeCapitalGains({
 })
 
 export const LTCG_GUIDE: GuideEntry = {
-  slug: 'ltcg-12-5-percent-exemption',
-  path: '/guides/ltcg-12-5-percent-exemption',
-  title: 'LTCG 12.5%, ₹1.25 lakh exemption & capital loss set-off',
-  shortTitle: 'LTCG 12.5% & ₹1.25L exemption',
-  description:
-    'Holding periods, the 12.5% equity LTCG rate above ₹1,25,000 (§112A, now s.198), 20% STCG (§111A, now s.196), and how short-term and long-term losses set off.',
-  seoTitle: 'LTCG 12.5% rate & ₹1.25 lakh exemption guide (FY 2026–27) · Finpal',
-  seoDescription:
-    'Worked examples of 12.5% equity LTCG above ₹1.25 lakh (112A / s.198), 20% STCG (111A / s.196), holding periods, and loss set-off for FY 2026–27.',
-  category: 'tax',
-  publishedAt: '20 November 2026',
-  updatedAt: '20 November 2026',
-  readingMinutes: 5,
-  relatedTools: ['capital-gains', 'income-tax', 'advance-tax'],
-  relatedGuides: ['87a-rebate-marginal-relief', 'advance-tax-234b-234c-worked-examples'],
+  ...LTCG_META,
   intro: [
     'Capital gains taxation depends on three checks: asset class, holding period, and whether losses from other disposals offset part of the gain. For tax year 2026–27, listed equity shares and equity-oriented mutual funds (with STT) qualify as long-term after more than 12 months, while property, gold, and unlisted shares require more than 24 months.',
     'Long-term gains on STT-paid equity and equity funds enjoy an annual ₹1,25,000 exemption under §112A (now s.198), with gains above that taxed at 12.5% plus cess (and surcharge if applicable). Short-term equity gains are taxed at 20% under §111A (now s.196).',
@@ -102,30 +89,35 @@ export const LTCG_GUIDE: GuideEntry = {
               '12.5% above ₹1.25L (§112A, now s.198)',
             ],
             [
+              'Listed bonds & listed debentures',
+              '> 12 months',
+              'Slab rate',
+              '12.5% (§112, now s.197)',
+            ],
+            [
               'Immovable property',
               '> 24 months',
               'Slab rate',
               '12.5% (§112, now s.197; grandfathering rules for pre-23 Jul 2024)',
             ],
             [
-              'Gold, bonds & unlisted shares',
+              'Physical gold & unlisted shares',
               '> 24 months',
               'Slab rate',
               '12.5% (§112, now s.197)',
             ],
             [
-              'Debt MF (acquired ≥ 1 Apr 2023)',
+              'Debt MF (≥ 1 Apr 2023) & unlisted bonds/debentures',
               'Always short-term',
               'Slab rate',
               'N/A (always short-term)',
             ],
-            [
-              'Debt MF (acquired < 1 Apr 2023)',
-              '> 24 months',
-              'Slab rate',
-              '12.5% (§112, now s.197)',
-            ],
+            ['Debt MF (< 1 Apr 2023)', '> 24 months', 'Slab rate', '12.5% (§112, now s.197)'],
           ],
+        },
+        {
+          type: 'p',
+          text: 'Note: Finpal’s standalone capital gains tool groups physical gold, bonds, and other capital assets into one simplified 24-month bucket; verify listed bonds (12-month threshold) and unlisted debentures (always short-term) separately if they make up most of your gains.',
         },
       ],
     },

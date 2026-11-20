@@ -35,3 +35,14 @@ export const SALARY_LEVELS: readonly SalaryLevel[] = SALARY_LEVELS_LAKHS.map((la
     path: `/salary/${slug}`,
   }
 })
+
+export const SALARY_PATHS: readonly string[] = SALARY_LEVELS.map((l) => l.path)
+
+export function getSalaryLevelBySlug(slug: string): SalaryLevel | undefined {
+  return SALARY_LEVELS.find((l) => l.slug === slug)
+}
+
+export function getSalaryLevelByPath(pathname: string): SalaryLevel | undefined {
+  const norm = pathname.replace(/\/+$/, '') || '/'
+  return SALARY_LEVELS.find((l) => l.path === norm)
+}

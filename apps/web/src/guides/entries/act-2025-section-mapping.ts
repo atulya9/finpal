@@ -5,6 +5,7 @@ import {
   act2025Label,
   type Act1961Section,
 } from '@finpal/shared/taxSections'
+import { ACT_2025_SECTION_MAPPING_META } from '../meta'
 import type { GuideEntry } from '../types'
 
 function rowsForSections(sections: readonly Act1961Section[]): string[][] {
@@ -44,21 +45,7 @@ export function buildActSectionMappingCsv(): string {
 }
 
 export const ACT_2025_SECTION_MAPPING_GUIDE: GuideEntry = {
-  slug: 'income-tax-act-2025-section-mapping',
-  path: '/guides/income-tax-act-2025-section-mapping',
-  title: 'Income-tax Act, 1961 to 2025 section mapping',
-  shortTitle: 'Act 1961 → 2025 section mapping',
-  description:
-    'Verified side-by-side reference mapping familiar 1961 sections (§80C, §87A, §115BAC, §10(13A), §234B/C) to the Income-tax Act, 2025 and Rules 2026 for tax year 2026–27.',
-  seoTitle: 'Income-tax Act 1961 to 2025 section mapping (FY 2026–27) · Finpal',
-  seoDescription:
-    'Verified lookup table mapping old Income-tax Act 1961 sections (80C, 80D, 87A, 115BAC, 10(13A), 112A, 234B, 234C) to the Income-tax Act, 2025 for FY 2026–27.',
-  category: 'reference',
-  publishedAt: '20 November 2026',
-  updatedAt: '20 November 2026',
-  readingMinutes: 5,
-  relatedTools: ['income-tax', 'hra', 'capital-gains', 'advance-tax', 'take-home'],
-  relatedGuides: ['87a-rebate-marginal-relief', 'advance-tax-234b-234c-worked-examples'],
+  ...ACT_2025_SECTION_MAPPING_META,
   csvExport: {
     filename: 'finpal-income-tax-act-1961-to-2025.csv',
     label: 'Download CSV mapping',

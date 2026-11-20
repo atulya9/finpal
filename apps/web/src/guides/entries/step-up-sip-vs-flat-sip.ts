@@ -1,5 +1,6 @@
 import { formatInr } from '../../lib/format'
 import { computeStepUpSip } from '../../step-up-sip/compute'
+import { STEP_UP_SIP_META } from '../meta'
 import type { GuideEntry } from '../types'
 
 const HORIZONS = [10, 15, 20] as const
@@ -47,21 +48,7 @@ const sip25k20yStep10 = computeStepUpSip({
 const r20 = rowsFor10k.find((r) => r.years === 20)!
 
 export const STEP_UP_SIP_GUIDE: GuideEntry = {
-  slug: 'step-up-sip-vs-flat-sip',
-  path: '/guides/step-up-sip-vs-flat-sip',
-  title: 'Step-up SIP vs flat SIP: compounding with income growth',
-  shortTitle: 'Step-up SIP vs flat SIP',
-  description:
-    'Side-by-side nominal and inflation-adjusted projections comparing a flat SIP with 5% and 10% annual step-ups over 10, 15, and 20 years.',
-  seoTitle: 'Step-up SIP vs flat SIP comparison (with real returns) · Finpal',
-  seoDescription:
-    'Compare flat SIP vs 5% and 10% annual step-up SIPs over 10–20 years in nominal and 6%-inflation-adjusted rupees for Indian goal planning.',
-  category: 'investing',
-  publishedAt: '20 November 2026',
-  updatedAt: '20 November 2026',
-  readingMinutes: 4,
-  relatedTools: ['step-up-sip', 'fire', 'capital-gains'],
-  relatedGuides: ['fire-number-india', 'ltcg-12-5-percent-exemption'],
+  ...STEP_UP_SIP_META,
   intro: [
     'A flat SIP keeps your monthly contribution fixed even as your salary grows over a decade. An annual step-up SIP raises your monthly investment once a year by a steady percentage — say 5% or 10% — so your savings rate keeps pace with appraisals without squeezing year-one cashflow.',
     'Because compounding multiplies later contributions over fewer years while total cash contributed increases significantly, checking both the nominal maturity figure and its purchasing power in today’s rupees keeps projections realistic.',

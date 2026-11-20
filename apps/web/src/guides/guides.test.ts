@@ -1,6 +1,8 @@
 import { ACT_1961_TO_2025, act2025Label, type Act1961Section } from '@finpal/shared'
 import { describe, expect, it } from 'vitest'
+import { computeAdvanceTax } from '@/advance-tax'
 import { buildActSectionMappingCsv } from '@/guides/entries/act-2025-section-mapping'
+import { GUIDE_META } from '@/guides/meta'
 import {
   GUIDES,
   GUIDE_SLUGS,
@@ -8,6 +10,7 @@ import {
   getGuideBySlug,
   getGuidesForTool,
 } from '@/guides/registry'
+import { formatInr } from '@/lib/format'
 import { TOOL_IDS } from '@/tools/registry'
 
 describe('guides registry (#181)', () => {
@@ -38,6 +41,29 @@ describe('guides registry (#181)', () => {
   it('links advance-tax tool to the 234B/234C guide', () => {
     const guides = getGuidesForTool('advance-tax')
     expect(guides.some((g) => g.slug === 'advance-tax-234b-234c-worked-examples')).toBe(true)
+  })
+
+  it('keeps lightweight GUIDE_META in exact parity with GUIDES', () => {
+    expect(GUIDE_META).toHaveLength(GUIDES.length)
+    for (let i = 0; i < GUIDES.length; i++) {
+      const full = GUIDES[i]
+      const meta = GUIDE_META[i]
+      expect(meta).toEqual({
+        slug: full.slug,
+        path: full.path,
+        title: full.title,
+        shortTitle: full.shortTitle,
+        description: full.description,
+        seoTitle: full.seoTitle,
+        seoDescription: full.seoDescription,
+        category: full.category,
+        publishedAt: full.publishedAt,
+        updatedAt: full.updatedAt,
+        readingMinutes: full.readingMinutes,
+        relatedTools: full.relatedTools,
+        relatedGuides: full.relatedGuides,
+      })
+    }
   })
 })
 
@@ -70,13 +96,46 @@ describe('234B / 234C advance tax guide', () => {
     const guide = getGuideBySlug('advance-tax-234b-234c-worked-examples')
     expect(guide).toBeDefined()
     const serialized = JSON.stringify(guide)
-    // Example 1: 2L tax paid in March → 15,000 (₹900 + ₹2,700 + ₹4,500 + ₹2,000? Let's check exact sum:
-    // Jun shortfall 30,000 * 3% = 900; Sep shortfall 90,000 * 3% = 2,700; Dec shortfall 1,50,000 * 3% = 4,500; Mar shortfall 0 = 0 → total ₹8,100)
-    expect(serialized).toContain('₹8,100')
-    // Example 2: 20,000 by June misses 12% harbour → 10,000 shortfall × 3% = ₹300
-    expect(serialized).toContain('₹300')
-    // Example 3: 1,50,000 paid < 90% (1,80,000) → unpaid 50,000 × 3% = ₹1,500 234B + ₹500 Mar 234C = ₹2,000
-    expect(serialized).toContain('₹1,500')
-    expect(serialized).toContain('₹2,000')
+
+    const lateMarch = computeAdvanceTax({
+      financialYear: '2026-27',
+      estimatedTotalTax: 200_000,
+      tdsTcsCredit: 0,
+      otherTaxCredit: 0,
+      paidByJune: 0,
+      paidBySeptember: 0,
+      paidByDecember: 0,
+      paidByMarch: 200_000,
+    })
+    expect(lateMarch.interest234C).toBe(8_100)
+    expect(serialized).toContain(formatInr(lateMarch.interest234C))
+
+    const missedQ1Harbour = computeAdvanceTax({
+      financialYear: '2026-27',
+      estimatedTotalTax: 200_000,
+      tdsTcsCredit: 0,
+      otherTaxCredit: 0,
+      paidByJune: 20_000,
+      paidBySeptember: 72_000,
+      paidByDecember: 150_000,
+      paidByMarch: 200_000,
+    })
+    expect(missedQ1Harbour.instalments[0].interest234C).toBe(300)
+    expect(serialized).toContain(formatInr(missedQ1Harbour.instalments[0].interest234C))
+
+    const shortfall234B = computeAdvanceTax({
+      financialYear: '2026-27',
+      estimatedTotalTax: 200_000,
+      tdsTcsCredit: 0,
+      otherTaxCredit: 0,
+      paidByJune: 30_000,
+      paidBySeptember: 90_000,
+      paidByDecember: 150_000,
+      paidByMarch: 150_000,
+    })
+    expect(shortfall234B.interest234B).toBe(1_500)
+    expect(shortfall234B.totalInterest).toBe(2_000)
+    expect(serialized).toContain(formatInr(shortfall234B.interest234B))
+    expect(serialized).toContain(formatInr(shortfall234B.totalInterest))
   })
 })

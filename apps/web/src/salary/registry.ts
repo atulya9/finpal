@@ -1,7 +1,12 @@
 // Relative imports: also loaded from vite.config (no `@/*` alias).
 import { formatInr } from '../lib/format'
 import { computeSalaryBreakdown, type SalaryBreakdown } from './compute'
-import { SALARY_LEVELS } from './levels'
+import {
+  SALARY_LEVELS,
+  getSalaryLevelByPath,
+  getSalaryLevelBySlug,
+  type SalaryLevel,
+} from './levels'
 
 export type SalaryEntry = SalaryBreakdown & {
   title: string
@@ -28,7 +33,10 @@ function relatedGuidesForSalary(salaryRupees: number): string[] {
   ]
 }
 
-export const SALARY_ENTRIES: readonly SalaryEntry[] = SALARY_LEVELS.map((level, index) => {
+const entryCache = new Map<string, SalaryEntry>()
+
+function buildSalaryEntry(level: SalaryLevel): SalaryEntry {
+  const index = SALARY_LEVELS.findIndex((l) => l.slug === level.slug)
   const breakdown = computeSalaryBreakdown(level)
   const newTaxLabel = formatInr(breakdown.newRegime.totalTax)
   const oldTaxLabel = formatInr(breakdown.oldRegimeNoDeductions.totalTax)
@@ -46,13 +54,25 @@ export const SALARY_ENTRIES: readonly SalaryEntry[] = SALARY_LEVELS.map((level, 
     nextSlug: next,
     relatedGuides: relatedGuidesForSalary(level.salaryRupees),
   }
-})
+}
 
+/** Lazily compute and cache a single salary entry by slug (avoids eager 26-level work). */
 export function getSalaryBySlug(slug: string): SalaryEntry | undefined {
-  return SALARY_ENTRIES.find((entry) => entry.level.slug === slug)
+  const cached = entryCache.get(slug)
+  if (cached) return cached
+  const level = getSalaryLevelBySlug(slug)
+  if (!level) return undefined
+  const entry = buildSalaryEntry(level)
+  entryCache.set(slug, entry)
+  return entry
 }
 
 export function getSalaryByPath(pathname: string): SalaryEntry | undefined {
-  const norm = pathname.replace(/\/+$/, '') || '/'
-  return SALARY_ENTRIES.find((entry) => entry.level.path === norm)
+  const level = getSalaryLevelByPath(pathname)
+  return level ? getSalaryBySlug(level.slug) : undefined
+}
+
+/** Compute/return all 26 salary entries (used by SalaryIndexPage, prerender, agent files, tests). */
+export function getAllSalaryEntries(): readonly SalaryEntry[] {
+  return SALARY_LEVELS.map((level) => getSalaryBySlug(level.slug)!)
 }

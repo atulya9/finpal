@@ -2,12 +2,12 @@ import { useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, ArrowUpRight, Calculator } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
-import { getGuideBySlug } from '@/guides/registry'
-import type { GuideEntry } from '@/guides/types'
+import { getGuideMetaBySlug, type GuideMeta } from '@/guides/meta'
 import { formatInr } from '@/lib/format'
 import { METHODOLOGY_PATH } from '@/lib/methodology'
 import { cn } from '@/lib/utils'
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { marginalReliefAmount } from '@/salary/compute'
 import { getSalaryBySlug } from '@/salary/registry'
 import type { SlabTaxBreakdown } from '@/tax-engine'
 
@@ -30,9 +30,14 @@ export function SalaryDetailPage() {
 
   const prevEntry = entry.prevSlug ? getSalaryBySlug(entry.prevSlug) : undefined
   const nextEntry = entry.nextSlug ? getSalaryBySlug(entry.nextSlug) : undefined
+  const newMarginalRelief = marginalReliefAmount(entry.newRegime)
+  const oldNoDedMarginalRelief = marginalReliefAmount(entry.oldRegimeNoDeductions)
+  const oldCommonMarginalRelief = marginalReliefAmount(entry.oldRegimeCommonDeductions)
+  const showMarginalReliefRow =
+    newMarginalRelief > 0 || oldNoDedMarginalRelief > 0 || oldCommonMarginalRelief > 0
   const guides = entry.relatedGuides
-    .map((s) => getGuideBySlug(s))
-    .filter((g): g is GuideEntry => Boolean(g))
+    .map((s) => getGuideMetaBySlug(s))
+    .filter((g): g is GuideMeta => Boolean(g))
 
   return (
     <article className="mx-auto max-w-3xl space-y-10 pb-6">
@@ -145,6 +150,18 @@ export function SalaryDetailPage() {
                 </td>
               </tr>
               <tr>
+                <td className="px-4 py-2.5 font-medium text-foreground">Slab tax</td>
+                <td className="px-4 py-2.5 tabular-nums">
+                  {formatInr(entry.newRegime.taxBeforeRebate)}
+                </td>
+                <td className="px-4 py-2.5 tabular-nums">
+                  {formatInr(entry.oldRegimeNoDeductions.taxBeforeRebate)}
+                </td>
+                <td className="px-4 py-2.5 tabular-nums">
+                  {formatInr(entry.oldRegimeCommonDeductions.taxBeforeRebate)}
+                </td>
+              </tr>
+              <tr>
                 <td className="px-4 py-2.5 font-medium text-foreground">§87A rebate (now s.156)</td>
                 <td className="px-4 py-2.5 tabular-nums">{formatInr(entry.newRegime.rebate87A)}</td>
                 <td className="px-4 py-2.5 tabular-nums">
@@ -154,6 +171,14 @@ export function SalaryDetailPage() {
                   {formatInr(entry.oldRegimeCommonDeductions.rebate87A)}
                 </td>
               </tr>
+              {showMarginalReliefRow ? (
+                <tr>
+                  <td className="px-4 py-2.5 font-medium text-foreground">§87A marginal relief</td>
+                  <td className="px-4 py-2.5 tabular-nums">{formatInr(newMarginalRelief)}</td>
+                  <td className="px-4 py-2.5 tabular-nums">{formatInr(oldNoDedMarginalRelief)}</td>
+                  <td className="px-4 py-2.5 tabular-nums">{formatInr(oldCommonMarginalRelief)}</td>
+                </tr>
+              ) : null}
               <tr>
                 <td className="px-4 py-2.5 font-medium text-foreground">Surcharge</td>
                 <td className="px-4 py-2.5 tabular-nums">{formatInr(entry.newRegime.surcharge)}</td>

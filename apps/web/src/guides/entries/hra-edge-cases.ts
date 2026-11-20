@@ -2,6 +2,7 @@ import { computeHraExemption } from '../../hra/compute'
 import { formatInr } from '../../lib/format'
 import { HRA_METRO_CITIES_LABEL } from '../../lib/metro-cities'
 import { compareRegimes } from '../../tax-engine/compute'
+import { HRA_EDGE_CASES_META } from '../meta'
 import type { GuideEntry } from '../types'
 
 const metroExample = computeHraExemption({
@@ -35,21 +36,7 @@ const regimeCompareWithHra = compareRegimes({
 })
 
 export const HRA_EDGE_CASES_GUIDE: GuideEntry = {
-  slug: 'hra-exemption-edge-cases',
-  path: '/guides/hra-exemption-edge-cases',
-  title: 'HRA exemption rules, metro cities & edge cases',
-  shortTitle: 'HRA rules & edge cases',
-  description:
-    'The three-leg Rule 279 formula (§10(13A), now Sch. III (11)), the 8 metro cities for tax year 2026–27, paying rent to parents, and when HRA actually beats the new regime.',
-  seoTitle: 'HRA exemption rules, metro cities & edge cases (FY 2026–27) · Finpal',
-  seoDescription:
-    'Complete guide to HRA exemption under Rule 279 / Section 10(13A): 8 metro cities (incl. Bengaluru, Hyderabad, Pune, Ahmedabad), rent to parents, and old vs new regime math.',
-  category: 'tax',
-  publishedAt: '20 November 2026',
-  updatedAt: '20 November 2026',
-  readingMinutes: 5,
-  relatedTools: ['hra', 'income-tax', 'take-home'],
-  relatedGuides: ['income-tax-act-2025-section-mapping', '87a-rebate-marginal-relief'],
+  ...HRA_EDGE_CASES_META,
   intro: [
     'House Rent Allowance (HRA) exemption under §10(13A) (now Sch. III (11)) and Rule 279 of the Income-tax Rules, 2026 (formerly Rule 2A) applies when you opt into the old tax regime. Your exempt HRA is the smallest of three numbers: actual HRA received, rent paid minus 10% of salary, and 50% of salary in notified metros (40% elsewhere).',
     'Under the Income-tax Rules, 2026 for tax year 2026–27, the 50% metro list covers eight cities — expanding beyond the traditional four metros. At the same time, higher new-regime slabs mean claiming HRA no longer automatically makes the old regime cheaper.',

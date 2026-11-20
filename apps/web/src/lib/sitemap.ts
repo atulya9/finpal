@@ -1,7 +1,7 @@
 // Relative imports: this module is also loaded from vite.config / the SEO plugin
 // (Node config loader does not apply the `@/*` Vite alias).
-import { GUIDES } from '../guides/registry'
-import { SALARY_ENTRIES } from '../salary/registry'
+import { GUIDE_META } from '../guides/meta'
+import { SALARY_PATHS } from '../salary/levels'
 import { TOOL_META, TOOL_ORDER } from '../tools/registry'
 import { METHODOLOGY_PATH } from './methodology'
 import { SITE_ORIGIN, absoluteUrl } from './site'
@@ -20,8 +20,8 @@ export function publicSitemapPaths(): string[] {
     '/privacy',
     METHODOLOGY_PATH,
     ...TOOL_ORDER.map((id) => TOOL_META[id].path),
-    ...GUIDES.map((g) => g.path),
-    ...SALARY_ENTRIES.map((s) => s.level.path),
+    ...GUIDE_META.map((g) => g.path),
+    ...SALARY_PATHS,
   ]
 }
 

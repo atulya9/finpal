@@ -33,6 +33,10 @@ export type SalaryBreakdown = {
   faqs: SalaryFaq[]
 }
 
+export function marginalReliefAmount(result: TaxResult): number {
+  return Math.max(0, result.taxBeforeRebate - result.rebate87A - result.taxAfterRebate)
+}
+
 /**
  * Exact minimum extra old-regime deductions (beyond ₹50k standard deduction) needed so
  * old-regime total tax <= new-regime total tax.
@@ -90,16 +94,22 @@ function buildBandInsights(params: {
   }
 
   if (salary <= 1_275_000) {
+    const secondParagraph =
+      oldRegimeCommonDed.totalTax === 0
+        ? `By contrast, the old regime with no extra deductions taxes ${formatInr(oldRegimeNoDed.ordinaryTaxableIncome)} at ${formatInr(oldRegimeNoDed.totalTax)}. Claiming ₹2,25,000 in §80C / §80D / NPS deductions already reduces old-regime tax to ${formatInr(0)} — matching the new regime’s zero tax starts at ${formatInr(breakEven)} in extra old-regime deductions beyond the ₹50,000 standard deduction.`
+        : `By contrast, the old regime with no extra deductions taxes ${formatInr(oldRegimeNoDed.ordinaryTaxableIncome)} at ${formatInr(oldRegimeNoDed.totalTax)}. Even with ₹2,25,000 in §80C / §80D / NPS deductions, old-regime tax stays ${formatInr(oldRegimeCommonDed.totalTax)} — matching the new regime requires ${formatInr(breakEven)} in extra old-regime deductions beyond the ₹50,000 standard deduction.`
     return [
       `At ${formatInr(salary)} gross salary, the new tax regime (§115BAC, now s.202) cuts taxable income to ${formatInr(newRegime.ordinaryTaxableIncome)} after the ₹75,000 standard deduction — staying within the ₹12,00,000 §87A (now s.156) limit for ${formatInr(0)} total tax.`,
-      `By contrast, the old regime with no extra deductions taxes ${formatInr(oldRegimeNoDed.ordinaryTaxableIncome)} at ${formatInr(oldRegimeNoDed.totalTax)}. Even with ₹2,25,000 in §80C / §80D / NPS deductions, old-regime tax stays ${formatInr(oldRegimeCommonDed.totalTax)} — matching the new regime requires ${formatInr(breakEven)} in extra old-regime deductions.`,
+      secondParagraph,
     ]
   }
 
-  if (salary <= 1_350_000) {
+  const hasMarginalRelief =
+    newRegime.rebate87A === 0 && newRegime.taxAfterRebate < newRegime.taxBeforeRebate
+  if (hasMarginalRelief) {
     return [
       `At ${formatInr(salary)} gross salary, taxable income under the new regime reaches ${formatInr(newRegime.ordinaryTaxableIncome)} — just ${formatInr(newRegime.ordinaryTaxableIncome - 1_200_000)} above the ₹12,00,000 §87A (now s.156) limit. Marginal relief caps pre-cess tax at that excess (${formatInr(newRegime.taxAfterRebate)}), keeping total tax at ${formatInr(newRegime.totalTax)}.`,
-      `Even with ₹2,25,000 of common Chapter VIII deductions (§80C + §80D + §80CCD(1B)), old-regime tax is ${formatInr(oldRegimeCommonDed.totalTax)}. You would need at least ${formatInr(breakEven)} of total old-regime deductions (such as large HRA plus §80C and home-loan interest) to beat the new regime.`,
+      `Even with ₹2,25,000 of common Chapter VIII deductions (§80C + §80D + §80CCD(1B)), old-regime tax is ${formatInr(oldRegimeCommonDed.totalTax)}. You would need at least ${formatInr(breakEven)} of extra old-regime deductions (beyond the ₹50,000 standard deduction, such as large HRA plus §80C and home-loan interest) to beat the new regime.`,
     ]
   }
 
@@ -144,7 +154,7 @@ function buildSalaryFaqs(params: {
       answer:
         breakEven === 0
           ? `Both regimes produce ${formatInr(0)} tax at ${level.label} for a resident individual below age 60.`
-          : `The new regime is lower unless your eligible old-regime deductions and exemptions (such as HRA under §10(13A), now Sch. III (11), §80C now s.123, §80D now s.126, and home-loan interest) total at least ${formatInr(breakEven)}.`,
+          : `The new regime is lower unless your eligible extra old-regime deductions and exemptions (beyond the ₹50,000 standard deduction — such as HRA under §10(13A), now Sch. III (11), §80C now s.123, §80D now s.126, and home-loan interest) total at least ${formatInr(breakEven)}.`,
     },
     {
       question: `What is the monthly post-tax pay on ${level.label} before PF and professional tax?`,

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { getGuidesForTool } from '@/guides/registry'
+import { getGuideMetasForTool } from '@/guides/meta'
 import { METHODOLOGY_PATH } from '@/lib/methodology'
 import { getToolContent } from '@/tools/content'
 import type { ToolId } from '@/tools/registry'
@@ -10,7 +10,7 @@ import type { ToolId } from '@/tools/registry'
  */
 export function ToolExplainer({ toolId }: { toolId: ToolId }) {
   const content = getToolContent(toolId)
-  const relatedGuides = getGuidesForTool(toolId)
+  const relatedGuides = getGuideMetasForTool(toolId)
   const headingId = `about-${toolId}`
   const faqHeadingId = `faq-${toolId}`
 

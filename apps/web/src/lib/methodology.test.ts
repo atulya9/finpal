@@ -39,6 +39,8 @@ describe('/methodology (#253)', () => {
     expect(body).toContain('Who builds Finpal')
     expect(body).toContain('Atulya Tibrewal')
     expect(body).toContain('Rule-change changelog')
+    expect(body).toContain('id="assumptions"')
+    expect(body).toContain('id="changelog"')
     expect(body).toContain(RULE_CHANGELOG[0].date)
     expect(body).toContain('Found a mistake?')
   })

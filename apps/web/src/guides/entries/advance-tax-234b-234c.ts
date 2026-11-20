@@ -1,5 +1,6 @@
 import { computeAdvanceTax } from '../../advance-tax/compute'
 import { formatInr } from '../../lib/format'
+import { ADVANCE_TAX_META } from '../meta'
 import type { GuideEntry } from '../types'
 
 // Compute all worked examples directly from Finpal's advance tax engine so prose never drifts.
@@ -48,21 +49,7 @@ const shortfall234BCase = computeAdvanceTax({
 })
 
 export const ADVANCE_TAX_GUIDE: GuideEntry = {
-  slug: 'advance-tax-234b-234c-worked-examples',
-  path: '/guides/advance-tax-234b-234c-worked-examples',
-  title: 'Advance tax schedule & §234B / §234C worked examples',
-  shortTitle: 'Advance tax & §234B / §234C examples',
-  description:
-    'Quarterly due dates (15% · 45% · 75% · 100%), the 12% / 36% safe harbours, and worked rupee calculations for §234B (now s.424) and §234C (now s.425) in tax year 2026–27.',
-  seoTitle: 'Advance tax 234B and 234C worked examples (FY 2026–27) · Finpal',
-  seoDescription:
-    'Step-by-step worked examples for Indian advance tax instalments (15%, 45%, 75%, 100%), 12%/36% safe harbours, and 234B / 234C interest for FY 2026–27.',
-  category: 'compliance',
-  publishedAt: '20 November 2026',
-  updatedAt: '20 November 2026',
-  readingMinutes: 6,
-  relatedTools: ['advance-tax', 'income-tax', 'capital-gains'],
-  relatedGuides: ['ltcg-12-5-percent-exemption', 'income-tax-act-2025-section-mapping'],
+  ...ADVANCE_TAX_META,
   intro: [
     'If your estimated income tax for the year after TDS and TCS credit is ₹10,000 or more (§208, now s.404), tax is meant to be paid in four quarterly instalments during the year rather than all at once when filing your return.',
     'Falling behind triggers simple interest at 1% per month under §234C (now s.425) for missed quarterly targets, and §234B (now s.424) if total advance tax paid by 31 March is below 90% of your net tax liability. Every worked example below is computed directly with Finpal’s advance tax engine for tax year 2026–27.',
@@ -156,7 +143,7 @@ export const ADVANCE_TAX_GUIDE: GuideEntry = {
           type: 'ul',
           items: [
             `March §234C (now s.425) charge: ${formatInr(shortfall234BCase.instalments[3].shortfallFor234C)} shortfall × 1% × 1 month = ${formatInr(shortfall234BCase.instalments[3].interest234C)}.`,
-            `§234B (now s.424) charge applies to the full unpaid ${formatInr(shortfall234BCase.interest234BDetail.unpaidAmount)} (not just the gap to 90%) from 1 April 2027 until payment. Over a ${shortfall234BCase.interest234BDetail.months}-month filing window before return submission in July, that adds ${formatInr(shortfall234BCase.interest234B)} (${formatInr(shortfall234BCase.interest234BDetail.unpaidAmount)} × 1% × ${shortfall234BCase.interest234BDetail.months} months).`,
+            `§234B (now s.424) charge applies to the full unpaid ${formatInr(shortfall234BCase.interest234BDetail.unpaidAmount)} (not just the gap to 90%) from 1 April 2027 until payment. Over Finpal’s simplified ${shortfall234BCase.interest234BDetail.months}-month window (April–June; filing in July adds a 4th month under the part-month rule), that adds ${formatInr(shortfall234BCase.interest234B)} (${formatInr(shortfall234BCase.interest234BDetail.unpaidAmount)} × 1% × ${shortfall234BCase.interest234BDetail.months} months).`,
             `Combined modelled interest: ${formatInr(shortfall234BCase.totalInterest)}.`,
           ],
         },

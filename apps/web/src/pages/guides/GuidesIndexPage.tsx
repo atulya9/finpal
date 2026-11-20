@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { ArrowUpRight } from 'lucide-react'
-import { GUIDES } from '@/guides/registry'
+import { GUIDE_META } from '@/guides/meta'
 import { GUIDE_CATEGORY_LABELS } from '@/guides/types'
 import { METHODOLOGY_PATH } from '@/lib/methodology'
 
@@ -38,7 +38,7 @@ export function GuidesIndexPage() {
       </Link>
 
       <div className="grid gap-4">
-        {GUIDES.map((guide) => (
+        {GUIDE_META.map((guide) => (
           <Link
             key={guide.slug}
             to={guide.path}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import indexHtml from '../../index.html?raw'
 import { GUIDES } from '@/guides/registry'
-import { SALARY_ENTRIES } from '@/salary/registry'
+import { getAllSalaryEntries } from '@/salary/registry'
 import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
 import {
   NOINDEX_PRERENDER_PATHS,
@@ -53,7 +53,7 @@ describe('publicPrerenderPaths', () => {
     for (const guide of GUIDES) {
       expect(paths).toContain(guide.path)
     }
-    for (const salary of SALARY_ENTRIES) {
+    for (const salary of getAllSalaryEntries()) {
       expect(paths).toContain(salary.level.path)
     }
     expect(paths).not.toContain('/settings')
@@ -138,13 +138,18 @@ describe('prerenderBodyHtml', () => {
       expect(stray, guide.slug).toBeNull()
     }
     expect(prerenderBodyHtml('/salary')).toContain('Income tax by salary')
-    for (const salary of SALARY_ENTRIES) {
+    for (const salary of getAllSalaryEntries()) {
       const body = prerenderBodyHtml(salary.level.path)
       expect(body).toContain(`<h1>${escapeHtml(salary.title)}</h1>`)
       expect(body).toContain(`/tools/income-tax?salary=${salary.level.salaryRupees}`)
       const stray = body.match(/\bFY 2026|\bAY 2027|assessment year/g)
       expect(stray, salary.level.slug).toBeNull()
     }
+    const body13L = prerenderBodyHtml('/salary/13-lakh')
+    expect(body13L).toContain('Slab tax')
+    expect(body13L).toContain('₹63,750')
+    expect(body13L).toContain('§87A marginal relief')
+    expect(body13L).toContain('₹38,750')
     const advBody = prerenderBodyHtml('/tools/advance-tax')
     expect(advBody).toContain('Related guides')
     expect(advBody).toContain('/guides/advance-tax-234b-234c-worked-examples')

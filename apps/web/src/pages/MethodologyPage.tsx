@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
 import { ToolPageHeader } from '@/components/tools/ToolPageHeader'
 import {
   METHODOLOGY_INTRO,
@@ -13,11 +14,17 @@ import {
 
 /** /methodology: assumptions and out-of-scope list behind every result (#253). */
 export function MethodologyPage() {
-  // Reached from the disclaimer under a result, usually far down a tool page; the app
-  // keeps scroll position across routes, so start at the top unless a #section is targeted.
+  const { hash } = useLocation()
+
+  // Reached from disclaimers/guides via /methodology#assumptions or #changelog; React Router
+  // does not auto-scroll hashes, so scroll the target element into view after mount.
   useEffect(() => {
-    if (!window.location.hash) window.scrollTo(0, 0)
-  }, [])
+    if (hash) {
+      document.getElementById(hash.slice(1))?.scrollIntoView()
+      return
+    }
+    window.scrollTo(0, 0)
+  }, [hash])
 
   return (
     <article className="max-w-3xl space-y-8">
