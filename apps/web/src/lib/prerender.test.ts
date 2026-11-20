@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import indexHtml from '../../index.html?raw'
 import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
 import {
+  NOINDEX_PRERENDER_PATHS,
+  allPrerenderPaths,
   applySeoToHead,
+  buildNotFoundHtml,
   buildPrerenderedHtml,
   escapeHtml,
   prerenderBodyHtml,
@@ -46,6 +49,16 @@ describe('publicPrerenderPaths', () => {
     expect(paths).not.toContain('/settings')
     expect(paths).not.toContain('/import')
   })
+
+  it('allPrerenderPaths includes public paths plus noindex /settings and /import', () => {
+    const all = allPrerenderPaths()
+    for (const p of NOINDEX_PRERENDER_PATHS) {
+      expect(all).toContain(p)
+    }
+    expect(all).toContain('/settings')
+    expect(all).toContain('/import')
+    expect(all.length).toBe(publicPrerenderPaths().length + NOINDEX_PRERENDER_PATHS.length)
+  })
 })
 
 describe('applySeoToHead', () => {
@@ -77,11 +90,13 @@ describe('replaceMetaByName', () => {
 })
 
 describe('prerenderBodyHtml', () => {
-  it('includes tool name and FAQ questions without JS', () => {
+  it('includes tool name, FAQ questions, review date, and primary sources without JS', () => {
     const body = prerenderBodyHtml('/tools/income-tax')
     expect(body).toContain(TOOL_META['income-tax'].name)
     expect(body).toContain('About this income tax calculator')
     expect(body).toContain('Which tax year')
+    expect(body).toContain('Rules last reviewed:')
+    expect(body).toContain('Primary sources')
   })
 
   it('says tax year in body copy while meta descriptions keep FY for search (#251)', () => {
@@ -171,5 +186,17 @@ describe('buildPrerenderedHtml', () => {
     expect(html).toMatch(/name="robots"[^>]*content="index, follow"/)
     expect(html).toContain(prerenderBodyHtml('/privacy'))
     expect(html).not.toContain('finpal-json-ld')
+  })
+
+  it('builds noindex static shells for /settings, /import, and /404', () => {
+    for (const p of ['/settings', '/import']) {
+      const html = buildPrerenderedHtml(MINIMAL_TEMPLATE, p)
+      expect(html).toMatch(/name="robots"[^>]*content="noindex, nofollow"/)
+      expect(html).not.toContain('Tax, salary, and loan calculators for India.')
+    }
+    const notFound = buildNotFoundHtml(MINIMAL_TEMPLATE)
+    expect(notFound).toMatch(/name="robots"[^>]*content="noindex, nofollow"/)
+    expect(notFound).toContain('<title>Page not found · Finpal</title>')
+    expect(notFound).toContain('<h1>Page not found</h1>')
   })
 })

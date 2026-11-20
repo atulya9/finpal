@@ -70,15 +70,58 @@ export function ToolExplainer({ toolId }: { toolId: ToolId }) {
         </div>
       </div>
 
-      <p className="max-w-3xl text-xs text-muted-foreground">
-        {content.disclaimer}{' '}
-        <Link
-          to={METHODOLOGY_PATH}
-          className="font-medium text-foreground/80 underline underline-offset-4 hover:text-foreground"
-        >
-          Assumptions and limits
-        </Link>
-      </p>
+      <div className="max-w-3xl space-y-4">
+        <div className="space-y-1 text-xs text-muted-foreground">
+          <p>
+            Rules last reviewed:{' '}
+            <span className="font-medium text-foreground">{content.rulesLastReviewed}</span>
+            {' · '}
+            <Link
+              to={`${METHODOLOGY_PATH}#changelog`}
+              className="font-medium text-foreground/80 underline underline-offset-4 hover:text-foreground"
+            >
+              Rule-change log
+            </Link>
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold text-foreground">Primary sources</h3>
+          <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+            {content.sources.map((src) => (
+              <li key={src.label}>
+                {src.url.startsWith('/') ? (
+                  <Link
+                    to={src.url}
+                    className="font-medium text-foreground/80 underline underline-offset-4 hover:text-foreground"
+                  >
+                    {src.label}
+                  </Link>
+                ) : (
+                  <a
+                    href={src.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-foreground/80 underline underline-offset-4 hover:text-foreground"
+                  >
+                    {src.label}
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <p className="text-xs text-muted-foreground">
+          {content.disclaimer}{' '}
+          <Link
+            to={METHODOLOGY_PATH}
+            className="font-medium text-foreground/80 underline underline-offset-4 hover:text-foreground"
+          >
+            Assumptions and limits
+          </Link>
+        </p>
+      </div>
     </section>
   )
 }

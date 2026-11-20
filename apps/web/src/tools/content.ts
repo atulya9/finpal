@@ -12,6 +12,11 @@ export type ToolFaq = {
   answer: string
 }
 
+export type ToolSource = {
+  label: string
+  url: string
+}
+
 export type ToolContent = {
   id: ToolId
   /** Section heading (h2). */
@@ -23,6 +28,10 @@ export type ToolContent = {
   /** Explicit non-goals / limits. */
   doesNotCover: string[]
   faqs: ToolFaq[]
+  /** Date the underlying tax rules or math assumptions were last reviewed. */
+  rulesLastReviewed: string
+  /** Primary legal or model sources for this tool. */
+  sources: ToolSource[]
   /** Closing disclaimer (estimates, privacy). */
   disclaimer: string
 }
@@ -75,6 +84,17 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
           'Use the Next step callout on the result card to send the recommended regime total into the advance tax tool on this device.',
       },
     ],
+    rulesLastReviewed: '20 November 2026',
+    sources: [
+      {
+        label: 'Income-tax Act, 2025 — s.202 new regime, s.156 rebate & Chapter VIII deductions',
+        url: 'https://www.incometaxindia.gov.in/',
+      },
+      {
+        label: 'Income Tax Department — individual return & slab guidance',
+        url: 'https://www.incometax.gov.in/iec/foportal/help/individual/return-applicable-1',
+      },
+    ],
     disclaimer:
       'Estimates and form suggestions only — not tax advice. Verify with a professional or the Income Tax Department. Your inputs stay on this device.',
   },
@@ -119,6 +139,17 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
         question: 'Are my CTC numbers uploaded anywhere?',
         answer:
           'No. All math runs in the browser; optional save stays in localStorage on this device.',
+      },
+    ],
+    rulesLastReviewed: '20 November 2026',
+    sources: [
+      {
+        label: 'Income-tax Act, 2025 — s.202 new tax regime & standard deduction',
+        url: 'https://www.incometaxindia.gov.in/',
+      },
+      {
+        label: 'Employees’ Provident Fund Organisation (EPFO)',
+        url: 'https://www.epfindia.gov.in/',
       },
     ],
     disclaimer:
@@ -166,6 +197,17 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
           'Tax rules may require landlord PAN when rent paid in a year exceeds a statutory threshold. This calculator does not file forms; check current requirements when you claim.',
       },
     ],
+    rulesLastReviewed: '20 November 2026',
+    sources: [
+      {
+        label: 'Income-tax Act, 2025 — §10(13A) (now Sch. III (11))',
+        url: 'https://www.incometaxindia.gov.in/',
+      },
+      {
+        label: 'Income-tax Rules, 2026 — Rule 279 (metro cities & salary definition)',
+        url: 'https://www.incometaxindia.gov.in/',
+      },
+    ],
     disclaimer: `Estimates only — not tax advice. For tax year 2026–27, metro cities for HRA (50% of salary) are ${HRA_METRO_CITIES_LABEL}. Your inputs stay on this device.`,
   },
 
@@ -208,6 +250,18 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
       {
         question: 'Will my trade data leave the device?',
         answer: 'No. Sale lines and costs stay in the browser unless you clear storage yourself.',
+      },
+    ],
+    rulesLastReviewed: '20 November 2026',
+    sources: [
+      {
+        label:
+          'Income-tax Act, 2025 — §111A (now s.196), §112A (now s.198) & §§70/74 (now s.108 / s.111)',
+        url: 'https://www.incometaxindia.gov.in/',
+      },
+      {
+        label: 'Income Tax Department — capital gains return guidance',
+        url: 'https://www.incometax.gov.in/iec/foportal/help/individual/return-applicable-1',
       },
     ],
     disclaimer:
@@ -256,6 +310,13 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
           'No. It is a private planning sketch. Major decisions deserve a human adviser and your own research.',
       },
     ],
+    rulesLastReviewed: '20 November 2026',
+    sources: [
+      {
+        label: 'Finpal projection model — compounding, inflation & safe withdrawal rate notes',
+        url: '/methodology#assumptions',
+      },
+    ],
     disclaimer:
       'Estimates only — markets, inflation, and goals can differ a lot from these assumptions. Not investment advice. Your inputs stay on this device.',
   },
@@ -300,6 +361,13 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
         question: 'How do I use this with FIRE planning?',
         answer:
           'Use the Next step callout to append this SIP (and corpus, if any) as investment lines in the FIRE tool on this device.',
+      },
+    ],
+    rulesLastReviewed: '20 November 2026',
+    sources: [
+      {
+        label: 'Finpal projection model — monthly compounding & inflation deflation notes',
+        url: '/methodology#assumptions',
       },
     ],
     disclaimer:
@@ -348,6 +416,13 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
           'No. It is a private EMI sketch. Borrowing decisions need the lender’s documents and your own judgment.',
       },
     ],
+    rulesLastReviewed: '20 November 2026',
+    sources: [
+      {
+        label: 'Finpal projection model — reducing-balance amortisation & prepayment notes',
+        url: '/methodology#assumptions',
+      },
+    ],
     disclaimer:
       'Not lending advice. Banks may charge processing fees, floating rates, and different day-count conventions. Your inputs stay on this device.',
   },
@@ -394,6 +469,17 @@ export const TOOL_CONTENT: Record<ToolId, ToolContent> = {
           'Use Finpal’s income tax calculator and the Next step callout, or enter any estimate you trust from your own workings.',
       },
     ],
+    rulesLastReviewed: '20 November 2026',
+    sources: [
+      {
+        label: 'Income-tax Act, 2025 — §208 (now s.404), §234B (now s.424) & §234C (now s.425)',
+        url: 'https://www.incometaxindia.gov.in/',
+      },
+      {
+        label: 'Income Tax Department — advance tax & e-Pay Tax guidance',
+        url: 'https://www.incometax.gov.in/iec/foportal/help/individual/return-applicable-1',
+      },
+    ],
     disclaimer:
       'Planning estimates only — not tax advice. Pay advance tax via the Income Tax portal. Interest is a simplified model. Your inputs stay on this device.',
   },
@@ -413,6 +499,8 @@ export function isToolContentComplete(): boolean {
       c.doesNotCover.length >= 3 &&
       c.faqs.length >= 3 &&
       c.faqs.length <= 6 &&
+      c.rulesLastReviewed.length > 0 &&
+      c.sources.length >= 1 &&
       c.disclaimer.length > 20
     )
   })

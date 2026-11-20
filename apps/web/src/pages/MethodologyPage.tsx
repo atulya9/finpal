@@ -6,6 +6,7 @@ import {
   METHODOLOGY_REPORT_URL,
   METHODOLOGY_SECTIONS,
   METHODOLOGY_UPDATED,
+  RULE_CHANGELOG,
   WHO_BUILDS_FINPAL,
   type MethodologySection,
 } from '@/lib/methodology'
@@ -30,8 +31,21 @@ export function MethodologyPage() {
         <Section key={section.id} section={section} />
       ))}
 
-      {/* Who builds Finpal (#181): set WHO_BUILDS_FINPAL in lib/methodology.ts. */}
       {WHO_BUILDS_FINPAL ? <Section section={WHO_BUILDS_FINPAL} /> : null}
+
+      <section id="changelog" className="scroll-mt-20 space-y-3">
+        <h2 className="text-lg font-semibold tracking-tight">Rule-change changelog</h2>
+        <ul className="space-y-2.5 text-sm leading-relaxed text-muted-foreground">
+          {RULE_CHANGELOG.map((entry) => (
+            <li key={entry.date} className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
+              <span className="shrink-0 font-mono text-xs font-medium text-foreground sm:pt-0.5">
+                {entry.date}
+              </span>
+              <span>{entry.summary}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section id="report" className="space-y-3">
         <h2 className="text-lg font-semibold tracking-tight">Found a mistake?</h2>
@@ -62,6 +76,22 @@ function Section({ section }: { section: MethodologySection }) {
           <ul className="list-disc space-y-1.5 pl-5">
             {section.bullets.map((item) => (
               <li key={item}>{item}</li>
+            ))}
+          </ul>
+        ) : null}
+        {section.links && section.links.length > 0 ? (
+          <ul className="space-y-1 pt-1">
+            {section.links.map((link) => (
+              <li key={link.href}>
+                <a
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-primary underline underline-offset-4"
+                >
+                  {link.label}
+                </a>
+              </li>
             ))}
           </ul>
         ) : null}

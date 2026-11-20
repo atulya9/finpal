@@ -16,6 +16,9 @@ const ImportPage = lazy(() => import('@/pages/ImportPage').then((m) => ({ defaul
 const MethodologyPage = lazy(() =>
   import('@/pages/MethodologyPage').then((m) => ({ default: m.MethodologyPage })),
 )
+const NotFoundPage = lazy(() =>
+  import('@/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })),
+)
 
 export default function App() {
   return (
@@ -33,9 +36,9 @@ export default function App() {
           <Route path="privacy" element={<PrivacyPage />} />
           <Route path="methodology" element={<MethodologyPage />} />
           <Route path="import" element={<ImportPage />} />
-          {/* Legacy path */}
+          {/* Legacy path — production uses public/_redirects 301 */}
           <Route path="calculator" element={<Navigate to="/tools/income-tax" replace />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>
     </BrowserRouter>

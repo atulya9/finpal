@@ -5,12 +5,13 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { buildLlmsFullTxt, buildLlmsTxt, buildToolsJson } from './src/lib/agent-files'
+import { injectCloudflareAnalytics } from './src/lib/analytics'
 import { buildSitemapXml } from './src/lib/sitemap'
-import { buildPrerenderedHtml, publicPrerenderPaths } from './src/lib/prerender'
+import { allPrerenderPaths, buildNotFoundHtml, buildPrerenderedHtml } from './src/lib/prerender'
 
 /**
- * Write unique HTML shells for public routes under the build output dir.
- * `/` → index.html; `/tools/foo` → tools/foo/index.html.
+ * Write unique HTML shells for public + noindex utility routes and 404.html under the build output dir.
+ * `/` → index.html; `/tools/foo` → tools/foo/index.html; `/404` → 404.html.
  */
 function writePrerenderedRoutes(outDir: string): string[] {
   const indexPath = path.join(outDir, 'index.html')
@@ -20,7 +21,7 @@ function writePrerenderedRoutes(outDir: string): string[] {
   const template = fs.readFileSync(indexPath, 'utf8')
   const written: string[] = []
 
-  for (const routePath of publicPrerenderPaths()) {
+  for (const routePath of allPrerenderPaths()) {
     const html = buildPrerenderedHtml(template, routePath)
     if (routePath === '/') {
       fs.writeFileSync(indexPath, html, 'utf8')
@@ -34,6 +35,10 @@ function writePrerenderedRoutes(outDir: string): string[] {
     fs.writeFileSync(file, html, 'utf8')
     written.push(file)
   }
+
+  const notFoundPath = path.join(outDir, '404.html')
+  fs.writeFileSync(notFoundPath, buildNotFoundHtml(template), 'utf8')
+  written.push(notFoundPath)
 
   return written
 }
@@ -109,6 +114,10 @@ function seoAssetsPlugin(): Plugin {
           source: asset.source(),
         })
       }
+    },
+    transformIndexHtml(html) {
+      if (!shouldPrerender) return html
+      return injectCloudflareAnalytics(html, process.env.VITE_CF_WEB_ANALYTICS_TOKEN)
     },
     closeBundle() {
       if (!shouldPrerender) return

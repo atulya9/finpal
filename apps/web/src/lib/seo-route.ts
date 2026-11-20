@@ -5,7 +5,52 @@
 // Relative imports: also loaded from vite.config (no `@/*` alias).
 import { TOOL_META, TOOL_ORDER, getToolMetaByPath, type ToolMeta } from '../tools/registry'
 import { getToolContent } from '../tools/content'
-import { SITE_DESCRIPTION, SITE_NAME, SITE_ORIGIN, SITE_TITLE, absoluteUrl } from './site'
+import {
+  AUTHOR_GITHUB_URL,
+  AUTHOR_NAME,
+  AUTHOR_SAME_AS,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  SITE_ORIGIN,
+  SITE_SAME_AS,
+  SITE_TITLE,
+  absoluteUrl,
+} from './site'
+
+export const AUTHOR_JSON_LD = {
+  '@type': 'Person',
+  '@id': `${SITE_ORIGIN}/#author`,
+  name: AUTHOR_NAME,
+  url: AUTHOR_GITHUB_URL,
+  sameAs: [...AUTHOR_SAME_AS],
+} as const
+
+export const ORG_JSON_LD = {
+  '@type': 'Organization',
+  '@id': `${SITE_ORIGIN}/#organization`,
+  name: SITE_NAME,
+  url: `${SITE_ORIGIN}/`,
+  sameAs: [...SITE_SAME_AS],
+  founder: { '@id': `${SITE_ORIGIN}/#author` },
+} as const
+
+export function authorRefJsonLd(): Record<string, unknown> {
+  return {
+    '@type': 'Person',
+    name: AUTHOR_NAME,
+    url: AUTHOR_GITHUB_URL,
+    sameAs: [...AUTHOR_SAME_AS],
+  }
+}
+
+export function publisherRefJsonLd(): Record<string, unknown> {
+  return {
+    '@type': 'Organization',
+    name: SITE_NAME,
+    url: `${SITE_ORIGIN}/`,
+    sameAs: [...SITE_SAME_AS],
+  }
+}
 
 export type RouteSeo = {
   /** Normalized path, e.g. `/tools/hra`. */
@@ -28,12 +73,16 @@ const STATIC_SEO: Record<string, Omit<RouteSeo, 'path' | 'canonicalUrl'>> = {
     jsonLd: {
       '@context': 'https://schema.org',
       '@graph': [
+        ORG_JSON_LD,
+        AUTHOR_JSON_LD,
         {
           '@type': 'WebSite',
           name: SITE_NAME,
           url: `${SITE_ORIGIN}/`,
           description: SITE_DESCRIPTION,
           inLanguage: 'en-IN',
+          publisher: { '@id': `${SITE_ORIGIN}/#organization` },
+          author: { '@id': `${SITE_ORIGIN}/#author` },
         },
         {
           '@type': 'WebApplication',
@@ -48,11 +97,8 @@ const STATIC_SEO: Record<string, Omit<RouteSeo, 'path' | 'canonicalUrl'>> = {
             price: '0',
             priceCurrency: 'INR',
           },
-          provider: {
-            '@type': 'Organization',
-            name: SITE_NAME,
-            url: `${SITE_ORIGIN}/`,
-          },
+          provider: { '@id': `${SITE_ORIGIN}/#organization` },
+          author: { '@id': `${SITE_ORIGIN}/#author` },
         },
       ],
     },
@@ -126,11 +172,8 @@ function toolJsonLd(tool: ToolMeta): Record<string, unknown> {
       price: '0',
       priceCurrency: 'INR',
     },
-    provider: {
-      '@type': 'Organization',
-      name: SITE_NAME,
-      url: `${SITE_ORIGIN}/`,
-    },
+    provider: publisherRefJsonLd(),
+    author: authorRefJsonLd(),
     isPartOf: {
       '@type': 'WebSite',
       name: SITE_NAME,
@@ -198,12 +241,12 @@ export function routeSeoForPath(pathname: string): RouteSeo {
     }
   }
 
-  // Unknown paths redirect home in the app; keep generic noindex fallback.
+  // Unknown paths and /404 serve a noindex 404 shell.
   return {
     path,
-    title: SITE_NAME,
-    description: SITE_DESCRIPTION,
-    canonicalUrl: absoluteUrl('/'),
+    title: `Page not found · ${SITE_NAME}`,
+    description: 'This page does not exist on Finpal.',
+    canonicalUrl: absoluteUrl(path),
     noindex: true,
   }
 }

@@ -19,6 +19,7 @@ import {
   METHODOLOGY_REPORT_URL,
   METHODOLOGY_SECTIONS,
   METHODOLOGY_UPDATED,
+  RULE_CHANGELOG,
   WHO_BUILDS_FINPAL,
   type MethodologySection,
 } from './methodology'
@@ -32,6 +33,14 @@ import {
 /** Public routes written as static HTML under dist/ (same set as sitemap). */
 export function publicPrerenderPaths(): string[] {
   return publicSitemapPaths()
+}
+
+/** Private utility routes that need static HTML shells (with noindex) under 404-page mode. */
+export const NOINDEX_PRERENDER_PATHS = ['/settings', '/import'] as const
+
+/** All routes written as static HTML under dist/ (public + noindex utility shells). */
+export function allPrerenderPaths(): string[] {
+  return [...publicPrerenderPaths(), ...NOINDEX_PRERENDER_PATHS]
 }
 
 export function escapeHtml(value: string): string {
@@ -118,6 +127,9 @@ function renderToolBody(toolId: ToolId): string {
         `<details><summary>${escapeHtml(faq.question)}</summary><p>${escapeHtml(faq.answer)}</p></details>`,
     )
     .join('')
+  const sourcesHtml = listHtml(
+    content.sources.map((src) => `<a href="${escapeAttr(src.url)}">${escapeHtml(src.label)}</a>`),
+  )
 
   return `
 <article class="seo-prerender">
@@ -133,6 +145,9 @@ function renderToolBody(toolId: ToolId): string {
   ${listHtml(content.doesNotCover.map(escapeHtml))}
   <h2>Frequently asked questions</h2>
   ${faqHtml}
+  <p>Rules last reviewed: ${escapeHtml(content.rulesLastReviewed)} · <a href="${METHODOLOGY_PATH}#changelog">Rule-change log</a></p>
+  <h3>Primary sources</h3>
+  ${sourcesHtml}
   <p><small>${escapeHtml(content.disclaimer)} <a href="${METHODOLOGY_PATH}">Assumptions and limits</a></small></p>
 </article>`.trim()
 }
@@ -187,11 +202,19 @@ function renderPrivacyBody(): string {
 function methodologySectionHtml(section: MethodologySection): string {
   const paragraphs = (section.paragraphs ?? []).map((p) => `<p>${escapeHtml(p)}</p>`).join('')
   const bullets = section.bullets ? listHtml(section.bullets.map(escapeHtml)) : ''
-  return `<section><h2>${escapeHtml(section.title)}</h2>${paragraphs}${bullets}</section>`
+  const links = section.links?.length
+    ? listHtml(
+        section.links.map((l) => `<a href="${escapeAttr(l.href)}">${escapeHtml(l.label)}</a>`),
+      )
+    : ''
+  return `<section><h2>${escapeHtml(section.title)}</h2>${paragraphs}${bullets}${links}</section>`
 }
 
 function renderMethodologyBody(): string {
   const sections = [...METHODOLOGY_SECTIONS, ...(WHO_BUILDS_FINPAL ? [WHO_BUILDS_FINPAL] : [])]
+  const changelogHtml = listHtml(
+    RULE_CHANGELOG.map((entry) => `${escapeHtml(entry.date)} — ${escapeHtml(entry.summary)}`),
+  )
   return `
 <article class="seo-prerender">
   <p><a href="/tools">All tools</a></p>
@@ -199,8 +222,40 @@ function renderMethodologyBody(): string {
   <p>Last updated: ${escapeHtml(METHODOLOGY_UPDATED)}</p>
   <p>${escapeHtml(METHODOLOGY_INTRO)}</p>
   ${sections.map(methodologySectionHtml).join('\n  ')}
+  <section><h2>Rule-change changelog</h2>${changelogHtml}</section>
   <h2>Found a mistake?</h2>
   <p>${escapeHtml(METHODOLOGY_REPORT_TEXT)} <a href="${escapeAttr(METHODOLOGY_REPORT_URL)}">Open an issue</a></p>
+</article>`.trim()
+}
+
+function renderSettingsBody(): string {
+  return `
+<article class="seo-prerender">
+  <p><a href="/">Home</a></p>
+  <h1>Settings</h1>
+  <p>Manage appearance and on-device data. Everything stays in this browser.</p>
+</article>`.trim()
+}
+
+function renderImportBody(): string {
+  return `
+<article class="seo-prerender">
+  <p><a href="/">Home</a></p>
+  <h1>Import from the app</h1>
+  <p>Bring tax totals from the Finpal mobile app into this browser from a file you export. Nothing is uploaded.</p>
+</article>`.trim()
+}
+
+function renderNotFoundBody(): string {
+  return `
+<article class="seo-prerender">
+  <h1>Page not found</h1>
+  <p>That URL does not exist on Finpal.</p>
+  <ul>
+    <li><a href="/">Home</a></li>
+    <li><a href="/tools">All calculators</a></li>
+    <li><a href="${METHODOLOGY_PATH}">How Finpal estimates</a></li>
+  </ul>
 </article>`.trim()
 }
 
@@ -211,9 +266,12 @@ export function prerenderBodyHtml(pathname: string): string {
   if (pathNorm === '/tools') return renderToolsIndexBody()
   if (pathNorm === '/privacy') return renderPrivacyBody()
   if (pathNorm === METHODOLOGY_PATH) return renderMethodologyBody()
+  if (pathNorm === '/settings') return renderSettingsBody()
+  if (pathNorm === '/import') return renderImportBody()
+  if (pathNorm === '/404') return renderNotFoundBody()
   const tool = getToolMetaByPath(pathNorm)
   if (tool) return renderToolBody(tool.id)
-  return renderHomeBody()
+  return renderNotFoundBody()
 }
 
 export function applyBodyPrerender(html: string, pathname: string): string {
@@ -228,4 +286,9 @@ export function applyBodyPrerender(html: string, pathname: string): string {
 export function buildPrerenderedHtml(templateHtml: string, pathname: string): string {
   const seo = routeSeoForPath(pathname)
   return applyBodyPrerender(applySeoToHead(templateHtml, seo), pathname)
+}
+
+/** Static 404.html shell with noindex metadata. */
+export function buildNotFoundHtml(templateHtml: string): string {
+  return buildPrerenderedHtml(templateHtml, '/404')
 }

@@ -1,18 +1,36 @@
 /** @vitest-environment happy-dom */
 import { afterEach, describe, expect, it } from 'vitest'
 import { TOOL_META, TOOL_ORDER } from '@/tools/registry'
-import { SITE_DESCRIPTION, SITE_ORIGIN, SITE_TITLE } from '@/lib/site'
+import {
+  AUTHOR_GITHUB_URL,
+  AUTHOR_NAME,
+  SITE_DESCRIPTION,
+  SITE_ORIGIN,
+  SITE_REPO_URL,
+  SITE_TITLE,
+} from '@/lib/site'
 import { applyDocumentSeo } from '@/lib/seo'
 import { routeSeoForPath } from '@/lib/seo-route'
 
 describe('routeSeoForPath', () => {
-  it('returns homepage title and description', () => {
+  it('returns homepage title, description, Person author, and sameAs links', () => {
     const seo = routeSeoForPath('/')
     expect(seo.title).toBe(SITE_TITLE)
     expect(seo.description).toBe(SITE_DESCRIPTION)
     expect(seo.canonicalUrl).toBe(`${SITE_ORIGIN}/`)
     expect(seo.noindex).toBe(false)
-    expect(seo.jsonLd).toBeDefined()
+    const graph = (seo.jsonLd as { '@graph'?: Array<Record<string, unknown>> })?.['@graph']
+    expect(graph).toBeDefined()
+    const person = graph?.find((n) => n['@type'] === 'Person')
+    const org = graph?.find((n) => n['@type'] === 'Organization')
+    expect(person).toMatchObject({
+      name: AUTHOR_NAME,
+      url: AUTHOR_GITHUB_URL,
+      sameAs: [AUTHOR_GITHUB_URL],
+    })
+    expect(org).toMatchObject({
+      sameAs: [SITE_REPO_URL],
+    })
   })
 
   it('returns unique SEO for every tool path', () => {
@@ -34,6 +52,14 @@ describe('routeSeoForPath', () => {
       expect(app).toMatchObject({
         name: meta.name,
         url: `${SITE_ORIGIN}${meta.path}`,
+        author: {
+          '@type': 'Person',
+          name: AUTHOR_NAME,
+        },
+        provider: {
+          '@type': 'Organization',
+          sameAs: [SITE_REPO_URL],
+        },
       })
       expect(faq).toBeDefined()
       const mainEntity = faq?.mainEntity as unknown[]
@@ -76,6 +102,12 @@ describe('routeSeoForPath', () => {
     const seo = routeSeoForPath('/calculator')
     expect(seo.title).toBe(TOOL_META['income-tax'].seoTitle)
     expect(seo.canonicalUrl).toBe(`${SITE_ORIGIN}/tools/income-tax`)
+  })
+
+  it('marks unknown routes and /404 as noindex Page not found', () => {
+    const seo = routeSeoForPath('/does-not-exist')
+    expect(seo.noindex).toBe(true)
+    expect(seo.title).toBe('Page not found · Finpal')
   })
 })
 

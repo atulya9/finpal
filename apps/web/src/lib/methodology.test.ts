@@ -4,6 +4,7 @@ import {
   METHODOLOGY_PATH,
   METHODOLOGY_SECTIONS,
   RESULT_DISCLAIMER,
+  RULE_CHANGELOG,
   WHO_BUILDS_FINPAL,
 } from '@/lib/methodology'
 import { prerenderBodyHtml } from '@/lib/prerender'
@@ -28,16 +29,25 @@ describe('/methodology (#253)', () => {
     expect(buildLlmsFullTxt()).toContain(`${SITE_ORIGIN}/methodology`)
   })
 
-  it('prerenders assumptions and out-of-scope sections without JS', () => {
+  it('prerenders assumptions, testing, sources, creator, and changelog without JS', () => {
     const body = prerenderBodyHtml('/methodology')
     expect(body).toContain('How Finpal estimates')
     for (const section of METHODOLOGY_SECTIONS) expect(body).toContain(section.title)
     expect(body).toContain('What is out of scope')
+    expect(body).toContain('How the engines are tested')
+    expect(body).toContain('Primary rule sources')
+    expect(body).toContain('Who builds Finpal')
+    expect(body).toContain('Atulya Tibrewal')
+    expect(body).toContain('Rule-change changelog')
+    expect(body).toContain(RULE_CHANGELOG[0].date)
     expect(body).toContain('Found a mistake?')
   })
 
-  it('keeps the "who builds Finpal" slot empty until #181', () => {
-    expect(WHO_BUILDS_FINPAL).toBeNull()
+  it('populates the "who builds Finpal" trust section and changelog (#181)', () => {
+    expect(WHO_BUILDS_FINPAL).not.toBeNull()
+    expect(WHO_BUILDS_FINPAL?.paragraphs?.join(' ')).toContain('Atulya Tibrewal')
+    expect(WHO_BUILDS_FINPAL?.links?.some((l) => l.href.includes('github.com/atulya9'))).toBe(true)
+    expect(RULE_CHANGELOG.length).toBeGreaterThanOrEqual(3)
   })
 })
 
