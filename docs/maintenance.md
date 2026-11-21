@@ -23,14 +23,14 @@ Dependabot skips minor and major updates for Expo SDK packages (`.github/dependa
 
 ## Tax-rule update (yearly, after the Union Budget)
 
-The website's tax engines are written for one financial year at a time (currently FY 2026–27). After each Budget and Finance Act:
+The website's tax engines default to the active tax year (currently tax year 2026–27) while keeping the previous tax year's rules available through the June–July return-filing season. After each Budget and Finance Act:
 
-1. List the changes: slabs, rebate, standard deduction, surcharge, cess, Chapter VI-A limits, capital-gains rates and holding periods, advance-tax due dates and interest.
-2. Update the engines under `src/` (`tax-engine`, `take-home`, `capital-gains`, `advance-tax`, `hra`) with tests for each changed rule.
-3. Update the FY labels, disclaimers, explainer copy (`src/tools/content.ts`) and `AGENTS.md`.
-4. Ship before the new FY starts on 1 April.
+1. List the changes: slabs, rebate, standard deduction, surcharge, cess, Chapter VIII (formerly Chapter VI-A) limits, capital-gains rates and holding periods, advance-tax due dates and interest.
+2. Add the new tax year alongside the previous year in `packages/shared/src/` and `apps/web/src/` (`tax-engine`, `take-home`, `capital-gains`, `advance-tax`, `hra`), keeping prior-year tests passing and adding new-year golden tests.
+3. Update the tax-year labels, disclaimers, explainer copy (`apps/web/src/tools/content.ts`), SEO/generated files, and `AGENTS.md` / `README.md`.
+4. Ship before the new tax year starts on 1 April.
 
-Issue #163 tracks the golden tests and the yearly process in more detail.
+See [tax-year-update.md](./tax-year-update.md) for the full yearly checklist (tracked alongside golden tests in issue #163).
 
 ## Dependency triage (weekly)
 
