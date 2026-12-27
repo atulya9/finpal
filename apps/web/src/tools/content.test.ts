@@ -8,6 +8,8 @@ describe('TOOL_CONTENT', () => {
     for (const id of TOOL_IDS) {
       expect(TOOL_CONTENT[id]?.id).toBe(id)
       expect(getToolContent(id).aboutTitle.length).toBeGreaterThan(10)
+      expect(getToolContent(id).rulesLastReviewed).toBeTruthy()
+      expect(getToolContent(id).sources.length).toBeGreaterThanOrEqual(1)
     }
   })
 

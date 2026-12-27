@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { Home, Settings } from 'lucide-react'
+import { BookOpen, Home, Settings } from 'lucide-react'
 import { Logo } from '@/components/brand/Logo'
 import { ThemeToggle } from '@/components/layout/ThemeToggle'
 import { useDocumentSeo } from '@/hooks/useDocumentSeo'
@@ -26,6 +26,7 @@ const navItems: {
   end?: boolean
 }[] = [
   { to: '/', label: 'Home', icon: Home, end: true },
+  { to: '/guides', label: 'Guides', icon: BookOpen },
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -77,6 +78,14 @@ export function AppShell() {
 
       <footer className="border-t py-4 text-center text-xs text-muted-foreground">
         Finpal · all tools run on your device. Your data never leaves this browser.{' '}
+        <NavLink to="/guides" className="underline-offset-4 hover:text-foreground hover:underline">
+          Guides
+        </NavLink>
+        {' · '}
+        <NavLink to="/salary" className="underline-offset-4 hover:text-foreground hover:underline">
+          Tax by salary
+        </NavLink>
+        {' · '}
         <NavLink to="/privacy" className="underline-offset-4 hover:text-foreground hover:underline">
           Privacy
         </NavLink>

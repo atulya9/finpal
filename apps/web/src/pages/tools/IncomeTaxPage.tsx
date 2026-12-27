@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useDebouncedSave } from '@/hooks/useDebouncedSave'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArrowDownRight,
   ArrowLeft,
@@ -8,6 +8,7 @@ import {
   FileText,
   Sparkles,
   TrendingDown,
+  X,
 } from 'lucide-react'
 import {
   AdditionalInfoSection,
@@ -23,6 +24,7 @@ import {
   type CalculatorFormValues,
 } from '@/components/income-tax/schema'
 import { RegimeResultCard } from '@/components/income-tax/RegimeResultCard'
+import { Button } from '@/components/ui/button'
 import { EmptyResult } from '@/components/tools/EmptyResult'
 import { HandoffCallout } from '@/components/tools/HandoffCallout'
 import { HeroSurface } from '@/components/tools/HeroSurface'
@@ -34,6 +36,7 @@ import { TransferAppliedBanner } from '@/components/tools/TransferAppliedBanner'
 import { loadCalculatorValues, saveCalculatorValues } from '@/lib/income-tax-storage'
 import { loadCalculatorUiState, saveCalculatorUiState } from '@/lib/income-tax-ui-storage'
 import { formatInr } from '@/lib/format'
+import { parseSalaryQueryParam, stripSalaryQueryParam } from '@/lib/salary-query'
 import {
   applyIncomeTaxTransfer,
   buildIncomeTaxToAdvanceTaxTransfer,
@@ -50,19 +53,56 @@ const ITR_DETAILS_ID = 'itr-form-details'
 function loadWithTransfer(): {
   values: CalculatorFormValues
   notice: ConsumedTransfer | null
+  salaryNotice: string | null
+  consumedSalaryQuery: boolean
 } {
   const base = loadCalculatorValues()
   const transfer = consumeToolTransfer('income-tax')
-  if (!transfer) return { values: base, notice: null }
-  const values = applyIncomeTaxTransfer(base, transfer)
-  saveCalculatorValues(values)
-  return { values, notice: toConsumedNotice(transfer) }
+  if (transfer) {
+    const values = applyIncomeTaxTransfer(base, transfer)
+    saveCalculatorValues(values)
+    return {
+      values,
+      notice: toConsumedNotice(transfer),
+      salaryNotice: null,
+      consumedSalaryQuery: false,
+    }
+  }
+  const querySalary =
+    typeof window === 'undefined' ? null : parseSalaryQueryParam(window.location.search)
+  if (querySalary !== null) {
+    const values: CalculatorFormValues = {
+      ...base,
+      salaryIncome: querySalary,
+    }
+    saveCalculatorValues(values)
+    return {
+      values,
+      notice: null,
+      salaryNotice: `Pre-filled ${formatInr(querySalary)} salary from the salary tax breakdown. Adjust deductions below — inputs stay on this device.`,
+      consumedSalaryQuery: true,
+    }
+  }
+  return { values: base, notice: null, salaryNotice: null, consumedSalaryQuery: false }
 }
 
 export function IncomeTaxPage() {
   const [boot] = useState(loadWithTransfer)
   const [values, setValues] = useState<CalculatorFormValues>(boot.values)
   const [transferNotice, setTransferNotice] = useState<ConsumedTransfer | null>(boot.notice)
+  const [salaryNotice, setSalaryNotice] = useState<string | null>(boot.salaryNotice)
+  const location = useLocation()
+  const navigate = useNavigate()
+
+  useEffect(() => {
+    if (!boot.consumedSalaryQuery) return
+    const nextSearch = stripSalaryQueryParam(location.search)
+    if (nextSearch === location.search) return
+    navigate(
+      { pathname: location.pathname, search: nextSearch, hash: location.hash },
+      { replace: true },
+    )
+  }, [boot.consumedSalaryQuery, location.hash, location.pathname, location.search, navigate])
 
   const saveDebounced = useDebouncedSave(saveCalculatorValues)
 
@@ -191,6 +231,24 @@ export function IncomeTaxPage() {
             notice={transferNotice}
             onDismiss={() => setTransferNotice(null)}
           />
+        ) : salaryNotice ? (
+          <div
+            role="status"
+            className="flex flex-col gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <p className="text-sm text-foreground">{salaryNotice}</p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="shrink-0 self-end sm:self-center"
+              onClick={() => setSalaryNotice(null)}
+              aria-label="Dismiss salary pre-fill notice"
+            >
+              <X className="size-3.5" />
+              Dismiss
+            </Button>
+          </div>
         ) : null}
 
         <ToolSplit

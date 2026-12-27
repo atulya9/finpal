@@ -8,7 +8,7 @@ import type { FinancialYearRules } from '../types'
  *
  * Primary references:
  * - Income Tax Department portal (slabs, 87A, surcharge, cess)
- * - ClearTax FY 2025-26 / FY 2026-27 slab guide (confirms no Budget 2026 change)
+ * - Income-tax Act, 2025 as amended by the Finance Act, 2026
  */
 export const FY_2026_27: FinancialYearRules = {
   financialYear: '2026-27',
@@ -78,7 +78,7 @@ export const FY_2026_27: FinancialYearRules = {
   capitalGainsSurchargeCap: 0.15,
   sources: [
     'https://www.incometax.gov.in/iec/foportal/help/individual/return-applicable-1',
-    'https://cleartax.in/s/income-tax-slabs',
+    'https://www.incometaxindia.gov.in/',
   ],
 }
 

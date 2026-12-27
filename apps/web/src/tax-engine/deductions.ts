@@ -1,4 +1,4 @@
-import { computeHraExemption as computeFullHraExemption } from '@/hra'
+import { computeHraExemption as computeFullHraExemption } from '../hra'
 import { clampNonNegative, roundRupee } from './math'
 import type { AgeCategory, EmployerKind, TaxRegime } from './types'
 

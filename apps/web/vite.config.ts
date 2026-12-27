@@ -1,16 +1,18 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import type { Plugin, ResolvedConfig } from 'vite'
+import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { buildLlmsFullTxt, buildLlmsTxt, buildToolsJson } from './src/lib/agent-files'
+import { injectCloudflareAnalytics } from './src/lib/analytics'
 import { buildSitemapXml } from './src/lib/sitemap'
-import { buildPrerenderedHtml, publicPrerenderPaths } from './src/lib/prerender'
+import { allPrerenderPaths, buildNotFoundHtml, buildPrerenderedHtml } from './src/lib/prerender'
 
 /**
- * Write unique HTML shells for public routes under the build output dir.
- * `/` → index.html; `/tools/foo` → tools/foo/index.html.
+ * Write unique HTML shells for public + noindex utility routes and 404.html under the build output dir.
+ * `/` → index.html; `/tools/foo` → tools/foo/index.html; `/404` → 404.html.
  */
 function writePrerenderedRoutes(outDir: string): string[] {
   const indexPath = path.join(outDir, 'index.html')
@@ -20,7 +22,7 @@ function writePrerenderedRoutes(outDir: string): string[] {
   const template = fs.readFileSync(indexPath, 'utf8')
   const written: string[] = []
 
-  for (const routePath of publicPrerenderPaths()) {
+  for (const routePath of allPrerenderPaths()) {
     const html = buildPrerenderedHtml(template, routePath)
     if (routePath === '/') {
       fs.writeFileSync(indexPath, html, 'utf8')
@@ -34,6 +36,10 @@ function writePrerenderedRoutes(outDir: string): string[] {
     fs.writeFileSync(file, html, 'utf8')
     written.push(file)
   }
+
+  const notFoundPath = path.join(outDir, '404.html')
+  fs.writeFileSync(notFoundPath, buildNotFoundHtml(template), 'utf8')
+  written.push(notFoundPath)
 
   return written
 }
@@ -79,6 +85,7 @@ function seoAssetsPlugin(): Plugin {
   let resolvedOutDir = ''
   /** Production `vite build` only — not dev, vitest, or SSR. */
   let shouldPrerender = false
+  let cfAnalyticsToken: string | undefined
 
   return {
     name: 'finpal-seo-assets',
@@ -88,6 +95,8 @@ function seoAssetsPlugin(): Plugin {
       const isVitest = Boolean(process.env.VITEST)
       shouldPrerender =
         config.command === 'build' && config.mode === 'production' && !config.build.ssr && !isVitest
+      const env = loadEnv(config.mode, config.root, 'VITE_')
+      cfAnalyticsToken = env.VITE_CF_WEB_ANALYTICS_TOKEN || process.env.VITE_CF_WEB_ANALYTICS_TOKEN
     },
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
@@ -109,6 +118,10 @@ function seoAssetsPlugin(): Plugin {
           source: asset.source(),
         })
       }
+    },
+    transformIndexHtml(html) {
+      if (!shouldPrerender) return html
+      return injectCloudflareAnalytics(html, cfAnalyticsToken)
     },
     closeBundle() {
       if (!shouldPrerender) return

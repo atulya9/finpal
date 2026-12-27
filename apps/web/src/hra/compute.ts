@@ -1,4 +1,4 @@
-import { HRA_METRO_CITIES_LABEL } from '@/lib/metro-cities'
+import { HRA_METRO_CITIES_LABEL } from '../lib/metro-cities'
 import type { HraBreakdown, HraInput } from './types'
 
 function clampNonNeg(n: number): number {

@@ -7,6 +7,12 @@ export const SITE_ORIGIN = 'https://finpal.site' as const
 
 export const SITE_NAME = 'Finpal' as const
 
+export const SITE_REPO_URL = 'https://github.com/atulya9/finpal' as const
+export const AUTHOR_NAME = 'Atulya Tibrewal' as const
+export const AUTHOR_GITHUB_URL = 'https://github.com/atulya9' as const
+export const SITE_SAME_AS = [SITE_REPO_URL] as const
+export const AUTHOR_SAME_AS = [AUTHOR_GITHUB_URL] as const
+
 /** Default homepage <title> and og:title. */
 export const SITE_TITLE = 'Finpal — Indian finance tools' as const
 

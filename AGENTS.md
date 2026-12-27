@@ -140,7 +140,7 @@ Mirror an existing tool of similar complexity (e.g. `loan-emi`, `step-up-sip`, `
 
 ### Privacy and copy
 
-- Never add analytics that send form values off-device without an explicit product decision.
+- Never add analytics that track users across sites or send form values/financial inputs off-device. Cookieless Cloudflare Web Analytics on the website (`VITE_CF_WEB_ANALYTICS_TOKEN`, production build only) is owner-approved for aggregate page-view counts (#181).
 - Disclaimers: estimates, tax-year scope, not professional advice. Every result shows an "Estimate, not … advice" line linking to `/methodology`: `ResultHero` renders it from its required `toolId` prop (add the tool to `RESULT_DISCLAIMER` in `apps/web/src/lib/methodology.ts`); a result without `ResultHero` uses `ResultDisclaimer`. Assumptions and out-of-scope items for all tools live on `/methodology` (same file).
 - Prefer plain Indian-finance language (EMI, LTCG, §80C, metro HRA) over vague global jargon.
 - Body copy says "tax year 2026–27", not FY / AY. SEO titles and meta descriptions (`seoTitle`, `seoDescription`, `SITE_DESCRIPTION`, `index.html`) keep "FY 2026–27" and familiar section numbers because that is what people search.

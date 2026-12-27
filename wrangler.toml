@@ -1,13 +1,15 @@
-# Cloudflare Workers static assets (SPA)
+# Cloudflare Workers static assets
 # Build with `npm run build` (repo root; builds the apps/web workspace) first so
 # ./apps/web/dist exists, then deploy from the repo root.
+# Optional build env var: VITE_CF_WEB_ANALYTICS_TOKEN (cookieless Cloudflare Web Analytics).
 name = "finpal"
 compatibility_date = "2025-07-01"
 
 [assets]
 directory = "./apps/web/dist"
-# Serve index.html for client-side routes (e.g. /tools/fire on refresh)
-not_found_handling = "single-page-application"
+# Public routes, /settings, and /import are prerendered into dist/*/index.html;
+# unknown paths serve dist/404.html with a real 404 status instead of soft-404ing home HTML.
+not_found_handling = "404-page"
 # Prerender writes apps/web/dist/tools/foo/index.html. Default auto-trailing-slash would
 # 307 /tools/foo → /tools/foo/, which disagrees with sitemap + canonicals.
 html_handling = "drop-trailing-slash"
