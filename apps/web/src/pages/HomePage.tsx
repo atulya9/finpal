@@ -157,13 +157,29 @@ export function HomePage() {
           <p className="text-xs leading-relaxed text-muted-foreground">
             Estimates only. Not tax, legal, or lending advice.
           </p>
-          <Link
-            to="/tools"
-            className="inline-flex items-center gap-2 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            All calculators
-            <ArrowRight className="size-4" aria-hidden="true" />
-          </Link>
+          <div className="flex flex-wrap items-center gap-5">
+            <Link
+              to="/salary"
+              className="inline-flex items-center gap-2 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Tax by salary
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+            <Link
+              to="/guides"
+              className="inline-flex items-center gap-2 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Tax &amp; finance guides
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+            <Link
+              to="/tools"
+              className="inline-flex items-center gap-2 rounded-sm text-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              All calculators
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </section>
     </div>

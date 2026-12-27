@@ -9,16 +9,27 @@ import { HRA_METRO_CITIES_LABEL } from './metro-cities'
 
 export const METHODOLOGY_PATH = '/methodology'
 
-export const METHODOLOGY_UPDATED = '8 November 2026'
+export const METHODOLOGY_UPDATED = '20 November 2026'
 
 /** Where to report a wrong number. Public tracker: no private details. */
 export const METHODOLOGY_REPORT_URL = 'https://github.com/atulya9/finpal/issues'
+
+export type MethodologyLink = {
+  label: string
+  href: string
+}
 
 export type MethodologySection = {
   id: string
   title: string
   paragraphs?: string[]
   bullets?: string[]
+  links?: readonly MethodologyLink[]
+}
+
+export type RuleChangelogEntry = {
+  date: string
+  summary: string
 }
 
 export const METHODOLOGY_INTRO =
@@ -64,6 +75,42 @@ export const METHODOLOGY_SECTIONS: readonly MethodologySection[] = [
     ],
   },
   {
+    id: 'testing',
+    title: 'How the engines are tested',
+    paragraphs: [
+      'Every calculator runs on a standalone pure TypeScript engine separated from React components and browser storage. Whenever a rule or formula changes, automated unit tests verify boundary behaviour before deployment.',
+    ],
+    bullets: [
+      'Slab thresholds, standard deduction, §87A (now s.156) rebate and marginal relief, surcharge threshold relief, and 4% cess are tested with exact rupee assertions.',
+      'HRA tests verify all three Rule 279 (formerly Rule 2A) legs and metro vs non-metro cities; capital gains tests verify holding-period classification, §§70/74 (now s.108 / s.111) loss set-off, and §55(2)(ac) (now s.90(7)) grandfathering.',
+      'Advance tax tests verify the 15% / 45% / 75% / 100% schedule, June (12%) and September (36%) harbours under §234C (now s.425), and the 90% threshold under §234B (now s.424).',
+      'Golden test suites pin the income tax, HRA, capital gains, and advance tax engines to official statutory and Income Tax Department worked examples.',
+      'Automated source checks verify that every old-to-new section pair in Finpal copy matches the verified Income-tax Act, 2025 mapping.',
+    ],
+  },
+  {
+    id: 'sources',
+    title: 'Primary rule sources',
+    paragraphs: [
+      'Tax rules and section citations are checked against official legislative and Income Tax Department publications rather than secondary summaries alone.',
+    ],
+    bullets: [
+      'Income-tax Act, 2025 (Act 30 of 2025) as amended by the Finance Act, 2026.',
+      'Income-tax Rules, 2026 (G.S.R. 198(E), 20 March 2026) — including Rule 279 for HRA.',
+      'Income Tax Department e-Filing portal guidance for individual returns, slabs, rebate, and advance tax.',
+    ],
+    links: [
+      {
+        label: 'Income Tax Department — Acts & Rules (incometaxindia.gov.in)',
+        href: 'https://www.incometaxindia.gov.in/',
+      },
+      {
+        label: 'Income Tax Department e-Filing portal (incometax.gov.in)',
+        href: 'https://www.incometax.gov.in/iec/foportal/help/individual/return-applicable-1',
+      },
+    ],
+  },
+  {
     id: 'privacy',
     title: 'Where your numbers go',
     paragraphs: [
@@ -72,12 +119,36 @@ export const METHODOLOGY_SECTIONS: readonly MethodologySection[] = [
   },
 ]
 
-/**
- * "Who builds Finpal" trust section — #181 fills this in. Keep it null until then;
- * MethodologyPage and the prerender render it between the sections above and the
- * "Found a mistake?" block once it is set.
- */
-export const WHO_BUILDS_FINPAL: MethodologySection | null = null
+export const WHO_BUILDS_FINPAL: MethodologySection | null = {
+  id: 'who-builds-finpal',
+  title: 'Who builds Finpal',
+  paragraphs: [
+    'Finpal is built and maintained independently in India by Atulya Tibrewal. The website and mobile app are open-source under the AGPL-3.0 licence — anyone can inspect the exact tax slabs, formulas, and unit tests in the repository.',
+    'Finpal carries no ads, no affiliate links, no lead-generation forms, and no sponsored financial products. Estimates are meant to give Indian taxpayers and planners a transparent starting sketch without handing personal numbers to third parties.',
+  ],
+  links: [
+    { label: 'Atulya Tibrewal on GitHub', href: 'https://github.com/atulya9' },
+    { label: 'Finpal source repository', href: 'https://github.com/atulya9/finpal' },
+  ],
+}
+
+export const RULE_CHANGELOG: readonly RuleChangelogEntry[] = [
+  {
+    date: '2026-11-20',
+    summary:
+      'Added primary-source citations and review dates across all tools, documented testing methodology, and published creator details.',
+  },
+  {
+    date: '2026-11-08',
+    summary:
+      'Updated terminology for tax year 2026–27 under the Income-tax Act, 2025 as amended by the Finance Act, 2026, and HRA Rule 279 under the Income-tax Rules, 2026.',
+  },
+  {
+    date: '2026-07-10',
+    summary:
+      'Initial tax year 2026–27 release covering old and new regime slabs, ₹12 lakh §87A rebate with marginal relief, capital gains asset-class rules, and advance tax sketches.',
+  },
+]
 
 export const METHODOLOGY_REPORT_TEXT =
   'If a number looks wrong, open an issue on Finpal’s GitHub repository with the tool, the inputs that matter, and what you expected. Issues are public, so leave out your name, PAN, and anything you would not post online.'

@@ -1,5 +1,5 @@
 /** Shared policy copy for the React page and build-time HTML. */
-export const PRIVACY_EFFECTIVE_DATE = '15 November 2026'
+export const PRIVACY_EFFECTIVE_DATE = '20 November 2026'
 export const PRIVACY_INTRO =
   'This policy covers finpal.site and the Finpal Android and iOS apps. Calculations and financial records are processed on your device.'
 export const PRIVACY_CONTACT_URL = 'https://github.com/atulya9/finpal/issues'
@@ -10,6 +10,7 @@ export const PRIVACY_SECTIONS = [
     paragraphs: [
       'The calculators run in your browser. Calculator inputs are not uploaded to Finpal. Saved inputs, appearance preferences, and a short-lived handoff when you send numbers from one tool to another use localStorage in that browser on that device; the calculators also work when browser storage is unavailable.',
       'Cloudflare hosts the website and may keep standard server request logs when your browser requests pages and assets. These requests do not include your calculator inputs.',
+      'The website may use cookieless Cloudflare Web Analytics to measure aggregate page views, referrers, countries, and device or browser categories without cookies, cross-site identifiers, or personal profiling. It never reads or sends calculator inputs, results, or imported app files.',
       'Import from app reads a .finpal-handoff file that you export from the Finpal app. The file is read inside your browser and is never uploaded. It is not encrypted, so anyone with a copy can read it; delete it from wherever you sent or saved it after importing. If you confirm the import, the data (tax totals, your tax profile, and any transactions you chose to include) is stored in IndexedDB in this browser on this device only. It stays there until you use “Delete imported data” on the import page or clear this site’s data in your browser.',
     ],
   },
@@ -26,7 +27,7 @@ export const PRIVACY_SECTIONS = [
     title: 'On-device storage and network use',
     paragraphs: [
       'The mobile ledger is stored in an on-device SQLite database. Saved bank texts include their original text, sender, timestamps, and extracted transaction details, such as amounts, merchants, account endings, balances, and payment references. Pending texts are also queued locally. App preferences use local storage, including AsyncStorage.',
-      'Finpal has no backend for financial data, no accounts of its own, no analytics, and no ads. The website and app do not sync financial data with each other; the only link is a file you export from the app and import on the website yourself, described above. The app sends messages or ledger data over the network only if you use Google Drive backup, described below. That backup is optional and stays off until you connect it, and scheduled backups upload only if you turn “Backup frequency” on for Google Drive. An error report is sent only if you turn on the debug log in a build that includes a Sentry destination, described below.',
+      'Finpal has no backend for financial data, no accounts of its own, no ads, and no cross-site trackers. The website uses only cookieless Cloudflare Web Analytics for aggregate traffic counts; the mobile app has no analytics. The website and app do not sync financial data with each other; the only link is a file you export from the app and import on the website yourself, described above. The app sends messages or ledger data over the network only if you use Google Drive backup, described below. That backup is optional and stays off until you connect it, and scheduled backups upload only if you turn “Backup frequency” on for Google Drive. An error report is sent only if you turn on the debug log in a build that includes a Sentry destination, described below.',
     ],
   },
   {

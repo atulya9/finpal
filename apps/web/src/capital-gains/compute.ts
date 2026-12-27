@@ -1,5 +1,5 @@
-import { FY_2026_27 } from '@/tax-engine/fy2026-27/rules'
-import { taxLtcg112A, taxOtherCapitalGains } from '@/tax-engine/math'
+import { FY_2026_27 } from '../tax-engine/fy2026-27/rules'
+import { taxLtcg112A, taxOtherCapitalGains } from '../tax-engine/math'
 import { isEquity112AClass, longTermMonthsFor } from './asset-classes'
 import { isGrandfatheringEligible } from './grandfathering'
 import { applyCapitalLossSetOff, sumLossesByTerm } from './set-off'
