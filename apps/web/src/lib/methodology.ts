@@ -84,6 +84,7 @@ export const METHODOLOGY_SECTIONS: readonly MethodologySection[] = [
       'Slab thresholds, standard deduction, §87A (now s.156) rebate and marginal relief, surcharge threshold relief, and 4% cess are tested with exact rupee assertions.',
       'HRA tests verify all three Rule 279 (formerly Rule 2A) legs and metro vs non-metro cities; capital gains tests verify holding-period classification, §§70/74 (now s.108 / s.111) loss set-off, and §55(2)(ac) (now s.90(7)) grandfathering.',
       'Advance tax tests verify the 15% / 45% / 75% / 100% schedule, June (12%) and September (36%) harbours under §234C (now s.425), and the 90% threshold under §234B (now s.424).',
+      'Golden test suites pin the income tax, HRA, capital gains, and advance tax engines to official statutory and Income Tax Department worked examples.',
       'Automated source checks verify that every old-to-new section pair in Finpal copy matches the verified Income-tax Act, 2025 mapping.',
     ],
   },
