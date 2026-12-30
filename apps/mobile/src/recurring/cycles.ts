@@ -52,7 +52,7 @@ export function billMatchesSeries(
   if (series.direction !== 'debit') return false
   const name = normalized(series.name)
   const key = (series.merchantKey ?? '').toLocaleLowerCase()
-  // A text may give fewer digits than the bill ("XX60" for card 0460): then the bank must match too.
+  // A text may give fewer digits than the bill ("XX44" for card 1244): then the bank must match too.
   const namesLast4 = (last4: string) => {
     const groups = [...`${key} ${name}`.matchAll(/\d{2,}/g)].map((m) => m[0])
     if (last4.length >= 4) return groups.includes(last4)

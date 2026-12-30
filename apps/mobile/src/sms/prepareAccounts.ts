@@ -18,8 +18,8 @@ const YIELD_EVERY_MS = 100
  * Save the account each bank text names before a replay books any of them.
  *
  * A text booked before its account exists books differently: a payment to
- * "XX6336" stays a spend until 6336 is a saved account, and a three-digit
- * "XX790" only links to an existing 6790. Creating accounts first lets one
+ * "XX3333" stays a spend until 3333 is a saved account, and a three-digit
+ * "XX222" only links to an existing 2222. Creating accounts first lets one
  * read book what used to take a second. Accounts are created through the same
  * `linkBookAccounts` path as booking, so deleted accounts stay deleted.
  *
@@ -33,7 +33,7 @@ export async function prepareSmsAccounts(
   const before = new Set((await loadAccountLinkRows(db)).map((row) => row.id))
   const blockedFor = (receivedAt: number) =>
     blockedSenderPrefixes(rulesEffectiveAt(rules, receivedAt))
-  /** Bank texts that print only a short suffix for their own account, e.g. ICICI's "XX790". */
+  /** Bank texts that print only a short suffix for their own account, e.g. ICICI's "XX222". */
   const shortEnds: Leg[] = []
   /** Bank texts that print the other end of a payment in full. */
   const otherEnds: Leg[] = []
@@ -74,8 +74,8 @@ export async function prepareSmsAccounts(
     }
     await saveAccount(db, parsed.accountLast4, parsed.institution, creditCard)
   }
-  // Booking pairs a debit naming "XX6790" with the bank's own "XX790" credit for
-  // the same payment and saves 6790 at that bank. Do the same for the same pairs,
+  // Booking pairs a debit naming "XX2222" with the bank's own "XX222" credit for
+  // the same payment and saves 2222 at that bank. Do the same for the same pairs,
   // so pairing finds the account already saved.
   // More than one possible partner cannot say which payment this is, so pairing
   // would not merge them either.

@@ -7,12 +7,12 @@ function statement(patch: Partial<BillText> = {}): BillText {
   return {
     ref: 'sms:1',
     kind: 'card_bill',
-    last4: '8006',
+    last4: '3306',
     institution: 'icici',
     merchant: null,
     family: 'ICICI',
-    amountPaise: 2345678,
-    minDuePaise: 118000,
+    amountPaise: 1200000,
+    minDuePaise: 60000,
     dueOn: '2026-11-27',
     receivedOn: '2026-11-08',
     ...patch,
@@ -41,9 +41,9 @@ describe('suggestFromBills', () => {
   it('turns a statement for an untracked card into a bill keyed like its payments', () => {
     expect(suggestFromBills([statement()], [], new Set(), TODAY)).toEqual([
       {
-        key: 'unnamed:ICICI:8006:credit',
-        name: 'ICICI card ••8006',
-        merchantKey: 'unnamed:ICICI:8006:credit',
+        key: 'unnamed:ICICI:3306:credit',
+        name: 'ICICI card ••3306',
+        merchantKey: 'unnamed:ICICI:3306:credit',
         kind: 'transfer',
         role: 'bill',
         categoryId: null,
@@ -58,12 +58,12 @@ describe('suggestFromBills', () => {
   })
 
   it('finishes a short card number from the one ledger card ending in it', () => {
-    const keys = new Set(['unnamed:ICICI:8006:credit', 'unnamed:HSBC:1106:credit'])
+    const keys = new Set(['unnamed:ICICI:3306:credit', 'unnamed:HSBC:2206:credit'])
     const [found] = suggestFromBills([statement({ last4: '06' })], [], keys, TODAY)
-    expect(found?.merchantKey).toBe('unnamed:ICICI:8006:credit')
-    expect(found?.name).toBe('ICICI card ••8006')
+    expect(found?.merchantKey).toBe('unnamed:ICICI:3306:credit')
+    expect(found?.name).toBe('ICICI card ••3306')
     expect(suggestFromBills([statement({ family: 'AXIS' })], [], keys, TODAY)[0]?.name).toBe(
-      'Axis card ••8006',
+      'Axis card ••3306',
     )
     const [open] = suggestFromBills([statement({ last4: '06' })], [], new Set(), TODAY)
     expect(open?.merchantKey).toBeNull()
@@ -98,7 +98,7 @@ describe('suggestFromBills', () => {
       {
         direction: 'debit' as const,
         name: 'ICICI card bill',
-        merchantKey: 'unnamed:ICICI:8006:credit',
+        merchantKey: 'unnamed:ICICI:3306:credit',
       },
       { direction: 'debit' as const, name: 'Netflix', merchantKey: 'merchant:netflix' },
     ]
@@ -123,7 +123,7 @@ describe('suggestFromBills', () => {
     for (const [bill, keys] of [
       [statement(), new Set<string>()],
       [statement({ last4: '06' }), new Set<string>()],
-      [statement({ last4: '06' }), new Set(['unnamed:ICICI:8006:credit'])],
+      [statement({ last4: '06' }), new Set(['unnamed:ICICI:3306:credit'])],
       [statement({ last4: '406', institution: 'yesbank', family: 'YESBNK' }), new Set<string>()],
       [notice(), new Set<string>()],
     ] as const) {

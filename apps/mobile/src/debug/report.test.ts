@@ -50,7 +50,7 @@ describe('scrubReportEvent', () => {
       request: { url: 'https://example.test/secret' },
       extra: { note: 'Swiggy' },
       attachments: [{ filename: 'screenshot.png' }],
-      tags: { finpal_where: 'js', path: '/Users/atulya/dev/App.tsx' },
+      tags: { finpal_where: 'js', path: '/Users/dev/project/App.tsx' },
       exception: {
         values: [
           {
@@ -59,8 +59,8 @@ describe('scrubReportEvent', () => {
             stacktrace: {
               frames: [
                 {
-                  filename: '/Users/atulya/dev/App.tsx',
-                  abs_path: '/Users/atulya/dev/App.tsx',
+                  filename: '/Users/dev/project/App.tsx',
+                  abs_path: '/Users/dev/project/App.tsx',
                   function: 'pay',
                   lineno: 12,
                   colno: 3,
@@ -82,8 +82,8 @@ describe('scrubReportEvent', () => {
     expect(scrubbed?.tags).toEqual({ finpal_where: 'js', path: '[path]' })
     const value = scrubbed?.exception?.values?.[0]
     expect(value?.value).toBe('merchant=[redacted], amount=[redacted]')
-    expect(value?.stacktrace?.frames?.[0]?.filename).toBe('/Users/atulya/dev/App.tsx')
-    expect(value?.stacktrace?.frames?.[0]?.abs_path).toBe('/Users/atulya/dev/App.tsx')
+    expect(value?.stacktrace?.frames?.[0]?.filename).toBe('/Users/dev/project/App.tsx')
+    expect(value?.stacktrace?.frames?.[0]?.abs_path).toBe('/Users/dev/project/App.tsx')
     expect(value?.stacktrace?.frames?.[0]?.lineno).toBe(12)
     expect(value?.stacktrace?.frames?.[0]?.colno).toBe(3)
     expect(value?.stacktrace?.frames?.[0]?.function).toBe('pay')

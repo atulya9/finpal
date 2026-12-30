@@ -11,7 +11,7 @@ function series(patch: Partial<RecurringSeries> = {}): RecurringSeries {
   return {
     id: 's',
     name: 'ICICI card bill',
-    merchantKey: 'unnamed:ICICI:0790:debit',
+    merchantKey: 'unnamed:ICICI:2222:debit',
     direction: 'debit',
     kind: 'transfer',
     accountId: null,
@@ -37,7 +37,7 @@ function bill(patch: Partial<BillText> = {}): BillText {
   return {
     ref: 'sms:1',
     kind: 'card_bill',
-    last4: '0790',
+    last4: '2222',
     institution: 'icici',
     merchant: null,
     amountPaise: 1234500,
@@ -56,7 +56,7 @@ function pay(day: string, amountPaise: number): CycleTxn {
     amountPaise,
     direction: 'debit',
     note: '',
-    merchantKey: 'unnamed:ICICI:0790:debit',
+    merchantKey: 'unnamed:ICICI:2222:debit',
     accountId: null,
     counterpartyAccountId: null,
     counts: true,
@@ -66,7 +66,7 @@ function pay(day: string, amountPaise: number): CycleTxn {
 describe('billMatchesSeries', () => {
   it('matches a statement by card number or by bank and "card" in the name', () => {
     expect(billMatchesSeries(series(), bill())).toBe(true)
-    expect(billMatchesSeries(series({ merchantKey: null, name: 'ICICI ••0790' }), bill())).toBe(
+    expect(billMatchesSeries(series({ merchantKey: null, name: 'ICICI ••2222' }), bill())).toBe(
       true,
     )
     expect(billMatchesSeries(series({ merchantKey: null }), bill({ last4: '1111' }))).toBe(true)
@@ -88,16 +88,16 @@ describe('billMatchesSeries', () => {
   })
 
   it('matches a statement with fewer digits only at the same bank', () => {
-    const sbi = series({ name: 'SBI Card', merchantKey: 'unnamed:SBI:0460:credit' })
-    const short = bill({ last4: '60', institution: 'sbi' })
+    const sbi = series({ name: 'SBI Card', merchantKey: 'unnamed:SBI:1244:credit' })
+    const short = bill({ last4: '44', institution: 'sbi' })
     expect(billMatchesSeries(sbi, short)).toBe(true)
     expect(billMatchesSeries(sbi, { ...short, institution: 'hdfc' })).toBe(false)
-    expect(billMatchesSeries(sbi, { ...short, last4: '61' })).toBe(false)
+    expect(billMatchesSeries(sbi, { ...short, last4: '45' })).toBe(false)
   })
 
   it('matches a pre-debit notice by who it pays', () => {
     const netflix = series({ name: 'Netflix', merchantKey: 'merchant:netflix' })
-    const notice = bill({ kind: 'upcoming', merchant: 'NETFLIX', last4: '9212', minDuePaise: null })
+    const notice = bill({ kind: 'upcoming', merchant: 'NETFLIX', last4: '1111', minDuePaise: null })
     expect(billMatchesSeries(netflix, notice)).toBe(true)
     expect(billMatchesSeries(series(), notice)).toBe(false)
     const emi = series({ name: 'Loan EMI', merchantKey: 'raw:union bank of india umrn' })
@@ -174,7 +174,7 @@ describe('several pre-debit notices for one due day', () => {
       last4: null,
       institution: 'hdfc',
       merchant: 'Indian Clearing Corporation Ltd',
-      amountPaise: 1750000,
+      amountPaise: 1000000,
       minDuePaise: null,
       dueOn: '2026-11-20',
       receivedOn: '2026-11-19',
@@ -183,6 +183,6 @@ describe('several pre-debit notices for one due day', () => {
       notice,
       { ...notice, ref: 'sms:2' },
     ])
-    expect(nov?.expectedPaise).toBe(3500000)
+    expect(nov?.expectedPaise).toBe(2000000)
   })
 })

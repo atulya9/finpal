@@ -30,9 +30,9 @@ const today = '2026-10-20'
 describe('detectRecurring', () => {
   it('finds a fixed monthly bill paid a day or two either side', () => {
     const [found] = detectRecurring(
-      monthly(['2026-06-25', '2026-07-24', '2026-08-26', '2026-09-25'], 1712200, {
-        merchantKey: 'raw:UNION BANK OF INDIA UMRN: HDFC70126',
-        label: 'UNION BANK OF INDIA UMRN: HDFC70126',
+      monthly(['2026-06-25', '2026-07-24', '2026-08-26', '2026-09-25'], 1500000, {
+        merchantKey: 'raw:UNION BANK OF INDIA UMRN: HDFC12345',
+        label: 'UNION BANK OF INDIA UMRN: HDFC12345',
         kind: 'transfer',
       }),
       [],
@@ -42,7 +42,7 @@ describe('detectRecurring', () => {
       name: 'Union Bank Of India',
       cadence: 'month',
       startsOn: '2026-09-25',
-      amountPaise: 1712200,
+      amountPaise: 1500000,
       hits: 4,
       kind: 'transfer',
     })
@@ -51,11 +51,11 @@ describe('detectRecurring', () => {
   it('finds a card bill whose amount varies, counting a split payment once', () => {
     const rows = monthly(
       ['2026-05-10', '2026-06-03', '2026-06-09', '2026-07-10', '2026-08-10', '2026-09-09'],
-      [4200000, 1000000, 3000000, 9000000, 5500000, 4255720],
-      { merchantKey: 'unnamed:ICICI:8006:credit', label: 'Transfer', kind: 'transfer' },
+      [4000000, 1000000, 3000000, 8000000, 5000000, 4500000],
+      { merchantKey: 'unnamed:ICICI:3306:credit', label: 'Transfer', kind: 'transfer' },
     )
     const [found] = detectRecurring(rows, [], today)
-    expect(found).toMatchObject({ name: 'ICICI ••8006', amountPaise: null, hits: 5 })
+    expect(found).toMatchObject({ name: 'ICICI ••3306', amountPaise: null, hits: 5 })
   })
 
   it('handles month ends: the 30th, 31st and 28 Feb are the same day', () => {
@@ -143,7 +143,7 @@ describe('detectRecurring', () => {
 describe('investments', () => {
   it('suggests a SIP as an investment, a bill as a bill', () => {
     const [sip] = detectRecurring(
-      monthly(['2026-07-20', '2026-08-20', '2026-09-20', '2026-10-20'], 1750000, {
+      monthly(['2026-07-20', '2026-08-20', '2026-09-20', '2026-10-20'], 1000000, {
         merchantKey: 'raw:Indian Clearing Corpor',
         label: 'Indian Clearing Corpor',
         kind: 'transfer',
@@ -226,8 +226,8 @@ describe('other schedules', () => {
       kind: 'transfer' as const,
     }
     const rows = ['2026-07-20', '2026-08-20', '2026-09-21', '2026-10-20'].flatMap((day) => [
-      row(day, 1750000, sip),
-      row(day, 1750000, sip),
+      row(day, 1000000, sip),
+      row(day, 1000000, sip),
       row(day, 1000000, sip),
     ])
     rows.push(row('2026-08-03', 5000000, sip))
@@ -236,7 +236,7 @@ describe('other schedules', () => {
       role: 'investment',
       cadence: 'month',
       every: 1,
-      amountPaise: 4500000,
+      amountPaise: 3000000,
     })
   })
 })

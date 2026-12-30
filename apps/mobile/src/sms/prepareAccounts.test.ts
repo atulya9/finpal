@@ -47,14 +47,14 @@ const hdfcToIcici: IncomingSms = {
   sender: 'AX-HDFCBK-S',
   source: 'inbox',
   receivedAt: at,
-  body: 'IMPS INR 33,000.00\nsent from HDFC Bank A/c XX9212 on 01-06-26\nTo A/c xxxxxxxxxx6790\nRef-615264977052\nNot you?Call 18002586161/SMS BLOCK OB to 7308080808',
+  body: 'IMPS INR 10,000.00\nsent from HDFC Bank A/c XX1111 on 01-06-26\nTo A/c xxxxxxxxxx2222\nRef-123456789012\nNot you?Call 18002586161/SMS BLOCK OB to 7308080808',
 }
 const iciciCredit: IncomingSms = {
   id: 'icici-credit',
   sender: 'AD-ICICIT-S',
   source: 'inbox',
   receivedAt: at + 60_000,
-  body: 'Dear Customer, Acct XX790 is credited with Rs 33000.00 on 01-Jun-26 from ATULYA TIBREWAL. UPI:615264977052-ICICI Bank.',
+  body: 'Dear Customer, Acct XX222 is credited with Rs 10000.00 on 01-Jun-26 from EXAMPLE USER. UPI:123456789012-ICICI Bank.',
 }
 
 function accounts(): { type: string; last4: string | null; icon_key: string | null }[] {
@@ -93,8 +93,8 @@ describe('prepareSmsAccounts', () => {
   it("saves each text's account, and a full number another bank prints for a short suffix", async () => {
     const created = await prepareSmsAccounts([hdfcToIcici, iciciCredit], [], adapter())
     expect(accounts()).toEqual([
-      { type: 'bank', last4: '6790', icon_key: 'icici' },
-      { type: 'bank', last4: '9212', icon_key: 'hdfc' },
+      { type: 'bank', last4: '1111', icon_key: 'hdfc' },
+      { type: 'bank', last4: '2222', icon_key: 'icici' },
     ])
     expect(created.size).toBe(2)
   })
@@ -105,20 +105,20 @@ describe('prepareSmsAccounts', () => {
   })
 
   it('does not pair a full number with a short suffix unless the texts are one payment', async () => {
-    // Same suffix, but a different amount days later: someone else's account ending 6790.
+    // Same suffix, but a different amount days later: someone else's account ending 2222.
     const unrelated: IncomingSms = {
       ...iciciCredit,
       receivedAt: at + 3 * 86_400_000,
-      body: 'Dear Customer, Acct XX790 is credited with Rs 500.00 on 04-Jun-26 from ATULYA TIBREWAL. UPI:618240094815-ICICI Bank.',
+      body: 'Dear Customer, Acct XX222 is credited with Rs 500.00 on 04-Jun-26 from EXAMPLE USER. UPI:123456789013-ICICI Bank.',
     }
     await prepareSmsAccounts([hdfcToIcici, unrelated], [], adapter())
-    expect(accounts()).toEqual([{ type: 'bank', last4: '9212', icon_key: 'hdfc' }])
+    expect(accounts()).toEqual([{ type: 'bank', last4: '1111', icon_key: 'hdfc' }])
   })
 
   it('does not pick a partner when two short-suffix texts could be the same payment', async () => {
     const twin: IncomingSms = { ...iciciCredit, id: 'icici-credit-2', receivedAt: at + 120_000 }
     await prepareSmsAccounts([hdfcToIcici, iciciCredit, twin], [], adapter())
-    expect(accounts()).toEqual([{ type: 'bank', last4: '9212', icon_key: 'hdfc' }])
+    expect(accounts()).toEqual([{ type: 'bank', last4: '1111', icon_key: 'hdfc' }])
   })
 
   it("skips texts the user's rules ignore", async () => {
@@ -150,7 +150,7 @@ describe('prepareSmsAccounts', () => {
 describe('dropUnusedAccounts', () => {
   it('deletes only the listed accounts that no transaction uses', async () => {
     const created = await prepareSmsAccounts([hdfcToIcici, iciciCredit], [], adapter())
-    const hdfc = sqlite.prepare("SELECT id FROM accounts WHERE last4 = '9212'").get() as {
+    const hdfc = sqlite.prepare("SELECT id FROM accounts WHERE last4 = '1111'").get() as {
       id: string
     }
     sqlite
@@ -160,7 +160,7 @@ describe('dropUnusedAccounts', () => {
       )
       .run(hdfc.id)
     expect(await dropUnusedAccounts(created, adapter())).toBe(1)
-    expect(accounts()).toEqual([{ type: 'bank', last4: '9212', icon_key: 'hdfc' }])
+    expect(accounts()).toEqual([{ type: 'bank', last4: '1111', icon_key: 'hdfc' }])
   })
 })
 
@@ -177,6 +177,6 @@ describe('replaceSmsLedger', () => {
        LEFT JOIN accounts c ON c.id = t.counterparty_account_id`,
         )
         .all(),
-    ).toEqual([{ kind: 'transfer', account: '9212', counterparty: '6790' }])
+    ).toEqual([{ kind: 'transfer', account: '1111', counterparty: '2222' }])
   })
 })

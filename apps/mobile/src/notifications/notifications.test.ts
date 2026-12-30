@@ -442,9 +442,9 @@ describe('per-transaction alerts', () => {
         merchant: 'SWIGGY',
         confirmed: true,
         ignored: false,
-        accountLabel: '0460',
+        accountLabel: '1244',
       }),
-    ).toMatchObject({ body: 'Swiggy · 0460' })
+    ).toMatchObject({ body: 'Swiggy · 1244' })
     expect(
       transactionAlert({
         id: 't8',

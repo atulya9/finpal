@@ -127,7 +127,7 @@ describe('bill reminders from a statement', () => {
     const card = series({
       id: 'card',
       name: 'ICICI card',
-      merchantKey: 'unnamed:ICICI:0790:debit',
+      merchantKey: 'unnamed:ICICI:2222:debit',
       amountMode: 'variable',
       amountPaise: null,
       startsOn: '2026-01-15',
@@ -139,7 +139,7 @@ describe('bill reminders from a statement', () => {
         {
           ref: 'sms:1',
           kind: 'card_bill',
-          last4: '0790',
+          last4: '2222',
           institution: 'icici',
           merchant: null,
           amountPaise: 1234500,

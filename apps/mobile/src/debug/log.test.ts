@@ -94,10 +94,10 @@ describe('scrubDebugText', () => {
   })
 
   it('keeps a stack location and drops the home directory', () => {
-    const line = 'at save (/Users/atulya/personal/finpal/mobile/src/db/transactions.ts:120:8)'
+    const line = 'at save (/Users/dev/personal/finpal/mobile/src/db/transactions.ts:120:8)'
     const scrubbed = scrubDebugText(line)
     expect(scrubbed).toContain('transactions.ts:120:8')
-    expect(scrubbed).not.toContain('atulya')
+    expect(scrubbed).not.toContain('dev')
     expect(scrubbed).not.toContain('/Users')
   })
 
@@ -126,7 +126,7 @@ describe('debug entries', () => {
     const entry = debugEntryFromError(
       Object.assign(new Error('Could not upgrade its database.'), {
         stack:
-          'Error: Could not upgrade its database.\n    at migrate (/Users/atulya/app/client.ts:10:2)',
+          'Error: Could not upgrade its database.\n    at migrate (/Users/dev/app/client.ts:10:2)',
       }),
       'fatal',
       'boot',
