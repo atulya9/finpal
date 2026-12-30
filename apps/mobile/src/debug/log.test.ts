@@ -97,7 +97,7 @@ describe('scrubDebugText', () => {
     const line = 'at save (/Users/dev/personal/finpal/mobile/src/db/transactions.ts:120:8)'
     const scrubbed = scrubDebugText(line)
     expect(scrubbed).toContain('transactions.ts:120:8')
-    expect(scrubbed).not.toContain('atulya')
+    expect(scrubbed).not.toContain('dev')
     expect(scrubbed).not.toContain('/Users')
   })
 

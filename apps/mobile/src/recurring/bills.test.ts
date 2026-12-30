@@ -89,10 +89,10 @@ describe('billMatchesSeries', () => {
 
   it('matches a statement with fewer digits only at the same bank', () => {
     const sbi = series({ name: 'SBI Card', merchantKey: 'unnamed:SBI:1244:credit' })
-    const short = bill({ last4: '60', institution: 'sbi' })
+    const short = bill({ last4: '44', institution: 'sbi' })
     expect(billMatchesSeries(sbi, short)).toBe(true)
     expect(billMatchesSeries(sbi, { ...short, institution: 'hdfc' })).toBe(false)
-    expect(billMatchesSeries(sbi, { ...short, last4: '61' })).toBe(false)
+    expect(billMatchesSeries(sbi, { ...short, last4: '45' })).toBe(false)
   })
 
   it('matches a pre-debit notice by who it pays', () => {
@@ -174,7 +174,7 @@ describe('several pre-debit notices for one due day', () => {
       last4: null,
       institution: 'hdfc',
       merchant: 'Indian Clearing Corporation Ltd',
-      amountPaise: 1750000,
+      amountPaise: 1000000,
       minDuePaise: null,
       dueOn: '2026-11-20',
       receivedOn: '2026-11-19',
@@ -183,6 +183,6 @@ describe('several pre-debit notices for one due day', () => {
       notice,
       { ...notice, ref: 'sms:2' },
     ])
-    expect(nov?.expectedPaise).toBe(3500000)
+    expect(nov?.expectedPaise).toBe(2000000)
   })
 })

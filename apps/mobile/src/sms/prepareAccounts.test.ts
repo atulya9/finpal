@@ -93,8 +93,8 @@ describe('prepareSmsAccounts', () => {
   it("saves each text's account, and a full number another bank prints for a short suffix", async () => {
     const created = await prepareSmsAccounts([hdfcToIcici, iciciCredit], [], adapter())
     expect(accounts()).toEqual([
-      { type: 'bank', last4: '2222', icon_key: 'icici' },
       { type: 'bank', last4: '1111', icon_key: 'hdfc' },
+      { type: 'bank', last4: '2222', icon_key: 'icici' },
     ])
     expect(created.size).toBe(2)
   })

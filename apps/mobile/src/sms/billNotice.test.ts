@@ -29,14 +29,14 @@ describe('parseBillNotice: card statements', () => {
 
   it('reads the short forms other banks use', () => {
     const hdfc = parse(
-      'HDFC Bank Credit Card ending 4421 statement: Total due Rs.8,210.00, Min. due Rs.410.00, payment due by 05/12/2026.',
+      'HDFC Bank Credit Card ending 3333 statement: Total due Rs.8,000.00, Min. due Rs.400.00, payment due by 05/12/2026.',
       'VM-HDFCBK-S',
     )
     expect(hdfc).toMatchObject({
-      last4: '4421',
+      last4: '3333',
       institution: 'hdfc',
-      amountPaise: 821000,
-      minDuePaise: 41000,
+      amountPaise: 800000,
+      minDuePaise: 40000,
       dueOn: '2026-12-05',
     })
     const sbi = parse(
@@ -67,14 +67,14 @@ describe('parseBillNotice: statement wording seen in real texts', () => {
   it('reads HSBC with no rupee sign', () => {
     expect(
       parse(
-        'HSBC Credit Card ending 1234 : Total due: 9010, minimum due: 100.50; pay by 16-Nov-26. Payment modes- https://example.in/x. Ignore if paid.',
+        'HSBC Credit Card ending 1234 : Total due: 9000, minimum due: 450.00; pay by 16-Nov-26. Payment modes- https://example.in/x. Ignore if paid.',
         'VA-HSBCIM-S',
       ),
     ).toMatchObject({
       last4: '1234',
       institution: 'hsbc',
-      amountPaise: 901000,
-      minDuePaise: 10050,
+      amountPaise: 900000,
+      minDuePaise: 45000,
       dueOn: '2026-11-16',
     })
   })
@@ -82,13 +82,13 @@ describe('parseBillNotice: statement wording seen in real texts', () => {
   it('reads ICICI "Total of … or minimum of … is due by"', () => {
     expect(
       parse(
-        'ICICI Bank Credit Card XX1111 Statement is sent to ab****@example.com. Total of Rs 42,000.50 or minimum of Rs 2,100.00 is due by 19-NOV-26.',
+        'ICICI Bank Credit Card XX1111 Statement is sent to ab****@example.com. Total of Rs 10,000.50 or minimum of Rs 500.00 is due by 19-NOV-26.',
         'JX-ICICIT-S',
       ),
     ).toMatchObject({
       last4: '1111',
-      amountPaise: 4200050,
-      minDuePaise: 210000,
+      amountPaise: 1000050,
+      minDuePaise: 50000,
       dueOn: '2026-11-19',
     })
   })
@@ -111,13 +111,13 @@ describe('parseBillNotice: statement wording seen in real texts', () => {
   it('reads Axis "Total amt: INR Dr." and skips a credit balance', () => {
     expect(
       parse(
-        'Statement for your Axis Bank Credit Card no. XX2222 has been generated.\nDue on: 21-11-26\nTotal amt: INR  Dr. 7398.37\nMin amt due: INR  Dr. 148.00\nTo pay, visit example.in',
+        'Statement for your Axis Bank Credit Card no. XX2222 has been generated.\nDue on: 21-11-26\nTotal amt: INR  Dr. 7000.50\nMin amt due: INR  Dr. 350.00\nTo pay, visit example.in',
         'AX-AXISBK-S',
       ),
-    ).toMatchObject({ last4: '2222', amountPaise: 739837, minDuePaise: 14800, dueOn: '2026-11-21' })
+    ).toMatchObject({ last4: '2222', amountPaise: 700050, minDuePaise: 35000, dueOn: '2026-11-21' })
     expect(
       parse(
-        'Your statement for Axis Bank Credit Card no. XX2222 is generated.\nDue on: 21-11-26\nTotal amt: INR  Cr. 47.48\nMin amt due: INR   0.00',
+        'Your statement for Axis Bank Credit Card no. XX2222 is generated.\nDue on: 21-11-26\nTotal amt: INR  Cr. 50.00\nMin amt due: INR   0.00',
         'AX-AXISBK-S',
       ),
     ).toBeNull()
@@ -126,7 +126,7 @@ describe('parseBillNotice: statement wording seen in real texts', () => {
   it('skips a refund that revises the total', () => {
     expect(
       parse(
-        'SHOP refund of Rs 984.00 credited to ICICI Bank Credit Card XX1111 on 02-NOV-26. Revised total due Rs 1,000.25, minimum due Rs 50.00',
+        'SHOP refund of Rs 500.00 credited to ICICI Bank Credit Card XX1111 on 02-NOV-26. Revised total due Rs 1,000.25, minimum due Rs 50.00',
       ),
     ).toBeNull()
   })
@@ -136,12 +136,12 @@ describe('parseBillNotice: pre-debit notices', () => {
   it('reads the HDFC e-mandate, ICICI autopay and Paytm wording', () => {
     expect(
       parse(
-        'E-Mandate!\nRs.17500.00 will be deducted on 20/11/26, 00:00:00\nFor Indian Clearing Corporation Ltd mandate\nUMN abc@yespay\nMaintain Balance -HDFC Bank',
+        'E-Mandate!\nRs.10000.00 will be deducted on 20/11/26, 00:00:00\nFor Indian Clearing Corporation Ltd mandate\nUMN abc@yespay\nMaintain Balance -HDFC Bank',
         'JM-HDFCBK-S',
       ),
     ).toMatchObject({
       merchant: 'Indian Clearing Corporation Ltd',
-      amountPaise: 1750000,
+      amountPaise: 1000000,
       dueOn: '2026-11-20',
     })
     expect(
@@ -200,7 +200,7 @@ describe('parseBillNotice: pre-debit notices', () => {
   it('leaves out requests for money, credits and texts with no date', () => {
     expect(
       parse(
-        'IGP has requested money from you. Rs.2034 will be debited from your account on approving the request',
+        'IGP has requested money from you. Rs.2000 will be debited from your account on approving the request',
       ),
     ).toBeNull()
     expect(parse('Rs 500 will be credited to your A/c XX1234 on 05-Nov-26')).toBeNull()

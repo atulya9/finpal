@@ -51,7 +51,7 @@ describe('detectRecurring', () => {
   it('finds a card bill whose amount varies, counting a split payment once', () => {
     const rows = monthly(
       ['2026-05-10', '2026-06-03', '2026-06-09', '2026-07-10', '2026-08-10', '2026-09-09'],
-      [4200000, 1000000, 3000000, 9000000, 5500000, 4500000],
+      [4000000, 1000000, 3000000, 8000000, 5000000, 4500000],
       { merchantKey: 'unnamed:ICICI:3306:credit', label: 'Transfer', kind: 'transfer' },
     )
     const [found] = detectRecurring(rows, [], today)
@@ -143,7 +143,7 @@ describe('detectRecurring', () => {
 describe('investments', () => {
   it('suggests a SIP as an investment, a bill as a bill', () => {
     const [sip] = detectRecurring(
-      monthly(['2026-07-20', '2026-08-20', '2026-09-20', '2026-10-20'], 1750000, {
+      monthly(['2026-07-20', '2026-08-20', '2026-09-20', '2026-10-20'], 1000000, {
         merchantKey: 'raw:Indian Clearing Corpor',
         label: 'Indian Clearing Corpor',
         kind: 'transfer',
@@ -226,8 +226,8 @@ describe('other schedules', () => {
       kind: 'transfer' as const,
     }
     const rows = ['2026-07-20', '2026-08-20', '2026-09-21', '2026-10-20'].flatMap((day) => [
-      row(day, 1750000, sip),
-      row(day, 1750000, sip),
+      row(day, 1000000, sip),
+      row(day, 1000000, sip),
       row(day, 1000000, sip),
     ])
     rows.push(row('2026-08-03', 5000000, sip))
@@ -236,7 +236,7 @@ describe('other schedules', () => {
       role: 'investment',
       cadence: 'month',
       every: 1,
-      amountPaise: 4500000,
+      amountPaise: 3000000,
     })
   })
 })

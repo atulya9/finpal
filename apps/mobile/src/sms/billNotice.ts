@@ -51,7 +51,7 @@ const DAY_MONTH = new RegExp(
   String.raw`^(\d{1,2})(?:st|nd|rd|th)?[-\s.]*(${MONTH_WORD})[a-z]*\b(?![-\s./]*\d)`,
   'i',
 )
-/** Card or account digits: "XX3306", "ending 2222", ICICI's "XX222", SBI Card's "XX44". */
+/** Card or account digits: "XX1111", "ending 2222", ICICI's "XX333", SBI Card's "XX44". */
 const LAST4 =
   /\b(?:card|a\/c|ac|acct|account)\b\s*(?:no\.?|number)?\s*(?:ending\s*(?:with|in)?\s*)?:?\s*(?:[xX*•.]+\s*(\d{2,4})|(\d{3,4}))\b/i
 const TOWARDS =
